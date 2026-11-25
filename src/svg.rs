@@ -108,6 +108,7 @@ pub struct Shape {
     /// Rounded box: (radii) — enables exact spread for shadows and per-side borders.
     pub rect: Option<[f32; 4]>,
     pub ellipse: bool,
+    pub smooth: f32,
 }
 
 impl Shape {
@@ -119,6 +120,98 @@ impl Shape {
         };
         format!("<path d=\"{}\"{rule}{attrs}/>", self.d)
     }
+}
+
+/// Rounded rectangle; `smooth` (0-1) gives continuous "squircle" corners like Figma's
+/// corner smoothing (approximation: each corner spreads over (1 + smooth) × radius).
+pub fn rounded(x: f32, y: f32, w: f32, h: f32, r: [f32; 4], smooth: f32) -> String {
+    if smooth <= 0.0 || r.iter().all(|v| *v <= 0.0) {
+        return rrect(x, y, w, h, r);
+    }
+    let max = (w.min(h) / 2.0).max(0.0);
+    // (corner x, corner y, direction along first edge, direction along second edge)
+    let corners = [
+        (x + w, y, (-1.0, 0.0), (0.0, 1.0), r[1]),
+        (x + w, y + h, (0.0, -1.0), (-1.0, 0.0), r[2]),
+        (x, y + h, (1.0, 0.0), (0.0, -1.0), r[3]),
+        (x, y, (0.0, 1.0), (1.0, 0.0), r[0]),
+    ];
+    let mut d = String::new();
+    for (i, (cx, cy, a, b, radius)) in corners.iter().enumerate() {
+        let radius = radius.clamp(0.0, max);
+        let p = (radius * (1.0 + smooth)).min(max);
+        let c = p * 0.4477 / (1.0 + smooth * 0.5);
+        let start = (cx + a.0 * p, cy + a.1 * p);
+        let end = (cx + b.0 * p, cy + b.1 * p);
+        let _ = write!(
+            d,
+            "{}{} {}",
+            if i == 0 { "M" } else { "L" },
+            f(start.0),
+            f(start.1)
+        );
+        if p > 0.0 {
+            let _ = write!(
+                d,
+                "C{} {} {} {} {} {}",
+                f(cx + a.0 * c),
+                f(cy + a.1 * c),
+                f(cx + b.0 * c),
+                f(cy + b.1 * c),
+                f(end.0),
+                f(end.1)
+            );
+        }
+    }
+    d.push('Z');
+    d
+}
+
+/// Arc / pie / donut inside a w×h ellipse. Angles in degrees, 0 = 3 o'clock, clockwise.
+fn arc_d(w: f32, h: f32, start: f32, end: f32, inner: f32) -> String {
+    let (cx, cy, rx, ry) = (w / 2.0, h / 2.0, w / 2.0, h / 2.0);
+    let sweep = (end - start).clamp(-360.0, 360.0);
+    let pt = |a: f32, k: f32| {
+        let r = a.to_radians();
+        (cx + rx * k * r.cos(), cy + ry * k * r.sin())
+    };
+    if sweep.abs() >= 359.99 {
+        let mut d = ellipse_d(0.0, 0.0, w, h);
+        if inner > 0.0 {
+            d += &ellipse_d(cx - rx * inner, cy - ry * inner, w * inner, h * inner);
+        }
+        return d;
+    }
+    let large = if sweep.abs() > 180.0 { 1 } else { 0 };
+    let dir = if sweep >= 0.0 { 1 } else { 0 };
+    let (s0, e0) = (pt(start, 1.0), pt(start + sweep, 1.0));
+    let mut d = format!(
+        "M{} {}A{} {} 0 {large} {dir} {} {}",
+        f(s0.0),
+        f(s0.1),
+        f(rx),
+        f(ry),
+        f(e0.0),
+        f(e0.1)
+    );
+    if inner > 0.0 {
+        let (e1, s1) = (pt(start + sweep, inner), pt(start, inner));
+        let _ = write!(
+            d,
+            "L{} {}A{} {} 0 {large} {} {} {}",
+            f(e1.0),
+            f(e1.1),
+            f(rx * inner),
+            f(ry * inner),
+            1 - dir,
+            f(s1.0),
+            f(s1.1)
+        );
+    } else {
+        let _ = write!(d, "L{} {}", f(cx), f(cy));
+    }
+    d.push('Z');
+    d
 }
 
 fn rrect(x: f32, y: f32, w: f32, h: f32, r: [f32; 4]) -> String {
@@ -173,6 +266,13 @@ fn ellipse_d(x: f32, y: f32, w: f32, h: f32) -> String {
     )
 }
 
+pub fn smoothing(n: &N) -> f32 {
+    n.num("cornerSmoothing")
+        .map(|v| if v > 1.0 { v / 100.0 } else { v })
+        .unwrap_or(0.0)
+        .clamp(0.0, 1.0)
+}
+
 pub fn radii(n: &N) -> [f32; 4] {
     match n.p.get("radius") {
         Some(Value::String(s)) if s == "full" || s == "pill" || s == "round" => [1e6; 4],
@@ -217,18 +317,36 @@ pub fn shape_of(l: &Laid, ctx: &Ctx) -> Option<Shape> {
         closed: true,
         rect: None,
         ellipse: false,
+        smooth: 0.0,
     };
     Some(match n.ty {
         crate::model::Ty::Frame | crate::model::Ty::Rect | crate::model::Ty::Image => {
             let r = radii(n);
             Shape {
                 rect: Some(r),
-                ..base(rrect(0.0, 0.0, w, h, r))
+                smooth: smoothing(n),
+                ..base(rounded(0.0, 0.0, w, h, r, smoothing(n)))
             }
         }
-        crate::model::Ty::Ellipse => Shape {
-            ellipse: true,
-            ..base(ellipse_d(0.0, 0.0, w, h))
+        crate::model::Ty::Ellipse => match n.p.get("arc") {
+            Some(arc) if arc.is_object() => {
+                let g = |k: &str, d: f32| arc.get(k).and_then(as_num).unwrap_or(d);
+                let inner = g("inner", 0.0);
+                Shape {
+                    evenodd: inner > 0.0,
+                    ..base(arc_d(
+                        w,
+                        h,
+                        g("start", 0.0),
+                        g("end", 360.0),
+                        if inner > 1.0 { inner / 100.0 } else { inner },
+                    ))
+                }
+            }
+            _ => Shape {
+                ellipse: true,
+                ..base(ellipse_d(0.0, 0.0, w, h))
+            },
         },
         crate::model::Ty::Polygon | crate::model::Ty::Star => {
             let star = n.ty == crate::model::Ty::Star;
@@ -560,9 +678,22 @@ impl<'c> Emitter<'c> {
         {
             let _ = write!(g, " style=\"mix-blend-mode:{}\"", esc(b));
         }
-        if let Some(b) = n.num("blur").filter(|b| *b > 0.0) {
-            let id = self.blur_filter(b / 2.0, w, h);
-            let _ = write!(g, " filter=\"url(#{id})\"");
+        let blur = n.num("blur").filter(|b| *b > 0.0);
+        match (n.str("filter"), blur) {
+            (Some(spec), _) => {
+                let spec = match blur {
+                    Some(b) => format!("blur({b}) {spec}"),
+                    None => spec.to_string(),
+                };
+                if let Some(id) = self.css_filter(l, &spec, w, h) {
+                    let _ = write!(g, " filter=\"url(#{id})\"");
+                }
+            }
+            (None, Some(b)) => {
+                let id = self.blur_filter(b / 2.0, w, h);
+                let _ = write!(g, " filter=\"url(#{id})\"");
+            }
+            _ => {}
         }
         g.push('>');
         self.out += &g;
@@ -627,6 +758,10 @@ impl<'c> Emitter<'c> {
             _ => {}
         }
 
+        if self.mode == Mode::Web && n.p.contains_key("grids") {
+            self.layout_grids(l);
+        }
+
         // Strokes (boolean strokes are drawn with its combined path).
         if let Some(s) = &shape {
             if n.ty != crate::model::Ty::Boolean
@@ -645,6 +780,197 @@ impl<'c> Emitter<'c> {
         self.out += "</g>";
     }
 
+    /// CSS-like filter chain: blur() brightness() contrast() saturate() grayscale()
+    /// sepia() hue-rotate() invert() opacity().
+    fn css_filter(&mut self, l: &Laid, spec: &str, w: f32, h: f32) -> Option<String> {
+        let mut prims = String::new();
+        let mut pad: f32 = 2.0;
+        let mut n = 0;
+        for part in split_top(spec, ' ')
+            .iter()
+            .map(|p| p.trim())
+            .filter(|p| !p.is_empty())
+        {
+            let Some((name, arg)) = part.strip_suffix(')').and_then(|p| p.split_once('(')) else {
+                self.warn(l, format!("bad filter '{part}'"));
+                continue;
+            };
+            let arg = arg.trim();
+            let v = if let Some(p) = arg.strip_suffix('%') {
+                p.parse::<f32>().unwrap_or(100.0) / 100.0
+            } else {
+                arg.trim_end_matches("px")
+                    .trim_end_matches("deg")
+                    .parse::<f32>()
+                    .unwrap_or(1.0)
+            };
+            let input = if n == 0 {
+                "SourceGraphic".to_string()
+            } else {
+                format!("f{}", n - 1)
+            };
+            let out = format!("f{n}");
+            let lin = |slope: f32, icpt: f32| {
+                format!(
+                    "<feComponentTransfer in=\"{input}\" result=\"{out}\"><feFuncR type=\"linear\" slope=\"{slope}\" intercept=\"{icpt}\"/><feFuncG type=\"linear\" slope=\"{slope}\" intercept=\"{icpt}\"/><feFuncB type=\"linear\" slope=\"{slope}\" intercept=\"{icpt}\"/></feComponentTransfer>"
+                )
+            };
+            let prim = match name.trim() {
+                "blur" => {
+                    pad = pad.max(v * 3.0);
+                    format!(
+                        "<feGaussianBlur in=\"{input}\" stdDeviation=\"{}\" result=\"{out}\"/>",
+                        f(v / 2.0)
+                    )
+                }
+                "brightness" => lin(v, 0.0),
+                "contrast" => lin(v, 0.5 - 0.5 * v),
+                "saturate" => format!(
+                    "<feColorMatrix in=\"{input}\" type=\"saturate\" values=\"{v}\" result=\"{out}\"/>"
+                ),
+                "grayscale" => format!(
+                    "<feColorMatrix in=\"{input}\" type=\"saturate\" values=\"{}\" result=\"{out}\"/>",
+                    (1.0 - v).clamp(0.0, 1.0)
+                ),
+                "hue-rotate" => format!(
+                    "<feColorMatrix in=\"{input}\" type=\"hueRotate\" values=\"{v}\" result=\"{out}\"/>"
+                ),
+                "invert" => format!(
+                    "<feComponentTransfer in=\"{input}\" result=\"{out}\"><feFuncR type=\"table\" tableValues=\"{v} {i}\"/><feFuncG type=\"table\" tableValues=\"{v} {i}\"/><feFuncB type=\"table\" tableValues=\"{v} {i}\"/></feComponentTransfer>",
+                    i = 1.0 - v
+                ),
+                "opacity" => format!(
+                    "<feComponentTransfer in=\"{input}\" result=\"{out}\"><feFuncA type=\"linear\" slope=\"{v}\"/></feComponentTransfer>"
+                ),
+                "sepia" => {
+                    let k = v.clamp(0.0, 1.0);
+                    let m = |a: f32, b: f32| a * k + b * (1.0 - k);
+                    format!(
+                        "<feColorMatrix in=\"{input}\" type=\"matrix\" values=\"{} {} {} 0 0 {} {} {} 0 0 {} {} {} 0 0 0 0 0 1 0\" result=\"{out}\"/>",
+                        m(0.393, 1.0),
+                        m(0.769, 0.0),
+                        m(0.189, 0.0),
+                        m(0.349, 0.0),
+                        m(0.686, 1.0),
+                        m(0.168, 0.0),
+                        m(0.272, 0.0),
+                        m(0.534, 0.0),
+                        m(0.131, 1.0)
+                    )
+                }
+                other => {
+                    self.warn(l, format!("unknown filter '{other}'"));
+                    continue;
+                }
+            };
+            prims += &prim;
+            n += 1;
+        }
+        if n == 0 {
+            return None;
+        }
+        let id = self.uid("f");
+        let _ = write!(
+            self.defs,
+            "<filter id=\"{id}\" filterUnits=\"userSpaceOnUse\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" color-interpolation-filters=\"sRGB\">{prims}</filter>",
+            f(-pad),
+            f(-pad),
+            f(w + pad * 2.0),
+            f(h + pad * 2.0)
+        );
+        Some(id)
+    }
+
+    /// Figma-like layout grids, shown in the viewer only (toggle with "g").
+    fn layout_grids(&mut self, l: &Laid) {
+        let Some(Value::Array(grids)) = l.n.p.get("grids") else {
+            return;
+        };
+        let (w, h) = (l.w, l.h);
+        let mut x = String::from("<g class=\"mq-grid\" pointer-events=\"none\">");
+        for g in grids {
+            let num = |k: &str, d: f32| g.get(k).and_then(as_num).unwrap_or(d);
+            let ty = g.get("type").and_then(Value::as_str).unwrap_or("columns");
+            let default_color = if ty == "rows" {
+                "#3b82f61a"
+            } else {
+                "#ef44441a"
+            };
+            let color = g
+                .get("color")
+                .and_then(Value::as_str)
+                .unwrap_or(default_color);
+            let paint = parse_color(color, &self.ctx.tokens).unwrap_or(Color {
+                r: 239,
+                g: 68,
+                b: 68,
+                a: 0.1,
+            });
+            let fill = format!(
+                "fill=\"{}\" fill-opacity=\"{}\"",
+                paint.hex(),
+                opacity(paint.a)
+            );
+            match ty {
+                "grid" => {
+                    let size = num("size", 8.0).max(1.0);
+                    let pid = self.uid("p");
+                    let _ = write!(
+                        self.defs,
+                        "<pattern id=\"{pid}\" patternUnits=\"userSpaceOnUse\" width=\"{s}\" height=\"{s}\"><path d=\"M{s} 0H0V{s}\" fill=\"none\" stroke=\"{}\" stroke-opacity=\"{}\" stroke-width=\"0.5\"/></pattern>",
+                        paint.hex(),
+                        opacity(paint.a.max(0.2)),
+                        s = f(size)
+                    );
+                    let _ = write!(
+                        x,
+                        "<rect width=\"{}\" height=\"{}\" fill=\"url(#{pid})\"/>",
+                        f(w),
+                        f(h)
+                    );
+                }
+                _ => {
+                    let rows = ty == "rows";
+                    let total = if rows { h } else { w };
+                    let count = num("count", if rows { 4.0 } else { 12.0 }).max(1.0);
+                    let gutter = num("gutter", 20.0);
+                    let margin = num("margin", if rows { 0.0 } else { 20.0 });
+                    let size = g.get("size").and_then(as_num).unwrap_or(
+                        ((total - margin * 2.0 - gutter * (count - 1.0)) / count).max(0.0),
+                    );
+                    let used = size * count + gutter * (count - 1.0);
+                    let offset = match g.get("align").and_then(Value::as_str) {
+                        Some("center") => (total - used) / 2.0,
+                        Some("end") => total - margin - used,
+                        _ => margin,
+                    };
+                    for i in 0..count as usize {
+                        let p = offset + i as f32 * (size + gutter);
+                        if rows {
+                            let _ = write!(
+                                x,
+                                "<rect y=\"{}\" width=\"{}\" height=\"{}\" {fill}/>",
+                                f(p),
+                                f(w),
+                                f(size)
+                            );
+                        } else {
+                            let _ = write!(
+                                x,
+                                "<rect x=\"{}\" width=\"{}\" height=\"{}\" {fill}/>",
+                                f(p),
+                                f(size),
+                                f(h)
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        x += "</g>";
+        self.out += &x;
+    }
+
     fn shape_shadow(&mut self, s: &Shape, sh: &Shadow, w: f32, h: f32) {
         let fid = if sh.blur > 0.0 {
             Some(self.blur_filter(
@@ -657,12 +983,13 @@ impl<'c> Emitter<'c> {
         };
         let sp = sh.spread;
         let d = match (s.rect, s.ellipse) {
-            (Some(r), _) => rrect(
+            (Some(r), _) => rounded(
                 -sp,
                 -sp,
                 w + sp * 2.0,
                 h + sp * 2.0,
                 r.map(|v| if v > 0.0 { (v + sp).max(0.0) } else { 0.0 }),
+                s.smooth,
             ),
             (_, true) => ellipse_d(-sp, -sp, w + sp * 2.0, h + sp * 2.0),
             _ => s.d.clone(),

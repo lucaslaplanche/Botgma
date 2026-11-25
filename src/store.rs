@@ -1,15 +1,19 @@
 //! On-disk storage: one JSON file per project, undo/redo snapshots, imported assets and the
 //! small shared state file (active project, "show" requests for the viewer).
 
+use crate::history;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_HISTORY: usize = 100;
 
+/// Legacy (v1) token format, migrated to variables + text styles on load.
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct TokenSet {
     #[serde(default)]
@@ -18,14 +22,48 @@ pub struct TokenSet {
     pub typography: BTreeMap<String, Value>,
 }
 
+/// A variable collection, like in Figma: a set of variables sharing the same modes.
+/// Each variable is `value` (same in every mode), `{"<mode>": value, ...}`, or
+/// `{"value"|"values": ..., "type": ..., "scope": ..., "description": ...}`.
+/// Values can alias other variables with "$name".
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
+pub struct Collection {
+    pub name: String,
+    pub modes: Vec<String>,
+    #[serde(default)]
+    pub vars: BTreeMap<String, Value>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
+pub struct Styles {
+    /// Text styles: {name: {font, size, weight, lineHeight, letterSpacing, ...}}.
+    #[serde(default)]
+    pub text: BTreeMap<String, Value>,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Page {
     pub id: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
+    /// Variable modes for the whole page: {collection: mode}.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub modes: BTreeMap<String, String>,
     #[serde(default)]
     pub children: Vec<Value>,
+}
+
+impl Page {
+    pub fn new(id: &str, name: &str) -> Page {
+        Page {
+            id: id.into(),
+            name: name.into(),
+            background: None,
+            modes: BTreeMap::new(),
+            children: vec![],
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -33,13 +71,55 @@ pub struct Project {
     pub id: String,
     pub name: String,
     #[serde(default)]
-    pub tokens: TokenSet,
+    pub variables: Vec<Collection>,
+    #[serde(default)]
+    pub styles: Styles,
+    #[serde(default, skip_serializing)]
+    tokens: Option<TokenSet>,
     pub pages: Vec<Page>,
     #[serde(default)]
     pub next_id: u64,
 }
 
 impl Project {
+    pub fn new(id: &str, name: &str) -> Project {
+        Project {
+            id: id.into(),
+            name: name.into(),
+            variables: vec![],
+            styles: Styles::default(),
+            tokens: None,
+            pages: vec![Page::new("p1", "Page 1")],
+            next_id: 1,
+        }
+    }
+
+    /// Convert v1 tokens (colors + typography) to a variable collection and text styles.
+    fn migrate(&mut self) {
+        if let Some(t) = self.tokens.take() {
+            if !t.colors.is_empty() {
+                self.variables.push(Collection {
+                    name: "Tokens".into(),
+                    modes: vec!["default".into()],
+                    vars: t
+                        .colors
+                        .into_iter()
+                        .map(|(k, v)| (k, Value::String(v)))
+                        .collect(),
+                });
+            }
+            for (k, v) in t.typography {
+                self.styles.text.entry(k).or_insert(v);
+            }
+        }
+    }
+
+    pub fn collection_mut(&mut self, name: &str) -> Option<&mut Collection> {
+        self.variables
+            .iter_mut()
+            .find(|c| c.name.eq_ignore_ascii_case(name))
+    }
+
     pub fn new_id(&mut self, prefix: &str) -> String {
         self.next_id += 1;
         format!("{prefix}{}", self.next_id)
@@ -140,14 +220,14 @@ impl Project {
             .find_map(|p| walk(&p.children, &p.id, node_id))
     }
 
-    /// Main components: nodes with a "component" name, by name and id.
-    pub fn components(&self) -> BTreeMap<String, Value> {
-        fn walk(list: &[Value], out: &mut BTreeMap<String, Value>) {
+    /// Main components grouped by name (variants share a name), plus an entry per id.
+    pub fn components(&self) -> BTreeMap<String, Vec<Value>> {
+        fn walk(list: &[Value], out: &mut BTreeMap<String, Vec<Value>>) {
             for v in list {
                 if let Some(name) = v.get("component").and_then(Value::as_str) {
-                    out.insert(name.to_string(), v.clone());
+                    out.entry(name.to_string()).or_default().push(v.clone());
                     if let Some(id) = v.get("id").and_then(Value::as_str) {
-                        out.insert(id.to_string(), v.clone());
+                        out.entry(id.to_string()).or_default().push(v.clone());
                     }
                 }
                 if let Some(Value::Array(c)) = v.get("children") {
@@ -237,9 +317,12 @@ fn remove_in(list: &mut Vec<Value>, id: &str, parent: &str) -> Option<(Value, St
 
 // ---------------------------------------------------------------------------------------------
 
+/// Shared by the MCP server and the viewer threads. Projects are cached in memory and
+/// re-read only when their file changed (another process may write them).
 #[derive(Clone)]
 pub struct Store {
     pub root: PathBuf,
+    cache: Arc<Mutex<HashMap<String, (u128, Arc<Project>)>>>,
 }
 
 pub fn now_ms() -> u64 {
@@ -268,12 +351,32 @@ fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
+fn mtime(path: &Path) -> u128 {
+    fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+}
+
 impl Store {
     pub fn open(root: PathBuf) -> Store {
-        for d in ["projects", "history", "assets", "fonts", "trash", "exports"] {
+        for d in [
+            "projects",
+            "history",
+            "assets",
+            "fonts",
+            "trash",
+            "exports",
+            "figma-cache",
+        ] {
             let _ = fs::create_dir_all(root.join(d));
         }
-        Store { root }
+        Store {
+            root,
+            cache: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     pub fn projects_dir(&self) -> PathBuf {
@@ -289,61 +392,82 @@ impl Store {
         self.projects_dir().join(format!("{id}.json"))
     }
 
-    pub fn list(&self) -> Vec<(Project, u64)> {
-        let mut out = vec![];
-        if let Ok(rd) = fs::read_dir(self.projects_dir()) {
-            for e in rd.flatten() {
-                let p = e.path();
-                if p.extension().and_then(|e| e.to_str()) != Some("json") {
-                    continue;
-                }
-                let mtime = e
-                    .metadata()
-                    .and_then(|m| m.modified())
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map(|d| d.as_millis() as u64)
-                    .unwrap_or(0);
-                if let Ok(proj) = fs::read(&p)
-                    .map_err(|e| e.to_string())
-                    .and_then(|b| serde_json::from_slice::<Project>(&b).map_err(|e| e.to_string()))
-                {
-                    out.push((proj, mtime));
-                }
-            }
-        }
-        out.sort_by(|a, b| b.1.cmp(&a.1));
+    /// Project ids with their file modification time (ms), most recent first.
+    fn ids(&self) -> Vec<(String, u64)> {
+        let mut out: Vec<(String, u64)> = fs::read_dir(self.projects_dir())
+            .map(|rd| {
+                rd.flatten()
+                    .filter_map(|e| {
+                        let p = e.path();
+                        (p.extension().and_then(|e| e.to_str()) == Some("json")).then(|| {
+                            let id = p
+                                .file_stem()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("")
+                                .to_string();
+                            (id, (mtime(&p) / 1_000_000) as u64)
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.sort_by_key(|(_, m)| std::cmp::Reverse(*m));
         out
+    }
+
+    pub fn list(&self) -> Vec<(Arc<Project>, u64)> {
+        self.ids()
+            .into_iter()
+            .filter_map(|(id, m)| self.load_shared(&id).ok().map(|p| (p, m)))
+            .collect()
     }
 
     pub fn exists(&self, id: &str) -> bool {
         self.project_path(id).exists()
     }
 
-    pub fn load(&self, id: &str) -> Result<Project, String> {
+    /// Read-only access without copying the project.
+    pub fn load_shared(&self, id: &str) -> Result<Arc<Project>, String> {
         let path = self.project_path(id);
         if !path.exists() {
             // Accept a project name as well as an id.
-            if let Some((p, _)) = self
-                .list()
-                .into_iter()
-                .find(|(p, _)| p.name.eq_ignore_ascii_case(id))
-            {
-                return Ok(p);
-            }
-            return Err(format!(
-                "project '{id}' not found (use projects action=list)"
-            ));
+            let by_name = self.ids().into_iter().find_map(|(pid, _)| {
+                self.load_shared(&pid)
+                    .ok()
+                    .filter(|p| p.name.eq_ignore_ascii_case(id))
+            });
+            return by_name
+                .ok_or_else(|| format!("project '{id}' not found (use projects action=list)"));
+        }
+        let m = mtime(&path);
+        if let Some((cm, p)) = self.cache.lock().unwrap().get(id)
+            && *cm == m
+        {
+            return Ok(p.clone());
         }
         let bytes = fs::read(&path).map_err(|e| e.to_string())?;
-        serde_json::from_slice(&bytes).map_err(|e| format!("corrupt project file: {e}"))
+        let mut p: Project =
+            serde_json::from_slice(&bytes).map_err(|e| format!("corrupt project file: {e}"))?;
+        p.migrate();
+        let p = Arc::new(p);
+        self.cache
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), (m, p.clone()));
+        Ok(p)
     }
 
-    /// Save, keeping the previous version for undo.
+    /// Editable copy of a project.
+    pub fn load(&self, id: &str) -> Result<Project, String> {
+        Ok((*self.load_shared(id)?).clone())
+    }
+
+    /// Save, recording an undo step (a patch of what changed, not a full copy).
     pub fn save(&self, p: &Project) -> Result<(), String> {
-        let path = self.project_path(&p.id);
-        if let Ok(prev) = fs::read(&path) {
-            self.push_history(&p.id, "undo", &prev)?;
+        if let Ok(prev) = self.load_shared(&p.id)
+            && let Some(patch) = history::diff(&prev, p)
+        {
+            self.push_history(&p.id, "undo", &patch)?;
             self.clear_history(&p.id, "redo");
         }
         self.write(p)
@@ -357,25 +481,21 @@ impl Store {
             id = format!("{base}-{n}");
             n += 1;
         }
-        let p = Project {
-            id: id.clone(),
-            name: name.to_string(),
-            tokens: TokenSet::default(),
-            pages: vec![Page {
-                id: "p1".into(),
-                name: "Page 1".into(),
-                background: None,
-                children: vec![],
-            }],
-            next_id: 1,
-        };
+        let p = Project::new(&id, name);
         self.write(&p)?;
         Ok(p)
     }
 
+    /// Write without recording history (new projects, imports).
     pub fn write(&self, p: &Project) -> Result<(), String> {
-        let bytes = serde_json::to_vec_pretty(p).map_err(|e| e.to_string())?;
-        write_atomic(&self.project_path(&p.id), &bytes)
+        let bytes = serde_json::to_vec(p).map_err(|e| e.to_string())?;
+        let path = self.project_path(&p.id);
+        write_atomic(&path, &bytes)?;
+        self.cache
+            .lock()
+            .unwrap()
+            .insert(p.id.clone(), (mtime(&path), Arc::new(p.clone())));
+        Ok(())
     }
 
     pub fn trash(&self, id: &str) -> Result<PathBuf, String> {
@@ -384,6 +504,8 @@ impl Store {
             .join("trash")
             .join(format!("{id}-{}.json", now_ms()));
         fs::rename(self.project_path(id), &dest).map_err(|e| e.to_string())?;
+        self.cache.lock().unwrap().remove(id);
+        let _ = fs::remove_dir_all(self.root.join("history").join(id));
         Ok(dest)
     }
 
@@ -399,7 +521,7 @@ impl Store {
         v
     }
 
-    fn push_history(&self, id: &str, kind: &str, data: &[u8]) -> Result<(), String> {
+    fn push_history(&self, id: &str, kind: &str, patch: &Value) -> Result<(), String> {
         let dir = self.history_dir(id, kind);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let stack = self.stack(id, kind);
@@ -408,6 +530,7 @@ impl Store {
             .and_then(|p| p.file_stem()?.to_str()?.parse::<u64>().ok())
             .map(|n| n + 1)
             .unwrap_or(1);
+        let data = serde_json::to_vec(patch).map_err(|e| e.to_string())?;
         fs::write(dir.join(format!("{next:08}.json")), data).map_err(|e| e.to_string())?;
         if stack.len() + 1 > MAX_HISTORY {
             for old in &stack[..stack.len() + 1 - MAX_HISTORY] {
@@ -430,15 +553,26 @@ impl Store {
         } else {
             ("redo", "undo")
         };
-        let Some(snapshot) = self.stack(id, from).pop() else {
+        let Some(file) = self.stack(id, from).pop() else {
             return Ok(false);
         };
-        let path = self.project_path(id);
-        let current = fs::read(&path).map_err(|e| e.to_string())?;
-        self.push_history(id, to, &current)?;
-        let data = fs::read(&snapshot).map_err(|e| e.to_string())?;
-        write_atomic(&path, &data)?;
-        let _ = fs::remove_file(snapshot);
+        let patch: Value = serde_json::from_slice(&fs::read(&file).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("corrupt history step: {e}"))?;
+        let current = self.load_shared(id)?;
+        // v1 history files are full project snapshots.
+        let restored = if patch.get("pages").map(Value::is_array).unwrap_or(false) {
+            let mut p: Project =
+                serde_json::from_value(patch.clone()).map_err(|e| e.to_string())?;
+            p.migrate();
+            p
+        } else {
+            history::apply(&current, &patch)
+        };
+        if let Some(inverse) = history::diff(&current, &restored) {
+            self.push_history(id, to, &inverse)?;
+        }
+        self.write(&restored)?;
+        let _ = fs::remove_file(file);
         Ok(true)
     }
 

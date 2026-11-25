@@ -1,4 +1,6 @@
+mod components;
 mod figma;
+mod history;
 mod icons;
 mod layout;
 mod mcp;
@@ -8,6 +10,8 @@ mod server;
 mod store;
 mod svg;
 mod text;
+mod tokens_export;
+mod vars;
 
 use std::path::PathBuf;
 use store::Store;
@@ -19,7 +23,8 @@ Usage:
   maquette serve               Viewer only: http://localhost:4747
   maquette render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.svg>]
   maquette figma-token         Save a Figma personal access token (read from stdin)
-  maquette import-figma <url> [--name <project name>] [--page <page name>]...
+  maquette import-figma <url> [--name <project name>] [--page <page name>]... [--refresh] [--detach] [--from-file <figma.json>]
+  maquette tokens <project> [--format tailwind|tailwind-v3|css|json]
 
 Environment:
   MAQUETTE_DATA   data directory (default ~/.maquette)
@@ -97,18 +102,59 @@ fn main() {
             let mut opts = figma::Options {
                 name: None,
                 pages: vec![],
+                refresh: false,
+                detach: false,
+                from_file: None,
             };
             let mut i = 2;
-            while i + 1 < args.len() {
+            while i < args.len() {
                 match args[i].as_str() {
-                    "--name" => opts.name = Some(args[i + 1].clone()),
-                    "--page" => opts.pages.push(args[i + 1].clone()),
-                    _ => {}
+                    "--name" => {
+                        opts.name = args.get(i + 1).cloned();
+                        i += 1;
+                    }
+                    "--page" => {
+                        opts.pages.extend(args.get(i + 1).cloned());
+                        i += 1;
+                    }
+                    "--refresh" => opts.refresh = true,
+                    "--from-file" => {
+                        opts.from_file = args.get(i + 1).map(std::path::PathBuf::from);
+                        i += 1;
+                    }
+                    "--detach" => opts.detach = true,
+                    other => eprintln!("ignored argument '{other}'"),
                 }
-                i += 2;
+                i += 1;
             }
             match figma::import(&store, url, &opts) {
                 Ok(r) => println!("{}", figma::report_text(&r)),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("tokens") => {
+            let Some(project) = args.get(1) else {
+                eprintln!(
+                    "usage: maquette tokens <project> [--format tailwind|tailwind-v3|css|json]"
+                );
+                std::process::exit(1);
+            };
+            let format = args
+                .iter()
+                .position(|a| a == "--format")
+                .and_then(|i| args.get(i + 1))
+                .map(String::as_str)
+                .unwrap_or("tailwind");
+            match store.load(project) {
+                Ok(p) => match format {
+                    "tailwind-v3" => println!("{}", tokens_export::tailwind_v3(&p)),
+                    "css" => println!("{}", tokens_export::css(&p)),
+                    "json" => println!("{}", tokens_export::dtcg_json(&p)),
+                    _ => println!("{}", tokens_export::tailwind_v4(&p)),
+                },
                 Err(e) => {
                     eprintln!("error: {e}");
                     std::process::exit(1);

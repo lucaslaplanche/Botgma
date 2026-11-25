@@ -1,9 +1,11 @@
 //! Turns stored JSON nodes into a positioned tree: expands component instances, applies
 //! typography styles, then runs the auto-layout (flex / grid / absolute) pass.
 
+use crate::components::{self, Library};
 use crate::model::*;
-use crate::store::Project;
+use crate::store::{Collection, Project};
 use crate::text::{self, LineHeight, RunStyle, TextLayout};
+use crate::vars::{Modes, Vars};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -11,8 +13,9 @@ use std::path::PathBuf;
 
 pub struct Ctx {
     pub tokens: Tokens,
-    pub typography: BTreeMap<String, Value>,
-    pub components: BTreeMap<String, Value>,
+    pub variables: Vec<Collection>,
+    pub text_styles: BTreeMap<String, Value>,
+    pub components: Library,
     pub assets_dir: PathBuf,
     pub warnings: RefCell<Vec<String>>,
 }
@@ -20,10 +23,9 @@ pub struct Ctx {
 impl Ctx {
     pub fn new(p: &Project, assets_dir: PathBuf) -> Ctx {
         Ctx {
-            tokens: Tokens {
-                colors: p.tokens.colors.clone(),
-            },
-            typography: p.tokens.typography.clone(),
+            tokens: Tokens::default(),
+            variables: p.variables.clone(),
+            text_styles: p.styles.text.clone(),
             components: p.components(),
             assets_dir,
             warnings: RefCell::new(vec![]),
@@ -93,13 +95,24 @@ impl N {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Build: JSON -> N
+// Build: JSON -> N (instances expanded, styles merged, variables resolved for the modes in
+// effect at each node)
 
-pub fn build(v: &Value, ctx: &Ctx) -> Option<N> {
-    build_depth(v, ctx, 0)
-}
+/// Keys whose values are identifiers, never variable references.
+const NO_VARS: &[&str] = &[
+    "id",
+    "name",
+    "component",
+    "note",
+    "textStyle",
+    "of",
+    "overrides",
+    "props",
+    "variant",
+    "modes",
+];
 
-fn build_depth(v: &Value, ctx: &Ctx, depth: usize) -> Option<N> {
+fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, depth: usize) -> Option<N> {
     let obj = v.as_object()?;
     let id = obj
         .get("id")
@@ -108,26 +121,108 @@ fn build_depth(v: &Value, ctx: &Ctx, depth: usize) -> Option<N> {
         .to_string();
     let ty_name = node_type(obj);
     if ty_name == "instance" {
-        return build_instance(obj, &id, ctx, depth);
+        if depth >= 24 {
+            ctx.warn(format!("{id}: components nested too deeply (cycle?)"));
+            return None;
+        }
+        let mut warns = vec![];
+        let expanded = components::expand(obj, &id, &ctx.components, &mut |w| warns.push(w));
+        for w in warns {
+            ctx.warn(w);
+        }
+        return match expanded {
+            Some(root) => build_depth(&root, ctx, vars, modes, depth + 1),
+            None => {
+                let of = obj.get("of").and_then(Value::as_str).unwrap_or("");
+                ctx.warn(format!("{id}: component '{of}' not found"));
+                let mut p = Map::new();
+                for k in ["x", "y", "w", "h", "name"] {
+                    if let Some(v) = obj.get(k) {
+                        p.insert(k.into(), v.clone());
+                    }
+                }
+                p.insert("fill".into(), "#ff00ff22".into());
+                p.insert("stroke".into(), "1 dashed #ff00ff".into());
+                Some(N {
+                    id,
+                    ty: Ty::Rect,
+                    p,
+                    children: vec![],
+                })
+            }
+        };
+    }
+    // A main component shows its props' default values (its layers hold "{prop}" placeholders).
+    if obj.contains_key("component")
+        && obj.get("props").map(|p| p.is_object()).unwrap_or(false)
+        && depth < 24
+    {
+        let mut filled = v.clone();
+        let defaults = obj["props"].as_object().cloned().unwrap_or_default();
+        if let Some(Value::Array(kids)) = filled.get_mut("children") {
+            for k in kids.iter_mut() {
+                components::fill_placeholders(k, &defaults);
+            }
+        }
+        if let Some(o) = filled.as_object_mut() {
+            o.remove("props");
+        }
+        return build_depth(&filled, ctx, vars, modes, depth + 1);
     }
     let mut p = obj.clone();
     let ty = Ty::parse(&ty_name).unwrap_or_else(|| {
         ctx.warn(format!("{id}: unknown type '{ty_name}', drawn as rect"));
         Ty::Rect
     });
-    if ty_name == "triangle" && !p.contains_key("sides") {
-        p.insert("sides".into(), 3.into());
+    match ty_name.as_str() {
+        "triangle" if !p.contains_key("sides") => {
+            p.insert("sides".into(), 3.into());
+        }
+        "arrow" if !p.contains_key("arrow") => {
+            p.insert("arrow".into(), "end".into());
+        }
+        "section" => {
+            p.entry("fill").or_insert_with(|| "#f4f4f5".into());
+            p.entry("clip").or_insert(false.into());
+        }
+        _ => {}
     }
-    if ty_name == "arrow" && !p.contains_key("arrow") {
-        p.insert("arrow".into(), "end".into());
-    }
+
+    // Variable modes chosen on this node apply to its whole subtree.
+    let mut local_modes;
+    let modes = match p.get("modes").and_then(Value::as_object) {
+        Some(m) if !m.is_empty() => {
+            local_modes = modes.clone();
+            for (c, mode) in m {
+                if let Some(mode) = mode.as_str() {
+                    local_modes.insert(c.to_ascii_lowercase(), mode.to_string());
+                }
+            }
+            &local_modes
+        }
+        _ => modes,
+    };
+
     if ty == Ty::Text {
         apply_text_style(&mut p, ctx, &id);
     }
-    let children = match p.remove("children") {
+    let children = p.remove("children");
+    for (k, v) in p.iter_mut() {
+        if !NO_VARS.contains(&k.as_str()) {
+            let mut unknown = vec![];
+            vars.unknown_refs(v, &mut unknown);
+            for u in unknown {
+                if k != "text" && k != "spans" {
+                    ctx.warn(format!("{id}: unknown variable '${u}' in {k}"));
+                }
+            }
+            vars.apply(v, modes);
+        }
+    }
+    let children = match children {
         Some(Value::Array(kids)) => kids
             .iter()
-            .filter_map(|k| build_depth(k, ctx, depth))
+            .filter_map(|k| build_depth(k, ctx, vars, modes, depth))
             .collect(),
         _ => vec![],
     };
@@ -141,11 +236,11 @@ fn build_depth(v: &Value, ctx: &Ctx, depth: usize) -> Option<N> {
 
 fn apply_text_style(p: &mut Props, ctx: &Ctx, id: &str) {
     let mut styles = vec![];
-    if let Some(d) = ctx.typography.get("default") {
+    if let Some(d) = ctx.text_styles.get("default") {
         styles.push(d.clone());
     }
     if let Some(name) = p.get("textStyle").and_then(Value::as_str) {
-        match ctx.typography.get(name) {
+        match ctx.text_styles.get(name) {
             Some(s) => styles.push(s.clone()),
             None => ctx.warn(format!("{id}: unknown textStyle '{name}'")),
         }
@@ -160,138 +255,6 @@ fn apply_text_style(p: &mut Props, ctx: &Ctx, id: &str) {
     for (k, v) in merged {
         p.entry(k).or_insert(v);
     }
-}
-
-fn build_instance(obj: &Props, id: &str, ctx: &Ctx, depth: usize) -> Option<N> {
-    if depth >= 12 {
-        ctx.warn(format!("{id}: components nested too deeply (cycle?)"));
-        return None;
-    }
-    match expand_instance(obj, id, ctx) {
-        Some(root) => build_depth(&root, ctx, depth + 1),
-        None => {
-            let of = obj.get("of").and_then(Value::as_str).unwrap_or("");
-            ctx.warn(format!("{id}: component '{of}' not found"));
-            let mut p = Map::new();
-            for k in ["x", "y", "w", "h", "name"] {
-                if let Some(v) = obj.get(k) {
-                    p.insert(k.into(), v.clone());
-                }
-            }
-            p.insert("fill".into(), "#ff00ff22".into());
-            p.insert("stroke".into(), "1 dashed #ff00ff".into());
-            Some(N {
-                id: id.to_string(),
-                ty: Ty::Rect,
-                p,
-                children: vec![],
-            })
-        }
-    }
-}
-
-/// Raw JSON of an instance: the component tree with the instance props and overrides
-/// applied. Child ids become "<instance id>/<component child id>".
-pub fn expand_instance(obj: &Props, id: &str, ctx: &Ctx) -> Option<Value> {
-    let of = obj.get("of").and_then(Value::as_str).unwrap_or("");
-    let comp = ctx.components.get(of)?;
-    let mut root = comp.clone();
-    prefix_ids(&mut root, id);
-    let o = root.as_object_mut()?;
-    o.remove("component");
-    o.insert("id".into(), Value::String(id.to_string()));
-    for (k, v) in obj {
-        if !["type", "of", "overrides", "children", "id", "component"].contains(&k.as_str()) {
-            o.insert(k.clone(), v.clone());
-        }
-    }
-    if let Some(Value::Object(ov)) = obj.get("overrides") {
-        for (path, val) in ov {
-            let Some(target) = find_by_path(&mut root, path) else {
-                ctx.warn(format!(
-                    "{id}: override target '{path}' not found in component '{of}'"
-                ));
-                continue;
-            };
-            let t = target.as_object_mut()?;
-            match val {
-                Value::Object(props) => {
-                    for (k, v) in props {
-                        if v.is_null() {
-                            t.remove(k);
-                        } else {
-                            t.insert(k.clone(), v.clone());
-                        }
-                    }
-                }
-                Value::String(s) if t.contains_key("icon") => {
-                    t.insert("icon".into(), Value::String(s.clone()));
-                }
-                Value::String(s) if t.contains_key("src") => {
-                    t.insert("src".into(), Value::String(s.clone()));
-                }
-                Value::String(s) => {
-                    t.insert("text".into(), Value::String(s.clone()));
-                    t.remove("spans");
-                }
-                Value::Bool(b) => {
-                    t.insert("visible".into(), Value::Bool(*b));
-                }
-                _ => ctx.warn(format!("{id}: bad override for '{path}'")),
-            }
-        }
-    }
-    Some(root)
-}
-
-fn prefix_ids(v: &mut Value, prefix: &str) {
-    if let Some(Value::Array(kids)) = v.get_mut("children") {
-        for k in kids {
-            if let Some(o) = k.as_object_mut() {
-                let id = o
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .unwrap_or("?")
-                    .to_string();
-                o.insert("id".into(), Value::String(format!("{prefix}/{id}")));
-            }
-            prefix_ids(k, prefix);
-        }
-    }
-}
-
-/// Find a descendant by name, slash path of names, or original id.
-fn find_by_path<'a>(root: &'a mut Value, path: &str) -> Option<&'a mut Value> {
-    let (head, rest) = match path.split_once('/') {
-        Some((h, r)) => (h, Some(r)),
-        None => (path, None),
-    };
-    let found = find_desc(root, head)?;
-    match rest {
-        // The rest might also be part of an original nested id like "n1/n4".
-        Some(r) => find_by_path(found, r),
-        None => Some(found),
-    }
-}
-
-fn find_desc<'a>(v: &'a mut Value, key: &str) -> Option<&'a mut Value> {
-    let kids = v.get_mut("children")?.as_array_mut()?;
-    let idx = kids.iter().position(|k| {
-        k.get("name").and_then(Value::as_str) == Some(key)
-            || k.get("id")
-                .and_then(Value::as_str)
-                .map(|i| i.ends_with(&format!("/{key}")))
-                .unwrap_or(false)
-    });
-    if let Some(i) = idx {
-        return kids.get_mut(i);
-    }
-    for k in kids.iter_mut() {
-        if let Some(f) = find_desc(k, key) {
-            return Some(f);
-        }
-    }
-    None
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1004,6 +967,7 @@ fn text_layout(n: &N, wrap: Option<f32>, ctx: &Ctx) -> TextLayout {
                 Some(v) => v.to_string(),
                 None => String::new(),
             };
+            let t = list_prefix(&t, n.str("list"));
             runs.push((base.clone(), text::apply_transform(&t, transform)));
         }
     }
@@ -1025,7 +989,26 @@ fn text_layout(n: &N, wrap: Option<f32>, ctx: &Ctx) -> TextLayout {
         None => LineHeight::Auto,
     };
     let max_lines = n.num("maxLines").map(|m| m as usize);
-    text::layout_text(runs, wrap, lh, max_lines)
+    let paragraph = n.num("paragraphSpacing").unwrap_or(0.0);
+    text::layout_text(runs, wrap, lh, max_lines, paragraph)
+}
+
+/// Bulleted ("bullet") or numbered ("number") list: one item per line.
+fn list_prefix(text: &str, list: Option<&str>) -> String {
+    match list {
+        Some("bullet") | Some("disc") | Some("ul") => text
+            .lines()
+            .map(|l| format!("•  {l}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Some("number") | Some("ordered") | Some("ol") => text
+            .lines()
+            .enumerate()
+            .map(|(i, l)| format!("{}.  {l}", i + 1))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => text.to_string(),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1034,7 +1017,17 @@ fn text_layout(n: &N, wrap: Option<f32>, ctx: &Ctx) -> TextLayout {
 /// caller keeps both.
 pub fn page_root(p: &Project, page_idx: usize, ctx: &Ctx) -> N {
     let page = &p.pages[page_idx];
-    let children = page.children.iter().filter_map(|c| build(c, ctx)).collect();
+    let vars = Vars::new(&ctx.variables);
+    let modes: Modes = page
+        .modes
+        .iter()
+        .map(|(k, v)| (k.to_ascii_lowercase(), v.clone()))
+        .collect();
+    let children = page
+        .children
+        .iter()
+        .filter_map(|c| build_depth(c, ctx, &vars, &modes, 0))
+        .collect();
     let mut props = Map::new();
     props.insert("name".into(), Value::String(page.name.clone()));
     N {

@@ -1,6 +1,5 @@
 //! MCP server over stdio (newline-delimited JSON-RPC 2.0).
 
-use crate::layout;
 use crate::model;
 use crate::render;
 use crate::store::{Page, Project, Store, now_ms};
@@ -120,10 +119,11 @@ fn tools() -> Value {
         },
         {
             "name": "pages",
-            "description": "List, create, rename, delete pages, or set a page background color.",
+            "description": "List, create, rename, delete pages, set a page background color, or set_modes (variable modes for the whole page, e.g. {\"Theme\": \"dark\"}).",
             "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "create", "rename", "delete", "set_background"]},
-                "project": project, "page": page, "name": {"type": "string"}, "background": {"type": "string"}
+                "action": {"type": "string", "enum": ["list", "create", "rename", "delete", "set_background", "set_modes"]},
+                "project": project, "page": page, "name": {"type": "string"}, "background": {"type": "string"},
+                "modes": {"type": "object"}
             }, "required": ["action"]}
         },
         {
@@ -199,19 +199,39 @@ fn tools() -> Value {
             }}
         },
         {
-            "name": "tokens",
-            "description": "Read or merge design tokens. colors {name: color|null} used as \"$name\"; typography {name: {font,size,weight,lineHeight,letterSpacing,color…}|null} used as \"textStyle\":\"name\" (\"default\" applies to all text). Call with no args to read.",
+            "name": "variables",
+            "description": "Figma-like variables. get: list collections, modes and values. set: create/merge a collection {collection, modes?, vars:{name: value | {mode: value} | null}} (values: color, number, string, boolean, or \"$alias\"). delete: a collection, or `names` in it. rename: variable `name` -> `to`, updating every reference. Use in any prop as \"$name\" (\"$color.primary/50\" adds opacity); pick modes per frame with \"modes\": {\"Theme\": \"dark\"}.",
+            "inputSchema": {"type": "object", "properties": {
+                "action": {"type": "string", "enum": ["get", "set", "delete", "rename"]},
+                "project": project,
+                "collection": {"type": "string"},
+                "modes": {"type": "array", "items": {"type": "string"}, "description": "Modes of the collection, first = default (e.g. [\"light\",\"dark\"])"},
+                "vars": {"type": "object"},
+                "names": {"type": "array", "items": {"type": "string"}},
+                "name": {"type": "string"}, "to": {"type": "string"}
+            }, "required": ["action"]}
+        },
+        {
+            "name": "styles",
+            "description": "Read or merge text styles: text {name: {font,size,weight,lineHeight,letterSpacing,color,transform…} | null}, used with \"textStyle\":\"name\" (a style named \"default\" applies to all text). Values may reference variables. Call with no args to read.",
+            "inputSchema": {"type": "object", "properties": {"project": project, "text": {"type": "object"}}}
+        },
+        {
+            "name": "export_tokens",
+            "description": "Export variables + text styles for code: tailwind (v4 CSS @theme, default), tailwind-v3 (tailwind.config.js + tokens.css), css (CSS variables with mode selectors), json (W3C design tokens). Writes the file(s) and returns their content.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
-                "colors": {"type": "object"}, "typography": {"type": "object"}
+                "format": {"type": "string", "enum": ["tailwind", "tailwind-v3", "css", "json"]},
+                "path": {"type": "string", "description": "Output file or folder (default: <data>/exports/)"}
             }}
         },
         {
             "name": "components",
-            "description": "list main components; create = mark node `id` as main component `name`; detach = turn instance `id` into regular editable nodes.",
+            "description": "list main components (variants, props, ids); create = make node `id` a main component `name` (optional `variant` {prop: value} to add it as a variant of that name, optional `props` defaults used inside as \"{prop}\" placeholders); detach = turn instance `id` into regular nodes.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "create", "detach"]},
-                "project": project, "id": {"type": "string"}, "name": {"type": "string"}
+                "project": project, "id": {"type": "string"}, "name": {"type": "string"},
+                "variant": {"type": "object"}, "props": {"type": "object"}
             }, "required": ["action"]}
         },
         {
@@ -247,8 +267,11 @@ fn tools() -> Value {
         },
         {
             "name": "import_figma",
-            "description": "Import a Figma file (all pages, or the page/node in the URL's node-id) into a new editable project via the Figma REST API: auto-layout, text styles, fills, strokes, effects, images and exact vector shapes. Instances are detached. Missing fonts are installed from Google Fonts. The user must have saved a Figma token once with `maquette figma-token`.",
+            "description": "Import a Figma file (all pages, or the page/node in the URL's node-id) into a new editable project via the Figma REST API: auto-layout, components (variants, props, linked instances with overrides), text styles, color/effect styles as variables, fills, strokes, effects, images and exact vector shapes. The Figma file is cached locally (Figma allows only a few API calls per month on Starter plans): pass refresh=true to download it again. Missing fonts are installed from Google Fonts. The user must have saved a Figma token once with `maquette figma-token`.",
             "inputSchema": {"type": "object", "properties": {
+                "refresh": {"type": "boolean", "description": "Download the file again instead of using the local cache"},
+                "detach": {"type": "boolean", "description": "Import instances as plain frames"},
+                "file": {"type": "string", "description": "Import a saved Figma file JSON (GET /v1/files/:key?geometry=paths) instead of calling the API"},
                 "url": {"type": "string", "description": "Figma file or node URL (https://www.figma.com/design/<key>/...?node-id=1-2)"},
                 "name": {"type": "string", "description": "Project name (default: the Figma file name)"},
                 "pages": {"type": "array", "items": {"type": "string"}, "description": "Only these page names/ids (default: all)"}
@@ -336,7 +359,29 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
         "duplicate" => duplicate(store, a),
         "render" => render_tool(store, a),
         "export" => export(store, a),
-        "tokens" => tokens(store, a),
+        "variables" => variables(store, a),
+        // v1 tool name, kept for older prompts: colors -> "Tokens" collection, typography -> text styles.
+        "tokens" => {
+            let mut out = vec![];
+            if let Some(colors) = a.get("colors") {
+                let mut args = a.clone();
+                args.insert("action".into(), "set".into());
+                args.insert("collection".into(), "Tokens".into());
+                args.insert("vars".into(), colors.clone());
+                out.extend(variables(store, &args)?);
+            }
+            if let Some(t) = a.get("typography") {
+                let mut args = a.clone();
+                args.insert("text".into(), t.clone());
+                out.extend(styles(store, &args)?);
+            }
+            if out.is_empty() {
+                out.extend(variables(store, a)?);
+            }
+            Ok(out)
+        }
+        "styles" => styles(store, a),
+        "export_tokens" => export_tokens(store, a),
         "components" => components(store, a),
         "icons" => {
             let q = s(a, "query").unwrap_or("");
@@ -400,6 +445,9 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
                         .collect(),
                     _ => vec![],
                 },
+                refresh: a.get("refresh").and_then(Value::as_bool).unwrap_or(false),
+                detach: a.get("detach").and_then(Value::as_bool).unwrap_or(false),
+                from_file: s(a, "file").map(crate::store::shellexpand),
             };
             let r = crate::figma::import(store, url, &opts)?;
             Ok(vec![Content::Text(format!(
@@ -521,6 +569,7 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .map(str::to_string)
                 .unwrap_or_else(|| format!("Page {}", p.pages.len() + 1));
             p.pages.push(Page {
+                modes: Default::default(),
                 id: id.clone(),
                 name: name.clone(),
                 background: s(a, "background").map(str::to_string),
@@ -541,6 +590,19 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let i = p.page_index(Some(s(a, "page").ok_or("'page' is required")?))?;
             let pg = p.pages.remove(i);
             format!("deleted page {} \"{}\"", pg.id, pg.name)
+        }
+        "set_modes" => {
+            let i = p.page_index(s(a, "page"))?;
+            p.pages[i].modes = a
+                .get("modes")
+                .and_then(Value::as_object)
+                .map(|m| {
+                    m.iter()
+                        .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string())))
+                        .collect()
+                })
+                .unwrap_or_default();
+            format!("page {} modes: {:?}", p.pages[i].id, p.pages[i].modes)
         }
         "set_background" => {
             let i = p.page_index(s(a, "page"))?;
@@ -969,44 +1031,277 @@ fn embed_images(svg: &str) -> String {
     out
 }
 
-fn tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
-    let mut p = load_project(store, a)?;
-    let mut changed = false;
-    if let Some(Value::Object(colors)) = a.get("colors") {
-        for (k, v) in colors {
-            match v {
-                Value::Null => {
-                    p.tokens.colors.remove(k);
-                }
-                Value::String(c) => {
-                    let mut tmp = model::Tokens {
-                        colors: p.tokens.colors.clone(),
-                    };
-                    tmp.colors.insert(k.clone(), c.clone());
-                    model::parse_color(c, &tmp).map_err(|e| format!("token '{k}': {e}"))?;
-                    p.tokens.colors.insert(k.clone(), c.clone());
-                }
-                _ => return Err(format!("color token '{k}' must be a string")),
-            }
-            changed = true;
-        }
+fn variables_summary(p: &Project) -> String {
+    if p.variables.is_empty() {
+        return "no variables yet (variables action=set)".into();
     }
-    if let Some(Value::Object(typo)) = a.get("typography") {
-        for (k, v) in typo {
-            if v.is_null() {
-                p.tokens.typography.remove(k);
+    let vars = crate::vars::Vars::new(&p.variables);
+    let mut out = String::new();
+    for c in &p.variables {
+        out += &format!("{} — modes: {}\n", c.name, c.modes.join(", "));
+        for (name, def) in &c.vars {
+            let values: Vec<String> = c
+                .modes
+                .iter()
+                .map(|m| crate::vars::Vars::raw(def, c, m).to_string())
+                .collect();
+            let shown = if values.windows(2).all(|w| w[0] == w[1]) {
+                values[0].clone()
             } else {
-                p.tokens.typography.insert(k.clone(), v.clone());
-            }
-            changed = true;
+                c.modes
+                    .iter()
+                    .zip(&values)
+                    .map(|(m, v)| format!("{m}: {v}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            out += &format!("  ${name} ({}) = {shown}\n", vars.type_of(name));
         }
     }
-    if changed {
+    out
+}
+
+/// Replace "$old" references (not "$old.more") in every string.
+fn rename_refs(v: &mut Value, old: &str, new: &str) -> usize {
+    match v {
+        Value::String(s) if s.contains(old) => {
+            let needle = format!("${old}");
+            let mut out = String::new();
+            let mut rest = s.as_str();
+            let mut n = 0;
+            while let Some(i) = rest.find(&needle) {
+                let after = &rest[i + needle.len()..];
+                let boundary = after
+                    .chars()
+                    .next()
+                    .map(|c| {
+                        !(c.is_ascii_alphanumeric()
+                            || c == '_'
+                            || c == '-'
+                            || (c == '.'
+                                && after[1..].starts_with(|d: char| d.is_ascii_alphanumeric())))
+                    })
+                    .unwrap_or(true);
+                out.push_str(&rest[..i]);
+                if boundary {
+                    out.push('$');
+                    out.push_str(new);
+                    n += 1;
+                } else {
+                    out.push_str(&needle);
+                }
+                rest = after;
+            }
+            out.push_str(rest);
+            *s = out;
+            n
+        }
+        Value::Array(a) => a.iter_mut().map(|x| rename_refs(x, old, new)).sum(),
+        Value::Object(o) => o.values_mut().map(|x| rename_refs(x, old, new)).sum(),
+        _ => 0,
+    }
+}
+
+fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    let mut p = load_project(store, a)?;
+    match s(a, "action").unwrap_or("get") {
+        "get" => Ok(vec![Content::Text(variables_summary(&p))]),
+        "set" => {
+            let name = s(a, "collection").unwrap_or("Tokens").to_string();
+            let modes: Option<Vec<String>> = a.get("modes").and_then(Value::as_array).map(|m| {
+                m.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            });
+            if p.collection_mut(&name).is_none() {
+                p.variables.push(crate::store::Collection {
+                    name: name.clone(),
+                    modes: modes.clone().unwrap_or_else(|| vec!["default".into()]),
+                    vars: Default::default(),
+                });
+            }
+            let c = p.collection_mut(&name).unwrap();
+            if let Some(m) = modes.filter(|m| !m.is_empty()) {
+                c.modes = m;
+            }
+            let mut warnings = vec![];
+            if let Some(Value::Object(vars)) = a.get("vars") {
+                for (k, v) in vars {
+                    if k.starts_with('$') || k.contains(char::is_whitespace) {
+                        return Err(format!(
+                            "bad variable name '{k}': use letters, digits, '.', '-' or '_'"
+                        ));
+                    }
+                    if v.is_null() {
+                        c.vars.remove(k);
+                        continue;
+                    }
+                    if let Value::Object(o) = v {
+                        let unknown: Vec<&String> = o
+                            .keys()
+                            .filter(|m| {
+                                !c.modes.contains(m)
+                                    && !["value", "values", "type", "scope", "description"]
+                                        .contains(&m.as_str())
+                            })
+                            .collect();
+                        if !unknown.is_empty() {
+                            warnings.push(format!(
+                                "{k}: unknown modes {:?} (collection modes: {})",
+                                unknown,
+                                c.modes.join(", ")
+                            ));
+                        }
+                    }
+                    c.vars.insert(k.clone(), v.clone());
+                }
+            }
+            // Check aliases.
+            let vars = crate::vars::Vars::new(&p.variables);
+            let mut unknown = vec![];
+            for c in &p.variables {
+                for v in c.vars.values() {
+                    vars.unknown_refs(v, &mut unknown);
+                }
+            }
+            for u in unknown {
+                warnings.push(format!("alias to unknown variable '${u}'"));
+            }
+            store.save(&p)?;
+            let mut text = variables_summary(&p);
+            if !warnings.is_empty() {
+                text += &format!("\nWarnings:\n- {}", warnings.join("\n- "));
+            }
+            Ok(vec![Content::Text(text)])
+        }
+        "delete" => {
+            let name = s(a, "collection")
+                .ok_or("'collection' is required")?
+                .to_string();
+            match a.get("names").and_then(Value::as_array) {
+                Some(names) => {
+                    let c = p
+                        .collection_mut(&name)
+                        .ok_or_else(|| format!("collection '{name}' not found"))?;
+                    for n in names.iter().filter_map(Value::as_str) {
+                        c.vars.remove(n);
+                    }
+                }
+                None => {
+                    let before = p.variables.len();
+                    p.variables.retain(|c| !c.name.eq_ignore_ascii_case(&name));
+                    if p.variables.len() == before {
+                        return Err(format!("collection '{name}' not found"));
+                    }
+                }
+            }
+            store.save(&p)?;
+            Ok(vec![Content::Text(variables_summary(&p))])
+        }
+        "rename" => {
+            let old = s(a, "name")
+                .ok_or("'name' is required")?
+                .trim_start_matches('$')
+                .to_string();
+            let new = s(a, "to")
+                .ok_or("'to' is required")?
+                .trim_start_matches('$')
+                .to_string();
+            let mut found = false;
+            for c in p.variables.iter_mut() {
+                if let Some(v) = c.vars.remove(&old) {
+                    c.vars.insert(new.clone(), v);
+                    found = true;
+                }
+            }
+            if !found {
+                return Err(format!("variable '{old}' not found"));
+            }
+            let mut n = 0;
+            for c in p.variables.iter_mut() {
+                for v in c.vars.values_mut() {
+                    n += rename_refs(v, &old, &new);
+                }
+            }
+            for v in p.styles.text.values_mut() {
+                n += rename_refs(v, &old, &new);
+            }
+            for pg in p.pages.iter_mut() {
+                for c in pg.children.iter_mut() {
+                    n += rename_refs(c, &old, &new);
+                }
+            }
+            store.save(&p)?;
+            Ok(vec![Content::Text(format!(
+                "renamed ${old} to ${new} ({n} references updated)"
+            ))])
+        }
+        other => Err(format!("unknown action '{other}'")),
+    }
+}
+
+fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    let mut p = load_project(store, a)?;
+    if let Some(Value::Object(text)) = a.get("text") {
+        for (k, v) in text {
+            if v.is_null() {
+                p.styles.text.remove(k);
+            } else if v.is_object() {
+                p.styles.text.insert(k.clone(), v.clone());
+            } else {
+                return Err(format!("text style '{k}' must be an object"));
+            }
+        }
         store.save(&p)?;
     }
     Ok(vec![Content::Text(
-        serde_json::to_string_pretty(&p.tokens).unwrap_or_default(),
+        serde_json::to_string_pretty(&p.styles).unwrap_or_default(),
     )])
+}
+
+fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    let p = load_project(store, a)?;
+    let format = s(a, "format").unwrap_or("tailwind");
+    let files: Vec<(&str, String)> = match format {
+        "tailwind" | "tailwind-v4" | "tw" => {
+            vec![("theme.css", crate::tokens_export::tailwind_v4(&p))]
+        }
+        "tailwind-v3" | "tw3" => vec![
+            ("tailwind.config.js", crate::tokens_export::tailwind_v3(&p)),
+            ("tokens.css", crate::tokens_export::css(&p)),
+        ],
+        "css" => vec![("tokens.css", crate::tokens_export::css(&p))],
+        "json" | "dtcg" => vec![("tokens.json", crate::tokens_export::dtcg_json(&p))],
+        other => {
+            return Err(format!(
+                "unknown format '{other}' (tailwind, tailwind-v3, css, json)"
+            ));
+        }
+    };
+    let target = s(a, "path").map(crate::store::shellexpand);
+    let mut text = String::new();
+    for (name, content) in &files {
+        let path = match &target {
+            Some(t) if files.len() == 1 && t.extension().is_some() => t.clone(),
+            Some(t) => t.join(name),
+            None => store.root.join("exports").join(format!("{}-{name}", p.id)),
+        };
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&path, content).map_err(|e| e.to_string())?;
+        let shown: String = content.chars().take(6000).collect();
+        text += &format!(
+            "── {} ──\n{shown}{}\n",
+            path.display(),
+            if content.chars().count() > 6000 {
+                "\n… (truncated)"
+            } else {
+                ""
+            }
+        );
+    }
+    Ok(vec![Content::Text(text)])
 }
 
 fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -1014,18 +1309,30 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
     match s(a, "action").unwrap_or("list") {
         "list" => {
             let mut out = String::new();
-            let mut seen = vec![];
-            for (key, v) in p.components() {
-                let name = v.get("component").and_then(Value::as_str).unwrap_or("");
-                if key != name || seen.contains(&key) {
+            for (key, mains) in p.components() {
+                let name = mains[0]
+                    .get("component")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if key != name {
                     continue;
                 }
-                seen.push(key.clone());
-                let id = v.get("id").and_then(Value::as_str).unwrap_or("?");
-                let size = render::bounds(store, &p, id)
-                    .map(|b| format!(" {}×{}", b.2.round(), b.3.round()))
-                    .unwrap_or_default();
-                out += &format!("{name} (id {id}){size}\n");
+                out += &format!("{name}\n");
+                for m in &mains {
+                    let id = m.get("id").and_then(Value::as_str).unwrap_or("?");
+                    let size = render::bounds(store, &p, id)
+                        .map(|b| format!(" {}×{}", b.2.round(), b.3.round()))
+                        .unwrap_or_default();
+                    let variant = m
+                        .get("variant")
+                        .map(|v| format!(" variant {v}"))
+                        .unwrap_or_default();
+                    let props = m
+                        .get("props")
+                        .map(|v| format!(" props {v}"))
+                        .unwrap_or_default();
+                    out += &format!("  id {id}{size}{variant}{props}\n");
+                }
             }
             Ok(vec![Content::Text(if out.is_empty() {
                 "no components".into()
@@ -1039,12 +1346,19 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let node = p
                 .find_mut(id)
                 .ok_or_else(|| format!("node '{id}' not found"))?;
-            node.as_object_mut()
-                .unwrap()
-                .insert("component".into(), Value::String(name.clone()));
+            let o = node.as_object_mut().unwrap();
+            if o.contains_key("of") {
+                return Err(format!("'{id}' is an instance: detach it first"));
+            }
+            o.insert("component".into(), Value::String(name.clone()));
+            for k in ["variant", "props"] {
+                if let Some(v) = a.get(k).filter(|v| v.is_object()) {
+                    o.insert(k.into(), v.clone());
+                }
+            }
             store.save(&p)?;
             Ok(vec![Content::Text(format!(
-                "{id} is now component \"{name}\"; use {{\"of\":\"{name}\"}} to place instances"
+                "{id} is now component \"{name}\"; place instances with {{\"of\":\"{name}\"}}"
             ))])
         }
         "detach" => {
@@ -1057,8 +1371,10 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
             if !raw.contains_key("of") {
                 return Err(format!("'{id}' is not an instance"));
             }
+            let mut warnings = vec![];
             let mut expanded =
-                layout::expand_instance(&raw, id, &ctx).ok_or("component not found")?;
+                crate::components::expand(&raw, id, &ctx.components, &mut |w| warnings.push(w))
+                    .ok_or("component not found")?;
             if let Some(Value::Array(kids)) = expanded.get_mut("children") {
                 for k in kids.iter_mut() {
                     p.assign_ids(k, false);
@@ -1066,7 +1382,7 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
             }
             *p.find_mut(id).unwrap() = expanded;
             store.save(&p)?;
-            report(store, &p, &[id.to_string()], vec![], false, 50)
+            report(store, &p, &[id.to_string()], warnings, false, 50)
         }
         other => Err(format!("unknown action '{other}'")),
     }

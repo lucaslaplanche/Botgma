@@ -824,7 +824,7 @@ pub enum Ty {
 impl Ty {
     pub fn parse(s: &str) -> Option<Ty> {
         Some(match s {
-            "frame" | "component" | "board" | "artboard" => Ty::Frame,
+            "frame" | "component" | "board" | "artboard" | "section" => Ty::Frame,
             "group" => Ty::Group,
             "rect" | "rectangle" => Ty::Rect,
             "ellipse" | "circle" => Ty::Ellipse,
@@ -968,6 +968,16 @@ pub const KNOWN_KEYS: &[&str] = &[
     "sides",
     "points",
     "innerRadius",
+    // components, variables, extra design features
+    "variant",
+    "props",
+    "modes",
+    "cornerSmoothing",
+    "arc",
+    "filter",
+    "grids",
+    "paragraphSpacing",
+    "list",
 ];
 
 pub fn unknown_keys(p: &Props) -> Vec<String> {

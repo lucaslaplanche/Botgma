@@ -127,11 +127,30 @@ pub fn frames(store: &Store, p: &Project, page_idx: usize) -> Vec<Value> {
     let root = layout::page_root(p, page_idx, &ctx);
     let laid = layout::layout_page(&root, &ctx);
     let _ = text::take_missing();
-    laid.children
+    let raw = &p.pages[page_idx].children;
+    let mut out = vec![];
+    for c in laid
+        .children
         .iter()
         .filter(|c| c.n.visible() && c.n.ty == crate::model::Ty::Frame)
-        .map(|c| json!({"id": c.n.id, "name": c.n.name(), "x": c.x, "y": c.y, "w": c.w, "h": c.h}))
-        .collect()
+    {
+        out.push(json!({"id": c.n.id, "name": c.n.name(), "x": c.x, "y": c.y, "w": c.w, "h": c.h}));
+        // Screens inside a section get their own label, like in Figma.
+        let is_section = crate::store::find_in(raw, &c.n.id)
+            .and_then(|v| v.get("type"))
+            .and_then(Value::as_str)
+            == Some("section");
+        if is_section {
+            for k in c
+                .children
+                .iter()
+                .filter(|k| k.n.visible() && k.n.ty == crate::model::Ty::Frame)
+            {
+                out.push(json!({"id": k.n.id, "name": k.n.name(), "x": c.x + k.x, "y": c.y + k.y, "w": k.w, "h": k.h}));
+            }
+        }
+    }
+    out
 }
 
 pub fn png(store: &Store, svg: &str, scale: f32) -> Result<Vec<u8>, String> {
@@ -242,7 +261,16 @@ fn write_node(
         let _ = write!(line, " [component {c}]");
     }
     if let Some(of) = raw_node.and_then(|v| v.get("of")).and_then(Value::as_str) {
-        let _ = write!(line, " [instance of {of}]");
+        let mut extra = String::new();
+        for k in ["variant", "props"] {
+            if let Some(v) = raw_node
+                .and_then(|v| v.get(k))
+                .filter(|v| v.as_object().map(|o| !o.is_empty()).unwrap_or(false))
+            {
+                let _ = write!(extra, " {k} {v}");
+            }
+        }
+        let _ = write!(line, " [instance of {of}{extra}]");
     }
     if n.ty == crate::model::Ty::Text {
         let t = match (n.p.get("text"), n.p.get("spans")) {

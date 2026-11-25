@@ -326,6 +326,7 @@ pub fn layout_text(
     wrap: Option<f32>,
     line_height: LineHeight,
     max_lines: Option<usize>,
+    paragraph_spacing: f32,
 ) -> TextLayout {
     let measurers: Vec<Measurer> = runs.iter().map(|(s, _)| Measurer::new(s)).collect();
     let styles: Vec<RunStyle> = runs.iter().map(|(s, _)| s.clone()).collect();
@@ -422,7 +423,10 @@ pub fn layout_text(
     let mut out = vec![];
     let mut y = 0.0;
     let mut max_w: f32 = 0.0;
-    for (mut runs_in_line, empty_style) in lines {
+    let count = lines.len();
+    for (index, (mut runs_in_line, empty_style)) in lines.into_iter().enumerate() {
+        // A line ended by "\n" closes a paragraph.
+        let ends_paragraph = empty_style != usize::MAX && index + 1 < count;
         if wrap.is_some() {
             trim_trailing(&mut runs_in_line);
         }
@@ -461,6 +465,9 @@ pub fn layout_text(
             baseline,
         });
         y += height;
+        if ends_paragraph {
+            y += paragraph_spacing;
+        }
     }
     TextLayout {
         styles,

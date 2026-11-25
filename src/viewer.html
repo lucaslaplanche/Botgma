@@ -84,6 +84,9 @@
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     color: #6b7280; font-size: 14px; text-align: center; padding: 16px; pointer-events: none;
   }
+  .mq-grid { display: none; }
+  body.show-grids .mq-grid { display: inline; }
+  #grids[aria-pressed="true"] { background: rgba(127, 127, 127, 0.22); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
 </head>
@@ -102,6 +105,8 @@
   <select id="page"></select>
 </div>
 <div id="zoom" class="chip">
+  <button id="grids" aria-pressed="false" title="Grilles de mise en page (G)">#</button>
+  <span class="sep"></span>
   <button id="zoomOut" aria-label="Zoom out">−</button>
   <button id="zoomLabel" title="Tout voir (0) · 100% (1)">100%</button>
   <button id="zoomIn" aria-label="Zoom in">+</button>
@@ -319,6 +324,7 @@
     const step = 80 / cam.z;
     switch (e.key) {
       case "0": fit(data && data.bounds); break;
+      case "g": case "G": toggleGrids(); break;
       case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
       case "+": case "=": zoomAt(1.25, w / 2, h / 2); break;
       case "-": case "_": zoomAt(0.8, w / 2, h / 2); break;
@@ -331,6 +337,14 @@
     e.preventDefault();
   });
 
+  function toggleGrids(force) {
+    const on = typeof force === "boolean" ? force : !document.body.classList.contains("show-grids");
+    document.body.classList.toggle("show-grids", on);
+    $("grids").setAttribute("aria-pressed", String(on));
+    store.set("grids", on);
+  }
+  $("grids").onclick = () => toggleGrids();
+  toggleGrids(store.get("grids") === true);
   $("zoomIn").onclick = () => { const { w, h } = viewSize(); zoomAt(1.25, w / 2, h / 2); };
   $("zoomOut").onclick = () => { const { w, h } = viewSize(); zoomAt(0.8, w / 2, h / 2); };
   $("zoomLabel").onclick = () => fit(data && data.bounds);

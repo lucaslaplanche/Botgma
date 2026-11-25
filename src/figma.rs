@@ -5,15 +5,21 @@
 //! maquette props so the result stays editable. Vector shapes keep Figma's exact geometry
 //! (`geometry=paths`). Instances are imported as regular frames (detached).
 
-use crate::store::{Page, Store};
+use crate::store::{Page, Project, Store};
 use crate::text;
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const API: &str = "https://api.figma.com/v1";
 
 pub struct Options {
     pub name: Option<String>,
+    /// Download the file again instead of using the local cache.
+    pub refresh: bool,
+    /// Import instances as plain frames instead of linked instances.
+    pub detach: bool,
+    /// Import a saved GET /v1/files/:key JSON instead of calling the API.
+    pub from_file: Option<std::path::PathBuf>,
     /// Only import these pages (names or ids). Empty = all pages.
     pub pages: Vec<String>,
 }
@@ -25,6 +31,12 @@ pub struct Report {
     pub images: usize,
     pub fonts_installed: Vec<String>,
     pub warnings: Vec<String>,
+    pub components: usize,
+    pub linked: usize,
+    pub detached: usize,
+    pub variables: usize,
+    pub text_styles: usize,
+    pub cached: bool,
 }
 
 // --- token -----------------------------------------------------------------------------------
@@ -46,10 +58,10 @@ pub fn save_token(store: &Store, token: &str) -> Result<(), String> {
 }
 
 pub fn token(store: &Store) -> Result<String, String> {
-    if let Ok(t) = std::env::var("FIGMA_TOKEN") {
-        if !t.trim().is_empty() {
-            return Ok(t.trim().to_string());
-        }
+    if let Ok(t) = std::env::var("FIGMA_TOKEN")
+        && !t.trim().is_empty()
+    {
+        return Ok(t.trim().to_string());
     }
     std::fs::read_to_string(token_path(store))
         .map(|t| t.trim().to_string())
@@ -73,6 +85,14 @@ fn get_json(url: &str, token: &str) -> Result<Value, String> {
         .call()
         .map_err(|e| format!("Figma API request failed: {e}"))?;
     let status = resp.status().as_u16();
+    let header = |k: &str| {
+        resp.headers()
+            .get(k)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+    };
+    let retry = header("retry-after").and_then(|v| v.parse::<u64>().ok());
+    let tier = header("x-figma-plan-tier");
     let body = resp
         .into_body()
         .with_config()
@@ -89,12 +109,51 @@ fn get_json(url: &str, token: &str) -> Result<Value, String> {
             "Figma file not found (check the URL, and that the token's account can open the file)"
                 .into(),
         ),
-        429 => Err("Figma rate limit reached, try again in a minute".into()),
+        429 => {
+            let wait = retry
+                .map(|s| {
+                    if s > 7200 {
+                        format!("{:.1} days", s as f64 / 86400.0)
+                    } else {
+                        format!("{} min", s.div_ceil(60))
+                    }
+                })
+                .unwrap_or_else(|| "a while".into());
+            Err(format!(
+                "Figma API rate limit reached (plan: {}). Retry in {wait}. Files on Starter plans only allow a few API calls per month (https://developers.figma.com/docs/rest-api/rate-limits/); maquette caches each download, so re-import without refresh=true to reuse it.",
+                tier.unwrap_or_else(|| "unknown".into())
+            ))
+        }
         s => Err(format!(
             "Figma API error {s}: {}",
             body.chars().take(300).collect::<String>()
         )),
     }
+}
+
+/// GET with a local cache: Figma's rate limits are tight, so every response is kept in
+/// <data>/figma-cache and reused unless `refresh` is set.
+fn fetch(
+    store: &Store,
+    token: &str,
+    cache_name: &str,
+    url: &str,
+    refresh: bool,
+) -> Result<(Value, bool), String> {
+    let path = store.root.join("figma-cache").join(format!(
+        "{}.json",
+        cache_name.replace([':', '/', ',', '?', '&', '='], "_")
+    ));
+    if !refresh
+        && let Ok(bytes) = std::fs::read(&path)
+        && let Ok(v) = serde_json::from_slice(&bytes)
+    {
+        return Ok((v, true));
+    }
+    let v = get_json(url, token)?;
+    let _ = std::fs::create_dir_all(path.parent().unwrap());
+    let _ = std::fs::write(&path, serde_json::to_vec(&v).unwrap_or_default());
+    Ok((v, false))
 }
 
 /// (file key, optional node id "1:2") from a Figma URL or a bare key.
@@ -174,19 +233,60 @@ struct Parent {
     /// Absolute position of the maquette parent (fallback when relativeTransform is missing).
     abs: (f64, f64),
     layout: Option<&'static str>,
+    /// Inside a main component (property references become "{prop}" placeholders).
+    in_main: bool,
+    /// Inside an instance (its content comes from its main component).
+    in_instance: bool,
+}
+
+impl Parent {
+    fn child(&self, origin: (f64, f64), abs: (f64, f64), layout: Option<&'static str>) -> Parent {
+        Parent {
+            origin,
+            abs,
+            layout,
+            in_main: self.in_main,
+            in_instance: self.in_instance,
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct CompMeta {
+    name: String,
+    variant: Map<String, Value>,
+    /// Figma property key ("Label#1:2") -> (maquette prop name, type, default value).
+    props: Vec<(String, String, String, Value)>,
+}
+
+struct Site {
+    id: String,
+    comp: String,
+    variant: Map<String, Value>,
+    props: Map<String, Value>,
+    in_main: bool,
+    swap_prop: Option<String>,
 }
 
 struct Conv<'a> {
     store: &'a Store,
     key: String,
     token: String,
+    refresh: bool,
     image_urls: Option<HashMap<String, String>>,
     images: HashMap<String, String>,
-    components: HashMap<String, String>,
-    used_component_names: BTreeSet<String>,
     fonts: BTreeSet<String>,
     warnings: Vec<String>,
     nodes: usize,
+    /// Figma node id -> maquette id.
+    ids: HashMap<String, String>,
+    next_id: u64,
+    comps: HashMap<String, CompMeta>,
+    sites: Vec<Site>,
+    style_meta: HashMap<String, (String, String)>,
+    style_vars: BTreeMap<String, Value>,
+    bound_vars: BTreeMap<String, Value>,
+    text_styles: BTreeMap<String, Value>,
 }
 
 impl Conv<'_> {
@@ -202,7 +302,15 @@ impl Conv<'_> {
         }
         if self.image_urls.is_none() {
             let url = format!("{API}/files/{}/images", self.key);
-            let map = match get_json(&url, &self.token) {
+            let map = match fetch(
+                self.store,
+                &self.token,
+                &format!("{}-images", self.key),
+                &url,
+                self.refresh,
+            )
+            .map(|r| r.0)
+            {
                 Ok(v) => v
                     .get("meta")
                     .and_then(|m| m.get("images"))
@@ -331,6 +439,19 @@ impl Conv<'_> {
         self.nodes += 1;
         let (w, h) = size(n);
         let mut o = Map::new();
+        let fid = n
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let our_id = match self.ids.get(&fid) {
+            Some(id) => id.clone(),
+            None => {
+                self.next_id += 1;
+                format!("n{}", self.next_id)
+            }
+        };
+        o.insert("id".into(), our_id.into());
         if let Some(name) = n.get("name").and_then(Value::as_str) {
             o.insert("name".into(), name.into());
         }
@@ -435,18 +556,195 @@ impl Conv<'_> {
                 }
                 "GROUP" => {
                     o.insert("type".into(), "group".into());
-                    let here = Parent {
-                        origin: (parent.origin.0 + tl.0, parent.origin.1 + tl.1),
-                        abs,
-                        layout: None,
-                    };
+                    let here =
+                        parent.child((parent.origin.0 + tl.0, parent.origin.1 + tl.1), abs, None);
                     o.insert("children".into(), Value::Array(self.children(n, &here)));
                     Value::Object(o)
                 }
                 _ => self.frame(n, o, w, h, tl, abs, parent, ty),
             }
         };
+        let mut value = value;
+        if parent.in_main && !parent.in_instance {
+            self.placeholders(n, &mut value);
+        }
+        self.apply_tokens(n, &mut value);
         Some(value)
+    }
+
+    /// Inside a main component, layers bound to component properties get "{prop}" values.
+    fn placeholders(&mut self, n: &Value, v: &mut Value) {
+        let Some(refs) = n
+            .get("componentPropertyReferences")
+            .and_then(Value::as_object)
+        else {
+            return;
+        };
+        let Some(o) = v.as_object_mut() else { return };
+        for (field, r) in refs {
+            let Some(r) = r.as_str() else { continue };
+            let name = prop_name(r);
+            match field.as_str() {
+                "characters" => {
+                    o.remove("spans");
+                    o.insert("text".into(), format!("{{{name}}}").into());
+                }
+                "visible" => {
+                    o.insert("visible".into(), format!("{{{name}}}").into());
+                }
+                // Instance swap: handled when the nested instance is linked.
+                _ => {}
+            }
+        }
+    }
+
+    /// Link fills, strokes, effects, text styles and bound variables to maquette variables
+    /// and text styles. A token is only used where its value matches (modes are not known).
+    fn apply_tokens(&mut self, n: &Value, v: &mut Value) {
+        let Some(o) = v.as_object_mut() else { return };
+        let styles = n
+            .get("styles")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let is_text = o.get("type").and_then(Value::as_str) == Some("text");
+        let style = |k: &str| {
+            styles
+                .get(k)
+                .or(styles.get(&format!("{k}s")))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        };
+        let color_key = if is_text { "color" } else { "fill" };
+
+        // Fill: named style first, else a bound variable on the first visible fill.
+        if let Some(val) = o.get(color_key).filter(|v| v.is_string()).cloned() {
+            let bound = first_bound_color(n, "fills");
+            let name = match (style("fill"), bound) {
+                (Some(sid), _) => self.style_var(&sid, "color", &val),
+                (None, Some(vid)) => self.bound_var(&vid, "color", &val),
+                _ => None,
+            };
+            if let Some(name) = name {
+                o.insert(color_key.into(), format!("${name}").into());
+            }
+        }
+        if let Some(Value::Object(st)) = o.get_mut("stroke")
+            && let Some(val) = st.get("color").filter(|v| v.is_string()).cloned()
+        {
+            let name = match (style("stroke"), first_bound_color(n, "strokes")) {
+                (Some(sid), _) => self.style_var(&sid, "color", &val),
+                (None, Some(vid)) => self.bound_var(&vid, "color", &val),
+                _ => None,
+            };
+            if let Some(name) = name {
+                st.insert("color".into(), format!("${name}").into());
+            }
+        }
+        if let (Some(sid), Some(Value::Array(shadows))) = (style("effect"), o.get("shadow")) {
+            let css = shadows
+                .iter()
+                .map(shadow_css)
+                .collect::<Vec<_>>()
+                .join(", ");
+            if let Some(name) = self.style_var(&sid, "shadow", &Value::String(css)) {
+                o.insert("shadow".into(), format!("${name}").into());
+            }
+        }
+        // Numbers bound to variables (spacing, radius).
+        if let Some(bv) = n.get("boundVariables").and_then(Value::as_object) {
+            let id_of = |k: &str| {
+                bv.get(k)
+                    .and_then(|b| b.get("id"))
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            };
+            if let (Some(vid), Some(val)) = (id_of("itemSpacing"), o.get("gap").cloned())
+                && let Some(name) = self.bound_var(&vid, "space", &val)
+            {
+                o.insert("gap".into(), format!("${name}").into());
+            }
+            if let (Some(vid), Some(val)) = (
+                id_of("cornerRadius").or(id_of("topLeftRadius")),
+                o.get("radius").cloned(),
+            ) && val.is_number()
+                && let Some(name) = self.bound_var(&vid, "radius", &val)
+            {
+                o.insert("radius".into(), format!("${name}").into());
+            }
+        }
+        if is_text && let Some(sid) = style("text") {
+            self.text_style_ref(&sid, o);
+        }
+    }
+
+    fn style_var(&mut self, sid: &str, cat: &str, val: &Value) -> Option<String> {
+        let (name, _) = self.style_meta.get(sid)?.clone();
+        let var = format!("{cat}.{}", token_name(&name));
+        match self.style_vars.get(&var) {
+            Some(existing) if existing != val => None,
+            Some(_) => Some(var),
+            None => {
+                self.style_vars.insert(var.clone(), val.clone());
+                Some(var)
+            }
+        }
+    }
+
+    fn bound_var(&mut self, vid: &str, cat: &str, val: &Value) -> Option<String> {
+        let id: String = vid
+            .trim_start_matches("VariableID:")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect();
+        let var = format!("{cat}.var-{}", id.trim_matches('-'));
+        match self.bound_vars.get(&var) {
+            Some(existing) if existing != val => None,
+            Some(_) => Some(var),
+            None => {
+                self.bound_vars.insert(var.clone(), val.clone());
+                Some(var)
+            }
+        }
+    }
+
+    /// Move a text node's typography into a named text style.
+    fn text_style_ref(&mut self, sid: &str, o: &mut Map<String, Value>) {
+        let Some((name, _)) = self.style_meta.get(sid).cloned() else {
+            return;
+        };
+        const KEYS: &[&str] = &[
+            "font",
+            "size",
+            "weight",
+            "italic",
+            "letterSpacing",
+            "lineHeight",
+            "transform",
+            "decoration",
+        ];
+        let props: Map<String, Value> = KEYS
+            .iter()
+            .filter_map(|k| o.get(*k).map(|v| (k.to_string(), v.clone())))
+            .collect();
+        let style = self
+            .text_styles
+            .entry(name.clone())
+            .or_insert_with(|| Value::Object(props.clone()));
+        let Some(st) = style.as_object() else { return };
+        // Keep only what differs from the style on the node.
+        for k in KEYS {
+            match (st.get(*k), o.get(*k)) {
+                (Some(a), Some(b)) if a == b => {
+                    o.remove(*k);
+                }
+                (Some(_), None) if *k == "weight" => {
+                    o.insert("weight".into(), 400.into());
+                }
+                _ => {}
+            }
+        }
+        o.insert("textStyle".into(), name.into());
     }
 
     fn children(&mut self, n: &Value, here: &Parent) -> Vec<Value> {
@@ -471,23 +769,44 @@ impl Conv<'_> {
         parent: &Parent,
         ty: &str,
     ) -> Value {
-        o.insert("type".into(), "frame".into());
+        o.insert(
+            "type".into(),
+            if ty == "SECTION" { "section" } else { "frame" }.into(),
+        );
+        let fid = n
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
         match ty {
             "COMPONENT" => {
-                let base = n
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or("Component")
-                    .to_string();
-                let name = self.component_name(&base, n);
-                o.insert("component".into(), name.into());
+                let meta = self.comps.get(&fid).cloned().unwrap_or_else(|| CompMeta {
+                    name: n
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("Component")
+                        .to_string(),
+                    ..Default::default()
+                });
+                o.insert("component".into(), meta.name.clone().into());
+                if !meta.variant.is_empty() {
+                    o.insert("variant".into(), Value::Object(meta.variant.clone()));
+                }
+                if !meta.props.is_empty() {
+                    let defaults: Map<String, Value> = meta
+                        .props
+                        .iter()
+                        .map(|(_, name, _, d)| (name.clone(), d.clone()))
+                        .collect();
+                    o.insert("props".into(), Value::Object(defaults));
+                }
             }
             "INSTANCE" => {
                 let comp = n
                     .get("componentId")
                     .and_then(Value::as_str)
-                    .and_then(|id| self.components.get(id))
-                    .cloned();
+                    .and_then(|id| self.comps.get(id))
+                    .map(|c| c.name.clone());
                 if let Some(c) = comp {
                     o.insert("note".into(), format!("Figma instance of {c}").into());
                 }
@@ -574,11 +893,13 @@ impl Conv<'_> {
             }
         }
         // Children of frames are expressed in the frame's own space.
-        let here = Parent {
-            origin: (0.0, 0.0),
-            abs,
-            layout,
-        };
+        let mut here = parent.child((0.0, 0.0), abs, layout);
+        if ty == "COMPONENT" {
+            here.in_main = true;
+        }
+        if ty == "INSTANCE" {
+            here.in_instance = true;
+        }
         let _ = tl;
         let mut kids = self.children(n, &here);
         if n.get("itemReverseZIndex").and_then(Value::as_bool) == Some(true) {
@@ -587,27 +908,63 @@ impl Conv<'_> {
         if !kids.is_empty() {
             o.insert("children".into(), Value::Array(kids));
         }
+        if ty == "INSTANCE" {
+            self.record_site(n, &o, parent);
+        }
         Value::Object(o)
     }
 
-    fn component_name(&mut self, base: &str, n: &Value) -> String {
-        let set = n
-            .get("componentSetId")
-            .and_then(Value::as_str)
-            .and_then(|id| self.components.get(id))
-            .cloned();
-        let mut name = match set {
-            Some(s) => format!("{s}/{base}"),
-            None => base.to_string(),
+    /// Remember an instance so it can be linked to its main component once every page is
+    /// converted (its main may come later in the file).
+    fn record_site(&mut self, n: &Value, o: &Map<String, Value>, parent: &Parent) {
+        let Some(comp) = n.get("componentId").and_then(Value::as_str) else {
+            return;
         };
-        if self.used_component_names.contains(&name) {
-            name = format!(
-                "{name} ({})",
-                n.get("id").and_then(Value::as_str).unwrap_or("?")
-            );
+        let mut variant = Map::new();
+        let mut props = Map::new();
+        if let Some(cp) = n.get("componentProperties").and_then(Value::as_object) {
+            for (k, p) in cp {
+                let value = p.get("value").cloned().unwrap_or(Value::Null);
+                match p.get("type").and_then(Value::as_str) {
+                    Some("VARIANT") => {
+                        variant.insert(prop_name(k), value);
+                    }
+                    Some("INSTANCE_SWAP") => {
+                        let name = value
+                            .as_str()
+                            .and_then(|id| self.comps.get(id))
+                            .map(|c| c.name.clone());
+                        if let Some(name) = name {
+                            props.insert(prop_name(k), name.into());
+                        }
+                    }
+                    Some("TEXT") | Some("BOOLEAN") => {
+                        props.insert(prop_name(k), value);
+                    }
+                    _ => {}
+                }
+            }
         }
-        self.used_component_names.insert(name.clone());
-        name
+        let swap_prop = (parent.in_main && !parent.in_instance)
+            .then(|| {
+                n.get("componentPropertyReferences")
+                    .and_then(|r| r.get("mainComponent"))
+                    .and_then(Value::as_str)
+                    .map(prop_name)
+            })
+            .flatten();
+        self.sites.push(Site {
+            id: o
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            comp: comp.to_string(),
+            variant,
+            props,
+            in_main: parent.in_main && !parent.in_instance,
+            swap_prop,
+        });
     }
 
     /// w/h from Figma sizing modes. `auto_layout`: the node itself is an auto-layout frame.
@@ -737,10 +1094,10 @@ impl Conv<'_> {
         if let Some(a) = n.get("strokeAlign").and_then(Value::as_str) {
             s.insert("align".into(), a.to_ascii_lowercase().into());
         }
-        if let Some(Value::Array(d)) = n.get("strokeDashes") {
-            if !d.is_empty() {
-                s.insert("dash".into(), Value::Array(d.clone()));
-            }
+        if let Some(Value::Array(d)) = n.get("strokeDashes")
+            && !d.is_empty()
+        {
+            s.insert("dash".into(), Value::Array(d.clone()));
         }
         match n.get("strokeCap").and_then(Value::as_str) {
             Some("ROUND") => {
@@ -906,10 +1263,10 @@ impl Conv<'_> {
         if let Some(v) = num(s, "fontSize") {
             o.insert("size".into(), r2(v));
         }
-        if let Some(v) = num(s, "fontWeight") {
-            if v != 400.0 || !is_base {
-                o.insert("weight".into(), json!(v as i64));
-            }
+        if let Some(v) = num(s, "fontWeight")
+            && (v != 400.0 || !is_base)
+        {
+            o.insert("weight".into(), json!(v as i64));
         }
         if s.get("italic").and_then(Value::as_bool) == Some(true) {
             o.insert("italic".into(), true.into());
@@ -1031,10 +1388,10 @@ impl Conv<'_> {
         } else {
             self.sizing(n, &mut sized, w, h, parent, false);
             // Fixed-width text that grows in height.
-            if n.get("textAutoResize").and_then(Value::as_str) == Some("HEIGHT") {
-                if sized.get("h").map(Value::is_number).unwrap_or(false) {
-                    sized.remove("h");
-                }
+            if n.get("textAutoResize").and_then(Value::as_str) == Some("HEIGHT")
+                && sized.get("h").map(Value::is_number).unwrap_or(false)
+            {
+                sized.remove("h");
             }
         }
         o = sized;
@@ -1062,10 +1419,10 @@ impl Conv<'_> {
                 .map(|(id, text)| {
                     let mut sp = Map::new();
                     sp.insert("text".into(), text.into());
-                    if id != 0 {
-                        if let Some(st) = table.get(id.to_string()) {
-                            self.text_style(st, &mut sp, w, h, false);
-                        }
+                    if id != 0
+                        && let Some(st) = table.get(id.to_string())
+                    {
+                        self.text_style(st, &mut sp, w, h, false);
                     }
                     Value::Object(sp)
                 })
@@ -1076,6 +1433,70 @@ impl Conv<'_> {
         }
         Value::Object(o)
     }
+}
+
+/// "Label#12:3" -> "Label".
+fn prop_name(key: &str) -> String {
+    key.split('#').next().unwrap_or(key).trim().to_string()
+}
+
+/// "Brand/Primary 500" -> "brand.primary-500".
+fn token_name(style: &str) -> String {
+    style
+        .split('/')
+        .map(crate::tokens_export::slug)
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+fn first_bound_color(n: &Value, key: &str) -> Option<String> {
+    let paints = n.get(key)?.as_array()?;
+    let p = paints.iter().find(|p| visible(p))?;
+    p.get("boundVariables")
+        .and_then(|b| b.get("color"))
+        .or_else(|| {
+            n.get("boundVariables")
+                .and_then(|b| b.get(key))
+                .and_then(|a| a.get(0))
+        })
+        .and_then(|b| b.get("id"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+fn shadow_css(s: &Value) -> String {
+    let n = |k: &str| {
+        let x = s.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        if x.fract() == 0.0 {
+            format!("{}", x as i64)
+        } else {
+            format!("{x}")
+        }
+    };
+    let inset = if s.get("inset").and_then(Value::as_bool) == Some(true) {
+        "inset "
+    } else {
+        ""
+    };
+    format!(
+        "{inset}{} {} {} {} {}",
+        n("x"),
+        n("y"),
+        n("blur"),
+        n("spread"),
+        s.get("color")
+            .and_then(Value::as_str)
+            .unwrap_or("#00000040")
+    )
+}
+
+/// "Size=Large, State=Hover" -> {"Size": "Large", "State": "Hover"}.
+fn parse_variant(name: &str) -> Map<String, Value> {
+    name.split(',')
+        .filter_map(|p| p.split_once('='))
+        .map(|(k, v)| (k.trim().to_string(), Value::String(v.trim().to_string())))
+        .collect()
 }
 
 fn has_arc(n: &Value) -> bool {
@@ -1092,18 +1513,38 @@ fn has_arc(n: &Value) -> bool {
 
 // --- entry point -----------------------------------------------------------------------------
 
-pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String> {
-    let token = token(store)?;
-    let (key, node_id) = parse_url(url)?;
-    let (file_name, roots, components): (
-        String,
-        Vec<(String, Option<String>, Vec<Value>)>,
-        Map<String, Value>,
-    ) = match &node_id {
+type Root = (String, Option<String>, Vec<Value>);
+
+struct Fetched {
+    file_name: String,
+    roots: Vec<Root>,
+    components: Map<String, Value>,
+    sets: Map<String, Value>,
+    styles: Map<String, Value>,
+    cached: bool,
+}
+
+fn fetch_file(
+    store: &Store,
+    token: &str,
+    key: &str,
+    node_id: Option<&str>,
+    opts: &Options,
+) -> Result<Fetched, String> {
+    let obj = |v: &Value, k: &str| {
+        v.get(k)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default()
+    };
+    match node_id {
         Some(id) => {
-            let v = get_json(
+            let (v, cached) = fetch(
+                store,
+                token,
+                &format!("{key}-{id}"),
                 &format!("{API}/files/{key}/nodes?ids={id}&geometry=paths"),
-                &token,
+                opts.refresh,
             )?;
             let entry = v
                 .get("nodes")
@@ -1114,19 +1555,7 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
                 .get("document")
                 .cloned()
                 .ok_or_else(|| format!("node {id} not found in the file"))?;
-            let mut comps = entry
-                .get("components")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-            comps.extend(
-                entry
-                    .get("componentSets")
-                    .and_then(Value::as_object)
-                    .cloned()
-                    .unwrap_or_default(),
-            );
-            let name = v
+            let file_name = v
                 .get("name")
                 .and_then(Value::as_str)
                 .unwrap_or("Figma import")
@@ -1136,137 +1565,559 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
                 .and_then(Value::as_str)
                 .unwrap_or("Import")
                 .to_string();
-            if doc.get("type").and_then(Value::as_str) == Some("CANVAS") {
+            let roots = if doc.get("type").and_then(Value::as_str) == Some("CANVAS") {
                 let bg = doc.get("backgroundColor").map(|c| hex(c, 1.0));
-                let kids = doc
-                    .get("children")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                (name, vec![(page_name, bg, kids)], comps)
+                vec![(
+                    page_name,
+                    bg,
+                    doc.get("children")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default(),
+                )]
             } else {
                 // A single node: place it at the origin.
                 let mut d = doc.clone();
                 if let Some(o) = d.as_object_mut() {
                     o.remove("relativeTransform");
-                    if let Some(bb) = o.get("absoluteBoundingBox").cloned() {
-                        let mut b = bb.clone();
+                    if let Some(mut b) = o.get("absoluteBoundingBox").cloned() {
                         b["x"] = json!(0);
                         b["y"] = json!(0);
                         o.insert("absoluteBoundingBox".into(), b);
-                        let _ = bb;
                     }
                 }
-                (name, vec![(page_name, None, vec![d])], comps)
-            }
+                vec![(page_name, None, vec![d])]
+            };
+            Ok(Fetched {
+                file_name,
+                roots,
+                components: obj(&entry, "components"),
+                sets: obj(&entry, "componentSets"),
+                styles: obj(&entry, "styles"),
+                cached,
+            })
         }
         None => {
-            let v = get_json(&format!("{API}/files/{key}?geometry=paths"), &token)?;
-            let mut comps = v
-                .get("components")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-            comps.extend(
-                v.get("componentSets")
-                    .and_then(Value::as_object)
-                    .cloned()
-                    .unwrap_or_default(),
-            );
-            let name = v
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or("Figma import")
-                .to_string();
-            let pages = v
-                .get("document")
-                .and_then(|d| d.get("children"))
+            let (v, cached) = fetch(
+                store,
+                token,
+                key,
+                &format!("{API}/files/{key}?geometry=paths"),
+                opts.refresh,
+            )?;
+            Ok(file_from_value(&v, opts, cached))
+        }
+    }
+}
+
+/// A GET /v1/files/:key response (or a saved copy of it).
+fn file_from_value(v: &Value, opts: &Options, cached: bool) -> Fetched {
+    let obj = |v: &Value, k: &str| {
+        v.get(k)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let file_name = v
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("Figma import")
+        .to_string();
+    let roots = v
+        .get("document")
+        .and_then(|d| d.get("children"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|c| {
+            opts.pages.is_empty()
+                || opts.pages.iter().any(|p| {
+                    Some(p.as_str()) == c.get("id").and_then(Value::as_str)
+                        || c.get("name")
+                            .and_then(Value::as_str)
+                            .map(|n| n.eq_ignore_ascii_case(p))
+                            .unwrap_or(false)
+                })
+        })
+        .map(|c| {
+            let bg = c.get("backgroundColor").map(|col| hex(col, 1.0));
+            let kids = c
+                .get("children")
                 .and_then(Value::as_array)
                 .cloned()
-                .unwrap_or_default()
-                .into_iter()
-                .filter(|c| {
-                    opts.pages.is_empty()
-                        || opts.pages.iter().any(|p| {
-                            Some(p.as_str()) == c.get("id").and_then(Value::as_str)
-                                || c.get("name")
-                                    .and_then(Value::as_str)
-                                    .map(|n| n.eq_ignore_ascii_case(p))
-                                    .unwrap_or(false)
-                        })
-                })
-                .map(|c| {
-                    let bg = c.get("backgroundColor").map(|col| hex(col, 1.0));
-                    let kids = c
-                        .get("children")
-                        .and_then(Value::as_array)
-                        .cloned()
-                        .unwrap_or_default();
-                    (
-                        c.get("name")
-                            .and_then(Value::as_str)
-                            .unwrap_or("Page")
-                            .to_string(),
-                        bg,
-                        kids,
-                    )
-                })
-                .collect();
-            (name, pages, comps)
+                .unwrap_or_default();
+            (
+                c.get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Page")
+                    .to_string(),
+                bg,
+                kids,
+            )
+        })
+        .collect();
+    Fetched {
+        file_name,
+        roots,
+        components: obj(v, "components"),
+        sets: obj(v, "componentSets"),
+        styles: obj(v, "styles"),
+        cached,
+    }
+}
+
+/// First pass: maquette ids for every Figma node, and component names / variants / props.
+fn prepass(conv: &mut Conv, f: &Fetched) {
+    fn walk(
+        n: &Value,
+        conv: &mut Conv,
+        set_nodes: &mut HashMap<String, Value>,
+        comp_nodes: &mut Vec<Value>,
+    ) {
+        if let Some(id) = n.get("id").and_then(Value::as_str) {
+            conv.next_id += 1;
+            conv.ids
+                .insert(id.to_string(), format!("n{}", conv.next_id));
+            match n.get("type").and_then(Value::as_str) {
+                Some("COMPONENT_SET") => {
+                    let mut shallow = n.clone();
+                    if let Some(o) = shallow.as_object_mut() {
+                        o.remove("children");
+                    }
+                    set_nodes.insert(id.to_string(), shallow);
+                }
+                Some("COMPONENT") => {
+                    let mut shallow = n.clone();
+                    if let Some(o) = shallow.as_object_mut() {
+                        o.remove("children");
+                    }
+                    comp_nodes.push(shallow);
+                }
+                _ => {}
+            }
+        }
+        for c in n
+            .get("children")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            walk(c, conv, set_nodes, comp_nodes);
+        }
+    }
+    let mut set_nodes = HashMap::new();
+    let mut comp_nodes = vec![];
+    for (_, _, kids) in &f.roots {
+        for k in kids {
+            walk(k, conv, &mut set_nodes, &mut comp_nodes);
+        }
+    }
+    // Names: a component set gives its name to all its variants; other duplicate names get
+    // the Figma id appended so instances stay unambiguous.
+    let mut used: BTreeMap<String, String> = BTreeMap::new(); // name -> owner (set id or component id)
+    let mut unique = |base: String, owner: &str| -> String {
+        match used.get(&base) {
+            Some(o) if o != owner => {
+                let n = format!("{base} ({owner})");
+                used.insert(n.clone(), owner.to_string());
+                n
+            }
+            _ => {
+                used.insert(base.clone(), owner.to_string());
+                base
+            }
         }
     };
-    if roots.is_empty() {
+    let mut metas = vec![];
+    for c in &comp_nodes {
+        let id = c
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let set_id = f
+            .components
+            .get(&id)
+            .and_then(|m| m.get("componentSetId"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let own_name = c
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("Component")
+            .to_string();
+        let (name, variant, defs) = match set_id
+            .as_ref()
+            .and_then(|s| set_nodes.get(s).map(|n| (s, n)))
+        {
+            Some((sid, set)) => {
+                let set_name = set
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Component")
+                    .to_string();
+                (
+                    unique(set_name, sid),
+                    parse_variant(&own_name),
+                    set.get("componentPropertyDefinitions").cloned(),
+                )
+            }
+            None => (
+                unique(own_name, &id),
+                Map::new(),
+                c.get("componentPropertyDefinitions").cloned(),
+            ),
+        };
+        metas.push((id, name, variant, defs));
+    }
+    for (id, name, variant, defs) in metas {
+        let mut props = vec![];
+        for (key, d) in defs
+            .as_ref()
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            let ty = d
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if ty == "VARIANT" {
+                continue;
+            }
+            props.push((
+                key.clone(),
+                prop_name(key),
+                ty,
+                d.get("defaultValue").cloned().unwrap_or(Value::Null),
+            ));
+        }
+        conv.comps.insert(
+            id,
+            CompMeta {
+                name,
+                variant,
+                props,
+            },
+        );
+    }
+    // Instance-swap defaults are component ids: use component names.
+    let names: HashMap<String, String> = conv
+        .comps
+        .iter()
+        .map(|(k, v)| (k.clone(), v.name.clone()))
+        .collect();
+    for meta in conv.comps.values_mut() {
+        for (_, _, ty, default) in meta.props.iter_mut() {
+            if ty == "INSTANCE_SWAP"
+                && let Some(n) = default.as_str().and_then(|id| names.get(id))
+            {
+                *default = Value::String(n.clone());
+            }
+        }
+    }
+    for (id, s) in &f.styles {
+        let name = s
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or(id)
+            .to_string();
+        let ty = s
+            .get("styleType")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        conv.style_meta.insert(id.clone(), (name, ty));
+    }
+}
+
+fn strip_for_compare(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => Value::Object(
+            o.iter()
+                .filter(|(k, v)| {
+                    !["id", "note"].contains(&k.as_str())
+                        && !(k.as_str() == "visible" && **v == Value::Bool(true))
+                })
+                .map(|(k, v)| (k.clone(), strip_for_compare(v)))
+                .collect(),
+        ),
+        Value::Array(a) => Value::Array(a.iter().map(strip_for_compare).collect()),
+        other => other.clone(),
+    }
+}
+
+/// Overrides turning the expanded main (`e`, one level) into the detached instance (`d`).
+/// Returns false when the difference cannot be expressed with overrides.
+fn diff_into(
+    e_kids: &[Value],
+    d_kids: &[Value],
+    prefix: &str,
+    ov: &mut Map<String, Value>,
+) -> bool {
+    if e_kids.len() != d_kids.len() {
+        return false;
+    }
+    for (e, d) in e_kids.iter().zip(d_kids) {
+        let (Some(eo), Some(dobj)) = (e.as_object(), d.as_object()) else {
+            return false;
+        };
+        let key = eo
+            .get("id")
+            .and_then(Value::as_str)
+            .and_then(|i| i.strip_prefix(prefix))
+            .unwrap_or("")
+            .to_string();
+        if key.is_empty() {
+            return false;
+        }
+        let e_inst = eo.contains_key("of");
+        if e_inst && !dobj.contains_key("of") {
+            return false;
+        }
+        let mut patch = Map::new();
+        for (k, v) in dobj {
+            if k == "children" || k == "id" {
+                continue;
+            }
+            if eo.get(k) != Some(v) {
+                patch.insert(k.clone(), v.clone());
+            }
+        }
+        for (k, v) in eo {
+            let default_visible = k == "visible" && v == &Value::Bool(true);
+            if k != "children" && k != "id" && !dobj.contains_key(k) && !default_visible {
+                patch.insert(k.clone(), Value::Null);
+            }
+        }
+        if !patch.is_empty() {
+            ov.insert(key, Value::Object(patch));
+        }
+        if !e_inst {
+            let empty = vec![];
+            let ek = eo
+                .get("children")
+                .and_then(Value::as_array)
+                .unwrap_or(&empty);
+            let dk = dobj
+                .get("children")
+                .and_then(Value::as_array)
+                .unwrap_or(&empty);
+            if !diff_into(ek, dk, prefix, ov) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Second pass: turn detached instances into linked ones ({"of", "variant", "props",
+/// "overrides"}) when the result renders exactly the same; inner instances first.
+fn link_instances(project: &mut Project, conv: &mut Conv) -> (usize, usize) {
+    let (mut linked, mut detached) = (0, 0);
+    let mut lib = project.components();
+    let sites = std::mem::take(&mut conv.sites);
+    for site in &sites {
+        let Some(meta) = conv.comps.get(&site.comp).cloned() else {
+            detached += 1; // main component not in the imported pages (library or other page)
+            continue;
+        };
+        let Some(node) = project.find(&site.id).cloned() else {
+            continue;
+        };
+        let Some(dobj) = node.as_object() else {
+            continue;
+        };
+        let mut inst = Map::new();
+        for (k, v) in dobj {
+            if !["children", "type", "note"].contains(&k.as_str()) {
+                inst.insert(k.clone(), v.clone());
+            }
+        }
+        inst.insert("of".into(), meta.name.clone().into());
+        if !site.variant.is_empty() {
+            inst.insert("variant".into(), Value::Object(site.variant.clone()));
+        }
+        // Root props the main has but this instance does not (e.g. x/y of a main placed on
+        // the canvas, for an instance inside an auto-layout) must be removed.
+        if let Some(Value::Object(main)) =
+            crate::components::pick(&lib, &meta.name, Some(&site.variant))
+        {
+            for k in main.keys() {
+                if !dobj.contains_key(k)
+                    && ![
+                        "children",
+                        "id",
+                        "component",
+                        "variant",
+                        "props",
+                        "name",
+                        "type",
+                        "note",
+                    ]
+                    .contains(&k.as_str())
+                {
+                    inst.insert(k.clone(), Value::Null);
+                }
+            }
+        }
+        if !site.props.is_empty() {
+            inst.insert("props".into(), Value::Object(site.props.clone()));
+        }
+        let mut sink = |_w: String| {};
+        let Some(expected) = crate::components::expand(&inst, &site.id, &lib, &mut sink) else {
+            detached += 1;
+            continue;
+        };
+        // The expanded root takes the instance's own props; compare the content.
+        let empty = vec![];
+        let ek = expected
+            .get("children")
+            .and_then(Value::as_array)
+            .unwrap_or(&empty);
+        let dk = dobj
+            .get("children")
+            .and_then(Value::as_array)
+            .unwrap_or(&empty);
+        let mut ov = Map::new();
+        let prefix = format!("{}/", site.id);
+        if !diff_into(ek, dk, &prefix, &mut ov) {
+            detached += 1;
+            continue;
+        }
+        if !ov.is_empty() {
+            inst.insert("overrides".into(), Value::Object(ov));
+        }
+        let candidate = Value::Object(inst.clone());
+        let a = strip_for_compare(&crate::components::expand_all(
+            &candidate, &lib, 0, &mut sink,
+        ));
+        let b = strip_for_compare(&crate::components::expand_all(&node, &lib, 0, &mut sink));
+        if a != b {
+            detached += 1;
+            continue;
+        }
+        // Drop root props that just repeat the main component.
+        if let Some(Value::Object(main)) =
+            crate::components::pick(&lib, &meta.name, Some(&site.variant))
+        {
+            inst.retain(|k, v| {
+                ["id", "of", "variant", "props", "overrides", "name"].contains(&k.as_str())
+                    || main.get(k) != Some(v)
+            });
+        }
+        if let Some(prop) = &site.swap_prop {
+            inst.insert("of".into(), format!("{{{prop}}}").into());
+        }
+        if let Some(slot) = project.find_mut(&site.id) {
+            *slot = Value::Object(inst);
+            linked += 1;
+            if site.in_main {
+                lib = project.components();
+            }
+        }
+    }
+    (linked, detached)
+}
+
+pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String> {
+    let (token, key, fetched) = match &opts.from_file {
+        Some(path) => {
+            let bytes =
+                std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            let v: Value =
+                serde_json::from_slice(&bytes).map_err(|e| format!("bad Figma JSON: {e}"))?;
+            // Images still need the API (and a token) when the file has image fills.
+            let key = parse_url(url)
+                .map(|k| k.0)
+                .unwrap_or_else(|_| "local".into());
+            (
+                token(store).unwrap_or_default(),
+                key,
+                file_from_value(&v, opts, true),
+            )
+        }
+        None => {
+            let token = token(store)?;
+            let (key, node_id) = parse_url(url)?;
+            let f = fetch_file(store, &token, &key, node_id.as_deref(), opts)?;
+            (token, key, f)
+        }
+    };
+    if fetched.roots.is_empty() {
         return Err("no page matched".into());
     }
-
     let mut conv = Conv {
         store,
         key: key.clone(),
         token,
+        refresh: opts.refresh,
         image_urls: None,
         images: HashMap::new(),
-        components: components
-            .iter()
-            .filter_map(|(id, c)| {
-                c.get("name")
-                    .and_then(Value::as_str)
-                    .map(|n| (id.clone(), n.to_string()))
-            })
-            .collect(),
-        used_component_names: BTreeSet::new(),
         fonts: BTreeSet::new(),
         warnings: vec![],
         nodes: 0,
+        ids: HashMap::new(),
+        next_id: 0,
+        comps: HashMap::new(),
+        sites: vec![],
+        style_meta: HashMap::new(),
+        style_vars: BTreeMap::new(),
+        bound_vars: BTreeMap::new(),
+        text_styles: BTreeMap::new(),
     };
+    let _ = &fetched.sets;
+    prepass(&mut conv, &fetched);
 
-    let mut project = store.create(opts.name.as_deref().unwrap_or(&file_name))?;
+    let mut project = store.create(opts.name.as_deref().unwrap_or(&fetched.file_name))?;
     project.pages.clear();
     let root_parent = Parent {
         origin: (0.0, 0.0),
         abs: (0.0, 0.0),
         layout: None,
+        in_main: false,
+        in_instance: false,
     };
     let mut page_counts = vec![];
-    for (i, (name, bg, kids)) in roots.iter().enumerate() {
+    for (i, (name, bg, kids)) in fetched.roots.iter().enumerate() {
         let before = conv.nodes;
-        let mut nodes: Vec<Value> = kids
+        let nodes: Vec<Value> = kids
             .iter()
             .filter_map(|k| conv.convert(k, &root_parent))
             .collect();
-        for n in &mut nodes {
-            project.assign_ids(n, false);
-        }
-        let id = format!("p{}", i + 1);
-        project.pages.push(Page {
-            id,
-            name: name.clone(),
-            background: bg.clone(),
-            children: nodes,
-        });
+        let mut page = Page::new(&format!("p{}", i + 1), name);
+        page.background = bg.clone();
+        page.children = nodes;
+        project.pages.push(page);
         page_counts.push((name.clone(), conv.nodes - before));
     }
-    // Page ids p1..pN must not collide with later generated ids.
-    project.next_id = project.next_id.max(roots.len() as u64 + 1);
+    project.next_id = conv.next_id.max(fetched.roots.len() as u64) + 1;
+
+    // Variables and text styles from Figma styles / bound variables.
+    let mut vars_count = 0;
+    for (name, vars) in [
+        ("Figma styles", &conv.style_vars),
+        ("Figma variables", &conv.bound_vars),
+    ] {
+        if !vars.is_empty() {
+            vars_count += vars.len();
+            project.variables.push(crate::store::Collection {
+                name: name.into(),
+                modes: vec!["default".into()],
+                vars: vars.clone(),
+            });
+        }
+    }
+    project.styles.text = conv.text_styles.clone();
+
+    let components = conv.comps.len();
+    let (linked, detached) = if opts.detach {
+        (0, conv.sites.len())
+    } else {
+        link_instances(&mut project, &mut conv)
+    };
 
     // Install missing fonts from Google Fonts so text measures like in Figma.
     let mut installed = vec![];
@@ -1302,15 +2153,31 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         images: conv.images.len(),
         fonts_installed: installed,
         warnings: conv.warnings,
+        components,
+        linked,
+        detached,
+        variables: vars_count,
+        text_styles: project.styles.text.len(),
+        cached: fetched.cached,
     })
 }
 
 pub fn report_text(r: &Report) -> String {
     let mut s = format!(
-        "imported into project {} — {} layers, {} images\npages: {}",
+        "imported into project {} — {} layers, {} images, {} components ({} instances linked, {} detached), {} variables, {} text styles{}\npages: {}",
         r.project,
         r.nodes,
         r.images,
+        r.components,
+        r.linked,
+        r.detached,
+        r.variables,
+        r.text_styles,
+        if r.cached {
+            " (from the local Figma cache)"
+        } else {
+            ""
+        },
         r.pages
             .iter()
             .map(|(n, c)| format!("{n} ({c})"))
@@ -1341,6 +2208,45 @@ mod tests {
         let (k, n) = parse_url("https://www.figma.com/file/ABC123/Name").unwrap();
         assert_eq!(k, "ABC123");
         assert!(n.is_none());
+    }
+
+    #[test]
+    fn linked_instances_render_like_detached() {
+        let dir = std::env::temp_dir().join(format!("maquette-figma-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(dir.clone());
+        crate::text::init(&store.fonts_dir());
+        let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/figma-components.json");
+        let opts = |name: &str, detach: bool| Options {
+            name: Some(name.into()),
+            pages: vec![],
+            refresh: false,
+            detach,
+            from_file: Some(fixture.clone()),
+        };
+        let linked = import(&store, "local", &opts("linked", false)).unwrap();
+        let detached = import(&store, "local", &opts("detached", true)).unwrap();
+        assert_eq!(linked.linked, 4, "{:?}", linked.warnings);
+        assert_eq!(linked.variables, 2);
+        assert_eq!(linked.text_styles, 1);
+        let png = |id: &str, page: usize| {
+            let p = store.load(id).unwrap();
+            let r = crate::render::page(&store, &p, page, crate::svg::Mode::Raster, 0.0, false);
+            crate::render::png(&store, &r.svg, 1.0).unwrap()
+        };
+        for page in 0..2 {
+            assert!(
+                png(&linked.project, page) == png(&detached.project, page),
+                "page {page} differs"
+            );
+        }
+        let p = store.load(&linked.project).unwrap();
+        let submit = p.pages[1].children[0]["children"][0].clone();
+        assert_eq!(submit["of"], "Button");
+        assert_eq!(submit["variant"]["Size"], "lg");
+        assert_eq!(submit["props"]["Label"], "Sign in");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
