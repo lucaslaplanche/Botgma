@@ -40,6 +40,20 @@ pub fn init(fonts_dir: &Path) {
     let mut db = Database::new();
     db.load_system_fonts();
     db.load_fonts_dir(fonts_dir);
+    // LastResort covers every code point with "?" boxes: if it stays, the renderer picks it
+    // as fallback before real fonts such as Apple Color Emoji.
+    let last_resort: Vec<ID> = db
+        .faces()
+        .filter(|f| {
+            f.families
+                .iter()
+                .any(|(n, _)| n.contains("LastResort") || n.contains("Last Resort"))
+        })
+        .map(|f| f.id)
+        .collect();
+    for id in last_resort {
+        db.remove_face(id);
+    }
     db.set_sans_serif_family(DEFAULT_FONT);
     *state().write().unwrap() = Some(FontState {
         db: Arc::new(db),

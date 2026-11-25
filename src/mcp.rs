@@ -246,6 +246,15 @@ fn tools() -> Value {
             }}
         },
         {
+            "name": "import_figma",
+            "description": "Import a Figma file (all pages, or the page/node in the URL's node-id) into a new editable project via the Figma REST API: auto-layout, text styles, fills, strokes, effects, images and exact vector shapes. Instances are detached. Missing fonts are installed from Google Fonts. The user must have saved a Figma token once with `maquette figma-token`.",
+            "inputSchema": {"type": "object", "properties": {
+                "url": {"type": "string", "description": "Figma file or node URL (https://www.figma.com/design/<key>/...?node-id=1-2)"},
+                "name": {"type": "string", "description": "Project name (default: the Figma file name)"},
+                "pages": {"type": "array", "items": {"type": "string"}, "description": "Only these page names/ids (default: all)"}
+            }, "required": ["url"]}
+        },
+        {
             "name": "reference",
             "description": "Full reference of node types and props (same as the server instructions).",
             "inputSchema": {"type": "object", "properties": {}}
@@ -378,6 +387,24 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
                 p.id,
                 p.pages[idx].name,
                 id.map(|i| format!(" / {i}")).unwrap_or_default()
+            ))])
+        }
+        "import_figma" => {
+            let url = s(a, "url").ok_or("'url' is required")?;
+            let opts = crate::figma::Options {
+                name: s(a, "name").map(str::to_string),
+                pages: match a.get("pages") {
+                    Some(Value::Array(p)) => p
+                        .iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect(),
+                    _ => vec![],
+                },
+            };
+            let r = crate::figma::import(store, url, &opts)?;
+            Ok(vec![Content::Text(format!(
+                "{}\nviewer: http://localhost:{port} — use get_tree / render to inspect it",
+                crate::figma::report_text(&r)
             ))])
         }
         "reference" => Ok(vec![Content::Text(REFERENCE.to_string())]),
@@ -1076,24 +1103,39 @@ fn fonts(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
 }
 
-fn download_google_font(store: &Store, family: &str) -> Result<usize, String> {
+pub fn download_google_font(store: &Store, family: &str) -> Result<usize, String> {
     let fam = family.trim().replace(' ', "+");
-    let variants = [
-        format!("{fam}:ital,wght@0,100..900;1,100..900"),
-        format!("{fam}:wght@100..900"),
-        fam.clone(),
-    ];
-    let mut css = None;
-    for v in &variants {
-        let url = format!("https://fonts.googleapis.com/css2?family={v}");
-        if let Ok(resp) = ureq::get(&url).header("User-Agent", "curl/8.0").call()
-            && let Ok(body) = resp.into_body().read_to_string()
-        {
-            css = Some(body);
-            break;
-        }
+    // The CSS API rejects a request if any asked weight is missing, and families cover
+    // different weight ranges: ask for each weight/style separately (in parallel).
+    let variants: Vec<String> = (0..2)
+        .flat_map(|ital| {
+            let fam = fam.clone();
+            (1..=9).map(move |w| format!("{fam}:ital,wght@{ital},{}", w * 100))
+        })
+        .collect();
+    let bodies: Vec<String> = std::thread::scope(|s| {
+        let handles: Vec<_> = variants
+            .iter()
+            .map(|v| {
+                s.spawn(move || {
+                    let url = format!("https://fonts.googleapis.com/css2?family={v}");
+                    ureq::get(&url)
+                        .header("User-Agent", "curl/8.0")
+                        .call()
+                        .ok()
+                        .and_then(|r| r.into_body().read_to_string().ok())
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|h| h.join().ok().flatten())
+            .collect()
+    });
+    if bodies.is_empty() {
+        return Err(format!("Google Fonts has no family '{family}'"));
     }
-    let css = css.ok_or_else(|| format!("Google Fonts has no family '{family}'"))?;
+    let css = bodies.join("\n");
     let mut count = 0;
     for block in css.split("@font-face").skip(1) {
         let get = |key: &str| {

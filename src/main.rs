@@ -1,3 +1,4 @@
+mod figma;
 mod icons;
 mod layout;
 mod mcp;
@@ -17,6 +18,8 @@ Usage:
   maquette mcp                 MCP server on stdio (also starts the viewer if the port is free)
   maquette serve               Viewer only: http://localhost:4747
   maquette render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.svg>]
+  maquette figma-token         Save a Figma personal access token (read from stdin)
+  maquette import-figma <url> [--name <project name>] [--page <page name>]...
 
 Environment:
   MAQUETTE_DATA   data directory (default ~/.maquette)
@@ -68,6 +71,50 @@ fn main() {
                 std::process::exit(1);
             }
         },
+        Some("figma-token") => {
+            eprintln!(
+                "Paste your Figma personal access token (scope file_content:read), then Enter:"
+            );
+            let mut t = String::new();
+            let _ = std::io::stdin().read_line(&mut t);
+            if t.trim().is_empty() {
+                eprintln!("no token given");
+                std::process::exit(1);
+            }
+            match figma::save_token(&store, &t) {
+                Ok(()) => eprintln!("saved to {}", store.root.join("figma-token").display()),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("import-figma") => {
+            let Some(url) = args.get(1) else {
+                eprintln!("usage: maquette import-figma <url> [--name <name>] [--page <page>]...");
+                std::process::exit(1);
+            };
+            let mut opts = figma::Options {
+                name: None,
+                pages: vec![],
+            };
+            let mut i = 2;
+            while i + 1 < args.len() {
+                match args[i].as_str() {
+                    "--name" => opts.name = Some(args[i + 1].clone()),
+                    "--page" => opts.pages.push(args[i + 1].clone()),
+                    _ => {}
+                }
+                i += 2;
+            }
+            match figma::import(&store, url, &opts) {
+                Ok(r) => println!("{}", figma::report_text(&r)),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("render") => {
             if let Err(e) = cli_render(&store, &args[1..]) {
                 eprintln!("error: {e}");

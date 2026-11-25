@@ -18,6 +18,20 @@ claude mcp add --scope user maquette -- ~/.cargo/bin/maquette mcp
 The MCP server also starts the viewer on http://localhost:4747 (if the port is free).
 To open the viewer without Claude running: `maquette serve`.
 
+## Figma import
+
+Import a Figma file (all pages) or one page / frame (URL with `node-id`) as an editable project:
+auto-layout, sizing modes, text styles, paints, strokes, effects, images and exact vector shapes.
+Instances are detached; fonts used by the file are downloaded from Google Fonts.
+
+```sh
+maquette figma-token        # paste a personal access token (scope "File content: read-only")
+maquette import-figma "https://www.figma.com/design/<key>/<name>?node-id=1-2" [--name "My project"]
+```
+
+Claude can do the same with the `import_figma` tool. The token is read from `FIGMA_TOKEN` or
+`~/.maquette/figma-token` (mode 600) and is never passed through MCP.
+
 ## Viewer
 
 | Action | Input |
@@ -38,7 +52,7 @@ images), `fonts/`, `history/` (undo/redo), `exports/`, `trash/`. Port: `MAQUETTE
 
 See [src/reference.md](src/reference.md) — the reference sent to Claude in the MCP instructions.
 Tools: `projects`, `pages`, `get_tree`, `add`, `update`, `delete`, `move`, `duplicate`, `render`,
-`export`, `tokens`, `components`, `icons`, `fonts`, `history`, `show`, `reference`.
+`export`, `tokens`, `components`, `icons`, `fonts`, `history`, `show`, `import_figma`, `reference`.
 
 CLI: `maquette render <project> [--page p] [--id node] [--scale 2] [-o out.png|out.svg]`.
 
@@ -54,5 +68,6 @@ CLI: `maquette render <project> [--page p] [--id node] [--scale 2] [-o out.png|o
 | `src/mcp.rs` | MCP stdio server and tools |
 | `src/server.rs`, `src/viewer.html` | Read-only web viewer with live updates (SSE) |
 | `src/store.rs` | Project files, undo/redo, assets |
+| `src/figma.rs` | Figma REST API import |
 
 Icons: [Lucide](https://lucide.dev) (ISC, see `assets/LUCIDE-LICENSE`).

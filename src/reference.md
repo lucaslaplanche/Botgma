@@ -47,6 +47,9 @@ Types: frame (container; clips content unless `clip:false`), group, rect, ellips
 ## Tokens
 `tokens` colors `{"primary":"#4f46e5","text":"#111827"}` → `"$primary"`; typography `{"h1":{"font":"Inter","size":32,"weight":700,"lineHeight":1.2}}` → `"textStyle":"h1"`. A typography token named `default` applies to every text.
 
+## Figma import
+`import_figma` with a Figma URL imports the whole file (or the page / node in `node-id`) as a new editable project: auto-layout, sizing, text styles and spans, paints, strokes, effects, images and exact vector shapes. Instances become regular frames (with a `note`), main components keep their `component` name. Fonts are installed from Google Fonts. The user saves a Figma token once with `maquette figma-token` (never ask for the token in chat).
+
 ## Tips
 - Build a full screen in one `add` with nested children and auto-layout rather than many small calls; then check it with `render`.
 - `update` takes many patches at once: `[{"id":"n4","fill":"#fff"},{"id":"n9","text":"Hi"}]`; `"children":[…]` replaces children.
