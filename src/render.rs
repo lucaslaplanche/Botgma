@@ -1,0 +1,295 @@
+//! High-level rendering: page/node -> SVG, SVG -> PNG, outlines with computed geometry.
+
+use crate::layout::{self, Ctx, Laid};
+use crate::store::{Project, Store};
+use crate::svg::{self, Emitter, Mode};
+use crate::text;
+use serde_json::{Value, json};
+use std::fmt::Write;
+
+pub const CANVAS_BG: &str = "#e8e9ea";
+
+pub struct Rendered {
+    pub svg: String,
+    /// x, y, w, h in page coordinates.
+    pub bounds: (f32, f32, f32, f32),
+    pub warnings: Vec<String>,
+}
+
+pub fn ctx(store: &Store, p: &Project) -> Ctx {
+    Ctx::new(p, store.assets_dir())
+}
+
+fn finish_warnings(ctx: &Ctx) -> Vec<String> {
+    let mut w = ctx.warnings.borrow().clone();
+    for f in text::take_missing() {
+        w.push(format!(
+            "font '{f}' is not installed (fallback used) — install it with fonts action=add"
+        ));
+    }
+    w
+}
+
+/// Render a whole page. `pad` adds canvas space around the content.
+pub fn page(
+    store: &Store,
+    p: &Project,
+    page_idx: usize,
+    mode: Mode,
+    pad: f32,
+    with_bg: bool,
+) -> Rendered {
+    let ctx = ctx(store, p);
+    let root = layout::page_root(p, page_idx, &ctx);
+    let laid = layout::layout_page(&root, &ctx);
+    let mut e = Emitter::new(&ctx, mode);
+    e.emit(&laid, &laid, 0.0, 0.0);
+    let (x, y, w, h) = layout::page_bounds(&laid);
+    let vb = (
+        x - pad,
+        y - pad,
+        w.max(1.0) + pad * 2.0,
+        h.max(1.0) + pad * 2.0,
+    );
+    let bg = with_bg.then(|| {
+        p.pages[page_idx]
+            .background
+            .clone()
+            .unwrap_or_else(|| CANVAS_BG.to_string())
+    });
+    let svg = svg::document(&e, vb, 1.0, bg.as_deref());
+    Rendered {
+        svg,
+        bounds: vb,
+        warnings: finish_warnings(&ctx),
+    }
+}
+
+/// Render one node (and its subtree), cropped to its box.
+pub fn node(
+    store: &Store,
+    p: &Project,
+    node_id: &str,
+    mode: Mode,
+    background: Option<&str>,
+) -> Result<Rendered, String> {
+    let page_idx = p
+        .page_of(node_id)
+        .ok_or_else(|| format!("node '{node_id}' not found"))?;
+    let ctx = ctx(store, p);
+    let root = layout::page_root(p, page_idx, &ctx);
+    let laid = layout::layout_page(&root, &ctx);
+    let (target, ax, ay, px, py) = find_with_parent(&laid, node_id, 0.0, 0.0).ok_or_else(|| {
+        format!("node '{node_id}' is not rendered (hidden or inside a hidden parent?)")
+    })?;
+    let mut e = Emitter::new(&ctx, mode);
+    e.emit(target, &laid, px, py);
+    // The node is emitted relative to its parent: place it at the parent's absolute position.
+    e.out = format!("<g transform=\"translate({px} {py})\">{}</g>", e.out);
+    let vb = (ax, ay, target.w.max(1.0), target.h.max(1.0));
+    let svg = svg::document(&e, vb, 1.0, background);
+    Ok(Rendered {
+        svg,
+        bounds: vb,
+        warnings: finish_warnings(&ctx),
+    })
+}
+
+/// Find a laid node: returns (node, abs x, abs y, parent abs x, parent abs y).
+fn find_with_parent<'a, 'b>(
+    l: &'b Laid<'a>,
+    id: &str,
+    px: f32,
+    py: f32,
+) -> Option<(&'b Laid<'a>, f32, f32, f32, f32)> {
+    let (ax, ay) = (px + l.x, py + l.y);
+    if l.n.id == id {
+        return Some((l, ax, ay, px, py));
+    }
+    l.children
+        .iter()
+        .find_map(|c| find_with_parent(c, id, ax, ay))
+}
+
+/// Absolute bounds of a node.
+pub fn bounds(store: &Store, p: &Project, node_id: &str) -> Option<(f32, f32, f32, f32)> {
+    let page_idx = p.page_of(node_id)?;
+    let ctx = ctx(store, p);
+    let root = layout::page_root(p, page_idx, &ctx);
+    let laid = layout::layout_page(&root, &ctx);
+    let (l, ax, ay, _, _) = find_with_parent(&laid, node_id, 0.0, 0.0)?;
+    Some((ax, ay, l.w, l.h))
+}
+
+/// Top-level frames of a page (for viewer labels).
+pub fn frames(store: &Store, p: &Project, page_idx: usize) -> Vec<Value> {
+    let ctx = ctx(store, p);
+    let root = layout::page_root(p, page_idx, &ctx);
+    let laid = layout::layout_page(&root, &ctx);
+    let _ = text::take_missing();
+    laid.children
+        .iter()
+        .filter(|c| c.n.visible() && c.n.ty == crate::model::Ty::Frame)
+        .map(|c| json!({"id": c.n.id, "name": c.n.name(), "x": c.x, "y": c.y, "w": c.w, "h": c.h}))
+        .collect()
+}
+
+pub fn png(store: &Store, svg: &str, scale: f32) -> Result<Vec<u8>, String> {
+    let mut opts = resvg::usvg::Options::default();
+    opts.resources_dir = Some(store.assets_dir());
+    opts.font_family = text::DEFAULT_FONT.to_string();
+    opts.fontdb = text::db();
+    let tree =
+        resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))?;
+    let size = tree.size();
+    let w = (size.width() * scale).ceil().max(1.0) as u32;
+    let h = (size.height() * scale).ceil().max(1.0) as u32;
+    if (w as u64) * (h as u64) > 120_000_000 {
+        return Err(format!("image too large ({w}×{h}); lower the scale"));
+    }
+    let mut pix = resvg::tiny_skia::Pixmap::new(w, h).ok_or("cannot allocate image")?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
+        &mut pix.as_mut(),
+    );
+    pix.encode_png().map_err(|e| e.to_string())
+}
+
+// --- outline ---------------------------------------------------------------------------------
+
+fn short(v: &Value, max: usize) -> String {
+    let s = match v {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    };
+    let s = s.replace('\n', "⏎");
+    if s.chars().count() > max {
+        format!("{}…", s.chars().take(max).collect::<String>())
+    } else {
+        s
+    }
+}
+
+/// Indented outline with computed geometry and authored props.
+pub fn outline(
+    store: &Store,
+    p: &Project,
+    page_idx: usize,
+    from: Option<&str>,
+    depth: usize,
+    props: bool,
+) -> Result<String, String> {
+    let ctx = ctx(store, p);
+    let root = layout::page_root(p, page_idx, &ctx);
+    let laid = layout::layout_page(&root, &ctx);
+    let _ = text::take_missing();
+    let mut out = String::new();
+    let raw_children = &p.pages[page_idx].children;
+    match from {
+        Some(id) => {
+            let (l, ax, ay, _, _) = find_with_parent(&laid, id, 0.0, 0.0)
+                .ok_or_else(|| format!("node '{id}' not found"))?;
+            write_node(&mut out, l, ax, ay, 0, depth, props, raw_children);
+        }
+        None => {
+            for c in &laid.children {
+                write_node(&mut out, c, c.x, c.y, 0, depth, props, raw_children);
+            }
+            // Hidden top-level nodes are not laid out; list them too.
+            for v in raw_children {
+                if v.get("visible") == Some(&Value::Bool(false)) {
+                    let _ = writeln!(
+                        out,
+                        "{} (hidden) {}",
+                        v.get("id").and_then(Value::as_str).unwrap_or("?"),
+                        short(v.get("name").unwrap_or(&Value::Null), 40)
+                    );
+                }
+            }
+        }
+    }
+    if out.is_empty() {
+        out = "(empty page)\n".into();
+    }
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_node(
+    out: &mut String,
+    l: &Laid,
+    ax: f32,
+    ay: f32,
+    level: usize,
+    max_depth: usize,
+    props: bool,
+    raw: &[Value],
+) {
+    let n = l.n;
+    let indent = "  ".repeat(level);
+    let raw_node = crate::store::find_in(raw, &n.id);
+    let ty = raw_node
+        .and_then(|v| v.as_object())
+        .map(crate::model::node_type)
+        .unwrap_or_else(|| n.ty.name().to_string());
+    let mut line = format!("{indent}{} {ty}", n.id);
+    if let Some(name) = n.str("name") {
+        let _ = write!(line, " \"{name}\"");
+    }
+    let _ = write!(line, " {}×{} @{},{}", r(l.w), r(l.h), r(ax), r(ay));
+    if let Some(c) = n.str("component") {
+        let _ = write!(line, " [component {c}]");
+    }
+    if let Some(of) = raw_node.and_then(|v| v.get("of")).and_then(Value::as_str) {
+        let _ = write!(line, " [instance of {of}]");
+    }
+    if n.ty == crate::model::Ty::Text {
+        let t = match (n.p.get("text"), n.p.get("spans")) {
+            (Some(t), _) => t.clone(),
+            (None, Some(Value::Array(spans))) => Value::String(
+                spans
+                    .iter()
+                    .map(|s| {
+                        s.as_str()
+                            .or(s.get("text").and_then(Value::as_str))
+                            .unwrap_or("")
+                    })
+                    .collect(),
+            ),
+            _ => Value::String(String::new()),
+        };
+        let _ = write!(line, " \"{}\"", short(&t, 60));
+    }
+    if props && let Some(Value::Object(o)) = raw_node {
+        let mut shown = serde_json::Map::new();
+        for (k, v) in o {
+            if !["id", "type", "name", "children", "text", "component", "of"].contains(&k.as_str())
+            {
+                shown.insert(k.clone(), v.clone());
+            }
+        }
+        if !shown.is_empty() {
+            let _ = write!(line, " {}", short(&Value::Object(shown), 400));
+        }
+    }
+    out.push_str(&line);
+    out.push('\n');
+    let is_instance = raw_node.map(|v| v.get("of").is_some()).unwrap_or(false);
+    if level + 1 < max_depth && !is_instance {
+        for c in &l.children {
+            write_node(out, c, ax + c.x, ay + c.y, level + 1, max_depth, props, raw);
+        }
+    } else if !l.children.is_empty() && !is_instance {
+        let _ = writeln!(out, "{indent}  … {} children", l.children.len());
+    }
+}
+
+fn r(v: f32) -> String {
+    let x = (v * 10.0).round() / 10.0;
+    if x == x.trunc() {
+        format!("{}", x as i64)
+    } else {
+        format!("{x}")
+    }
+}

@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Maquette</title>
+<link rel="stylesheet" href="/fonts.css">
+<style>
+  :root {
+    --chip-bg: rgba(255, 255, 255, 0.92);
+    --chip-fg: #1f2328;
+    --chip-muted: #6b7280;
+    --chip-border: rgba(0, 0, 0, 0.08);
+    --label: #6b7280;
+    --focus: #2563eb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --chip-bg: rgba(32, 33, 36, 0.92);
+      --chip-fg: #f3f4f6;
+      --chip-muted: #9ca3af;
+      --chip-border: rgba(255, 255, 255, 0.1);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    background: #e8e9ea;
+    font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    color: var(--chip-fg);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #stage { position: fixed; inset: 0; cursor: grab; outline: none; }
+  #stage.dragging { cursor: grabbing; }
+  #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  #layer > svg { display: block; overflow: visible; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .label {
+    position: absolute;
+    font-size: 11px;
+    color: var(--label);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transform: translateY(-100%);
+    padding-bottom: 4px;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .label:hover { color: var(--focus); }
+  .chip {
+    position: fixed;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--chip-bg);
+    border: 1px solid var(--chip-border);
+    border-radius: 10px;
+    padding: 4px 6px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  #nav { top: 12px; left: 12px; max-width: calc(100vw - 24px); }
+  #zoom { bottom: 12px; right: 12px; }
+  select, button {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 6px;
+    padding: 4px 6px;
+    cursor: pointer;
+    max-width: 40vw;
+  }
+  select:hover, button:hover { background: rgba(127, 127, 127, 0.14); }
+  select:focus-visible, button:focus-visible, #stage:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .sep { width: 1px; height: 16px; background: var(--chip-border); }
+  #live { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; margin: 0 4px; flex: none; }
+  #live.on { background: #16a34a; }
+  #empty {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    color: #6b7280; font-size: 14px; text-align: center; padding: 16px; pointer-events: none;
+  }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<div id="stage" tabindex="0" aria-label="Canvas: drag to pan, scroll or pinch to zoom">
+  <div id="layer"></div>
+  <div id="labels"></div>
+</div>
+<div id="empty">Aucune maquette pour l'instant.<br>Demande à Claude d'en créer une.</div>
+<div id="nav" class="chip">
+  <span id="live" title="Live"></span>
+  <label class="sr" for="project">Projet</label>
+  <select id="project"></select>
+  <span class="sep"></span>
+  <label class="sr" for="page">Page</label>
+  <select id="page"></select>
+</div>
+<div id="zoom" class="chip">
+  <button id="zoomOut" aria-label="Zoom out">−</button>
+  <button id="zoomLabel" title="Tout voir (0) · 100% (1)">100%</button>
+  <button id="zoomIn" aria-label="Zoom in">+</button>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
+  const projectSel = $("project"), pageSel = $("page");
+  let projects = [];
+  let current = { project: null, page: null };
+  let data = null; // last /api/page payload
+  // Camera: screen = (world - cam.x) * cam.z
+  let cam = { x: 0, y: 0, z: 1 };
+  let committed = { x: 0, y: 0, z: 1 }; // camera the SVG viewBox was last rendered with
+  let svgEl = null;
+  let commitTimer = null;
+
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+
+  // Page backgrounds are any CSS color: let the browser parse it, then check luminance.
+  function isDark(color) {
+    const probe = document.createElement("div");
+    probe.style.color = color;
+    document.body.appendChild(probe);
+    const m = getComputedStyle(probe).color.match(/[\d.]+/g) || [255, 255, 255];
+    probe.remove();
+    const [r, g, b] = m.map(Number);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
+  }
+
+  function viewSize() { return { w: stage.clientWidth, h: stage.clientHeight }; }
+
+  // Fast path while interacting: CSS transform relative to the committed viewBox.
+  function apply() {
+    if (!svgEl) return;
+    const k = cam.z / committed.z;
+    const tx = (committed.x - cam.x) * cam.z;
+    const ty = (committed.y - cam.y) * cam.z;
+    layer.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    $("zoomLabel").textContent = Math.round(cam.z * 100) + "%";
+    placeLabels();
+    clearTimeout(commitTimer);
+    commitTimer = setTimeout(commit, 120);
+    if (current.project) store.set("cam:" + current.project + ":" + current.page, cam);
+  }
+
+  // Crisp re-render at the current zoom.
+  function commit() {
+    if (!svgEl) return;
+    const { w, h } = viewSize();
+    svgEl.setAttribute("width", w);
+    svgEl.setAttribute("height", h);
+    svgEl.setAttribute("viewBox", `${cam.x} ${cam.y} ${w / cam.z} ${h / cam.z}`);
+    committed = { ...cam };
+    layer.style.transform = "none";
+  }
+
+  function placeLabels() {
+    if (!data) return;
+    const items = labelsEl.children;
+    data.frames.forEach((f, i) => {
+      const el = items[i];
+      if (!el) return;
+      const x = (f.x - cam.x) * cam.z, y = (f.y - cam.y) * cam.z;
+      el.style.left = x + "px";
+      el.style.top = y + "px";
+      el.style.maxWidth = Math.max(f.w * cam.z, 40) + "px";
+    });
+  }
+
+  function fit(b, pad = 48) {
+    const { w, h } = viewSize();
+    if (!b || b[2] <= 0 || b[3] <= 0) { cam = { x: -w / 2, y: -h / 2, z: 1 }; apply(); return; }
+    const z = Math.min((w - pad * 2) / b[2], (h - pad * 2) / b[3], 4);
+    cam = { z, x: b[0] + b[2] / 2 - w / 2 / z, y: b[1] + b[3] / 2 - h / 2 / z };
+    apply();
+  }
+
+  function zoomAt(factor, sx, sy) {
+    const z = Math.min(Math.max(cam.z * factor, 0.02), 64);
+    const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
+    cam = { z, x: wx - sx / z, y: wy - sy / z };
+    apply();
+  }
+
+  async function loadProjects() {
+    const r = await fetch("/api/projects");
+    const j = await r.json();
+    projects = j.projects || [];
+    return j.state || {};
+  }
+
+  function fillSelects() {
+    projectSel.innerHTML = "";
+    for (const p of projects) projectSel.add(new Option(p.name, p.id, false, p.id === current.project));
+    const proj = projects.find((p) => p.id === current.project);
+    pageSel.innerHTML = "";
+    for (const pg of proj ? proj.pages : []) pageSel.add(new Option(pg.name, pg.id, false, pg.id === current.page));
+    pageSel.parentElement.querySelector(".sep").style.display = proj && proj.pages.length > 1 ? "" : "none";
+    pageSel.style.display = proj && proj.pages.length > 1 ? "" : "none";
+  }
+
+  async function loadPage({ keepCamera } = {}) {
+    $("empty").style.display = projects.length ? "none" : "flex";
+    if (!current.project) { layer.innerHTML = ""; labelsEl.innerHTML = ""; data = null; return; }
+    const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "");
+    const r = await fetch(url);
+    if (!r.ok) return;
+    const first = !data || data.project !== current.project || data.page !== current.page;
+    data = await r.json();
+    current.page = data.page;
+    document.body.style.background = data.background;
+    document.documentElement.style.setProperty("--label", isDark(data.background) ? "#a1a1aa" : "#6b7280");
+    layer.innerHTML = data.svg;
+    svgEl = layer.querySelector("svg");
+    labelsEl.innerHTML = "";
+    for (const f of data.frames) {
+      const el = document.createElement("div");
+      el.className = "label";
+      el.textContent = f.name || f.id;
+      el.addEventListener("click", () => fit([f.x, f.y, f.w, f.h]));
+      labelsEl.appendChild(el);
+    }
+    if (data.empty) $("empty").style.display = "flex";
+    fillSelects();
+    location.hash = encodeURIComponent(current.project) + "/" + encodeURIComponent(current.page);
+    if (first && !keepCamera) {
+      const saved = store.get("cam:" + current.project + ":" + current.page);
+      if (saved && typeof saved.z === "number") { cam = saved; apply(); } else fit(data.bounds);
+    }
+    commit();
+    placeLabels();
+  }
+
+  async function select(project, page, opts) {
+    current = { project, page: page || null };
+    await loadPage(opts);
+  }
+
+  // --- input ---------------------------------------------------------------------------
+  let drag = null;
+  const pointers = new Map();
+  stage.addEventListener("pointerdown", (e) => {
+    stage.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) { drag = { x: e.clientX, y: e.clientY }; stage.classList.add("dragging"); }
+  });
+  stage.addEventListener("pointermove", (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const before = Math.hypot(a.x - b.x, a.y - b.y);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const [c, d] = [...pointers.values()];
+      const after = Math.hypot(c.x - d.x, c.y - d.y);
+      const mx = (c.x + d.x) / 2, my = (c.y + d.y) / 2;
+      if (before > 0) zoomAt(after / before, mx, my);
+      cam.x -= (e.clientX - prev.x) / 2 / cam.z;
+      cam.y -= (e.clientY - prev.y) / 2 / cam.z;
+      apply();
+      return;
+    }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (drag) {
+      cam.x -= (e.clientX - drag.x) / cam.z;
+      cam.y -= (e.clientY - drag.y) / cam.z;
+      drag = { x: e.clientX, y: e.clientY };
+      apply();
+    }
+  });
+  const end = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) { drag = null; stage.classList.remove("dragging"); }
+    else { const [p] = [...pointers.values()]; drag = { ...p }; }
+  };
+  stage.addEventListener("pointerup", end);
+  stage.addEventListener("pointercancel", end);
+
+  stage.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    const dx = e.deltaX * unit, dy = e.deltaY * unit;
+    // Pinch on trackpads arrives as ctrl+wheel. A classic mouse wheel (no horizontal delta,
+    // big steps) zooms too, like most design tools.
+    const mouseWheel = e.deltaMode !== 0 || (dx === 0 && Math.abs(dy) >= 50 && Number.isInteger(dy));
+    if (e.ctrlKey || e.metaKey || mouseWheel) {
+      zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.002)), e.clientX, e.clientY);
+    } else {
+      cam.x += dx / cam.z;
+      cam.y += dy / cam.z;
+      apply();
+    }
+  }, { passive: false });
+
+  // Safari trackpad pinch.
+  let gestureZ = 1;
+  window.addEventListener("gesturestart", (e) => { e.preventDefault(); gestureZ = 1; });
+  window.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomAt(e.scale / gestureZ, e.clientX, e.clientY); gestureZ = e.scale; });
+  window.addEventListener("gestureend", (e) => e.preventDefault());
+
+  stage.addEventListener("dblclick", (e) => {
+    const wx = cam.x + e.clientX / cam.z, wy = cam.y + e.clientY / cam.z;
+    const f = data && data.frames.find((f) => wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h);
+    fit(f ? [f.x, f.y, f.w, f.h] : data && data.bounds);
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "SELECT") return;
+    const { w, h } = viewSize();
+    const step = 80 / cam.z;
+    switch (e.key) {
+      case "0": fit(data && data.bounds); break;
+      case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
+      case "+": case "=": zoomAt(1.25, w / 2, h / 2); break;
+      case "-": case "_": zoomAt(0.8, w / 2, h / 2); break;
+      case "ArrowLeft": cam.x -= step; apply(); break;
+      case "ArrowRight": cam.x += step; apply(); break;
+      case "ArrowUp": cam.y -= step; apply(); break;
+      case "ArrowDown": cam.y += step; apply(); break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+
+  $("zoomIn").onclick = () => { const { w, h } = viewSize(); zoomAt(1.25, w / 2, h / 2); };
+  $("zoomOut").onclick = () => { const { w, h } = viewSize(); zoomAt(0.8, w / 2, h / 2); };
+  $("zoomLabel").onclick = () => fit(data && data.bounds);
+  projectSel.onchange = () => select(projectSel.value, null);
+  pageSel.onchange = () => select(current.project, pageSel.value);
+  window.addEventListener("resize", () => { apply(); commit(); });
+
+  // --- live updates ----------------------------------------------------------------------
+  function connect() {
+    const es = new EventSource("/api/events");
+    es.onopen = () => $("live").classList.add("on");
+    es.onerror = () => $("live").classList.remove("on");
+    es.addEventListener("change", async (e) => {
+      const d = JSON.parse(e.data);
+      await loadProjects();
+      if (!projects.find((p) => p.id === current.project)) {
+        current = { project: projects[0] ? projects[0].id : null, page: null };
+        return loadPage();
+      }
+      if (d.project === current.project) {
+        if (d.page && d.page !== current.page) return select(d.project, d.page);
+        return loadPage({ keepCamera: true });
+      }
+      // Another project changed: follow it (Claude is working there).
+      return select(d.project, d.page);
+    });
+    es.addEventListener("show", async (e) => {
+      const d = JSON.parse(e.data);
+      await loadProjects();
+      if (d.project !== current.project || d.page !== current.page) await select(d.project, d.page, { keepCamera: !!d.bounds });
+      if (d.bounds) fit(d.bounds, 64); else if (data) fit(data.bounds);
+    });
+  }
+
+  (async () => {
+    const state = await loadProjects();
+    const [hp, hpg] = location.hash.slice(1).split("/").map(decodeURIComponent);
+    const project = projects.find((p) => p.id === hp) ? hp : state.project && projects.find((p) => p.id === state.project) ? state.project : projects[0] && projects[0].id;
+    await select(project || null, project === hp ? hpg : state.page);
+    stage.focus();
+    connect();
+  })();
+})();
+</script>
+</body>
+</html>

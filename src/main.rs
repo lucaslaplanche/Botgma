@@ -1,3 +1,109 @@
+mod icons;
+mod layout;
+mod mcp;
+mod model;
+mod render;
+mod server;
+mod store;
+mod svg;
+mod text;
+
+use std::path::PathBuf;
+use store::Store;
+
+const HELP: &str = "maquette — lightweight local mockup tool driven by Claude through MCP
+
+Usage:
+  maquette mcp                 MCP server on stdio (also starts the viewer if the port is free)
+  maquette serve               Viewer only: http://localhost:4747
+  maquette render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.svg>]
+
+Environment:
+  MAQUETTE_DATA   data directory (default ~/.maquette)
+  MAQUETTE_PORT   viewer port (default 4747)";
+
+fn data_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("MAQUETTE_DATA") {
+        return PathBuf::from(d);
+    }
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    home.join(".maquette")
+}
+
+fn port() -> u16 {
+    std::env::var("MAQUETTE_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(4747)
+}
+
 fn main() {
-    println!("Hello, world!");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let store = Store::open(data_dir());
+    text::init(&store.fonts_dir());
+    match args.first().map(String::as_str) {
+        Some("mcp") => {
+            if let Some(listener) = server::bind(port()) {
+                let s = store.clone();
+                std::thread::spawn(move || server::serve(s, listener));
+            }
+            mcp::run(store, port());
+        }
+        Some("serve") => match server::bind(port()) {
+            Some(listener) => {
+                eprintln!(
+                    "maquette viewer: http://localhost:{} (data: {})",
+                    port(),
+                    store.root.display()
+                );
+                server::serve(store, listener);
+            }
+            None => {
+                eprintln!(
+                    "port {} is already in use (a viewer is probably already running)",
+                    port()
+                );
+                std::process::exit(1);
+            }
+        },
+        Some("render") => {
+            if let Err(e) = cli_render(&store, &args[1..]) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
+        _ => println!("{HELP}"),
+    }
+}
+
+fn cli_render(store: &Store, args: &[String]) -> Result<(), String> {
+    let project = args.first().ok_or("project required")?;
+    let opt = |name: &str| {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
+    let p = store.load(project)?;
+    let r = match opt("--id") {
+        Some(id) => render::node(store, &p, &id, svg::Mode::Raster, None)?,
+        None => {
+            let idx = p.page_index(opt("--page").as_deref())?;
+            render::page(store, &p, idx, svg::Mode::Raster, 40.0, true)
+        }
+    };
+    for w in &r.warnings {
+        eprintln!("warning: {w}");
+    }
+    let out = opt("-o").unwrap_or_else(|| format!("{}.png", p.id));
+    if out.ends_with(".svg") {
+        std::fs::write(&out, &r.svg).map_err(|e| e.to_string())?;
+    } else {
+        let scale = opt("--scale").and_then(|s| s.parse().ok()).unwrap_or(2.0);
+        std::fs::write(&out, render::png(store, &r.svg, scale)?).map_err(|e| e.to_string())?;
+    }
+    println!("{out}");
+    Ok(())
 }
