@@ -84,6 +84,40 @@
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     color: #6b7280; font-size: 14px; text-align: center; padding: 16px; pointer-events: none;
   }
+  #picker-btn { font-weight: 600; display: flex; align-items: center; gap: 6px; max-width: 46vw; }
+  #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #picker {
+    position: fixed; top: 56px; left: 12px; width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 80px);
+    overflow: auto; display: none; padding: 12px; background: var(--chip-bg); color: var(--chip-fg);
+    border: 1px solid var(--chip-border); border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); z-index: 10;
+  }
+  #picker.open { display: block; }
+  #picker header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 2px 4px 10px; }
+  #picker h2 { font-size: 14px; margin: 0; }
+  #picker .hint { color: var(--chip-muted); font-size: 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .card {
+    display: flex; flex-direction: column; text-align: left; padding: 0; border-radius: 10px; overflow: hidden;
+    border: 1px solid var(--chip-border); background: transparent; max-width: none; cursor: pointer;
+  }
+  .card:hover { background: rgba(127, 127, 127, 0.08); }
+  .card[aria-current="true"] { outline: 2px solid var(--focus); outline-offset: -1px; }
+  .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e8e9ea; display: block; }
+  .card .meta { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .card .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .sub { color: var(--chip-muted); font-size: 12px; }
+  #drop {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20;
+    background: rgba(37, 99, 235, 0.12); border: 3px dashed var(--focus); color: #1e3a8a; font-size: 18px; font-weight: 600;
+  }
+  #drop.on { display: flex; }
+  #toast {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); display: none; z-index: 30;
+    background: var(--chip-bg); color: var(--chip-fg); border: 1px solid var(--chip-border); border-radius: 10px;
+    padding: 8px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15); max-width: calc(100vw - 24px);
+  }
+  #toast.on { display: block; }
   .mq-grid { display: none; }
   body.show-grids .mq-grid { display: inline; }
   #grids[aria-pressed="true"] { background: rgba(127, 127, 127, 0.22); }
@@ -95,15 +129,20 @@
   <div id="layer"></div>
   <div id="labels"></div>
 </div>
-<div id="empty">Aucune maquette pour l'instant.<br>Demande à Claude d'en créer une.</div>
+<div id="empty">Aucune maquette pour l'instant.<br>Demande à Claude d'en créer une, ou dépose un fichier .fig ici.</div>
 <div id="nav" class="chip">
   <span id="live" title="Live"></span>
-  <label class="sr" for="project">Projet</label>
-  <select id="project"></select>
+  <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choisir une maquette (M)"><span id="picker-name">Maquettes</span> ▾</button>
   <span class="sep"></span>
   <label class="sr" for="page">Page</label>
   <select id="page"></select>
 </div>
+<div id="picker" role="dialog" aria-label="Maquettes">
+  <header><h2>Maquettes</h2><span class="hint" id="picker-hint"></span></header>
+  <div class="cards" id="cards"></div>
+</div>
+<div id="drop" aria-hidden="true">Dépose un fichier .fig pour l'importer</div>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="zoom" class="chip">
   <button id="grids" aria-pressed="false" title="Grilles de mise en page (G)">#</button>
   <span class="sep"></span>
@@ -115,7 +154,8 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
-  const projectSel = $("project"), pageSel = $("page");
+  const pageSel = $("page");
+  let workspace = "";
   let projects = [];
   let current = { project: null, page: null };
   let data = null; // last /api/page payload
@@ -200,12 +240,13 @@
     const r = await fetch("/api/projects");
     const j = await r.json();
     projects = j.projects || [];
+    workspace = j.workspace || "";
     return j.state || {};
   }
 
   function fillSelects() {
-    projectSel.innerHTML = "";
-    for (const p of projects) projectSel.add(new Option(p.name, p.id, false, p.id === current.project));
+    const cur = projects.find((p) => p.id === current.project);
+    $("picker-name").textContent = cur ? cur.name : "Maquettes";
     const proj = projects.find((p) => p.id === current.project);
     pageSel.innerHTML = "";
     for (const pg of proj ? proj.pages : []) pageSel.add(new Option(pg.name, pg.id, false, pg.id === current.page));
@@ -320,10 +361,13 @@
 
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "SELECT") return;
+    if (e.target.closest && e.target.closest("#picker") && e.key !== "Escape") return;
     const { w, h } = viewSize();
     const step = 80 / cam.z;
     switch (e.key) {
       case "0": fit(data && data.bounds); break;
+      case "m": case "M": openPicker(); break;
+      case "Escape": openPicker(false); break;
       case "g": case "G": toggleGrids(); break;
       case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
       case "+": case "=": zoomAt(1.25, w / 2, h / 2); break;
@@ -348,7 +392,86 @@
   $("zoomIn").onclick = () => { const { w, h } = viewSize(); zoomAt(1.25, w / 2, h / 2); };
   $("zoomOut").onclick = () => { const { w, h } = viewSize(); zoomAt(0.8, w / 2, h / 2); };
   $("zoomLabel").onclick = () => fit(data && data.bounds);
-  projectSel.onchange = () => select(projectSel.value, null);
+  // --- maquette picker ---------------------------------------------------------------------
+  function ago(ms) {
+    const s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 60) return "à l'instant";
+    if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
+    if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
+    return new Date(ms).toLocaleDateString("fr-FR");
+  }
+  function renderCards() {
+    const cards = $("cards");
+    cards.innerHTML = "";
+    $("picker-hint").textContent = workspace ? `${projects.length} maquette(s) · ${workspace}` : "";
+    for (const p of projects) {
+      const b = document.createElement("button");
+      b.className = "card";
+      b.setAttribute("aria-current", String(p.id === current.project));
+      const img = document.createElement("img");
+      img.alt = "";
+      img.loading = "lazy";
+      img.src = `/api/thumb?project=${encodeURIComponent(p.id)}&v=${p.updated}`;
+      const meta = document.createElement("span");
+      meta.className = "meta";
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = p.name;
+      const sub = document.createElement("span");
+      sub.className = "sub";
+      sub.textContent = `${p.pages.length} page${p.pages.length > 1 ? "s" : ""} · ${p.components} composant${p.components > 1 ? "s" : ""} · ${ago(p.updated)}`;
+      meta.append(name, sub);
+      b.append(img, meta);
+      b.onclick = () => { openPicker(false); select(p.id, null); };
+      cards.appendChild(b);
+    }
+  }
+  function openPicker(open) {
+    const el = $("picker");
+    const on = typeof open === "boolean" ? open : !el.classList.contains("open");
+    el.classList.toggle("open", on);
+    $("picker-btn").setAttribute("aria-expanded", String(on));
+    if (on) {
+      renderCards();
+      const first = el.querySelector(".card[aria-current=true]") || el.querySelector(".card");
+      if (first) first.focus();
+    }
+  }
+  $("picker-btn").onclick = () => openPicker();
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest("#picker") && !e.target.closest("#picker-btn")) openPicker(false);
+  });
+
+  // --- drop a .fig to import it ---------------------------------------------------------------
+  function toast(msg, ms = 4000) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("on");
+    clearTimeout(toast.timer);
+    if (ms) toast.timer = setTimeout(() => t.classList.remove("on"), ms);
+  }
+  let dragDepth = 0;
+  window.addEventListener("dragenter", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { dragDepth++; $("drop").classList.add("on"); e.preventDefault(); } });
+  window.addEventListener("dragover", (e) => e.preventDefault());
+  window.addEventListener("dragleave", () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $("drop").classList.remove("on"); });
+  window.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    $("drop").classList.remove("on");
+    const file = [...(e.dataTransfer ? e.dataTransfer.files : [])].find((f) => /\.(fig|json)$/i.test(f.name));
+    if (!file) { toast("Dépose un fichier .fig (Figma › Fichier › Enregistrer une copie locale)."); return; }
+    toast(`Import de ${file.name}…`, 0);
+    try {
+      const r = await fetch("/api/import", { method: "POST", headers: { "x-filename": encodeURIComponent(file.name) }, body: file });
+      if (!r.ok) throw new Error(await r.text());
+      const j = await r.json();
+      await loadProjects();
+      await select(j.project, null);
+      toast(`${file.name} importé.`);
+    } catch (err) {
+      toast(`Import impossible : ${err.message}`, 8000);
+    }
+  });
   pageSel.onchange = () => select(current.project, pageSel.value);
   window.addEventListener("resize", () => { apply(); commit(); });
 

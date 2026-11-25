@@ -17,7 +17,7 @@ pub struct Rendered {
 }
 
 pub fn ctx(store: &Store, p: &Project) -> Ctx {
-    Ctx::new(p, store.assets_dir())
+    Ctx::new(p, store.project_assets(&p.id))
 }
 
 fn finish_warnings(ctx: &Ctx) -> Vec<String> {
@@ -153,9 +153,8 @@ pub fn frames(store: &Store, p: &Project, page_idx: usize) -> Vec<Value> {
     out
 }
 
-pub fn png(store: &Store, svg: &str, scale: f32) -> Result<Vec<u8>, String> {
+pub fn png(_store: &Store, svg: &str, scale: f32) -> Result<Vec<u8>, String> {
     let mut opts = resvg::usvg::Options::default();
-    opts.resources_dir = Some(store.assets_dir());
     opts.font_family = text::DEFAULT_FONT.to_string();
     opts.fontdb = text::db();
     let tree =

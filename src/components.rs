@@ -223,6 +223,8 @@ fn merge_into(target: &mut Value, val: &Value) {
     let Some(t) = target.as_object_mut() else {
         return;
     };
+    // On an instance, null must stay so the prop is removed from its main component.
+    let is_instance = t.contains_key("of");
     match val {
         Value::Object(props) => {
             for (k, v) in props {
@@ -236,7 +238,7 @@ fn merge_into(target: &mut Value, val: &Value) {
                             old.insert(kk.clone(), vv.clone());
                         }
                     }
-                    (_, Value::Null, _) => {
+                    (_, Value::Null, _) if !is_instance => {
                         t.remove(k);
                     }
                     _ => {
@@ -374,6 +376,10 @@ mod tests {
         assert_eq!(e["children"][0]["text"], "Hello");
         let label = &e["children"][1]["children"][1];
         assert_eq!(label["text"], "Open");
+        // Removing a prop on a nested instance removes it from its main.
+        let inst = json!({"id": "i4", "of": "Card", "overrides": {"Action": {"fill": null}}});
+        let e = expand_all(&inst, &lib, 0, &mut warn);
+        assert!(e["children"][1].get("fill").is_none());
         assert_eq!(label["color"], "#fff");
         assert_eq!(label["id"], "i3/n8/n3");
     }

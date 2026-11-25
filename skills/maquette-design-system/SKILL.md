@@ -1,0 +1,86 @@
+---
+name: maquette-design-system
+description: Build or extend a design system in maquette the Figma way — variables with light/dark modes, text styles, and components with variants and properties — then export the tokens to Tailwind. Use when the user asks for a design system, a UI kit, a component library, design tokens, a theme, dark mode, or Tailwind tokens for a maquette.
+---
+
+# Design system in maquette
+
+Same model as Figma: **variables** (in collections, with modes) → **text styles** →
+**components** (variants + props) → screens made of instances. Changing a variable or a main
+component updates every screen.
+
+## 1. Variables
+
+Two collections, primitives then semantic tokens that alias them:
+
+```
+variables {action: "set", collection: "Primitives", vars: {
+  "gray.50": "#f9fafb", "gray.500": "#6b7280", "gray.900": "#111827", "gray.950": "#0b0b0f",
+  "brand.500": "#6366f1", "brand.600": "#4f46e5", "red.600": "#dc2626",
+  "space.1": 4, "space.2": 8, "space.3": 12, "space.4": 16, "space.6": 24, "space.8": 32,
+  "radius.sm": 6, "radius.md": 10, "radius.lg": 16, "radius.full": 999,
+  "font.sans": "Inter", "shadow.card": "0 8 24 0 #0000001f", "breakpoint.md": 768}}
+
+variables {action: "set", collection: "Theme", modes: ["light", "dark"], vars: {
+  "color.bg":      {"light": "$gray.50",  "dark": "$gray.950"},
+  "color.surface": {"light": "#ffffff",   "dark": "#1f2937"},
+  "color.text":    {"light": "$gray.900", "dark": "$gray.50"},
+  "color.muted":   {"light": "$gray.500", "dark": "#9ca3af"},
+  "color.border":  {"light": "#e5e7eb",   "dark": "#374151"},
+  "color.primary": "$brand.600", "color.danger": "$red.600"}}
+```
+
+- Name by category prefix (`color.`, `space.`, `radius.`, `font.`, `font-size.`, `weight.`,
+  `leading.`, `tracking.`, `shadow.`, `blur.`, `breakpoint.`): the Tailwind export maps them to
+  `--color-*`, `--spacing-*`, `--radius-*`, `--font-*`… Others stay plain CSS variables.
+- Install the font first if needed: `fonts {action: "add", family: "Inter"}`.
+- Rename later with `variables {action: "rename", name, to}` (updates every reference).
+
+## 2. Text styles
+
+```
+styles {text: {
+  "default": {"font": "$font.sans", "color": "$color.text"},
+  "display": {"size": 40, "weight": 800, "lineHeight": 1.1, "letterSpacing": "-2%"},
+  "h1": {"size": 28, "weight": 700, "lineHeight": 1.2}, "h2": {"size": 20, "weight": 600, "lineHeight": 1.3},
+  "body": {"size": 15, "lineHeight": 1.5}, "small": {"size": 13, "lineHeight": 1.4, "color": "$color.muted"},
+  "label": {"size": 14, "weight": 600}}}
+```
+
+## 3. Components
+
+Put mains in a `section` named "Components" on a page "Components". One main per variant,
+sharing the component name; props declared on the main and used as `{placeholders}`:
+
+```
+{"name": "Button/primary/md", "component": "Button", "variant": {"kind": "primary", "size": "md"},
+ "props": {"label": "Button", "icon": "arrow-right", "showIcon": true},
+ "layout": "row", "gap": "$space.2", "padding": ["$space.3", "$space.4"], "radius": "$radius.md",
+ "fill": "$color.primary", "align": "center", "justify": "center",
+ "children": [{"name": "Label", "text": "{label}", "textStyle": "label", "color": "#fff"},
+              {"name": "Icon", "icon": "{icon}", "size": 16, "color": "#fff", "visible": "{showIcon}"}]}
+```
+
+- Cover the states a product needs: kind (primary, secondary, ghost, danger), size (sm, md, lg),
+  state (default, disabled) — only the combinations that are used.
+- Compose bigger components from instances (a Card containing a Button instance); override
+  nested layers with paths: `"overrides": {"Action/Label": {"color": "$color.danger"}}`.
+- `components {action: "list"}` to review; render the Components page and check every variant.
+
+## 4. Modes on screens
+
+Show light and dark side by side: duplicate a screen and set `"modes": {"Theme": "dark"}` on
+the copy (or `pages {action: "set_modes"}` for a whole page). Boolean variables can drive
+visibility per mode (`"visible": "$flags.promo"`).
+
+## 5. Export for code
+
+```
+export_tokens {format: "tailwind"}      # Tailwind v4: @theme + dark custom variant
+export_tokens {format: "tailwind-v3"}   # tailwind.config.js + tokens.css
+export_tokens {format: "css"}           # CSS variables, one block per mode
+export_tokens {format: "json"}          # W3C design tokens
+```
+
+Files go to `<maquette>/exports/`. Mode-dependent variables become CSS variables switched by
+`.dark` / `[data-theme="dark"]`, so `bg-bg`, `text-text`, `dark:` utilities follow the mode.

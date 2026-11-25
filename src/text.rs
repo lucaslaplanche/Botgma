@@ -7,7 +7,7 @@ use resvg::usvg::fontdb::{Database, Family, ID, Query, Style, Weight};
 use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, MetadataProvider};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 pub const DEFAULT_FONT: &str = "Helvetica Neue";
@@ -23,7 +23,7 @@ struct FaceMetrics {
 
 struct FontState {
     db: Arc<Database>,
-    fonts_dir: PathBuf,
+    fonts_dirs: Vec<PathBuf>,
     faces: HashMap<(String, u16, bool), Option<ID>>,
     metrics: HashMap<(ID, u16), FaceMetrics>,
 }
@@ -35,11 +35,13 @@ fn state() -> &'static RwLock<Option<FontState>> {
     STATE.get_or_init(|| RwLock::new(None))
 }
 
-/// Load system fonts plus the fonts installed in the data dir. Call again after adding fonts.
-pub fn init(fonts_dir: &Path) {
+/// Load system fonts plus the fonts installed in the given folders. Call again after adding fonts.
+pub fn init(fonts_dirs: &[PathBuf]) {
     let mut db = Database::new();
     db.load_system_fonts();
-    db.load_fonts_dir(fonts_dir);
+    for dir in fonts_dirs {
+        db.load_fonts_dir(dir);
+    }
     // LastResort covers every code point with "?" boxes: if it stays, the renderer picks it
     // as fallback before real fonts such as Apple Color Emoji.
     let last_resort: Vec<ID> = db
@@ -57,10 +59,15 @@ pub fn init(fonts_dir: &Path) {
     db.set_sans_serif_family(DEFAULT_FONT);
     *state().write().unwrap() = Some(FontState {
         db: Arc::new(db),
-        fonts_dir: fonts_dir.to_path_buf(),
+        fonts_dirs: fonts_dirs.to_vec(),
         faces: HashMap::new(),
         metrics: HashMap::new(),
     });
+}
+
+/// Switch the font folders (workspace changed).
+pub fn reload_with(dirs: &[PathBuf]) {
+    init(dirs);
 }
 
 pub fn reload() {
@@ -68,9 +75,9 @@ pub fn reload() {
         .read()
         .unwrap()
         .as_ref()
-        .map(|s| s.fonts_dir.clone());
-    if let Some(dir) = dir {
-        init(&dir);
+        .map(|s| s.fonts_dirs.clone());
+    if let Some(dirs) = dir {
+        init(&dirs);
     }
 }
 

@@ -12,6 +12,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 pub struct Ctx {
+    /// Maquette id (images are served from its folder).
+    pub project: String,
     pub tokens: Tokens,
     pub variables: Vec<Collection>,
     pub text_styles: BTreeMap<String, Value>,
@@ -23,6 +25,7 @@ pub struct Ctx {
 impl Ctx {
     pub fn new(p: &Project, assets_dir: PathBuf) -> Ctx {
         Ctx {
+            project: p.id.clone(),
             tokens: Tokens::default(),
             variables: p.variables.clone(),
             text_styles: p.styles.text.clone(),

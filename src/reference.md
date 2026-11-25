@@ -61,8 +61,11 @@ Types: frame (container; clips content unless `clip:false`), section (canvas are
 ## Export for code
 `export_tokens` format `tailwind` (v4: `@theme` with `--color-*`, `--spacing-*`, `--radius-*`, `--text-*` + `--text-*--line-height`…, mode-dependent variables through CSS variables with `.dark` / `[data-theme="dark"]` selectors and a `dark` custom variant), `tailwind-v3` (tailwind.config.js + tokens.css), `css`, `json` (W3C design tokens with modes and aliases).
 
+## Maquettes folder
+Maquettes live in the user's workspace folder (`workspace` action=info), one sub-folder each (`maquette.json`, `pages/*.json`, `assets/`, `exports/`), meant to be versioned with git. `projects` lists, creates, opens (also shows it in the viewer), renames, duplicates and deletes them. The user picks the maquette to look at in the viewer (`M`).
+
 ## Figma import
-`import_figma` with a Figma URL imports the whole file (or the page / node in `node-id`) as a new editable project: auto-layout, sizing, text styles and spans, color/effect styles and bound variables as maquette variables, components with variants and props, **linked instances** with overrides (kept only when they render exactly like Figma, otherwise detached), paints, strokes, effects, images and exact vector shapes. Fonts are installed from Google Fonts. The Figma file is cached locally — Figma allows very few API calls per month on Starter plans: only pass `refresh:true` when the user changed the file. `file` imports a saved Figma JSON. The user saves a Figma token once with `maquette figma-token` (never ask for the token in chat).
+Best: a `.fig` file — `import_figma {file: "…/x.fig"}` (Figma → File → Save local copy; the user can also drop it on the viewer or into `<workspace>/inbox/`). No API call, real variable names, components with variants and props, linked instances with overrides. Otherwise `import_figma {url}` through the REST API (cached locally; Figma allows very few API calls per month on Starter plans — only pass `refresh:true` when the user changed the file; the token is saved once with `maquette figma-token`, never ask for it in chat). Imports bring auto-layout, sizing, text styles, color/effect styles and variables, paints, strokes, effects, images and exact vector shapes; fonts are installed from Google Fonts.
 
 ## Tips
 - Start with variables + text styles + components, then build screens from instances: changes to a main or a variable update every screen.

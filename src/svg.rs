@@ -470,7 +470,7 @@ impl<'c> Emitter<'c> {
             return None;
         }
         Some(match self.mode {
-            Mode::Web => format!("/assets/{file}"),
+            Mode::Web => format!("/assets/{}/{file}", self.ctx.project),
             Mode::Raster => path.to_string_lossy().into_owned(),
         })
     }

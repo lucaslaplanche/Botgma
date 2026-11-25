@@ -110,10 +110,18 @@ fn tools() -> Value {
     let ids = json!({"type": "array", "items": {"type": "string"}});
     json!([
         {
-            "name": "projects",
-            "description": "List, create, open (make active), rename or delete (moved to trash) projects. Creating a project makes it active with one page.",
+            "name": "workspace",
+            "description": "The folder holding the user's maquettes (one sub-folder per maquette, meant to be a git repo), the viewer URL and the inbox where .fig files are auto-imported. info: show it. set: switch to another folder (created if needed; existing maquettes stay where they are).",
             "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "create", "open", "rename", "delete"]},
+                "action": {"type": "string", "enum": ["info", "set"]},
+                "path": {"type": "string"}
+            }, "required": ["action"]}
+        },
+        {
+            "name": "projects",
+            "description": "Maquettes (projects): list, create, open (make active and show it in the viewer), rename, duplicate (copy under `name`), or delete (moved to ~/.maquette/trash). Creating one makes it active with one page.",
+            "inputSchema": {"type": "object", "properties": {
+                "action": {"type": "string", "enum": ["list", "create", "open", "rename", "duplicate", "delete"]},
                 "project": project, "name": {"type": "string"}
             }, "required": ["action"]}
         },
@@ -267,15 +275,15 @@ fn tools() -> Value {
         },
         {
             "name": "import_figma",
-            "description": "Import a Figma file (all pages, or the page/node in the URL's node-id) into a new editable project via the Figma REST API: auto-layout, components (variants, props, linked instances with overrides), text styles, color/effect styles as variables, fills, strokes, effects, images and exact vector shapes. The Figma file is cached locally (Figma allows only a few API calls per month on Starter plans): pass refresh=true to download it again. Missing fonts are installed from Google Fonts. The user must have saved a Figma token once with `maquette figma-token`.",
+            "description": "Import Figma into a new maquette. Prefer a .fig file (`file`): Figma > main menu > File > Save local copy — it needs no API call and keeps variables with their real names. Otherwise a Figma URL (all pages, or the page/node in node-id) through the REST API: auto-layout, components (variants, props, linked instances with overrides), text styles, color/effect styles as variables, fills, strokes, effects, images and exact vector shapes. The Figma file is cached locally (Figma allows only a few API calls per month on Starter plans): pass refresh=true to download it again. Missing fonts are installed from Google Fonts. The user must have saved a Figma token once with `maquette figma-token`.",
             "inputSchema": {"type": "object", "properties": {
                 "refresh": {"type": "boolean", "description": "Download the file again instead of using the local cache"},
                 "detach": {"type": "boolean", "description": "Import instances as plain frames"},
-                "file": {"type": "string", "description": "Import a saved Figma file JSON (GET /v1/files/:key?geometry=paths) instead of calling the API"},
-                "url": {"type": "string", "description": "Figma file or node URL (https://www.figma.com/design/<key>/...?node-id=1-2)"},
+                "file": {"type": "string", "description": "Import a local file instead of calling the API: a .fig file (Figma > File > Save local copy; no API quota, keeps variables with their names) or a saved Figma REST JSON"},
+                "url": {"type": "string", "description": "Figma file or node URL (https://www.figma.com/design/<key>/...?node-id=1-2); not needed with `file`"},
                 "name": {"type": "string", "description": "Project name (default: the Figma file name)"},
                 "pages": {"type": "array", "items": {"type": "string"}, "description": "Only these page names/ids (default: all)"}
-            }, "required": ["url"]}
+            }}
         },
         {
             "name": "reference",
@@ -320,6 +328,7 @@ fn page_idx(store: &Store, p: &Project, a: &Map<String, Value>) -> Result<usize,
 
 fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolResult {
     match name {
+        "workspace" => workspace(store, port, a),
         "projects" => projects(store, port, a),
         "pages" => pages(store, a),
         "get_tree" => {
@@ -435,7 +444,12 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
             ))])
         }
         "import_figma" => {
-            let url = s(a, "url").ok_or("'url' is required")?;
+            let url = s(a, "url").unwrap_or("local");
+            if s(a, "url").is_none() && s(a, "file").is_none() {
+                return Err(
+                    "give a .fig `file` (Figma > File > Save local copy) or a Figma `url`".into(),
+                );
+            }
             let opts = crate::figma::Options {
                 name: s(a, "name").map(str::to_string),
                 pages: match a.get("pages") {
@@ -514,7 +528,25 @@ fn projects(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
         "open" => {
             let p = load_project(store, a)?;
             store.set_active(&p.id, Some(&p.pages[0].id));
+            store.set_state(
+                "show",
+                json!({"project": p.id, "page": p.pages[0].id, "t": now_ms()}),
+            );
             Ok(vec![Content::Text(format!("active project: {}", p.id))])
+        }
+        "duplicate" => {
+            let p = load_project(store, a)?;
+            let name = s(a, "name")
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{} copy", p.name));
+            let copy = store.duplicate(&p.id, &name)?;
+            store.set_active(&copy.id, Some(&copy.pages[0].id));
+            Ok(vec![Content::Text(format!(
+                "duplicated {} as {} ({})",
+                p.id,
+                copy.id,
+                store.project_dir(&copy.id).display()
+            ))])
         }
         "rename" => {
             let mut p = load_project(store, a)?;
@@ -537,6 +569,28 @@ fn projects(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
         }
         other => Err(format!("unknown action '{other}'")),
     }
+}
+
+fn workspace(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
+    if s(a, "action") == Some("set") {
+        let path = s(a, "path").ok_or("'path' is required")?;
+        store.set_workspace(&crate::store::shellexpand(path))?;
+        text::reload_with(&store.font_dirs());
+    }
+    let ws = store.workspace();
+    let list = store.ids();
+    Ok(vec![Content::Text(format!(
+        "maquettes folder: {}\n{} maquette(s): {}\ninbox (drop .fig files to import): {}\nfonts: {}\nviewer: http://localhost:{port} (drag a .fig onto it to import)\nmachine state (history, Figma cache, token): {}",
+        ws.display(),
+        list.len(),
+        list.iter()
+            .map(|(id, _)| id.as_str())
+            .collect::<Vec<_>>()
+            .join(", "),
+        store.inbox_dir().display(),
+        store.fonts_dir().display(),
+        store.root.display()
+    ))])
 }
 
 fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -616,12 +670,12 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
 }
 
 /// Import image sources found anywhere in a node tree into the assets dir.
-fn import_assets(store: &Store, v: &mut Value, warnings: &mut Vec<String>) {
+fn import_assets(store: &Store, project: &str, v: &mut Value, warnings: &mut Vec<String>) {
     match v {
         Value::Object(o) => {
             if let Some(Value::String(src)) = o.get("src") {
                 let src = src.clone();
-                match store.import_asset(&src) {
+                match store.import_asset(project, &src) {
                     Ok(r) => {
                         o.insert("src".into(), Value::String(r));
                     }
@@ -630,13 +684,13 @@ fn import_assets(store: &Store, v: &mut Value, warnings: &mut Vec<String>) {
             }
             for (k, child) in o.iter_mut() {
                 if k != "src" {
-                    import_assets(store, child, warnings);
+                    import_assets(store, project, child, warnings);
                 }
             }
         }
         Value::Array(items) => {
             for i in items {
-                import_assets(store, i, warnings);
+                import_assets(store, project, i, warnings);
             }
         }
         _ => {}
@@ -742,7 +796,7 @@ fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         if !n.is_object() {
             return Err(format!("node must be an object, got {n}"));
         }
-        import_assets(store, n, &mut warnings);
+        import_assets(store, &p.id, n, &mut warnings);
         p.assign_ids(n, false);
         check_keys(n, &mut warnings);
     }
@@ -794,7 +848,7 @@ fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
             .and_then(Value::as_str)
             .ok_or("each update needs an 'id'")?
             .to_string();
-        import_assets(store, &mut u, &mut warnings);
+        import_assets(store, &p.id, &mut u, &mut warnings);
         let mut patch = u.as_object().cloned().unwrap_or_default();
         patch.remove("id");
         if let Some(mut kids) = patch.remove("children") {
@@ -977,9 +1031,8 @@ fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
     };
     let path = match s(a, "path") {
         Some(path) => crate::store::shellexpand(path),
-        None => store.root.join("exports").join(format!(
-            "{}-{}.{format}",
-            p.id,
+        None => store.exports_dir(&p.id).join(format!(
+            "{}.{format}",
             id.unwrap_or("page").replace('/', "_")
         )),
     };
@@ -1284,7 +1337,7 @@ fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
         let path = match &target {
             Some(t) if files.len() == 1 && t.extension().is_some() => t.clone(),
             Some(t) => t.join(name),
-            None => store.root.join("exports").join(format!("{}-{name}", p.id)),
+            None => store.exports_dir(&p.id).join(name),
         };
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;

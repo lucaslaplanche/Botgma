@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Install maquette for Claude Code: the binary, the MCP server and the skills.
+#
+#   scripts/install.sh [--copy] [--workspace <folder>]
+#
+#   --copy        copy the skills into ~/.claude/skills instead of linking them to this repo
+#   --workspace   folder that holds the maquettes (a git repo of its own, e.g. ~/Maquettes)
+set -euo pipefail
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+mode="link"
+workspace=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --copy) mode="copy" ;;
+    --workspace) workspace="$2"; shift ;;
+    *) echo "unknown option: $1" >&2; exit 1 ;;
+  esac
+  shift
+done
+
+echo "→ building and installing the maquette binary"
+cargo install --path "$repo" --locked --quiet
+bin="$HOME/.cargo/bin/maquette"
+
+echo "→ MCP server"
+if claude mcp get maquette >/dev/null 2>&1; then
+  echo "  already registered"
+else
+  claude mcp add --scope user maquette -- "$bin" mcp
+fi
+
+echo "→ skills ($mode)"
+mkdir -p "$HOME/.claude/skills"
+for dir in "$repo"/skills/*/; do
+  name="$(basename "$dir")"
+  target="$HOME/.claude/skills/$name"
+  if [ "$mode" = "link" ]; then
+    if [ -e "$target" ] && [ ! -L "$target" ]; then
+      echo "  $name: $target exists and is not a link, left as is (use --copy to update it)"
+      continue
+    fi
+    ln -sfn "${dir%/}" "$target"
+  else
+    if [ -L "$target" ]; then
+      rm "$target"
+    fi
+    mkdir -p "$target"
+    cp "$dir/SKILL.md" "$target/SKILL.md"
+  fi
+  echo "  $name"
+done
+
+if [ -n "$workspace" ]; then
+  echo "→ maquettes folder"
+  "$bin" workspace "$workspace"
+fi
+
+echo "done — viewer: http://localhost:4747 (starts with Claude, or run: maquette serve)"

@@ -1,4 +1,5 @@
 mod components;
+mod fig;
 mod figma;
 mod history;
 mod icons;
@@ -22,12 +23,15 @@ Usage:
   maquette mcp                 MCP server on stdio (also starts the viewer if the port is free)
   maquette serve               Viewer only: http://localhost:4747
   maquette render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.svg>]
+  maquette workspace [path]    Show or set the folder holding the maquettes (a future git repo)
+  maquette import <file.fig>   Import a Figma .fig file (Figma > File > Save local copy) or a Figma JSON
   maquette figma-token         Save a Figma personal access token (read from stdin)
   maquette import-figma <url> [--name <project name>] [--page <page name>]... [--refresh] [--detach] [--from-file <figma.json>]
   maquette tokens <project> [--format tailwind|tailwind-v3|css|json]
 
 Environment:
-  MAQUETTE_DATA   data directory (default ~/.maquette)
+  MAQUETTE_WORKSPACE  maquettes folder (default: the one set with `maquette workspace`, else ~/Maquettes)
+  MAQUETTE_DATA   machine state: history, Figma cache and token (default ~/.maquette)
   MAQUETTE_PORT   viewer port (default 4747)";
 
 fn data_dir() -> PathBuf {
@@ -50,7 +54,7 @@ fn port() -> u16 {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let store = Store::open(data_dir());
-    text::init(&store.fonts_dir());
+    text::init(&store.font_dirs());
     match args.first().map(String::as_str) {
         Some("mcp") => {
             if let Some(listener) = server::bind(port()) {
@@ -62,9 +66,9 @@ fn main() {
         Some("serve") => match server::bind(port()) {
             Some(listener) => {
                 eprintln!(
-                    "maquette viewer: http://localhost:{} (data: {})",
+                    "maquette viewer: http://localhost:{} (maquettes: {})",
                     port(),
-                    store.root.display()
+                    store.workspace().display()
                 );
                 server::serve(store, listener);
             }
@@ -129,6 +133,69 @@ fn main() {
             }
             match figma::import(&store, url, &opts) {
                 Ok(r) => println!("{}", figma::report_text(&r)),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("workspace") => {
+            if let Some(path) = args.get(1)
+                && let Err(e) = store.set_workspace(&store::shellexpand(path)) {
+                    eprintln!("error: {e}");
+                    std::process::exit(1);
+                }
+            println!("{}", store.workspace().display());
+        }
+        Some("import") => {
+            let Some(path) = args.get(1) else {
+                eprintln!("usage: maquette import <file.fig | figma.json> [--name <name>]");
+                std::process::exit(1);
+            };
+            let name = args
+                .iter()
+                .position(|a| a == "--name")
+                .and_then(|i| args.get(i + 1))
+                .cloned();
+            let mut opts = figma::Options {
+                name,
+                pages: vec![],
+                refresh: false,
+                detach: false,
+                from_file: Some(store::shellexpand(path)),
+            };
+            if opts.name.is_none() {
+                opts.name = std::path::Path::new(path)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.trim_end_matches(" (1)").to_string());
+            }
+            match figma::import(&store, "local", &opts) {
+                Ok(r) => println!(
+                    "{}\nfolder: {}",
+                    figma::report_text(&r),
+                    store.project_dir(&r.project).display()
+                ),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("fig-dump") => {
+            let Some(path) = args.get(1) else {
+                eprintln!("usage: maquette fig-dump <file.fig> [--schema]");
+                std::process::exit(1);
+            };
+            match fig::read(std::path::Path::new(path)) {
+                Ok((f, schema)) => {
+                    if args.iter().any(|a| a == "--schema") {
+                        println!("{}", schema.describe());
+                    } else {
+                        eprintln!("version {}, {} images", f.version, f.images.len());
+                        println!("{}", serde_json::to_string(&f.message).unwrap_or_default());
+                    }
+                }
                 Err(e) => {
                     eprintln!("error: {e}");
                     std::process::exit(1);

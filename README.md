@@ -12,12 +12,62 @@ and zoom only). Design tokens export to Tailwind CSS (v4 and v3), CSS variables 
 ## Install
 
 ```sh
-cargo install --path .
-claude mcp add --scope user maquette -- ~/.cargo/bin/maquette mcp
+scripts/install.sh --workspace ~/Maquettes   # binary + MCP server + skills (+ maquettes folder)
 ```
 
-The MCP server also starts the viewer on http://localhost:4747 (if the port is free).
-To open the viewer without Claude running: `maquette serve`.
+It runs `cargo install --path .`, registers the MCP server
+(`claude mcp add --scope user maquette -- ~/.cargo/bin/maquette mcp`), links the skills of
+`skills/` into `~/.claude/skills/` (`--copy` to copy them instead) and sets the maquettes
+folder. The MCP server also starts the viewer on http://localhost:4747 (if the port is free);
+without Claude: `maquette serve`.
+
+## Maquettes folder
+
+All maquettes live in one folder meant to be its own git repository (`maquette workspace
+<folder>`, the `workspace` MCP tool, or `MAQUETTE_WORKSPACE`):
+
+```
+<workspace>/
+  README.md
+  fonts/                 fonts used by the maquettes (Google Fonts downloads)
+  inbox/                 drop .fig files here: imported automatically, moved to inbox/imported/
+  <maquette>/
+    maquette.json        name, pages, variables, text styles
+    pages/<page>.json    the layers of each page (pretty JSON, diff-friendly)
+    assets/              images
+    exports/             PNG / SVG / design tokens
+```
+
+Machine state stays out of the repo, in `~/.maquette`: undo history, Figma cache and token,
+viewer state, thumbnails, trash.
+
+## Viewer
+
+http://localhost:4747 — read-only: pick a maquette (`M`, with thumbnails), a page, pan and zoom.
+Drop a `.fig` file on it to import it.
+
+| Action | Input |
+| --- | --- |
+| Pick a maquette | `M` or the name at the top left |
+| Pan | drag, trackpad scroll, arrow keys |
+| Zoom | pinch, ctrl/⌘ + scroll, mouse wheel, `+` / `-` |
+| Fit all / 100% | `0` / `1`, or click the zoom value |
+| Zoom on a screen | double-click it or click its label |
+| Layout grids | `G` or the `#` button |
+| Import | drop a `.fig` file |
+
+The view refreshes when Claude edits a maquette and follows the maquette Claude works on.
+
+## Skills
+
+`skills/` holds Claude Code skills (installed by `scripts/install.sh`):
+
+| Skill | Use |
+| --- | --- |
+| `maquette` | Designing screens: workflow, checks, conventions |
+| `maquette-design-system` | Variables & modes, text styles, components with variants, Tailwind export |
+| `maquette-figma` | Importing from Figma (.fig preferred) and tidying the result |
+| `maquette-handoff` | From maquette to code with Tailwind |
 
 ## Figma feature coverage (design)
 
@@ -64,60 +114,44 @@ Reference: [Tailwind theme variables](https://tailwindcss.com/docs/theme#theme-v
 
 ## Figma import
 
-Import a Figma file (all pages) or one page / frame (URL with `node-id`) as an editable project:
-auto-layout, sizing modes, text styles, color / effect styles and bound variables (as
-variables), components with variants and properties, linked instances with overrides, paints,
-strokes, effects, images and exact vector shapes. An instance stays linked only when its
-expansion renders exactly like the Figma instance; otherwise it is imported detached. Fonts used
-by the file are downloaded from Google Fonts.
+**From a .fig file** (recommended): in Figma, main menu → File → *Save local copy…*, then drop
+the file on the viewer, into `<workspace>/inbox/`, or run `maquette import <file.fig>`. No API
+call, so no rate limit, and the file keeps everything: pages, auto-layout, components with
+variants and properties, linked instances with their overrides, variables (real names and
+modes), text / color / effect styles, vectors and images. The `.fig` format (kiwi binary,
+https://github.com/evanw/kiwi) is decoded with the schema embedded in each file.
 
-```sh
-maquette figma-token        # paste a personal access token (scope "File content: read-only")
-maquette import-figma "https://www.figma.com/design/<key>/<name>?node-id=1-2" [--name "My project"] [--refresh] [--detach]
-maquette import-figma <url> --from-file saved-figma-file.json
-```
+**From a Figma URL** (REST API): `maquette figma-token` once, then
+`maquette import-figma "<url>" [--refresh] [--detach]`. Figma allows only a few REST calls per
+month for files on Starter plans ([rate limits](https://developers.figma.com/docs/rest-api/rate-limits/)):
+responses are cached in `~/.maquette/figma-cache`. REST instances stay linked only when their
+expansion renders exactly like Figma, otherwise they are detached; variable names need the
+Enterprise-only variables API, so bound variables come as `color.var-<id>`.
 
-Figma only allows a few REST API calls per month for files on Starter plans
-([rate limits](https://developers.figma.com/docs/rest-api/rate-limits/)): every download is
-cached in `~/.maquette/figma-cache` and reused; `--refresh` downloads again. Variable names
-need the Enterprise-only variables API, so bound variables are imported as `color.var-<id>`
-(rename them with `variables` action=rename). Claude can do all of this with the `import_figma`
-tool. The token is read from `FIGMA_TOKEN` or `~/.maquette/figma-token` (mode 600) and is never
-passed through MCP.
+Claude does the same with the `import_figma` tool (`file` or `url`). The token is read from
+`FIGMA_TOKEN` or `~/.maquette/figma-token` (mode 600) and never passes through MCP.
 
-## Viewer
+## Environment
 
-| Action | Input |
-| --- | --- |
-| Pan | drag, trackpad scroll, arrow keys |
-| Zoom | pinch, ctrl/⌘ + scroll, mouse wheel, `+` / `-` |
-| Fit all / 100% | `0` / `1`, or click the zoom value |
-| Zoom on a screen | double-click it or click its label |
-| Layout grids | `G` or the `#` button |
-
-The view refreshes when Claude edits a project and follows the project Claude works on.
-
-## Data
-
-Stored in `~/.maquette` (override with `MAQUETTE_DATA`): `projects/*.json`, `assets/` (imported
-images), `fonts/`, `history/` (undo/redo patches), `exports/`, `figma-cache/`, `trash/`.
-Port: `MAQUETTE_PORT`.
+`MAQUETTE_WORKSPACE` (maquettes folder), `MAQUETTE_DATA` (machine state, default `~/.maquette`),
+`MAQUETTE_PORT` (viewer, default 4747), `FIGMA_TOKEN`.
 
 ## What Claude can use
 
 See [src/reference.md](src/reference.md) — the reference sent to Claude in the MCP instructions.
 Tools: `projects`, `pages`, `get_tree`, `add`, `update`, `delete`, `move`, `duplicate`, `render`,
 `export`, `variables`, `styles`, `export_tokens`, `components`, `icons`, `fonts`, `history`,
-`show`, `import_figma`, `reference`.
+`show`, `workspace`, `import_figma`, `reference`.
 
-CLI: `maquette render <project> [--page p] [--id node] [--scale 2] [-o out.png|out.svg]`,
-`maquette tokens <project> [--format …]`.
+CLI: `maquette serve`, `maquette workspace [folder]`, `maquette import <file.fig>`,
+`maquette render <maquette> [--page p] [--id node] [--scale 2] [-o out.png|out.svg]`,
+`maquette tokens <maquette> [--format …]`, `maquette figma-token`, `maquette fig-dump <file.fig> [--schema]`.
 
 ## Architecture
 
 | File | Role |
 | --- | --- |
-| `src/store.rs` | Project files (compact JSON), in-memory cache shared by the MCP server and the viewer, assets |
+| `src/store.rs` | Maquettes folder (one folder per maquette, one file per page), in-memory cache shared by the MCP server and the viewer, assets |
 | `src/history.rs` | Undo/redo as patches of the changed top-level frames (not full copies) |
 | `src/model.rs` | Lenient parsing of props (colors, gradients, strokes, shadows, sizes) |
 | `src/vars.rs` | Variables: collections, modes, aliases, `$name` resolution |
@@ -127,9 +161,10 @@ CLI: `maquette render <project> [--page p] [--id node] [--scale 2] [-o out.png|o
 | `src/svg.rs` | SVG emitter (shapes, paints, effects, filters, masks, booleans, text, icons, grids) |
 | `src/render.rs` | Page / node rendering, PNG rasterisation (resvg), outlines |
 | `src/tokens_export.rs` | Tailwind v4 / v3, CSS and W3C JSON token export |
-| `src/figma.rs` | Figma REST API import (cache, styles, components, linked instances) |
+| `src/fig.rs` | `.fig` reader: ZIP, kiwi schema + message decoding, mapping to the REST node format |
+| `src/figma.rs` | Figma import (REST or .fig): styles, variables, components, instances |
 | `src/mcp.rs` | MCP stdio server and tools |
-| `src/server.rs`, `src/viewer.html` | Read-only web viewer with live updates (SSE) |
+| `src/server.rs`, `src/viewer.html` | Read-only web viewer: maquette picker, live updates (SSE), .fig drop import, inbox watcher |
 
 Tests: `cargo test` (variables, components, history, token export, Figma import fixture in
 `tests/fixtures/`).

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_HISTORY: usize = 100;
@@ -95,7 +95,7 @@ impl Project {
     }
 
     /// Convert v1 tokens (colors + typography) to a variable collection and text styles.
-    fn migrate(&mut self) {
+    pub fn migrate(&mut self) {
         if let Some(t) = self.tokens.take() {
             if !t.colors.is_empty() {
                 self.variables.push(Collection {
@@ -317,13 +317,49 @@ fn remove_in(list: &mut Vec<Value>, id: &str, parent: &str) -> Option<(Value, St
 
 // ---------------------------------------------------------------------------------------------
 
-/// Shared by the MCP server and the viewer threads. Projects are cached in memory and
-/// re-read only when their file changed (another process may write them).
+/// Storage. Maquettes live in a **workspace** folder meant to be versioned (one folder per
+/// maquette: `maquette.json`, `pages/<page>.json`, `assets/`, `exports/`, plus shared
+/// `fonts/` and an `inbox/` for files to import). Machine state stays in `root`
+/// (~/.maquette): undo history, Figma cache and token, viewer state, thumbnails.
+/// Projects are cached in memory and re-read only when their files change.
 #[derive(Clone)]
 pub struct Store {
     pub root: PathBuf,
+    workspace: Arc<RwLock<PathBuf>>,
     cache: Arc<Mutex<HashMap<String, (u128, Arc<Project>)>>>,
 }
+
+/// On-disk project header (pages without their nodes).
+#[derive(Serialize, Deserialize)]
+struct Meta {
+    id: String,
+    name: String,
+    #[serde(default)]
+    variables: Vec<Collection>,
+    #[serde(default)]
+    styles: Styles,
+    pages: Vec<PageMeta>,
+    #[serde(default)]
+    next_id: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PageMeta {
+    id: String,
+    name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    background: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    modes: BTreeMap<String, String>,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct PageFile {
+    #[serde(default)]
+    children: Vec<Value>,
+}
+
+const META_FILE: &str = "maquette.json";
 
 pub fn now_ms() -> u64 {
     SystemTime::now()
@@ -360,52 +396,185 @@ fn mtime(path: &Path) -> u128 {
         .unwrap_or(0)
 }
 
+fn pretty(v: &impl Serialize) -> Result<Vec<u8>, String> {
+    let mut out = serde_json::to_vec_pretty(v).map_err(|e| e.to_string())?;
+    out.push(b'\n');
+    Ok(out)
+}
+
 impl Store {
+    /// `root`: machine state. The workspace comes from MAQUETTE_WORKSPACE, then
+    /// <root>/config.json, then a default.
     pub fn open(root: PathBuf) -> Store {
-        for d in [
-            "projects",
-            "history",
-            "assets",
-            "fonts",
-            "trash",
-            "exports",
-            "figma-cache",
-        ] {
+        for d in ["history", "trash", "figma-cache", "thumbs"] {
             let _ = fs::create_dir_all(root.join(d));
         }
-        Store {
+        let configured = std::env::var_os("MAQUETTE_WORKSPACE")
+            .map(PathBuf::from)
+            .or_else(|| {
+                fs::read(root.join("config.json"))
+                    .ok()
+                    .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                    .and_then(|v| v.get("workspace").and_then(Value::as_str).map(shellexpand))
+            });
+        let workspace = configured.unwrap_or_else(|| {
+            if std::env::var_os("MAQUETTE_DATA").is_some() {
+                root.join("workspace")
+            } else {
+                shellexpand("~/Maquettes")
+            }
+        });
+        let store = Store {
             root,
+            workspace: Arc::new(RwLock::new(workspace)),
             cache: Arc::new(Mutex::new(HashMap::new())),
+        };
+        store.prepare_workspace();
+        store.migrate_legacy();
+        store
+    }
+
+    /// Explicit machine dir and workspace (tests, tools).
+    #[allow(dead_code)]
+    pub fn open_at(root: PathBuf, workspace: PathBuf) -> Store {
+        for d in ["history", "trash", "figma-cache", "thumbs"] {
+            let _ = fs::create_dir_all(root.join(d));
+        }
+        let store = Store {
+            root,
+            workspace: Arc::new(RwLock::new(workspace)),
+            cache: Arc::new(Mutex::new(HashMap::new())),
+        };
+        store.prepare_workspace();
+        store
+    }
+
+    pub fn workspace(&self) -> PathBuf {
+        self.workspace.read().unwrap().clone()
+    }
+
+    /// Switch to another workspace folder (created if needed) and remember it.
+    pub fn set_workspace(&self, path: &Path) -> Result<(), String> {
+        fs::create_dir_all(path).map_err(|e| format!("cannot create {}: {e}", path.display()))?;
+        let path = path.canonicalize().map_err(|e| e.to_string())?;
+        let mut cfg = fs::read(self.root.join("config.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default();
+        cfg.insert(
+            "workspace".into(),
+            Value::String(path.to_string_lossy().into_owned()),
+        );
+        write_atomic(
+            &self.root.join("config.json"),
+            &pretty(&Value::Object(cfg))?,
+        )?;
+        *self.workspace.write().unwrap() = path;
+        self.cache.lock().unwrap().clear();
+        self.prepare_workspace();
+        Ok(())
+    }
+
+    fn prepare_workspace(&self) {
+        let ws = self.workspace();
+        for d in ["fonts", "inbox"] {
+            let _ = fs::create_dir_all(ws.join(d));
+        }
+        let readme = ws.join("README.md");
+        if !readme.exists() {
+            let _ = fs::write(
+                &readme,
+                "# Maquettes\n\nMockups made with [maquette](https://github.com/) — one folder per maquette:\n\n- `<maquette>/maquette.json`: name, pages, variables, text styles\n- `<maquette>/pages/<page>.json`: the layers of each page\n- `<maquette>/assets/`: images used by the maquette\n- `<maquette>/exports/`: PNG / SVG / design tokens exports\n- `fonts/`: fonts used by the maquettes\n- `inbox/`: drop `.fig` files here to import them\n",
+            );
         }
     }
 
-    pub fn projects_dir(&self) -> PathBuf {
-        self.root.join("projects")
-    }
-    pub fn assets_dir(&self) -> PathBuf {
-        self.root.join("assets")
-    }
-    pub fn fonts_dir(&self) -> PathBuf {
-        self.root.join("fonts")
-    }
-    fn project_path(&self, id: &str) -> PathBuf {
-        self.projects_dir().join(format!("{id}.json"))
+    /// v1 stored projects as ~/.maquette/projects/<id>.json with shared assets.
+    fn migrate_legacy(&self) {
+        let legacy = self.root.join("projects");
+        let Ok(rd) = fs::read_dir(&legacy) else {
+            return;
+        };
+        for e in rd.flatten() {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("json") {
+                continue;
+            }
+            let Ok(mut p) = fs::read(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|b| serde_json::from_slice::<Project>(&b).map_err(|e| e.to_string()))
+            else {
+                continue;
+            };
+            p.migrate();
+            if !self.exists(&p.id) && self.write(&p).is_ok() {
+                // Copy the images this project uses.
+                let json = serde_json::to_string(&p.pages).unwrap_or_default();
+                for part in json.split("asset:").skip(1) {
+                    let file: String = part
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '.')
+                        .collect();
+                    let from = self.root.join("assets").join(&file);
+                    if from.exists() {
+                        let _ = fs::create_dir_all(self.project_assets(&p.id));
+                        let _ = fs::copy(&from, self.project_assets(&p.id).join(&file));
+                    }
+                }
+            }
+            let done = self.root.join("legacy-projects");
+            let _ = fs::create_dir_all(&done);
+            let _ = fs::rename(&path, done.join(path.file_name().unwrap()));
+        }
+        // Fonts installed by v1 move to the workspace.
+        if let Ok(rd) = fs::read_dir(self.root.join("fonts")) {
+            for e in rd.flatten() {
+                let dest = self.workspace().join("fonts").join(e.file_name());
+                if !dest.exists() {
+                    let _ = fs::copy(e.path(), dest);
+                }
+            }
+        }
     }
 
-    /// Project ids with their file modification time (ms), most recent first.
-    fn ids(&self) -> Vec<(String, u64)> {
-        let mut out: Vec<(String, u64)> = fs::read_dir(self.projects_dir())
+    pub fn project_dir(&self, id: &str) -> PathBuf {
+        self.workspace().join(id)
+    }
+    fn meta_path(&self, id: &str) -> PathBuf {
+        self.project_dir(id).join(META_FILE)
+    }
+    pub fn project_assets(&self, id: &str) -> PathBuf {
+        self.project_dir(id).join("assets")
+    }
+    pub fn exports_dir(&self, id: &str) -> PathBuf {
+        self.project_dir(id).join("exports")
+    }
+    /// Where fonts are installed (shared by the maquettes of the workspace).
+    pub fn fonts_dir(&self) -> PathBuf {
+        self.workspace().join("fonts")
+    }
+    /// Font folders: the workspace's, then the machine's (v1 location).
+    pub fn font_dirs(&self) -> Vec<PathBuf> {
+        vec![self.fonts_dir(), self.root.join("fonts")]
+    }
+
+    pub fn inbox_dir(&self) -> PathBuf {
+        self.workspace().join("inbox")
+    }
+
+    /// Maquette ids with their last modification time (ms), most recent first.
+    pub fn ids(&self) -> Vec<(String, u64)> {
+        let mut out: Vec<(String, u64)> = fs::read_dir(self.workspace())
             .map(|rd| {
                 rd.flatten()
                     .filter_map(|e| {
-                        let p = e.path();
-                        (p.extension().and_then(|e| e.to_str()) == Some("json")).then(|| {
-                            let id = p
-                                .file_stem()
-                                .and_then(|s| s.to_str())
-                                .unwrap_or("")
-                                .to_string();
-                            (id, (mtime(&p) / 1_000_000) as u64)
+                        let meta = e.path().join(META_FILE);
+                        meta.exists().then(|| {
+                            (
+                                e.file_name().to_string_lossy().into_owned(),
+                                (mtime(&meta) / 1_000_000) as u64,
+                            )
                         })
                     })
                     .collect()
@@ -423,33 +592,58 @@ impl Store {
     }
 
     pub fn exists(&self, id: &str) -> bool {
-        self.project_path(id).exists()
+        self.meta_path(id).exists()
     }
 
     /// Read-only access without copying the project.
     pub fn load_shared(&self, id: &str) -> Result<Arc<Project>, String> {
-        let path = self.project_path(id);
-        if !path.exists() {
-            // Accept a project name as well as an id.
+        let meta_path = self.meta_path(id);
+        if !meta_path.exists() {
+            // Accept a maquette name as well as an id.
             let by_name = self.ids().into_iter().find_map(|(pid, _)| {
                 self.load_shared(&pid)
                     .ok()
                     .filter(|p| p.name.eq_ignore_ascii_case(id))
             });
             return by_name
-                .ok_or_else(|| format!("project '{id}' not found (use projects action=list)"));
+                .ok_or_else(|| format!("maquette '{id}' not found (use projects action=list)"));
         }
-        let m = mtime(&path);
+        let m = mtime(&meta_path);
         if let Some((cm, p)) = self.cache.lock().unwrap().get(id)
-            && *cm == m
-        {
-            return Ok(p.clone());
+            && *cm == m {
+                return Ok(p.clone());
+            }
+        let bytes = fs::read(&meta_path).map_err(|e| e.to_string())?;
+        let meta: Meta = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("corrupt {}: {e}", meta_path.display()))?;
+        let mut pages = vec![];
+        for pm in meta.pages {
+            let file = self
+                .project_dir(id)
+                .join("pages")
+                .join(format!("{}.json", pm.id));
+            let content: PageFile = match fs::read(&file) {
+                Ok(b) => serde_json::from_slice(&b)
+                    .map_err(|e| format!("corrupt {}: {e}", file.display()))?,
+                Err(_) => PageFile::default(),
+            };
+            pages.push(Page {
+                id: pm.id,
+                name: pm.name,
+                background: pm.background,
+                modes: pm.modes,
+                children: content.children,
+            });
         }
-        let bytes = fs::read(&path).map_err(|e| e.to_string())?;
-        let mut p: Project =
-            serde_json::from_slice(&bytes).map_err(|e| format!("corrupt project file: {e}"))?;
-        p.migrate();
-        let p = Arc::new(p);
+        let p = Arc::new(Project {
+            id: id.to_string(),
+            name: meta.name,
+            variables: meta.variables,
+            styles: meta.styles,
+            tokens: None,
+            pages,
+            next_id: meta.next_id,
+        });
         self.cache
             .lock()
             .unwrap()
@@ -465,11 +659,10 @@ impl Store {
     /// Save, recording an undo step (a patch of what changed, not a full copy).
     pub fn save(&self, p: &Project) -> Result<(), String> {
         if let Ok(prev) = self.load_shared(&p.id)
-            && let Some(patch) = history::diff(&prev, p)
-        {
-            self.push_history(&p.id, "undo", &patch)?;
-            self.clear_history(&p.id, "redo");
-        }
+            && let Some(patch) = history::diff(&prev, p) {
+                self.push_history(&p.id, "undo", &patch)?;
+                self.clear_history(&p.id, "redo");
+            }
         self.write(p)
     }
 
@@ -477,7 +670,7 @@ impl Store {
         let base = slug(name);
         let mut id = base.clone();
         let mut n = 2;
-        while self.exists(&id) {
+        while self.project_dir(&id).exists() {
             id = format!("{base}-{n}");
             n += 1;
         }
@@ -486,24 +679,97 @@ impl Store {
         Ok(p)
     }
 
-    /// Write without recording history (new projects, imports).
+    /// Copy a maquette (layers, variables, styles and images) under a new name.
+    pub fn duplicate(&self, id: &str, name: &str) -> Result<Project, String> {
+        let src = self.load(id)?;
+        let mut copy = self.create(name)?;
+        let new_id = copy.id.clone();
+        copy = Project {
+            id: new_id.clone(),
+            name: name.to_string(),
+            ..src
+        };
+        self.write(&copy)?;
+        if let Ok(rd) = fs::read_dir(self.project_assets(id)) {
+            let _ = fs::create_dir_all(self.project_assets(&new_id));
+            for e in rd.flatten() {
+                let _ = fs::copy(e.path(), self.project_assets(&new_id).join(e.file_name()));
+            }
+        }
+        Ok(copy)
+    }
+
+    /// Write without recording history. Only pages that changed are rewritten; the meta
+    /// file is written last and acts as the version stamp.
     pub fn write(&self, p: &Project) -> Result<(), String> {
-        let bytes = serde_json::to_vec(p).map_err(|e| e.to_string())?;
-        let path = self.project_path(&p.id);
-        write_atomic(&path, &bytes)?;
+        let dir = self.project_dir(&p.id);
+        let pages_dir = dir.join("pages");
+        fs::create_dir_all(&pages_dir).map_err(|e| e.to_string())?;
+        let previous = self
+            .cache
+            .lock()
+            .unwrap()
+            .get(&p.id)
+            .map(|(_, p)| p.clone());
+        for pg in &p.pages {
+            let unchanged = previous
+                .as_ref()
+                .and_then(|prev| prev.pages.iter().find(|x| x.id == pg.id))
+                .map(|x| x.children == pg.children)
+                .unwrap_or(false);
+            let file = pages_dir.join(format!("{}.json", pg.id));
+            if !unchanged || !file.exists() {
+                write_atomic(
+                    &file,
+                    &pretty(&PageFile {
+                        children: pg.children.clone(),
+                    })?,
+                )?;
+            }
+        }
+        // Remove files of deleted pages.
+        if let Ok(rd) = fs::read_dir(&pages_dir) {
+            for e in rd.flatten() {
+                let name = e
+                    .file_name()
+                    .to_string_lossy()
+                    .trim_end_matches(".json")
+                    .to_string();
+                if !p.pages.iter().any(|pg| pg.id == name) {
+                    let _ = fs::remove_file(e.path());
+                }
+            }
+        }
+        let meta = Meta {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            variables: p.variables.clone(),
+            styles: p.styles.clone(),
+            pages: p
+                .pages
+                .iter()
+                .map(|pg| PageMeta {
+                    id: pg.id.clone(),
+                    name: pg.name.clone(),
+                    background: pg.background.clone(),
+                    modes: pg.modes.clone(),
+                })
+                .collect(),
+            next_id: p.next_id,
+        };
+        let meta_path = dir.join(META_FILE);
+        write_atomic(&meta_path, &pretty(&meta)?)?;
         self.cache
             .lock()
             .unwrap()
-            .insert(p.id.clone(), (mtime(&path), Arc::new(p.clone())));
+            .insert(p.id.clone(), (mtime(&meta_path), Arc::new(p.clone())));
         Ok(())
     }
 
+    /// Move a maquette folder to ~/.maquette/trash.
     pub fn trash(&self, id: &str) -> Result<PathBuf, String> {
-        let dest = self
-            .root
-            .join("trash")
-            .join(format!("{id}-{}.json", now_ms()));
-        fs::rename(self.project_path(id), &dest).map_err(|e| e.to_string())?;
+        let dest = self.root.join("trash").join(format!("{id}-{}", now_ms()));
+        fs::rename(self.project_dir(id), &dest).map_err(|e| e.to_string())?;
         self.cache.lock().unwrap().remove(id);
         let _ = fs::remove_dir_all(self.root.join("history").join(id));
         Ok(dest)
@@ -615,9 +881,14 @@ impl Store {
 
     // --- assets ---
 
+    /// Store image bytes in the assets dir; returns "asset:<file>".
+    pub fn import_bytes(&self, project: &str, bytes: &[u8]) -> Result<String, String> {
+        self.store_asset(project, bytes.to_vec(), "image")
+    }
+
     /// Import an image (local path, http(s) URL or data URI) into the assets dir.
     /// Returns the stored reference "asset:<file>". Already imported refs are returned as is.
-    pub fn import_asset(&self, src: &str) -> Result<String, String> {
+    pub fn import_asset(&self, project: &str, src: &str) -> Result<String, String> {
         if src.starts_with("asset:") || src == "placeholder" {
             return Ok(src.to_string());
         }
@@ -642,6 +913,10 @@ impl Store {
             let path = shellexpand(src);
             fs::read(&path).map_err(|e| format!("cannot read image '{src}': {e}"))?
         };
+        self.store_asset(project, bytes, src)
+    }
+
+    fn store_asset(&self, project: &str, bytes: Vec<u8>, src: &str) -> Result<String, String> {
         let ext = match imagesize::image_type(&bytes) {
             Ok(imagesize::ImageType::Png) => "png",
             Ok(imagesize::ImageType::Jpeg) => "jpg",
@@ -655,7 +930,9 @@ impl Store {
             }
         };
         let name = format!("{:016x}.{ext}", fnv1a(&bytes));
-        let dest = self.assets_dir().join(&name);
+        let dir = self.project_assets(project);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let dest = dir.join(&name);
         if !dest.exists() {
             fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
         }

@@ -37,6 +37,8 @@ pub struct Report {
     pub variables: usize,
     pub text_styles: usize,
     pub cached: bool,
+    /// "fig file", "Figma JSON file", "Figma API".
+    pub source: &'static str,
 }
 
 // --- token -----------------------------------------------------------------------------------
@@ -261,6 +263,8 @@ struct CompMeta {
 
 struct Site {
     id: String,
+    /// .fig instances carry their overrides instead of their expanded children.
+    fig_overrides: Value,
     comp: String,
     variant: Map<String, Value>,
     props: Map<String, Value>,
@@ -270,6 +274,10 @@ struct Site {
 
 struct Conv<'a> {
     store: &'a Store,
+    /// Maquette being created (images are stored in its folder).
+    project: String,
+    /// Set when importing a .fig file (instances, images and variables come from it).
+    fig: Option<&'a crate::fig::FigDoc>,
     key: String,
     token: String,
     refresh: bool,
@@ -299,6 +307,19 @@ impl Conv<'_> {
     fn image(&mut self, image_ref: &str) -> Option<String> {
         if let Some(a) = self.images.get(image_ref) {
             return Some(a.clone());
+        }
+        if let Some(doc) = self.fig {
+            let bytes = doc.images.get(image_ref)?;
+            return match self.store.import_bytes(&self.project, bytes) {
+                Ok(asset) => {
+                    self.images.insert(image_ref.to_string(), asset.clone());
+                    Some(asset)
+                }
+                Err(e) => {
+                    self.warn(format!("image {image_ref}: {e}"));
+                    None
+                }
+            };
         }
         if self.image_urls.is_none() {
             let url = format!("{API}/files/{}/images", self.key);
@@ -330,7 +351,7 @@ impl Conv<'_> {
             self.image_urls = Some(map);
         }
         let url = self.image_urls.as_ref()?.get(image_ref)?.clone();
-        match self.store.import_asset(&url) {
+        match self.store.import_asset(&self.project, &url) {
             Ok(asset) => {
                 self.images.insert(image_ref.to_string(), asset.clone());
                 Some(asset)
@@ -692,6 +713,9 @@ impl Conv<'_> {
     }
 
     fn bound_var(&mut self, vid: &str, cat: &str, val: &Value) -> Option<String> {
+        if let Some(name) = self.fig.and_then(|d| d.var_names.get(vid)) {
+            return Some(name.clone());
+        }
         let id: String = vid
             .trim_start_matches("VariableID:")
             .chars()
@@ -960,6 +984,7 @@ impl Conv<'_> {
                 .unwrap_or("")
                 .to_string(),
             comp: comp.to_string(),
+            fig_overrides: n.get("figOverrides").cloned().unwrap_or(Value::Null),
             variant,
             props,
             in_main: parent.in_main && !parent.in_instance,
@@ -1383,6 +1408,24 @@ impl Conv<'_> {
                 _ => {
                     sized.insert("w".into(), r2(w));
                     sized.insert("h".into(), r2(h));
+                }
+            }
+            // .fig files only say "fill" through layoutGrow / layoutAlign.
+            if parent.layout.is_some()
+                && n.get("layoutPositioning").and_then(Value::as_str) != Some("ABSOLUTE")
+            {
+                let grow = num(n, "layoutGrow").unwrap_or(0.0) > 0.0;
+                let stretch = n.get("layoutAlign").and_then(Value::as_str) == Some("STRETCH");
+                let (fill_w, fill_h) = if parent.layout == Some("row") {
+                    (grow, stretch)
+                } else {
+                    (stretch, grow)
+                };
+                if fill_w {
+                    sized.insert("w".into(), "fill".into());
+                }
+                if fill_h {
+                    sized.insert("h".into(), "fill".into());
                 }
             }
         } else {
@@ -2022,8 +2065,255 @@ fn link_instances(project: &mut Project, conv: &mut Conv) -> (usize, usize) {
     (linked, detached)
 }
 
+fn is_fig_file(path: &std::path::Path) -> bool {
+    let mut head = [0u8; 8];
+    std::fs::File::open(path)
+        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head))
+        .map(|_| head.starts_with(b"PK") || head.starts_with(b"fig-kiwi"))
+        .unwrap_or(false)
+}
+
+impl Conv<'_> {
+    /// Convert a node without side effects on the import (sites, counters).
+    fn convert_quiet(&mut self, rest: &Value, parent: &Parent) -> Option<Value> {
+        let (sites, nodes) = (self.sites.len(), self.nodes);
+        let v = self.convert(rest, parent);
+        self.sites.truncate(sites);
+        self.nodes = nodes;
+        v
+    }
+
+    /// One .fig symbol override -> (override key, maquette props patch).
+    fn fig_override(
+        &mut self,
+        doc: &crate::fig::FigDoc,
+        ov: &Value,
+    ) -> Option<(String, Map<String, Value>)> {
+        let guids: Vec<String> = ov
+            .get("guidPath")?
+            .get("guids")?
+            .as_array()?
+            .iter()
+            .filter_map(crate::fig::gid)
+            .collect();
+        let target = guids.last()?;
+        let raw = doc.nodes.get(target)?;
+        // A path ending on a component's root targets the instance itself (at that level).
+        let root_override = raw.get("type").and_then(Value::as_str) == Some("SYMBOL");
+        let path = if root_override {
+            &guids[..guids.len() - 1]
+        } else {
+            &guids[..]
+        };
+        let key = path
+            .iter()
+            .map(|g| self.ids.get(g).cloned())
+            .collect::<Option<Vec<_>>>()?
+            .join("/");
+        let mut merged = raw.clone();
+        let mo = merged.as_object_mut()?;
+        for (k, v) in ov.as_object()? {
+            if ![
+                "guidPath",
+                "overrideLevel",
+                "name",
+                "componentPropAssignments",
+                "overriddenSymbolID",
+            ]
+            .contains(&k.as_str())
+            {
+                mo.insert(k.clone(), v.clone());
+            }
+        }
+        let ctx = doc.ctx();
+        let layout = doc
+            .parent
+            .get(target)
+            .and_then(|p| doc.nodes.get(p))
+            .and_then(|p| p.get("stackMode"))
+            .and_then(Value::as_str)
+            .and_then(|m| match m {
+                "HORIZONTAL" => Some("row"),
+                "VERTICAL" => Some("column"),
+                "GRID" => Some("grid"),
+                _ => None,
+            });
+        let parent = Parent {
+            origin: (0.0, 0.0),
+            abs: (0.0, 0.0),
+            layout,
+            in_main: false,
+            in_instance: false,
+        };
+        let a = self.convert_quiet(&ctx.node_from(target, raw, false), &parent)?;
+        let b = self.convert_quiet(&ctx.node_from(target, &merged, false), &parent)?;
+        let (a, b) = (a.as_object()?, b.as_object()?);
+        let mut patch = Map::new();
+        for (k, v) in b {
+            if !["id", "children", "name", "note"].contains(&k.as_str()) && a.get(k) != Some(v) {
+                patch.insert(k.clone(), v.clone());
+            }
+        }
+        for k in a.keys() {
+            if !["id", "children", "name", "note"].contains(&k.as_str()) && !b.contains_key(k) {
+                patch.insert(k.clone(), Value::Null);
+            }
+        }
+        if root_override {
+            // The instance node already carries its own geometry and sizing.
+            for k in [
+                "w", "h", "x", "y", "minW", "maxW", "minH", "maxH", "absolute",
+            ] {
+                patch.remove(k);
+            }
+        }
+        if let Some(sym) = ov.get("overriddenSymbolID").and_then(crate::fig::gid)
+            && let Some(meta) = self.comps.get(&sym) {
+                patch.insert("of".into(), meta.name.clone().into());
+                if !meta.variant.is_empty() {
+                    patch.insert("variant".into(), Value::Object(meta.variant.clone()));
+                }
+            }
+        let assigned = ctx.assignments(ov.get("componentPropAssignments"));
+        if !assigned.is_empty() {
+            let mut props = Map::new();
+            for (k, p) in assigned {
+                let mut v = p.get("value").cloned().unwrap_or(Value::Null);
+                if p.get("type").and_then(Value::as_str) == Some("INSTANCE_SWAP")
+                    && let Some(name) = v
+                        .as_str()
+                        .and_then(|id| self.comps.get(id))
+                        .map(|m| m.name.clone())
+                    {
+                        v = name.into();
+                    }
+                props.insert(prop_name(&k), v);
+            }
+            patch.insert("props".into(), Value::Object(props));
+        }
+        (!patch.is_empty()).then_some((key, patch))
+    }
+}
+
+/// .fig instances have no expanded children: build maquette instances from the component,
+/// the instance's own props, its property values and its overrides.
+fn build_fig_instances(project: &mut Project, conv: &mut Conv) -> (usize, usize) {
+    let Some(doc) = conv.fig else { return (0, 0) };
+    let (mut built, mut missing) = (0, 0);
+    let lib = project.components();
+    let sites = std::mem::take(&mut conv.sites);
+    for site in &sites {
+        let Some(node) = project.find(&site.id).cloned() else {
+            continue;
+        };
+        let Some(meta) = conv.comps.get(&site.comp).cloned() else {
+            missing += 1;
+            conv.warn(format!(
+                "{}: component {} is not in this file (kept as an empty frame)",
+                site.id, site.comp
+            ));
+            continue;
+        };
+        let Some(dobj) = node.as_object() else {
+            continue;
+        };
+        let variant = if site.variant.is_empty() {
+            meta.variant.clone()
+        } else {
+            site.variant.clone()
+        };
+        let mut inst = Map::new();
+        for (k, v) in dobj {
+            if !["children", "type", "note"].contains(&k.as_str()) {
+                inst.insert(k.clone(), v.clone());
+            }
+        }
+        inst.insert("of".into(), meta.name.clone().into());
+        if !variant.is_empty() {
+            inst.insert("variant".into(), Value::Object(variant.clone()));
+        }
+        if !site.props.is_empty() {
+            inst.insert("props".into(), Value::Object(site.props.clone()));
+        }
+        let mut overrides = Map::new();
+        for ov in site.fig_overrides.as_array().into_iter().flatten() {
+            if let Some((key, patch)) = conv.fig_override(doc, ov) {
+                if key.is_empty() {
+                    // Root overrides win over the instance node's own (possibly stale) fields.
+                    inst.extend(patch);
+                    continue;
+                }
+                match overrides.get_mut(&key) {
+                    Some(Value::Object(existing)) => existing.extend(patch),
+                    _ => {
+                        overrides.insert(key, Value::Object(patch));
+                    }
+                }
+            }
+        }
+        if !overrides.is_empty() {
+            inst.insert("overrides".into(), Value::Object(overrides));
+        }
+        // Keep only what differs from the main component's root.
+        if let Some(Value::Object(main)) = crate::components::pick(&lib, &meta.name, Some(&variant))
+        {
+            for k in main.keys() {
+                if !inst.contains_key(k)
+                    && ![
+                        "children",
+                        "id",
+                        "component",
+                        "variant",
+                        "props",
+                        "name",
+                        "type",
+                        "note",
+                    ]
+                    .contains(&k.as_str())
+                {
+                    inst.insert(k.clone(), Value::Null);
+                }
+            }
+            inst.retain(|k, v| {
+                ["id", "of", "variant", "props", "overrides", "name"].contains(&k.as_str())
+                    || main.get(k) != Some(v)
+            });
+        }
+        if let Some(prop) = &site.swap_prop {
+            inst.insert("of".into(), format!("{{{prop}}}").into());
+        }
+        if let Some(slot) = project.find_mut(&site.id) {
+            *slot = Value::Object(inst);
+            built += 1;
+        }
+    }
+    (built, missing)
+}
+
 pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String> {
+    let mut fig_doc: Option<crate::fig::FigDoc> = None;
     let (token, key, fetched) = match &opts.from_file {
+        Some(path) if is_fig_file(path) => {
+            let (file, _) = crate::fig::read(path)?;
+            let name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Figma import")
+                .to_string();
+            let file_name = file
+                .meta
+                .get("file_name")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or(name);
+            let doc = crate::fig::FigDoc::new(file, &file_name)?;
+            fig_doc = Some(doc);
+            (
+                "".to_string(),
+                "local".to_string(),
+                file_from_value(&fig_doc.as_ref().unwrap().rest, opts, true),
+            )
+        }
         Some(path) => {
             let bytes =
                 std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
@@ -2051,6 +2341,8 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
     }
     let mut conv = Conv {
         store,
+        project: String::new(),
+        fig: fig_doc.as_ref(),
         key: key.clone(),
         token,
         refresh: opts.refresh,
@@ -2072,6 +2364,7 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
     prepass(&mut conv, &fetched);
 
     let mut project = store.create(opts.name.as_deref().unwrap_or(&fetched.file_name))?;
+    conv.project = project.id.clone();
     project.pages.clear();
     let root_parent = Parent {
         origin: (0.0, 0.0),
@@ -2111,9 +2404,17 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         }
     }
     project.styles.text = conv.text_styles.clone();
+    if let Some(doc) = conv.fig {
+        vars_count += doc.variables.iter().map(|c| c.vars.len()).sum::<usize>();
+        let mut cols = doc.variables.clone();
+        cols.append(&mut project.variables);
+        project.variables = cols;
+    }
 
     let components = conv.comps.len();
-    let (linked, detached) = if opts.detach {
+    let (linked, detached) = if conv.fig.is_some() {
+        build_fig_instances(&mut project, &mut conv)
+    } else if opts.detach {
         (0, conv.sites.len())
     } else {
         link_instances(&mut project, &mut conv)
@@ -2159,6 +2460,11 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         variables: vars_count,
         text_styles: project.styles.text.len(),
         cached: fetched.cached,
+        source: match &opts.from_file {
+            Some(_) if conv.fig.is_some() => ".fig file",
+            Some(_) => "Figma JSON file",
+            None => "Figma API",
+        },
     })
 }
 
@@ -2173,10 +2479,10 @@ pub fn report_text(r: &Report) -> String {
         r.detached,
         r.variables,
         r.text_styles,
-        if r.cached {
-            " (from the local Figma cache)"
-        } else {
-            ""
+        match (r.source, r.cached) {
+            ("Figma API", true) => " (from the local Figma cache)".to_string(),
+            ("Figma API", false) => String::new(),
+            (src, _) => format!(" (from a {src})"),
         },
         r.pages
             .iter()
@@ -2214,8 +2520,8 @@ mod tests {
     fn linked_instances_render_like_detached() {
         let dir = std::env::temp_dir().join(format!("maquette-figma-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let store = Store::open(dir.clone());
-        crate::text::init(&store.fonts_dir());
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        crate::text::init(&store.font_dirs());
         let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/figma-components.json");
         let opts = |name: &str, detach: bool| Options {
