@@ -2430,7 +2430,7 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         if text::families().iter().any(|x| x.eq_ignore_ascii_case(f)) {
             continue;
         }
-        match crate::mcp::download_google_font(store, f) {
+        match text::download_google_font(store, f) {
             Ok(_) => {
                 installed.push(f.clone());
                 changed = true;

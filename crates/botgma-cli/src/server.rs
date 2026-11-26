@@ -1,9 +1,5 @@
 //! Read-only web viewer: serves the page SVGs and pushes live updates (SSE).
 
-use crate::render;
-use crate::store::Store;
-use crate::svg::Mode;
-use crate::text;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::extract::{Path, Query, State};
@@ -12,6 +8,10 @@ use axum::http::{StatusCode, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
+use botgma_core::render;
+use botgma_core::store::Store;
+use botgma_core::svg::Mode;
+use botgma_core::text;
 use futures_util::stream::{self, Stream};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -248,10 +248,10 @@ async fn tokens(State(store): State<Store>, Query(q): Query<TokensQuery>) -> Res
     let res = tokio::task::spawn_blocking(move || -> Result<(String, &'static str, String), String> {
         let p = store.load_shared(&q.project)?;
         Ok(match q.format.as_deref().unwrap_or("json") {
-            "tailwind" | "tailwind-v4" => (format!("{}-theme.css", p.id), "text/css", crate::tokens_export::tailwind_v4(&p)),
-            "tailwind-v3" => (format!("{}-tailwind.config.js", p.id), "text/javascript", crate::tokens_export::tailwind_v3(&p)),
-            "css" => (format!("{}-tokens.css", p.id), "text/css", crate::tokens_export::css(&p)),
-            _ => (format!("{}-tokens.json", p.id), "application/json", crate::tokens_export::dtcg_json(&p)),
+            "tailwind" | "tailwind-v4" => (format!("{}-theme.css", p.id), "text/css", botgma_core::tokens_export::tailwind_v4(&p)),
+            "tailwind-v3" => (format!("{}-tailwind.config.js", p.id), "text/javascript", botgma_core::tokens_export::tailwind_v3(&p)),
+            "css" => (format!("{}-tokens.css", p.id), "text/css", botgma_core::tokens_export::css(&p)),
+            _ => (format!("{}-tokens.json", p.id), "application/json", botgma_core::tokens_export::dtcg_json(&p)),
         })
     })
     .await
@@ -348,7 +348,7 @@ async fn import(
         let report = import_file(&store, &file);
         let _ = std::fs::remove_file(&file);
         let r = report?;
-        Ok(json!({"project": r.project, "report": crate::figma::report_text(&r)}))
+        Ok(json!({"project": r.project, "report": botgma_core::figma::report_text(&r)}))
     })
     .await
     .unwrap_or_else(|e| Err(e.to_string()));
@@ -378,19 +378,19 @@ fn percent_decode(s: &str) -> String {
 }
 
 /// Import a .fig or Figma JSON file into a new maquette named after the file.
-pub fn import_file(store: &Store, file: &std::path::Path) -> Result<crate::figma::Report, String> {
+pub fn import_file(store: &Store, file: &std::path::Path) -> Result<botgma_core::figma::Report, String> {
     let name = file
         .file_stem()
         .and_then(|s| s.to_str())
         .map(|s| s.trim_end_matches(" (1)").to_string());
-    let opts = crate::figma::Options {
+    let opts = botgma_core::figma::Options {
         name,
         pages: vec![],
         refresh: false,
         detach: false,
         from_file: Some(file.to_path_buf()),
     };
-    crate::figma::import(store, "local", &opts)
+    botgma_core::figma::import(store, "local", &opts)
 }
 
 /// Files dropped in <workspace>/inbox are imported, then moved to inbox/imported.

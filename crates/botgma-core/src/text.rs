@@ -546,3 +546,84 @@ pub fn apply_transform(text: &str, transform: Option<&str>) -> String {
         _ => text.to_string(),
     }
 }
+
+/// Downloads every weight and style of a Google Fonts family into the fonts folder.
+/// Returns the number of font files present for it.
+pub fn download_google_font(store: &crate::store::Store, family: &str) -> Result<usize, String> {
+    let fam = family.trim().replace(' ', "+");
+    // The CSS API rejects a request if any asked weight is missing, and families cover
+    // different weight ranges: ask for each weight/style separately (in parallel).
+    let variants: Vec<String> = (0..2)
+        .flat_map(|ital| {
+            let fam = fam.clone();
+            (1..=9).map(move |w| format!("{fam}:ital,wght@{ital},{}", w * 100))
+        })
+        .collect();
+    let bodies: Vec<String> = std::thread::scope(|s| {
+        let handles: Vec<_> = variants
+            .iter()
+            .map(|v| {
+                s.spawn(move || {
+                    let url = format!("https://fonts.googleapis.com/css2?family={v}");
+                    ureq::get(&url)
+                        .header("User-Agent", "curl/8.0")
+                        .call()
+                        .ok()
+                        .and_then(|r| r.into_body().read_to_string().ok())
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|h| h.join().ok().flatten())
+            .collect()
+    });
+    if bodies.is_empty() {
+        return Err(format!("Google Fonts has no family '{family}'"));
+    }
+    let css = bodies.join("\n");
+    let mut count = 0;
+    for block in css.split("@font-face").skip(1) {
+        let get = |key: &str| {
+            block.find(key).map(|i| {
+                let rest = &block[i + key.len()..];
+                rest[..rest.find(';').unwrap_or(rest.len())]
+                    .trim()
+                    .to_string()
+            })
+        };
+        let style = get("font-style:").unwrap_or_else(|| "normal".into());
+        let weight = get("font-weight:").unwrap_or_else(|| "400".into());
+        let Some(src) = block.find("url(").map(|i| {
+            let rest = &block[i + 4..];
+            rest[..rest.find(')').unwrap_or(0)].to_string()
+        }) else {
+            continue;
+        };
+        let file = format!(
+            "{}-{}{}.ttf",
+            family.replace(' ', ""),
+            weight.replace(' ', "_"),
+            if style == "italic" { "i" } else { "" }
+        );
+        let dest = store.fonts_dir().join(file);
+        if dest.exists() {
+            count += 1;
+            continue;
+        }
+        let bytes = ureq::get(&src)
+            .call()
+            .map_err(|e| e.to_string())?
+            .into_body()
+            .with_config()
+            .limit(20 * 1024 * 1024)
+            .read_to_vec()
+            .map_err(|e| e.to_string())?;
+        std::fs::write(&dest, bytes).map_err(|e| e.to_string())?;
+        count += 1;
+    }
+    if count == 0 {
+        return Err(format!("no font files found for '{family}'"));
+    }
+    Ok(count)
+}

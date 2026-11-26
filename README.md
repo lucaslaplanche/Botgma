@@ -15,7 +15,7 @@ and zoom only). Design tokens export to Tailwind CSS (v4 and v3), CSS variables 
 scripts/install.sh --workspace ~/Maquettes   # binary + MCP server + skills (+ maquettes folder)
 ```
 
-It runs `cargo install --path .`, registers the MCP server
+It runs `cargo install --path crates/botgma-cli`, registers the MCP server
 (`claude mcp add --scope user botgma -- ~/.cargo/bin/botgma mcp`), links the skills of
 `skills/` into `~/.claude/skills/` (`--copy` to copy them instead) and sets the maquettes
 folder. The MCP server also starts the viewer on http://localhost:4747 (if the port is free);
@@ -154,7 +154,7 @@ Claude does the same with the `import_figma` tool (`file` or `url`). The token i
 
 ## What Claude can use
 
-See [src/reference.md](src/reference.md) — the reference sent to Claude in the MCP instructions.
+See [crates/botgma-cli/src/reference.md](crates/botgma-cli/src/reference.md) — the reference sent to Claude in the MCP instructions.
 Tools: `projects`, `pages`, `get_tree`, `add`, `update`, `delete`, `move`, `duplicate`, `render`,
 `export`, `variables`, `styles`, `export_tokens`, `components`, `icons`, `fonts`, `history`,
 `show`, `workspace`, `import_figma`, `reference`.
@@ -165,26 +165,32 @@ CLI: `botgma serve`, `botgma workspace [folder]`, `botgma import <file.fig>`,
 
 ## Architecture
 
-| File | Role |
+A Cargo workspace:
+
+- `crates/botgma-core` — the engine library (everything except the MCP server and the web viewer).
+- `crates/botgma-cli` — the `botgma` binary: CLI commands, MCP server and web viewer.
+
+| File (`crates/botgma-…`) | Role |
 | --- | --- |
-| `src/store.rs` | Maquettes folder (one folder per maquette, one file per page), in-memory cache shared by the MCP server and the viewer, assets |
-| `src/history.rs` | Undo/redo as patches of the changed top-level frames (not full copies) |
-| `src/model.rs` | Lenient parsing of props (colors, gradients, strokes, shadows, sizes) |
-| `src/vars.rs` | Variables: collections, modes, aliases, `$name` resolution |
-| `src/components.rs` | Main components, variants, props placeholders, overrides, nested instances |
-| `src/rules.rs` | Maquette rules: device widths, scenario sections, auto placement, component sets, states report, audit |
-| `src/docs.rs` | Generated Design system and Icônes pages |
-| `src/layout.rs` | Build (instances, styles, variables per mode) and flex / grid / absolute layout |
-| `src/text.rs` | Font database, glyph measurement, line breaking |
-| `src/svg.rs` | SVG emitter (shapes, paints, effects, filters, masks, booleans, text, icons, grids) |
-| `src/render.rs` | Page / node rendering, PNG rasterisation (resvg), outlines |
-| `src/tokens_export.rs` | Tailwind v4 / v3, CSS and W3C JSON token export |
-| `src/fig.rs` | `.fig` reader: ZIP, kiwi schema + message decoding, mapping to the REST node format |
-| `src/figma.rs` | Figma import (REST or .fig): styles, variables, components, instances |
-| `src/mcp.rs` | MCP stdio server and tools |
-| `src/server.rs`, `src/viewer.html` | Read-only web viewer: maquette picker, live updates (SSE), .fig drop import, inbox watcher |
+| `core/src/store.rs` | Maquettes folder (one folder per maquette, one file per page), in-memory cache shared by the MCP server and the viewer, assets |
+| `core/src/history.rs` | Undo/redo as patches of the changed top-level frames (not full copies) |
+| `core/src/model.rs` | Lenient parsing of props (colors, gradients, strokes, shadows, sizes) |
+| `core/src/vars.rs` | Variables: collections, modes, aliases, `$name` resolution |
+| `core/src/components.rs` | Main components, variants, props placeholders, overrides, nested instances |
+| `core/src/rules.rs` | Maquette rules: device widths, scenario sections, auto placement, component sets, states report, audit |
+| `core/src/docs.rs` | Generated Design system and Icônes pages |
+| `core/src/layout.rs` | Build (instances, styles, variables per mode) and flex / grid / absolute layout |
+| `core/src/text.rs` | Font database, glyph measurement, line breaking, Google Fonts download |
+| `core/src/svg.rs` | SVG emitter (shapes, paints, effects, filters, masks, booleans, text, icons, grids) |
+| `core/src/render.rs` | Page / node rendering, PNG rasterisation (resvg), outlines |
+| `core/src/tokens_export.rs` | Tailwind v4 / v3, CSS and W3C JSON token export |
+| `core/src/fig.rs` | `.fig` reader: ZIP, kiwi schema + message decoding, mapping to the REST node format |
+| `core/src/figma.rs` | Figma import (REST or .fig): styles, variables, components, instances |
+| `cli/src/mcp.rs`, `cli/src/reference.md` | MCP stdio server and tools |
+| `cli/src/server.rs`, `cli/src/viewer.html` | Read-only web viewer: maquette picker, live updates (SSE), .fig drop import, inbox watcher |
+| `cli/src/main.rs` | CLI commands |
 
 Tests: `cargo test` (variables, components, history, token export, Figma import fixture in
-`tests/fixtures/`).
+`crates/botgma-core/tests/fixtures/`).
 
-Icons: [Lucide](https://lucide.dev) (ISC, see `assets/LUCIDE-LICENSE`).
+Icons: [Lucide](https://lucide.dev) (ISC, see `crates/botgma-core/assets/LUCIDE-LICENSE`).

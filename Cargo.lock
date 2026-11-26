@@ -102,8 +102,20 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64",
- "flate2",
+ "botgma-core",
  "futures-util",
+ "resvg",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "botgma-core"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "flate2",
  "imagesize",
  "resvg",
  "ruzstd",
@@ -111,7 +123,6 @@ dependencies = [
  "serde_json",
  "skrifa",
  "svgtypes",
- "tokio",
  "ureq",
  "zip",
 ]

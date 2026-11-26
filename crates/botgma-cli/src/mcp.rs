@@ -1,11 +1,11 @@
 //! MCP server over stdio (newline-delimited JSON-RPC 2.0).
 
-use crate::model;
-use crate::render;
-use crate::store::{Page, Project, Store, now_ms};
-use crate::svg::Mode;
-use crate::{icons, text};
 use base64::Engine;
+use botgma_core::model;
+use botgma_core::render;
+use botgma_core::store::{Page, Project, Store, now_ms};
+use botgma_core::svg::Mode;
+use botgma_core::{icons, text};
 use serde_json::{Map, Value, json};
 use std::io::{BufRead, Write};
 
@@ -458,7 +458,7 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
                     "give a .fig `file` (Figma > File > Save local copy) or a Figma `url`".into(),
                 );
             }
-            let opts = crate::figma::Options {
+            let opts = botgma_core::figma::Options {
                 name: s(a, "name").map(str::to_string),
                 pages: match a.get("pages") {
                     Some(Value::Array(p)) => p
@@ -469,17 +469,17 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
                 },
                 refresh: a.get("refresh").and_then(Value::as_bool).unwrap_or(false),
                 detach: a.get("detach").and_then(Value::as_bool).unwrap_or(false),
-                from_file: s(a, "file").map(crate::store::shellexpand),
+                from_file: s(a, "file").map(botgma_core::store::shellexpand),
             };
-            let r = crate::figma::import(store, url, &opts)?;
+            let r = botgma_core::figma::import(store, url, &opts)?;
             Ok(vec![Content::Text(format!(
                 "{}\nviewer: http://localhost:{port} — use get_tree / render to inspect it",
-                crate::figma::report_text(&r)
+                botgma_core::figma::report_text(&r)
             ))])
         }
         "audit" => {
             let p = load_project(store, a)?;
-            Ok(vec![Content::Text(crate::rules::audit(&p))])
+            Ok(vec![Content::Text(botgma_core::rules::audit(&p))])
         }
         "reference" => Ok(vec![Content::Text(REFERENCE.to_string())]),
         other => Err(format!("unknown tool '{other}'")),
@@ -591,7 +591,7 @@ fn projects(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
 fn workspace(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
     if s(a, "action") == Some("set") {
         let path = s(a, "path").ok_or("'path' is required")?;
-        store.set_workspace(&crate::store::shellexpand(path))?;
+        store.set_workspace(&botgma_core::store::shellexpand(path))?;
         text::reload_with(&store.font_dirs());
     }
     let ws = store.workspace();
@@ -640,7 +640,7 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let mut page = Page::new(&id, &name);
             page.background = s(a, "background").map(str::to_string);
             if let Some(kind) = s(a, "kind") {
-                let std = crate::store::STANDARD_PAGES.iter().find(|(k, ..)| *k == kind);
+                let std = botgma_core::store::STANDARD_PAGES.iter().find(|(k, ..)| *k == kind);
                 page.kind = Some(kind.to_string());
                 page.device = std.and_then(|s| s.2);
             }
@@ -677,7 +677,7 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             for k in kids.iter_mut() {
                 if k.get("type").and_then(Value::as_str) == Some("section") {
                     if let Some(Value::Array(screens)) = k.get_mut("children") {
-                        crate::rules::prepare_nodes(&p, &page_id, &mut [], &mut warnings)?;
+                        botgma_core::rules::prepare_nodes(&p, &page_id, &mut [], &mut warnings)?;
                         for sc in screens.iter_mut() {
                             if sc.get("type").and_then(Value::as_str) == Some("frame") && sc.get("component").is_none() {
                                 sc["w"] = json!(w);
@@ -850,8 +850,8 @@ fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         Some(par) => par.to_string(),
         None => p.pages[page_idx(store, &p, a)?].id.clone(),
     };
-    crate::rules::prepare_nodes(&p, &parent, &mut nodes, &mut warnings)?;
-    let adds_components = crate::rules::has_component(&nodes);
+    botgma_core::rules::prepare_nodes(&p, &parent, &mut nodes, &mut warnings)?;
+    let adds_components = botgma_core::rules::has_component(&nodes);
     let ids: Vec<String> = nodes
         .iter()
         .filter_map(|n| n.get("id").and_then(Value::as_str).map(str::to_string))
@@ -868,11 +868,11 @@ fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
     }
     if let Some(idx) = p.pages.iter().position(|pg| pg.id == parent) {
-        crate::rules::place_new(store, &mut p, idx, &ids);
+        botgma_core::rules::place_new(store, &mut p, idx, &ids);
     }
     if let Some(idx) = ids.first().and_then(|id| p.page_of(id)) {
         if p.pages[idx].kind.as_deref() == Some("components") && adds_components {
-            crate::rules::arrange_components(store, &mut p, idx);
+            botgma_core::rules::arrange_components(store, &mut p, idx);
         } else if adds_components && p.pages.iter().any(|pg| pg.kind.as_deref() == Some("components")) {
             warnings.push("main components belong on the Composants page (components are arranged there in sets with all their variants)".into());
         }
@@ -991,7 +991,7 @@ fn move_nodes(store: &Store, a: &Map<String, Value>) -> ToolResult {
         let parent = s(a, "parent")
             .map(str::to_string)
             .unwrap_or(old_parent.clone());
-        if crate::store::find_in(std::slice::from_ref(&node), &parent).is_some() {
+        if botgma_core::store::find_in(std::slice::from_ref(&node), &parent).is_some() {
             return Err(format!("cannot move '{id}' inside itself"));
         }
         let list = p.children_mut(&parent)?;
@@ -1113,7 +1113,7 @@ fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
     };
     let path = match s(a, "path") {
-        Some(path) => crate::store::shellexpand(path),
+        Some(path) => botgma_core::store::shellexpand(path),
         None => store.exports_dir(&p.id).join(format!(
             "{}.{format}",
             id.unwrap_or("page").replace('/', "_")
@@ -1171,7 +1171,7 @@ fn variables_summary(p: &Project) -> String {
     if p.variables.is_empty() {
         return "no variables yet (variables action=set)".into();
     }
-    let vars = crate::vars::Vars::new(&p.variables);
+    let vars = botgma_core::vars::Vars::new(&p.variables);
     let mut out = String::new();
     for c in &p.variables {
         out += &format!("{} — modes: {}\n", c.name, c.modes.join(", "));
@@ -1179,7 +1179,7 @@ fn variables_summary(p: &Project) -> String {
             let values: Vec<String> = c
                 .modes
                 .iter()
-                .map(|m| crate::vars::Vars::raw(def, c, m).to_string())
+                .map(|m| botgma_core::vars::Vars::raw(def, c, m).to_string())
                 .collect();
             let shown = if values.windows(2).all(|w| w[0] == w[1]) {
                 values[0].clone()
@@ -1250,7 +1250,7 @@ fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     .collect()
             });
             if p.collection_mut(&name).is_none() {
-                p.variables.push(crate::store::Collection {
+                p.variables.push(botgma_core::store::Collection {
                     name: name.clone(),
                     modes: modes.clone().unwrap_or_else(|| vec!["default".into()]),
                     vars: Default::default(),
@@ -1293,7 +1293,7 @@ fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 }
             }
             // Check aliases.
-            let vars = crate::vars::Vars::new(&p.variables);
+            let vars = botgma_core::vars::Vars::new(&p.variables);
             let mut unknown = vec![];
             for c in &p.variables {
                 for v in c.vars.values() {
@@ -1400,21 +1400,21 @@ fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let format = s(a, "format").unwrap_or("tailwind");
     let files: Vec<(&str, String)> = match format {
         "tailwind" | "tailwind-v4" | "tw" => {
-            vec![("theme.css", crate::tokens_export::tailwind_v4(&p))]
+            vec![("theme.css", botgma_core::tokens_export::tailwind_v4(&p))]
         }
         "tailwind-v3" | "tw3" => vec![
-            ("tailwind.config.js", crate::tokens_export::tailwind_v3(&p)),
-            ("tokens.css", crate::tokens_export::css(&p)),
+            ("tailwind.config.js", botgma_core::tokens_export::tailwind_v3(&p)),
+            ("tokens.css", botgma_core::tokens_export::css(&p)),
         ],
-        "css" => vec![("tokens.css", crate::tokens_export::css(&p))],
-        "json" | "dtcg" => vec![("tokens.json", crate::tokens_export::dtcg_json(&p))],
+        "css" => vec![("tokens.css", botgma_core::tokens_export::css(&p))],
+        "json" | "dtcg" => vec![("tokens.json", botgma_core::tokens_export::dtcg_json(&p))],
         other => {
             return Err(format!(
                 "unknown format '{other}' (tailwind, tailwind-v3, css, json)"
             ));
         }
     };
-    let target = s(a, "path").map(crate::store::shellexpand);
+    let target = s(a, "path").map(botgma_core::store::shellexpand);
     let mut text = String::new();
     for (name, content) in &files {
         let path = match &target {
@@ -1513,11 +1513,11 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 Some(pg) => p.page_index(Some(pg))?,
                 None => p.pages.iter().position(|pg| pg.kind.as_deref() == Some("components")).ok_or("no Composants page (pages action=ensure_standard)")?,
             };
-            let n = crate::rules::arrange_components(store, &mut p, idx);
+            let n = botgma_core::rules::arrange_components(store, &mut p, idx);
             store.save(&p)?;
             Ok(vec![Content::Text(format!("arranged {n} component set(s) on page {}", p.pages[idx].name))])
         }
-        "states" => Ok(vec![Content::Text(crate::rules::states_report(&p))]),
+        "states" => Ok(vec![Content::Text(botgma_core::rules::states_report(&p))]),
         "detach" => {
             let id = s(a, "id").ok_or("'id' is required")?;
             let ctx = render::ctx(store, &p);
@@ -1530,7 +1530,7 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
             }
             let mut warnings = vec![];
             let mut expanded =
-                crate::components::expand(&raw, id, &ctx.components, &mut |w| warnings.push(w))
+                botgma_core::components::expand(&raw, id, &ctx.components, &mut |w| warnings.push(w))
                     .ok_or("component not found")?;
             if let Some(Value::Array(kids)) = expanded.get_mut("children") {
                 for k in kids.iter_mut() {
@@ -1565,7 +1565,7 @@ fn fonts(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         "add" => {
             let family = s(a, "family").ok_or("'family' is required")?;
-            let files = download_google_font(store, family)?;
+            let files = text::download_google_font(store, family)?;
             text::reload();
             Ok(vec![Content::Text(format!(
                 "installed {} ({} files)",
@@ -1574,83 +1574,4 @@ fn fonts(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         other => Err(format!("unknown action '{other}'")),
     }
-}
-
-pub fn download_google_font(store: &Store, family: &str) -> Result<usize, String> {
-    let fam = family.trim().replace(' ', "+");
-    // The CSS API rejects a request if any asked weight is missing, and families cover
-    // different weight ranges: ask for each weight/style separately (in parallel).
-    let variants: Vec<String> = (0..2)
-        .flat_map(|ital| {
-            let fam = fam.clone();
-            (1..=9).map(move |w| format!("{fam}:ital,wght@{ital},{}", w * 100))
-        })
-        .collect();
-    let bodies: Vec<String> = std::thread::scope(|s| {
-        let handles: Vec<_> = variants
-            .iter()
-            .map(|v| {
-                s.spawn(move || {
-                    let url = format!("https://fonts.googleapis.com/css2?family={v}");
-                    ureq::get(&url)
-                        .header("User-Agent", "curl/8.0")
-                        .call()
-                        .ok()
-                        .and_then(|r| r.into_body().read_to_string().ok())
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .filter_map(|h| h.join().ok().flatten())
-            .collect()
-    });
-    if bodies.is_empty() {
-        return Err(format!("Google Fonts has no family '{family}'"));
-    }
-    let css = bodies.join("\n");
-    let mut count = 0;
-    for block in css.split("@font-face").skip(1) {
-        let get = |key: &str| {
-            block.find(key).map(|i| {
-                let rest = &block[i + key.len()..];
-                rest[..rest.find(';').unwrap_or(rest.len())]
-                    .trim()
-                    .to_string()
-            })
-        };
-        let style = get("font-style:").unwrap_or_else(|| "normal".into());
-        let weight = get("font-weight:").unwrap_or_else(|| "400".into());
-        let Some(src) = block.find("url(").map(|i| {
-            let rest = &block[i + 4..];
-            rest[..rest.find(')').unwrap_or(0)].to_string()
-        }) else {
-            continue;
-        };
-        let file = format!(
-            "{}-{}{}.ttf",
-            family.replace(' ', ""),
-            weight.replace(' ', "_"),
-            if style == "italic" { "i" } else { "" }
-        );
-        let dest = store.fonts_dir().join(file);
-        if dest.exists() {
-            count += 1;
-            continue;
-        }
-        let bytes = ureq::get(&src)
-            .call()
-            .map_err(|e| e.to_string())?
-            .into_body()
-            .with_config()
-            .limit(20 * 1024 * 1024)
-            .read_to_vec()
-            .map_err(|e| e.to_string())?;
-        std::fs::write(&dest, bytes).map_err(|e| e.to_string())?;
-        count += 1;
-    }
-    if count == 0 {
-        return Err(format!("no font files found for '{family}'"));
-    }
-    Ok(count)
 }

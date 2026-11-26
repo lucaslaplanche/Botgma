@@ -1,0 +1,43 @@
+//! Botgma engine: maquettes store, history, layout, SVG/PNG rendering, tokens export and
+//! Figma import. Shared by the `botgma` CLI (MCP server, web viewer) and the desktop app.
+
+pub mod components;
+pub mod docs;
+pub mod fig;
+pub mod figma;
+pub mod history;
+pub mod icons;
+pub mod layout;
+pub mod model;
+pub mod render;
+pub mod rules;
+pub mod store;
+pub mod svg;
+pub mod text;
+pub mod tokens_export;
+pub mod vars;
+
+use std::path::PathBuf;
+
+/// Environment variable `BOTGMA_<name>`, or its pre-rename `MAQUETTE_<name>`.
+pub fn env_var(name: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(format!("BOTGMA_{name}"))
+        .or_else(|| std::env::var_os(format!("MAQUETTE_{name}")))
+}
+
+/// Machine state folder: `BOTGMA_DATA`, else `~/.botgma`.
+pub fn data_dir() -> PathBuf {
+    if let Some(d) = env_var("DATA") {
+        return PathBuf::from(d);
+    }
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let dir = home.join(".botgma");
+    // The project was called "maquette": keep its history, Figma token and settings.
+    let legacy = home.join(".maquette");
+    if !dir.exists() && legacy.is_dir() && std::fs::rename(&legacy, &dir).is_ok() {
+        eprintln!("botgma: moved {} to {}", legacy.display(), dir.display());
+    }
+    dir
+}

@@ -1,23 +1,8 @@
-mod components;
-mod docs;
-mod fig;
-mod figma;
-mod history;
-mod icons;
-mod layout;
 mod mcp;
-mod model;
-mod render;
-mod rules;
 mod server;
-mod store;
-mod svg;
-mod text;
-mod tokens_export;
-mod vars;
 
-use std::path::PathBuf;
-use store::Store;
+use botgma_core::store::{self, Store};
+use botgma_core::{data_dir, fig, figma, render, svg, text, tokens_export};
 
 const HELP: &str = "Botgma — lightweight local Figma-like mockup tool for AI agents (MCP)
 
@@ -36,29 +21,8 @@ Environment:
   BOTGMA_DATA   machine state: history, Figma cache and token (default ~/.botgma)
   BOTGMA_PORT   viewer port (default 4747)";
 
-/// Environment variable `BOTGMA_<name>`, or its pre-rename `MAQUETTE_<name>`.
-pub fn env_var(name: &str) -> Option<std::ffi::OsString> {
-    std::env::var_os(format!("BOTGMA_{name}")).or_else(|| std::env::var_os(format!("MAQUETTE_{name}")))
-}
-
-fn data_dir() -> PathBuf {
-    if let Some(d) = env_var("DATA") {
-        return PathBuf::from(d);
-    }
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    let dir = home.join(".botgma");
-    // The project was called "maquette": keep its history, Figma token and settings.
-    let legacy = home.join(".maquette");
-    if !dir.exists() && legacy.is_dir() && std::fs::rename(&legacy, &dir).is_ok() {
-        eprintln!("botgma: moved {} to {}", legacy.display(), dir.display());
-    }
-    dir
-}
-
 fn port() -> u16 {
-    env_var("PORT")
+    botgma_core::env_var("PORT")
         .and_then(|p| p.to_str().and_then(|p| p.parse().ok()))
         .unwrap_or(4747)
 }
