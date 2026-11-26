@@ -19,37 +19,47 @@ mod vars;
 use std::path::PathBuf;
 use store::Store;
 
-const HELP: &str = "maquette — lightweight local mockup tool driven by Claude through MCP
+const HELP: &str = "botgma — lightweight local Figma-like mockup tool for AI agents (MCP)
 
 Usage:
-  maquette mcp                 MCP server on stdio (also starts the viewer if the port is free)
-  maquette serve               Viewer only: http://localhost:4747
-  maquette render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.svg>]
-  maquette workspace [path]    Show or set the folder holding the maquettes (a future git repo)
-  maquette import <file.fig>   Import a Figma .fig file (Figma > File > Save local copy) or a Figma JSON
-  maquette figma-token         Save a Figma personal access token (read from stdin)
-  maquette import-figma <url> [--name <project name>] [--page <page name>]... [--refresh] [--detach] [--from-file <figma.json>]
-  maquette tokens <project> [--format tailwind|tailwind-v3|css|json]
+  botgma mcp                 MCP server on stdio (also starts the viewer if the port is free)
+  botgma serve               Viewer only: http://localhost:4747
+  botgma render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.svg>]
+  botgma workspace [path]    Show or set the folder holding the maquettes (a future git repo)
+  botgma import <file.fig>   Import a Figma .fig file (Figma > File > Save local copy) or a Figma JSON
+  botgma figma-token         Save a Figma personal access token (read from stdin)
+  botgma import-figma <url> [--name <project name>] [--page <page name>]... [--refresh] [--detach] [--from-file <figma.json>]
+  botgma tokens <project> [--format tailwind|tailwind-v3|css|json]
 
 Environment:
-  MAQUETTE_WORKSPACE  maquettes folder (default: the one set with `maquette workspace`, else ~/Maquettes)
-  MAQUETTE_DATA   machine state: history, Figma cache and token (default ~/.maquette)
-  MAQUETTE_PORT   viewer port (default 4747)";
+  BOTGMA_WORKSPACE  maquettes folder (default: the one set with `botgma workspace`, else ~/Maquettes)
+  BOTGMA_DATA   machine state: history, Figma cache and token (default ~/.botgma)
+  BOTGMA_PORT   viewer port (default 4747)";
+
+/// Environment variable `BOTGMA_<name>`, or its pre-rename `MAQUETTE_<name>`.
+pub fn env_var(name: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(format!("BOTGMA_{name}")).or_else(|| std::env::var_os(format!("MAQUETTE_{name}")))
+}
 
 fn data_dir() -> PathBuf {
-    if let Some(d) = std::env::var_os("MAQUETTE_DATA") {
+    if let Some(d) = env_var("DATA") {
         return PathBuf::from(d);
     }
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    home.join(".maquette")
+    let dir = home.join(".botgma");
+    // The project was called "maquette": keep its history, Figma token and settings.
+    let legacy = home.join(".maquette");
+    if !dir.exists() && legacy.is_dir() && std::fs::rename(&legacy, &dir).is_ok() {
+        eprintln!("botgma: moved {} to {}", legacy.display(), dir.display());
+    }
+    dir
 }
 
 fn port() -> u16 {
-    std::env::var("MAQUETTE_PORT")
-        .ok()
-        .and_then(|p| p.parse().ok())
+    env_var("PORT")
+        .and_then(|p| p.to_str().and_then(|p| p.parse().ok()))
         .unwrap_or(4747)
 }
 
@@ -68,7 +78,7 @@ fn main() {
         Some("serve") => match server::bind(port()) {
             Some(listener) => {
                 eprintln!(
-                    "maquette viewer: http://localhost:{} (maquettes: {})",
+                    "botgma viewer: http://localhost:{} (maquettes: {})",
                     port(),
                     store.workspace().display()
                 );
@@ -102,7 +112,7 @@ fn main() {
         }
         Some("import-figma") => {
             let Some(url) = args.get(1) else {
-                eprintln!("usage: maquette import-figma <url> [--name <name>] [--page <page>]...");
+                eprintln!("usage: botgma import-figma <url> [--name <name>] [--page <page>]...");
                 std::process::exit(1);
             };
             let mut opts = figma::Options {
@@ -152,7 +162,7 @@ fn main() {
         }
         Some("import") => {
             let Some(path) = args.get(1) else {
-                eprintln!("usage: maquette import <file.fig | figma.json> [--name <name>]");
+                eprintln!("usage: botgma import <file.fig | figma.json> [--name <name>]");
                 std::process::exit(1);
             };
             let name = args
@@ -187,7 +197,7 @@ fn main() {
         }
         Some("fig-dump") => {
             let Some(path) = args.get(1) else {
-                eprintln!("usage: maquette fig-dump <file.fig> [--schema]");
+                eprintln!("usage: botgma fig-dump <file.fig> [--schema]");
                 std::process::exit(1);
             };
             match fig::read(std::path::Path::new(path)) {
@@ -208,7 +218,7 @@ fn main() {
         Some("tokens") => {
             let Some(project) = args.get(1) else {
                 eprintln!(
-                    "usage: maquette tokens <project> [--format tailwind|tailwind-v3|css|json]"
+                    "usage: botgma tokens <project> [--format tailwind|tailwind-v3|css|json]"
                 );
                 std::process::exit(1);
             };

@@ -1,9 +1,9 @@
 ---
-name: maquette-design-system
-description: Build or extend a design system in maquette the Figma way — variables with light/dark modes, text styles, and components with variants and properties — then export the tokens to Tailwind. Use when the user asks for a design system, a UI kit, a component library, design tokens, a theme, dark mode, or Tailwind tokens for a maquette.
+name: botgma-design-system
+description: Build or extend a design system in Botgma the Figma way — variables with light/dark modes, text styles, and components with variants and properties — then export the tokens to Tailwind. Use when the user asks for a design system, a UI kit, a component library, design tokens, a theme, dark mode, or Tailwind tokens for a maquette.
 ---
 
-# Design system in maquette
+# Design system in Botgma
 
 Same model as Figma: **variables** (in collections, with modes) → **text styles** →
 **components** (variants + props) → screens made of instances. Changing a variable or a main
@@ -49,7 +49,7 @@ styles {text: {
 
 ## 3. Components
 
-Add mains to the **Composants** page (`add {page: "Composants", nodes: [...]}`): maquette
+Add mains to the **Composants** page (`add {page: "Composants", nodes: [...]}`): Botgma
 arranges them into Figma-like sets, one column per value of the last variant property. One
 main per variant, sharing the component name; props declared on the main and used as
 `{placeholders}`:

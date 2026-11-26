@@ -1,4 +1,4 @@
-# maquette
+# Botgma
 
 A lightweight, local design tool written in Rust, made to be driven by Claude through MCP.
 It follows Figma's design model — variables with modes, text styles, components with variants
@@ -16,15 +16,15 @@ scripts/install.sh --workspace ~/Maquettes   # binary + MCP server + skills (+ m
 ```
 
 It runs `cargo install --path .`, registers the MCP server
-(`claude mcp add --scope user maquette -- ~/.cargo/bin/maquette mcp`), links the skills of
+(`claude mcp add --scope user botgma -- ~/.cargo/bin/botgma mcp`), links the skills of
 `skills/` into `~/.claude/skills/` (`--copy` to copy them instead) and sets the maquettes
 folder. The MCP server also starts the viewer on http://localhost:4747 (if the port is free);
-without Claude: `maquette serve`.
+without Claude: `botgma serve`.
 
 ## Maquettes folder
 
-All maquettes live in one folder meant to be its own git repository (`maquette workspace
-<folder>`, the `workspace` MCP tool, or `MAQUETTE_WORKSPACE`):
+All maquettes live in one folder meant to be its own git repository (`botgma workspace
+<folder>`, the `workspace` MCP tool, or `BOTGMA_WORKSPACE`):
 
 ```
 <workspace>/
@@ -38,7 +38,7 @@ All maquettes live in one folder meant to be its own git repository (`maquette w
     exports/             PNG / SVG / design tokens
 ```
 
-Machine state stays out of the repo, in `~/.maquette`: undo history, Figma cache and token,
+Machine state stays out of the repo, in `~/.botgma`: undo history, Figma cache and token,
 viewer state, thumbnails, trash.
 
 ### Pages of a maquette
@@ -80,14 +80,14 @@ The view refreshes when Claude edits a maquette and follows the maquette Claude 
 
 | Skill | Use |
 | --- | --- |
-| `maquette` | Designing screens: workflow, checks, conventions |
-| `maquette-design-system` | Variables & modes, text styles, components with variants, Tailwind export |
-| `maquette-figma` | Importing from Figma (.fig preferred) and tidying the result |
-| `maquette-handoff` | From maquette to code with Tailwind |
+| `botgma` | Designing screens: workflow, checks, conventions |
+| `botgma-design-system` | Variables & modes, text styles, components with variants, Tailwind export |
+| `botgma-figma` | Importing from Figma (.fig preferred) and tidying the result |
+| `botgma-handoff` | From Botgma to code with Tailwind |
 
 ## Figma feature coverage (design)
 
-| Figma | maquette |
+| Figma | Botgma |
 | --- | --- |
 | Pages, frames, sections, groups, layer order, hide | ✅ `pages`, `frame`, `section`, `group`, `move`, `visible` |
 | Rectangle, ellipse (arcs, donuts), polygon, star, line / arrow, vector paths, boolean operations | ✅ |
@@ -115,10 +115,10 @@ Name variables by category (`color.*`, `space.*`, `radius.*`, `font.*`, `font-si
 `weight.*`, `leading.*`, `tracking.*`, `shadow.*`, `blur.*`, `breakpoint.*`) and export:
 
 ```sh
-maquette tokens <project> --format tailwind      # Tailwind v4: @theme + dark variant
-maquette tokens <project> --format tailwind-v3   # tailwind.config.js (use with --format css)
-maquette tokens <project> --format css           # CSS variables, one block per mode
-maquette tokens <project> --format json          # W3C design tokens (modes + aliases)
+botgma tokens <project> --format tailwind      # Tailwind v4: @theme + dark variant
+botgma tokens <project> --format tailwind-v3   # tailwind.config.js (use with --format css)
+botgma tokens <project> --format css           # CSS variables, one block per mode
+botgma tokens <project> --format json          # W3C design tokens (modes + aliases)
 ```
 
 Variables with several modes (light / dark…) become CSS variables switched by `.dark` /
@@ -131,26 +131,26 @@ Reference: [Tailwind theme variables](https://tailwindcss.com/docs/theme#theme-v
 ## Figma import
 
 **From a .fig file** (recommended): in Figma, main menu → File → *Save local copy…*, then drop
-the file on the viewer, into `<workspace>/inbox/`, or run `maquette import <file.fig>`. No API
+the file on the viewer, into `<workspace>/inbox/`, or run `botgma import <file.fig>`. No API
 call, so no rate limit, and the file keeps everything: pages, auto-layout, components with
 variants and properties, linked instances with their overrides, variables (real names and
 modes), text / color / effect styles, vectors and images. The `.fig` format (kiwi binary,
 https://github.com/evanw/kiwi) is decoded with the schema embedded in each file.
 
-**From a Figma URL** (REST API): `maquette figma-token` once, then
-`maquette import-figma "<url>" [--refresh] [--detach]`. Figma allows only a few REST calls per
+**From a Figma URL** (REST API): `botgma figma-token` once, then
+`botgma import-figma "<url>" [--refresh] [--detach]`. Figma allows only a few REST calls per
 month for files on Starter plans ([rate limits](https://developers.figma.com/docs/rest-api/rate-limits/)):
-responses are cached in `~/.maquette/figma-cache`. REST instances stay linked only when their
+responses are cached in `~/.botgma/figma-cache`. REST instances stay linked only when their
 expansion renders exactly like Figma, otherwise they are detached; variable names need the
 Enterprise-only variables API, so bound variables come as `color.var-<id>`.
 
 Claude does the same with the `import_figma` tool (`file` or `url`). The token is read from
-`FIGMA_TOKEN` or `~/.maquette/figma-token` (mode 600) and never passes through MCP.
+`FIGMA_TOKEN` or `~/.botgma/figma-token` (mode 600) and never passes through MCP.
 
 ## Environment
 
-`MAQUETTE_WORKSPACE` (maquettes folder), `MAQUETTE_DATA` (machine state, default `~/.maquette`),
-`MAQUETTE_PORT` (viewer, default 4747), `FIGMA_TOKEN`.
+`BOTGMA_WORKSPACE` (maquettes folder), `BOTGMA_DATA` (machine state, default `~/.botgma`),
+`BOTGMA_PORT` (viewer, default 4747), `FIGMA_TOKEN`.
 
 ## What Claude can use
 
@@ -159,9 +159,9 @@ Tools: `projects`, `pages`, `get_tree`, `add`, `update`, `delete`, `move`, `dupl
 `export`, `variables`, `styles`, `export_tokens`, `components`, `icons`, `fonts`, `history`,
 `show`, `workspace`, `import_figma`, `reference`.
 
-CLI: `maquette serve`, `maquette workspace [folder]`, `maquette import <file.fig>`,
-`maquette render <maquette> [--page p] [--id node] [--scale 2] [-o out.png|out.svg]`,
-`maquette tokens <maquette> [--format …]`, `maquette figma-token`, `maquette fig-dump <file.fig> [--schema]`.
+CLI: `botgma serve`, `botgma workspace [folder]`, `botgma import <file.fig>`,
+`botgma render <maquette> [--page p] [--id node] [--scale 2] [-o out.png|out.svg]`,
+`botgma tokens <maquette> [--format …]`, `botgma figma-token`, `botgma fig-dump <file.fig> [--schema]`.
 
 ## Architecture
 

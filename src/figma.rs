@@ -71,7 +71,7 @@ pub fn token(store: &Store) -> Result<String, String> {
         .filter(|t| !t.is_empty())
         .ok_or_else(|| {
             "no Figma token: create a personal access token (scope file_content:read) at \
-             https://www.figma.com/settings, then run `maquette figma-token` and paste it"
+             https://www.figma.com/settings, then run `botgma figma-token` and paste it"
                 .to_string()
         })
 }
@@ -2521,7 +2521,7 @@ mod tests {
 
     #[test]
     fn linked_instances_render_like_detached() {
-        let dir = std::env::temp_dir().join(format!("maquette-figma-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("botgma-figma-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
         crate::text::init(&store.font_dirs());

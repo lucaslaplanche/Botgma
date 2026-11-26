@@ -211,7 +211,7 @@ impl Schema {
         self.defs.iter().position(|d| d.name == name)
     }
 
-    /// Human-readable schema (for `maquette fig-dump --schema`).
+    /// Human-readable schema (for `botgma fig-dump --schema`).
     pub fn describe(&self) -> String {
         let mut out = String::new();
         for d in &self.defs {

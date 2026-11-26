@@ -1,11 +1,11 @@
 ---
-name: maquette
-description: Design app or website mockups in maquette, the local Figma-like tool driven through its MCP server (mcp__maquette__*). Use when the user asks for a mockup, a screen, a wireframe, a landing page, a UI, a maquette, or to change an existing maquette, and whenever the maquette MCP tools are available for design work.
+name: botgma
+description: Design app or website mockups in Botgma, the local Figma-like tool driven through its MCP server (mcp__botgma__*). Use when the user asks for a mockup, a screen, a wireframe, a landing page, a UI, a maquette, or to change an existing maquette, and whenever the maquette MCP tools are available for design work.
 ---
 
-# Designing with maquette
+# Designing with Botgma
 
-maquette is a local design tool: you edit through the `maquette` MCP tools, the user watches
+Botgma is a local design tool: you edit through the `botgma` MCP tools, the user watches
 the result live at http://localhost:4747 (read-only: pan, zoom, pick a maquette, `G` for grids).
 Maquettes are folders in the user's maquettes workspace (`workspace` tool → path), one per
 maquette, meant to be committed to git.
@@ -31,7 +31,7 @@ Device pages may stay empty: only fill the sizes the user asked for.
 
 1. **Locate**: `projects` action=list (or `workspace` action=info). Open the maquette the user
    means (`projects` action=open shows it in their viewer), or create one.
-2. **Foundations first** — see the `maquette-design-system` skill: variables (colors with
+2. **Foundations first** — see the `botgma-design-system` skill: variables (colors with
    light/dark modes, spacing, radius), text styles, then components on **Composants**.
 3. **Components with every state**: a component that has states gets one main per state
    (`"variant": {"state": "hover"}`…): buttons default/hover/pressed/focus/disabled, inputs

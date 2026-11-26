@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install maquette for Claude Code: the binary, the MCP server and the skills.
+# Install botgma for Claude Code: the binary, the MCP server and the skills.
 #
 #   scripts/install.sh [--copy] [--workspace <folder>]
 #
@@ -20,15 +20,34 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-echo "→ building and installing the maquette binary"
+echo "→ building and installing the botgma binary"
 cargo install --path "$repo" --locked --quiet
-bin="$HOME/.cargo/bin/maquette"
+bin="$HOME/.cargo/bin/botgma"
+# First run: moves ~/.maquette (pre-rename machine state) to ~/.botgma.
+"$bin" workspace >/dev/null
+
+# The project used to be called "maquette": retire its binary, MCP entry and skills.
+if claude mcp get maquette >/dev/null 2>&1; then
+  echo "→ removing the old 'maquette' MCP server"
+  claude mcp remove --scope user maquette || true
+fi
+if [ -x "$HOME/.cargo/bin/maquette" ]; then
+  cargo uninstall maquette --quiet || true
+fi
+for old in maquette maquette-design-system maquette-figma maquette-handoff; do
+  if [ -e "$HOME/.claude/skills/$old" ] || [ -L "$HOME/.claude/skills/$old" ]; then
+    trash="$HOME/.botgma/trash/skills"
+    mkdir -p "$trash"
+    mv "$HOME/.claude/skills/$old" "$trash/$old-$(date +%s)"
+    echo "  old skill $old moved to $trash"
+  fi
+done
 
 echo "→ MCP server"
-if claude mcp get maquette >/dev/null 2>&1; then
+if claude mcp get botgma >/dev/null 2>&1; then
   echo "  already registered"
 else
-  claude mcp add --scope user maquette -- "$bin" mcp
+  claude mcp add --scope user botgma -- "$bin" mcp
 fi
 
 echo "→ skills ($mode)"
@@ -57,4 +76,4 @@ if [ -n "$workspace" ]; then
   "$bin" workspace "$workspace"
 fi
 
-echo "done — viewer: http://localhost:4747 (starts with Claude, or run: maquette serve)"
+echo "done — viewer: http://localhost:4747 (starts with Claude, or run: botgma serve)"

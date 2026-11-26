@@ -430,7 +430,7 @@ fn remove_in(list: &mut Vec<Value>, id: &str, parent: &str) -> Option<(Value, St
 /// Storage. Maquettes live in a **workspace** folder meant to be versioned (one folder per
 /// maquette: `maquette.json`, `pages/<page>.json`, `assets/`, `exports/`, plus shared
 /// `fonts/` and an `inbox/` for files to import). Machine state stays in `root`
-/// (~/.maquette): undo history, Figma cache and token, viewer state, thumbnails.
+/// (~/.botgma): undo history, Figma cache and token, viewer state, thumbnails.
 /// Projects are cached in memory and re-read only when their files change.
 #[derive(Clone)]
 pub struct Store {
@@ -517,13 +517,13 @@ fn pretty(v: &impl Serialize) -> Result<Vec<u8>, String> {
 }
 
 impl Store {
-    /// `root`: machine state. The workspace comes from MAQUETTE_WORKSPACE, then
+    /// `root`: machine state. The workspace comes from BOTGMA_WORKSPACE, then
     /// <root>/config.json, then a default.
     pub fn open(root: PathBuf) -> Store {
         for d in ["history", "trash", "figma-cache", "thumbs"] {
             let _ = fs::create_dir_all(root.join(d));
         }
-        let configured = std::env::var_os("MAQUETTE_WORKSPACE")
+        let configured = crate::env_var("WORKSPACE")
             .map(PathBuf::from)
             .or_else(|| {
                 fs::read(root.join("config.json"))
@@ -532,7 +532,7 @@ impl Store {
                     .and_then(|v| v.get("workspace").and_then(Value::as_str).map(shellexpand))
             });
         let workspace = configured.unwrap_or_else(|| {
-            if std::env::var_os("MAQUETTE_DATA").is_some() {
+            if crate::env_var("DATA").is_some() {
                 root.join("workspace")
             } else {
                 shellexpand("~/Maquettes")
@@ -599,12 +599,12 @@ impl Store {
         if !readme.exists() {
             let _ = fs::write(
                 &readme,
-                "# Maquettes\n\nMockups made with [maquette](https://github.com/) — one folder per maquette:\n\n- `<maquette>/maquette.json`: name, pages, variables, text styles\n- `<maquette>/pages/<page>.json`: the layers of each page\n- `<maquette>/assets/`: images used by the maquette\n- `<maquette>/exports/`: PNG / SVG / design tokens exports\n- `fonts/`: fonts used by the maquettes\n- `inbox/`: drop `.fig` files here to import them\n",
+                "# Maquettes\n\nMockups made with [botgma](https://github.com/lucaslaplanche/botgma) — one folder per maquette:\n\n- `<maquette>/maquette.json`: name, pages, variables, text styles\n- `<maquette>/pages/<page>.json`: the layers of each page\n- `<maquette>/assets/`: images used by the maquette\n- `<maquette>/exports/`: PNG / SVG / design tokens exports\n- `fonts/`: fonts used by the maquettes\n- `inbox/`: drop `.fig` files here to import them\n",
             );
         }
     }
 
-    /// v1 stored projects as ~/.maquette/projects/<id>.json with shared assets.
+    /// v1 stored projects as <data dir>/projects/<id>.json with shared assets.
     fn migrate_legacy(&self) {
         let legacy = self.root.join("projects");
         let Ok(rd) = fs::read_dir(&legacy) else {
@@ -886,7 +886,7 @@ impl Store {
         Ok(())
     }
 
-    /// Move a maquette folder to ~/.maquette/trash.
+    /// Move a maquette folder to ~/.botgma/trash.
     pub fn trash(&self, id: &str) -> Result<PathBuf, String> {
         let dest = self.root.join("trash").join(format!("{id}-{}", now_ms()));
         fs::rename(self.project_dir(id), &dest).map_err(|e| e.to_string())?;

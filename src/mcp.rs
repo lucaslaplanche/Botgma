@@ -56,7 +56,7 @@ fn handle(store: &Store, port: u16, msg: &Value) -> Option<Value> {
             json!({
                 "protocolVersion": version,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "maquette", "version": env!("CARGO_PKG_VERSION")},
+                "serverInfo": {"name": "botgma", "version": env!("CARGO_PKG_VERSION")},
                 "instructions": format!("Viewer for the user: http://localhost:{port}\n\n{REFERENCE}"),
             })
         }
@@ -119,7 +119,7 @@ fn tools() -> Value {
         },
         {
             "name": "projects",
-            "description": "Maquettes (projects): list, create, open (make active and show it in the viewer), rename, duplicate (copy under `name`), or delete (moved to ~/.maquette/trash). Creating one makes it active with one page.",
+            "description": "Maquettes (projects): list, create, open (make active and show it in the viewer), rename, duplicate (copy under `name`), or delete (moved to ~/.botgma/trash). Creating one makes it active with the standard pages.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "create", "open", "rename", "duplicate", "delete"]},
                 "project": project, "name": {"type": "string"}

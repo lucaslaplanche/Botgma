@@ -1,9 +1,9 @@
 ---
-name: maquette-handoff
+name: botgma-handoff
 description: Turn maquette mockups into code — export design tokens to Tailwind, read screens and components with get_tree, and implement them faithfully (HTML/React/Liquid with Tailwind). Use when the user asks to code, integrate, implement or "pass to dev" a maquette screen or component, or wants Tailwind tokens from a maquette.
 ---
 
-# From maquette to code
+# From Botgma to code
 
 ## 1. Tokens first
 
@@ -11,7 +11,7 @@ description: Turn maquette mockups into code — export design tokens to Tailwin
 the project's Tailwind version (check `package.json`). Copy the file into the project's CSS
 entry point (or import it). Variable names map to utilities:
 
-| maquette variable | Tailwind |
+| Botgma variable | Tailwind |
 | --- | --- |
 | `color.text` | `text-text`, `bg-…`, `border-…` |
 | `space.4` | `p-4`, `gap-4` (16px) |
@@ -32,7 +32,7 @@ Mode-dependent colors switch with `.dark` / `[data-theme="dark"]` on an ancestor
 
 ## 3. Translate
 
-| maquette | CSS / Tailwind |
+| Botgma | CSS / Tailwind |
 | --- | --- |
 | `layout: "row"` / `"column"` | `flex` / `flex flex-col` |
 | `gap`, `padding` | `gap-*`, `p-*` / `px-* py-*` |

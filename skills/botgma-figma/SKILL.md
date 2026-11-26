@@ -1,6 +1,6 @@
 ---
-name: maquette-figma
-description: Bring a Figma design into maquette — preferably from a .fig file (Figma "Save local copy"), else through the Figma REST API — then check and tidy the result. Use when the user mentions a Figma file, a figma.com link, a .fig file, or asks to import, sync or convert a Figma design into maquette.
+name: botgma-figma
+description: Bring a Figma design into Botgma — preferably from a .fig file (Figma "Save local copy"), else through the Figma REST API — then check and tidy the result. Use when the user mentions a Figma file, a figma.com link, a .fig file, or asks to import, sync or convert a Figma design into Botgma.
 ---
 
 # Importing from Figma
@@ -18,14 +18,14 @@ Ways to get one:
   open the main menu (Figma logo), File → "Save local copy…", then find the newest `.fig` in
   the downloads folder.
 
-Then: `import_figma {file: "/path/to/file.fig", name: "Kwitzy"}` (CLI: `maquette import <file.fig>`).
+Then: `import_figma {file: "/path/to/file.fig", name: "Kwitzy"}` (CLI: `botgma import <file.fig>`).
 
 ## Figma URL (fallback)
 
 `import_figma {url: "https://www.figma.com/design/<key>/...?node-id=1-2"}` imports the file or
 the page / frame in `node-id`. It needs a token saved once by the user with
-`maquette figma-token` — never ask for the token in chat. Every response is cached in
-`~/.maquette/figma-cache`; only pass `refresh: true` when the user changed the Figma file.
+`botgma figma-token` — never ask for the token in chat. Every response is cached in
+`~/.botgma/figma-cache`; only pass `refresh: true` when the user changed the Figma file.
 On a 429 error, tell the user how long Figma asks to wait and suggest the .fig route.
 
 ## After the import
