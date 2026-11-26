@@ -8,14 +8,21 @@
 
 ## Run and test
 
+Tools and commands go through [mise](https://mise.jdx.dev) (`mise.toml`); Rust comes from
+rustup.
+
 ```sh
+mise install                     # bun (viewer check, prebuilt Tauri CLI)
 cargo run -p botgma-app          # the app (debug)
-cargo test --workspace           # engine, viewer routes, live events, MCP tools
-node scripts/check-viewer.mjs    # viewer.html: script parses, ids and app commands exist
+mise run test                    # Rust tests (engine, viewer routes, live events, MCP tools)
+                                 # + viewer.html check: script parses, ids and app commands exist
+mise run app -- --out /Applications   # Botgma.app for this Mac
+mise run install                 # botgma CLI, MCP server in Claude Code, skills
+mise tasks ls                    # every task
 ```
 
-CI (`.github/workflows/desktop-app.yml`) runs both on every pull request and push, then builds
-the installers.
+CI (`.github/workflows/desktop-app.yml`) runs `mise run test` on every pull request and push,
+and builds the installers alongside (`mise run installers`).
 
 Environment: `BOTGMA_WORKSPACE` (mockups folder), `BOTGMA_DATA` (machine state, default
 `~/.botgma`), `BOTGMA_SKILLS` (skills folder).

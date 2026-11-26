@@ -7,7 +7,7 @@
 #   scripts/build-installers.sh [--target <rust target triple>] [--bundles app,dmg]
 #
 # Uses `cargo tauri` when installed (cargo install tauri-cli --version "^2" --locked), else the
-# prebuilt CLI from npm (Node needed), which skips compiling the CLI on CI.
+# prebuilt CLI run by bun (`mise install`), which skips compiling the CLI on CI.
 # Output: target/<target>/release/bundle/
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -46,6 +46,6 @@ fi
 if cargo tauri --version >/dev/null 2>&1; then
   cargo tauri "${args[@]}"
 else
-  npx --yes @tauri-apps/cli@2.12.6 "${args[@]}"
+  bunx @tauri-apps/cli@2.12.6 "${args[@]}"
 fi
 echo "done — $repo/target/$target/release/bundle"

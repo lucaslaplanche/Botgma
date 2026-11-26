@@ -21,8 +21,8 @@ updater stays off.
 ### From a clone
 
 ```sh
-scripts/bundle-macos.sh --out /Applications   # Botgma.app, signed ad hoc
-scripts/install.sh --copy                      # botgma CLI, MCP server in Claude Code, skills
+mise run app -- --out /Applications   # Botgma.app, signed ad hoc
+mise run install -- --copy            # botgma CLI, MCP server in Claude Code, skills
 ```
 
 ### Installers

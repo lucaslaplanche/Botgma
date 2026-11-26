@@ -1,4 +1,4 @@
-// Checks the viewer page (run by CI: node scripts/check-viewer.mjs):
+// Checks the viewer page (mise run test, also on CI):
 // - its script parses,
 // - every element the script looks up with $("id") exists in the HTML,
 // - every Tauri command it invokes is registered by the desktop app.
