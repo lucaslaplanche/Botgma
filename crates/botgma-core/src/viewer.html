@@ -391,7 +391,7 @@
     <h2 id="welcome-title">Welcome to Botgma</h2>
     <ol>
       <li>Choose where your mockups live: <button id="welcome-folder" class="outline">Choose a folder…</button></li>
-      <li>Connect your agent (once), in a terminal:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button></li>
+      <li>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button></li>
       <li>Ask it: “install the Botgma skills”, then “design a sign-in screen”. It shows up here.</li>
     </ol>
   </div>
@@ -1507,7 +1507,6 @@
   async function checkUpdate(manual) {
     try {
       const u = await app.core.invoke("check_update");
-      if (u && u.brew) { if (manual) toast("Installed with Homebrew: update with `brew upgrade --fetch-HEAD botgma`.", 8000); return; }
       if (u && u.version) {
         logActivity(`Botgma ${u.version} is available`, { label: "Install", run: installUpdate });
         if (manual) openActivity(true);

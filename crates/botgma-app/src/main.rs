@@ -259,21 +259,10 @@ fn remove_annotations(store: State<'_, Store>, project: String, ids: Vec<String>
     botgma_core::annotations::remove(&store, &project, &ids)
 }
 
-/// Installed with Homebrew: updates come from `brew upgrade`, not from the app.
-fn installed_with_brew() -> bool {
-    std::env::current_exe()
-        .map(|exe| exe.to_string_lossy().contains("/Cellar/"))
-        .unwrap_or(false)
-}
-
-/// Look for a newer version (GitHub releases). Returns {version, notes} or null; with Homebrew,
-/// {brew: true} so the app tells the user to run `brew upgrade botgma`.
+/// Look for a newer version (latest.json in the Homebrew tap). Returns {version, notes} or null.
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<Value, String> {
     use tauri_plugin_updater::UpdaterExt;
-    if installed_with_brew() {
-        return Ok(json!({"brew": true}));
-    }
     let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
     Ok(match update {
         Some(u) => json!({"version": u.version, "notes": u.body}),
@@ -293,7 +282,8 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
     app.restart()
 }
 
-/// The command that connects an agent to Botgma (for the welcome screen).
+/// The MCP server command an agent runs to use Botgma (for the welcome screen); any MCP client
+/// works, so no client-specific command.
 #[tauri::command]
 fn cli_command() -> String {
     let cli = std::env::current_exe()
@@ -302,7 +292,7 @@ fn cli_command() -> String {
         .filter(|cli| cli.exists())
         .map(|cli| cli.display().to_string())
         .unwrap_or_else(|| "botgma".into());
-    format!("claude mcp add --scope user botgma -- \"{cli}\" mcp")
+    format!("\"{cli}\" mcp")
 }
 
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {

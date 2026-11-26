@@ -6,13 +6,19 @@ client, e.g. "Claude Code", "Codex").
 
 ## Setup
 
-```sh
-# Claude Code (path of the binary inside the app, or `botgma` when installed with brew)
-claude mcp add --scope user botgma -- /Applications/Botgma.app/Contents/MacOS/botgma mcp
+Add an MCP server named `botgma` whose command is `botgma mcp` (stdio), with your agent's own
+command or settings. With Homebrew, `botgma` is on the PATH; otherwise use the binary inside
+the app, `/Applications/Botgma.app/Contents/MacOS/botgma` (the app's welcome screen shows the
+full command). Most clients take a JSON config like this one (Cursor, Claude Desktop…):
+
+```json
+{ "mcpServers": { "botgma": { "command": "botgma", "args": ["mcp"] } } }
 ```
 
-The app's welcome screen shows this command with the right path. Then ask the agent to
-install the Botgma skills (`skills` action=install copies them to `~/.claude/skills`).
+Claude Code, for example: `claude mcp add --scope user botgma -- botgma mcp`.
+
+Then ask the agent to install the Botgma skills (`skills` action=install copies them to
+`~/.claude/skills`).
 
 The full prop reference is sent as the server instructions (and by the `reference` tool):
 [`crates/botgma-cli/src/reference.md`](../crates/botgma-cli/src/reference.md).
@@ -43,7 +49,7 @@ The agent also edits: `add`, `update`, `delete`, `move`, `duplicate`, `variables
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
   change, then `annotations` action=resolve with the fixed ids: the pins go away.
-- **Show, don't move**: `show` offers the user a shortcut ("Claude suggests …"); the app never
+- **Show, don't move**: `show` offers the user a shortcut ("<agent> suggests …"); the app never
   moves the view by itself.
 - **Undo**: only through `history`.
 - **Background work**: the MCP server and the app run at a low priority (macOS "utility"

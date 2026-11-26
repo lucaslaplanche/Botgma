@@ -1,7 +1,7 @@
 # Botgma
 
-A local design tool, Figma-like, that AI agents drive. You describe screens to Claude (or
-another MCP agent); Botgma builds them as real design files (variables, components,
+A local design tool, Figma-like, that AI agents drive. You describe screens to your agent
+(Claude Code, Codex, Cursor…); Botgma builds them as real design files (variables, components,
 auto-layout) and you watch them live in the Botgma app. Everything stays on your Mac, as plain
 JSON files you can version with git.
 
@@ -22,13 +22,12 @@ JSON files you can version with git.
 ## Install
 
 ```sh
-brew tap lucaslaplanche/botgma git@github.com:lucaslaplanche/Botgma.git
-brew install --HEAD lucaslaplanche/botgma/botgma
-claude mcp add --scope user botgma -- "$(brew --prefix)/bin/botgma" mcp
+brew install --cask lucaslaplanche/tap/botgma
 ```
 
-Then ask Claude to install the Botgma skills. Installers, in-app updates and releases:
-[docs/install.md](docs/install.md).
+Then add Botgma's MCP server to your agent (Claude Code, Codex, Cursor or any MCP client): the
+command is `botgma mcp` (stdio), see [docs/agents.md](docs/agents.md#setup). Updates, Linux
+and releases: [docs/install.md](docs/install.md).
 
 ## Documentation
 
