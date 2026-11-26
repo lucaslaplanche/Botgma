@@ -2546,7 +2546,7 @@ mod tests {
         let png = |id: &str, page: usize| {
             let p = store.load(id).unwrap();
             let r = crate::render::page(&store, &p, page, crate::svg::Mode::Raster, 0.0, false);
-            crate::render::png(&store, &r.svg, 1.0).unwrap()
+            crate::render::png(&r.svg, 1.0).unwrap()
         };
         // Compare the imported pages (generated ones show the maquette name).
         let p = store.load(&linked.project).unwrap();

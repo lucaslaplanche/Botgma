@@ -232,8 +232,8 @@ fn page_holding(p: &Project, node_id: &str) -> Option<usize> {
     })
 }
 
-pub fn png(store: &Store, svg: &str, scale: f32) -> Result<Vec<u8>, String> {
-    pixmap(store, svg, scale)?.encode_png().map_err(|e| e.to_string())
+pub fn png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
+    pixmap(svg, scale)?.encode_png().map_err(|e| e.to_string())
 }
 
 /// An export of a node (or of a whole page): file content, MIME type and extension.
@@ -244,14 +244,14 @@ pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize
         None => page(store, p, page_idx, Mode::Raster, 0.0, p.pages[page_idx].background.is_some()),
     };
     Ok(match format {
-        "svg" => (standalone_svg(store, &r.svg).into_bytes(), "image/svg+xml", "svg"),
-        "pdf" => (pdf(store, &r.svg)?, "application/pdf", "pdf"),
-        _ => (png(store, &r.svg, scale)?, "image/png", "png"),
+        "svg" => (standalone_svg(&r.svg).into_bytes(), "image/svg+xml", "svg"),
+        "pdf" => (pdf(&r.svg)?, "application/pdf", "pdf"),
+        _ => (png(&r.svg, scale)?, "image/png", "png"),
     })
 }
 
 /// SVG file that stands on its own: images are embedded as data URIs.
-pub fn standalone_svg(_store: &Store, svg: &str) -> String {
+pub fn standalone_svg(svg: &str) -> String {
     use base64::Engine;
     let mut out = String::with_capacity(svg.len());
     let mut rest = svg;
@@ -282,28 +282,22 @@ pub fn standalone_svg(_store: &Store, svg: &str) -> String {
 
 /// Vector PDF of an SVG (shapes and text stay vectors, fonts are embedded), at the design's
 /// size (1px = 0.75pt).
-pub fn pdf(store: &Store, svg: &str) -> Result<Vec<u8>, String> {
-    use svg2pdf::usvg;
-    // svg2pdf has its own copy of usvg: it gets the same fonts as the renderer.
-    let mut db = usvg::fontdb::Database::new();
-    db.load_system_fonts();
-    for dir in store.font_dirs() {
-        db.load_fonts_dir(dir);
-    }
-    let mut opts = usvg::Options::default();
-    opts.font_family = text::DEFAULT_FONT.to_string();
-    opts.fontdb = std::sync::Arc::new(db);
-    let tree = usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))?;
+pub fn pdf(svg: &str) -> Result<Vec<u8>, String> {
+    let tree = parse(svg)?;
     let page = svg2pdf::PageOptions { dpi: 96.0 };
     svg2pdf::to_pdf(&tree, svg2pdf::ConversionOptions::default(), page).map_err(|e| format!("pdf error: {e}"))
 }
 
-fn pixmap(_store: &Store, svg: &str, scale: f32) -> Result<resvg::tiny_skia::Pixmap, String> {
+/// SVG tree with the fonts already loaded for the renderer (no new font scan per export).
+fn parse(svg: &str) -> Result<resvg::usvg::Tree, String> {
     let mut opts = resvg::usvg::Options::default();
     opts.font_family = text::DEFAULT_FONT.to_string();
     opts.fontdb = text::db();
-    let tree =
-        resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))?;
+    resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))
+}
+
+fn pixmap(svg: &str, scale: f32) -> Result<resvg::tiny_skia::Pixmap, String> {
+    let tree = parse(svg)?;
     let size = tree.size();
     let w = (size.width() * scale).ceil().max(1.0) as u32;
     let h = (size.height() * scale).ceil().max(1.0) as u32;

@@ -4,9 +4,12 @@
 # and Botgma.app (desktop app), signed ad hoc on the Mac that builds it, so Gatekeeper does
 # not block it (no Apple Developer account, no notarisation).
 #
-# Meant for a tap (e.g. lucaslaplanche/homebrew-tap, Formula/botgma.rb). The repository is
-# private: the clone goes through SSH and needs your GitHub key. No release tag yet, so only
-# `brew install --HEAD botgma` works; add `url` + `tag` + `revision` once a version is tagged.
+# This repository is its own tap (Homebrew reads HomebrewFormula/):
+#   brew tap lucaslaplanche/botgma git@github.com:lucaslaplanche/Botgma.git
+#   brew install --HEAD lucaslaplanche/botgma/botgma
+# The repository is private: the clone goes through SSH and needs your GitHub key. No release
+# tag yet, so only --HEAD works (it builds main); update with `brew upgrade --fetch-HEAD botgma`.
+# A Homebrew install updates through brew: the app's own updater stays off.
 class Botgma < Formula
   desc "Local Figma-like mockup tool driven by Claude through MCP"
   homepage "https://github.com/lucaslaplanche/Botgma"

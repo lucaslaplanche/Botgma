@@ -124,8 +124,6 @@
   .select select { appearance: none; -webkit-appearance: none; padding-right: 26px; max-width: 220px; text-overflow: ellipsis; }
   .select .chev { position: absolute; right: 7px; pointer-events: none; color: var(--chip-muted); }
   .sep { width: 1px; height: 16px; background: var(--chip-border); margin: 0 2px; flex: none; }
-  #live { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; margin: 0 4px 0 6px; flex: none; }
-  #live.on { background: var(--ok); }
   #views { gap: 2px; }
   #views button { white-space: nowrap; color: var(--chip-muted); }
   #views button[aria-pressed="true"] { color: var(--chip-fg); background: rgba(127, 127, 127, 0.18); font-weight: 600; }
@@ -143,7 +141,8 @@
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); z-index: 10;
   }
   #picker.open { display: flex; }
-  #picker header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 2px 4px 0; }
+  #picker header { display: flex; align-items: center; gap: 10px; margin: 2px 4px 0; }
+  #picker header .spacer { flex: 1; }
   #picker h2 { font-size: 13px; margin: 0; }
   #picker .hint { color: var(--chip-muted); font-size: 11px; }
   #cards-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 2px; border-radius: 10px; }
@@ -153,14 +152,16 @@
     border: 1px solid var(--chip-border); background: transparent; cursor: pointer;
   }
   .card:hover { background: rgba(127, 127, 127, 0.08); }
-  .card[aria-current="true"] { border-color: var(--chip-fg); box-shadow: inset 0 0 0 1px var(--chip-fg); }
+  .card { border-width: 2px; border-color: transparent; background: rgba(127, 127, 127, 0.06); }
+  .card[aria-current="true"] { border-color: var(--chip-fg); }
   .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e8e9ea; display: block; }
-  .card .meta { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
-  .card .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card .sub { color: var(--chip-muted); font-size: 11px; }
-  #folder { display: flex; align-items: center; padding: 2px 0 0; }
+  /* Under the thumbnail: the name only, as a centered pill. */
+  .card .name {
+    margin: 8px auto; max-width: calc(100% - 16px); padding: 4px 10px; border-radius: 6px; background: var(--hover);
+    font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   /* The folder button: [git icon] path [branch]. */
-  #folder-change { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; border: 1px solid var(--chip-border); }
+  #folder-change { display: inline-flex; align-items: center; gap: 8px; max-width: 50%; border: 1px solid var(--chip-border); }
   #folder-change .git { width: 14px; height: 14px; flex: none; }
   #folder-path { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #folder-branch { color: var(--chip-muted); white-space: nowrap; }
@@ -197,11 +198,71 @@
   }
   #toast.on { display: block; }
   /* What Claude is working on, without moving the view. */
-  #claude { bottom: 12px; left: 12px; display: none; max-width: min(560px, calc(100vw - 220px)); }
-  #claude.on { display: flex; }
-  #claude .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin: 0 4px 0 6px; flex: none; }
-  #claude-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--chip-muted); }
-  #claude-go { font-weight: 600; white-space: nowrap; }
+  /* Agent activity: a button at the bottom left; its panel lists what agents did. */
+  #activity-wrap { bottom: 12px; left: 12px; }
+  #activity { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; }
+  #activity .dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; flex: none; }
+  #activity.working .dot { background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) { #activity.working .dot { animation: none; } }
+  #activity-text { color: var(--chip-muted); white-space: nowrap; }
+  #activity.working #activity-text { color: var(--chip-fg); }
+  #activity-count { background: var(--accent); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 10px; line-height: 16px; }
+  #activity-panel { bottom: calc(100% + 8px); left: 0; width: min(420px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; }
+  .log-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
+  .log-row span { flex: 1; color: var(--chip-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-row button { font-weight: 600; flex: none; }
+  .log-empty { padding: 8px 10px; color: var(--chip-muted); }
+  /* Annotation pins on the canvas. */
+  #pins { position: absolute; inset: 0; pointer-events: none; }
+  .pin {
+    position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 11px 11px 11px 2px;
+    background: #f59e0b; color: #1f2328; font-size: 11px; font-weight: 700; border: 2px solid #fff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); pointer-events: auto; padding: 0; min-width: 0; min-height: 0;
+  }
+  .pin:hover, .pin:focus-visible { background: #fbbf24; }
+  #pin-pop { position: fixed; width: 260px; z-index: 13; padding: 10px; flex-direction: column; gap: 8px; }
+  #pin-pop p { margin: 0; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+  #pin-pop small { color: var(--chip-muted); }
+  .dialog {
+    position: fixed; left: 50%; top: 18vh; transform: translateX(-50%); width: min(440px, calc(100vw - 24px)); z-index: 14;
+    display: none; flex-direction: column; gap: 10px; padding: 14px; background: var(--chip-bg); border: 1px solid var(--chip-border);
+    border-radius: 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  }
+  .dialog.open { display: flex; }
+  .dialog h2 { font-size: 13px; margin: 0; }
+  .dialog textarea, .dialog input {
+    font: inherit; color: inherit; background: rgba(127, 127, 127, 0.08); border: 1px solid var(--chip-border); border-radius: 8px;
+    padding: 8px 10px; resize: vertical; outline: none; user-select: text; -webkit-user-select: text;
+  }
+  .dialog textarea:focus, .dialog input:focus { border-color: var(--chip-fg); }
+  .dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
+  .primary { background: var(--chip-fg); color: var(--chip-bg); font-weight: 600; }
+  .primary:hover, .primary:focus-visible { background: var(--chip-fg); opacity: 0.85; }
+  #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; }
+  #search-list li { padding: 7px 10px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  #search-list li[aria-selected="true"], #search-list li:hover { background: var(--hover); }
+  #search-list small { color: var(--chip-muted); }
+  /* Inspector of the selected layer. */
+  #inspector { top: 56px; right: 12px; width: 280px; max-height: calc(100vh - 130px); overflow: auto; flex-direction: column; align-items: stretch; padding: 10px; gap: 8px; }
+  #inspector[hidden] { display: none; }
+  #inspector header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #inspector h2 { font-size: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #inspector dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 11px; }
+  #inspector dt { color: var(--chip-muted); }
+  #inspector dd { margin: 0; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  /* Presentation: one screen at a time, no interface but a small counter. */
+  body.present .chip.float:not(#present-bar), body.present #top, body.present #labels, body.present #selection, body.present #pins { display: none !important; }
+  #present-bar { bottom: 12px; left: 50%; transform: translateX(-50%); display: none; }
+  body.present #present-bar { display: flex; }
+  /* First run. */
+  #welcome { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
+  #welcome.on { display: flex; }
+  #welcome .card-box { pointer-events: auto; width: min(520px, calc(100vw - 24px)); padding: 20px; display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+  #welcome h2 { font-size: 15px; margin: 0; }
+  #welcome ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+  #welcome code { display: block; padding: 8px; border-radius: 8px; background: rgba(127, 127, 127, 0.1); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; margin: 6px 0; }
+  #theme svg, #present-btn svg { width: 14px; height: 14px; display: block; }
   .mq-grid { display: none; }
   body.show-grids .mq-grid { display: inline; }
   #grids[aria-pressed="true"] { background: rgba(127, 127, 127, 0.22); }
@@ -216,12 +277,14 @@
 <div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component), right click to copy its id; arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next">
   <div id="layer"></div>
   <div id="labels" aria-hidden="true"></div>
+  <div id="pins"></div>
   <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span></div>
 </div>
 <span class="sr" id="selection-status" role="status" aria-live="polite"></span>
 <div id="ctx" class="menu" role="menu" aria-label="Layer">
   <button role="menuitem" data-copy="id">Copy ID</button>
   <button role="menuitem" data-copy="name">Copy name</button>
+  <button role="menuitem" id="ctx-note">Add annotation…</button>
 </div>
 <div id="empty" role="status"></div>
 <div id="bar" data-tauri-drag-region></div>
@@ -239,7 +302,6 @@
   </div>
   <nav id="nav" aria-label="Mockup">
     <div class="chip" id="nav-mockup">
-      <span id="live" aria-hidden="true" title="Live updates"></span><span class="sr" id="live-text">Live updates off</span>
       <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     </div>
     <div class="chip" id="views" role="group" aria-label="View" hidden></div>
@@ -249,6 +311,9 @@
   </nav>
 </div>
 <div id="actions" class="chip float">
+  <button id="present-btn" hidden title="Present the screens one by one (P)">Present</button>
+  <button id="annotate-btn" hidden title="Pin a note on the selection for the agent (N)">Annotate</button>
+  <button id="inspect-btn" hidden aria-pressed="false" title="Inspect the selection (I)">Inspect</button>
   <div id="copy" hidden>
     <button id="copy-btn" class="with-chev" aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="copy-menu" class="menu" role="menu" aria-label="Copy the selection">
@@ -275,26 +340,64 @@
   </div>
 </div>
 <div id="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
-  <header><h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span></header>
-  <div id="cards-scroll"><div class="cards" id="cards"></div></div>
-  <div id="folder">
+  <header>
+    <h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span><span class="spacer"></span>
     <!-- Click to change the mockups folder. Icons: Lucide (ISC). -->
     <button id="folder-change" title="Change the mockups folder">
       <svg class="git" id="folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
       <span id="folder-path"></span>
       <span id="folder-branch" hidden></span>
     </button>
-  </div>
+  </header>
+  <div id="cards-scroll"><div class="cards" id="cards"></div></div>
 </div>
 <div id="drop" aria-hidden="true">Drop a .fig file to import it</div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="claude" class="chip float">
-  <span class="dot" aria-hidden="true"></span>
-  <span id="claude-text" role="status" aria-live="polite"></span>
-  <button id="claude-go">Show</button>
-  <button id="claude-close" aria-label="Dismiss">×</button>
+<div id="activity-wrap" class="float">
+  <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
+    <span class="dot" aria-hidden="true"></span><span id="activity-text">No agent working</span><span id="activity-count" hidden></span>
+  </button>
+  <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
+</div>
+<span class="sr" id="activity-status" role="status" aria-live="polite"></span>
+<div id="pin-pop" class="menu" role="dialog" aria-label="Annotation">
+  <small id="pin-on"></small>
+  <p id="pin-text"></p>
+  <div class="row" style="display:flex;justify-content:flex-end"><button id="pin-delete">Delete</button></div>
+</div>
+<div id="note-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="note-title">
+  <h2 id="note-title">Annotation</h2>
+  <label class="sr" for="note-text">Note for the agent</label>
+  <textarea id="note-text" rows="3" placeholder="What should the agent change here?"></textarea>
+  <div class="row"><button id="note-cancel">Cancel</button><button id="note-save" class="primary">Add</button></div>
+</div>
+<div id="search" class="dialog" role="dialog" aria-modal="true" aria-label="Search">
+  <input id="search-input" placeholder="Search screens, components, pages" role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
+  <ul id="search-list" role="listbox" aria-label="Results"></ul>
+</div>
+<aside id="inspector" class="chip float" aria-label="Inspector" hidden>
+  <header><h2 id="inspector-title"></h2><button id="inspector-close" aria-label="Close the inspector">×</button></header>
+  <dl id="inspector-props"></dl>
+  <button id="inspector-copy" class="outline">Copy JSON</button>
+</aside>
+<div id="present-bar" class="chip float">
+  <button id="present-prev" aria-label="Previous screen">←</button>
+  <span id="present-count"></span>
+  <button id="present-next" aria-label="Next screen">→</button>
+  <button id="present-exit">Exit</button>
+</div>
+<div id="welcome">
+  <div class="chip card-box" role="region" aria-labelledby="welcome-title">
+    <h2 id="welcome-title">Welcome to Botgma</h2>
+    <ol>
+      <li>Choose where your mockups live: <button id="welcome-folder" class="outline">Choose a folder…</button></li>
+      <li>Connect your agent (once), in a terminal:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button></li>
+      <li>Ask it: “install the Botgma skills”, then “design a sign-in screen”. It shows up here.</li>
+    </ol>
+  </div>
 </div>
 <div id="zoom" class="chip float">
+  <button id="theme" hidden aria-pressed="false" aria-label="Dark theme" title="Light / dark (T)"></button>
   <button id="grids" aria-pressed="false" aria-label="Layout grids" title="Layout grids (G)">#</button>
   <span class="sep" aria-hidden="true"></span>
   <button id="zoomOut" aria-label="Zoom out">−</button>
@@ -311,15 +414,18 @@
   const app = window.__TAURI__;
   document.body.classList.add("app");
   const bridge = {
-    // h: { open(), change(data), show(data), and for the File › Import menu:
-    //      importing({ name }), imported({ project, name }), importFailed({ name, error }) }
+    // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
+    //      checkUpdate(), and for the File › Import menu: importing({ name }),
+    //      imported({ project, name }), importFailed({ name, error }) }
     listen(h) {
       app.event.listen("botgma:change", (e) => h.change(e.payload));
       app.event.listen("botgma:show", (e) => h.show(e.payload));
       app.event.listen("botgma:importing", (e) => h.importing(e.payload));
       app.event.listen("botgma:imported", (e) => h.imported(e.payload));
       app.event.listen("botgma:import-failed", (e) => h.importFailed(e.payload));
-      h.open();
+      app.event.listen("botgma:agent", (e) => h.agent(e.payload));
+      app.event.listen("botgma:annotations", (e) => h.annotations(e.payload));
+      app.event.listen("botgma:check-update", () => h.checkUpdate());
     },
     // File drops (the app gets file paths). h: { over(on), drop(names, importer) } where
     // importer() resolves to { project }.
@@ -407,6 +513,7 @@
         if (v.id === "screens" && last === ALL_SCREENS) return select(current.project, ALL_SCREENS);
         const pg = pages.find((x) => x.id === last) || pages[0];
         select(current.project, pg.id);
+        stage.focus();
       };
       views.appendChild(b);
     }
@@ -518,6 +625,7 @@
 
   function placeLabels() {
     placeSelection();
+    placePins();
     if (!data) return;
     const items = labelsEl.children;
     data.frames.forEach((f, i) => {
@@ -532,6 +640,7 @@
     });
     // Dotted canvas: the grid follows pan and zoom, and gets coarser when zoomed out.
     let step = 24 * cam.z;
+    if (!(step > 0)) step = 24;
     while (step < 12) step *= 4;
     stage.style.backgroundSize = `${step}px ${step}px`;
     stage.style.backgroundPosition = `${(-cam.x * cam.z) % step}px ${(-cam.y * cam.z) % step}px`;
@@ -542,7 +651,8 @@
     if (!b || b[2] <= 0 || b[3] <= 0) { cam = { x: -w / 2, y: -h / 2, z: 1 }; apply(); return; }
     // The top bar and the titles above the frames take some room.
     const top = 56, titles = 24;
-    const z = Math.min((w - pad * 2) / b[2], (h - pad * 2 - top - titles) / b[3], 4);
+    // A tiny window must not give a zero or negative zoom.
+    const z = Math.max(Math.min((w - pad * 2) / b[2], (h - pad * 2 - top - titles) / b[3], 4), 0.02);
     cam = { z, x: b[0] + b[2] / 2 - w / 2 / z, y: b[1] + b[3] / 2 - (h + top + titles) / 2 / z };
     apply();
   }
@@ -571,10 +681,11 @@
   async function loadPage({ keepCamera } = {}) {
     const seq = ++loadSeq;
     const empty = $("empty");
-    empty.style.display = projects.length ? "none" : "flex";
-    empty.innerHTML = "No mockup yet.<br>Ask Claude to create one, or drop a .fig file here.";
+    empty.style.display = "none";
+    showWelcome(!projects.length);
     if (!current.project) { layer.innerHTML = ""; labelsEl.innerHTML = ""; data = null; svgEl = null; fillNav(); return; }
-    const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "");
+    const mode = currentMode();
+    const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "") + (mode ? `&mode=${encodeURIComponent(mode)}` : "");
     const r = await fetch(url);
     if (!r.ok || seq !== loadSeq) return;
     const next = await r.json();
@@ -614,6 +725,8 @@
     commit();
     placeLabels();
     refreshSelection();
+    loadAnnotations();
+    fillActions();
   }
 
   async function select(project, page, opts) {
@@ -722,6 +835,16 @@
     $("copy").hidden = !selected;
     $("export-selection").hidden = !selected;
     placeSelection();
+    fillActions();
+    shareSelection();
+    if (!$("inspector").hidden) inspect();
+  }
+  // The agent can read what the user selected (MCP `selection`): "change this".
+  let shareTimer = null;
+  function shareSelection() {
+    clearTimeout(shareTimer);
+    const sel = selected ? { project: current.project, page: current.page, id: selected.id, name: selected.name } : null;
+    shareTimer = setTimeout(() => app.core.invoke("set_selection", { selection: sel }).catch(() => {}), 150);
   }
   function selectAt(x, y, deep) { setSelection(layerAt(x, y, deep)); }
   function placeSelection() {
@@ -752,10 +875,15 @@
     m.style.top = Math.min(y, window.innerHeight - 100) + "px";
     m.querySelector("button").focus();
   }
+  // Where the context menu was opened, in canvas coordinates (for "Add annotation…").
+  let ctxPoint = null;
   stage.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     selectAt(e.clientX, e.clientY);
-    if (selected) openCtx(true, e.clientX, e.clientY);
+    ctxPoint = [cam.x + e.clientX / cam.z, cam.y + e.clientY / cam.z];
+    for (const b of $("ctx").querySelectorAll("button[data-copy]")) b.hidden = !selected;
+    $("ctx-note").hidden = current.page === ALL_SCREENS;
+    if (current.project && (selected || current.page !== ALL_SCREENS)) openCtx(true, e.clientX, e.clientY);
   });
   async function copyText(text) {
     try {
@@ -765,19 +893,20 @@
       toast(`Copy failed: ${err.message || err}`, 6000);
     }
   }
-  for (const b of $("ctx").querySelectorAll("button")) {
+  for (const b of $("ctx").querySelectorAll("button[data-copy]")) {
     b.onclick = () => {
       openCtx(false);
       if (selected) copyText(b.dataset.copy === "id" ? selected.id : selected.name);
       stage.focus();
     };
   }
+  $("ctx-note").onclick = () => { openCtx(false); openNote(ctxPoint); };
 
   // Export / copy the selected layer as PNG, PDF or SVG.
   async function exportSelection(format) {
     if (!selected) return;
     try {
-      if (await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format })) {
+      if (await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() })) {
         toast(`${selected.name} exported as ${format.toUpperCase()}`, 3000);
       }
     } catch (err) {
@@ -787,7 +916,7 @@
   async function copySelection(format) {
     if (!selected) return;
     try {
-      await app.core.invoke("copy_export", { project: current.project, id: selected.id, page: null, format });
+      await app.core.invoke("copy_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
       toast(`${selected.name} copied as ${format.toUpperCase()}`, 3000);
     } catch (err) {
       toast(`Copy failed: ${err.message || err}`, 6000);
@@ -796,6 +925,21 @@
 
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "SELECT") return;
+    // ⌘K / Ctrl+K: search a screen, a component or a page.
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      openSearch(true);
+      return;
+    }
+    if (document.body.classList.contains("present")) {
+      if (e.key === "Escape") present(false);
+      else if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") presentStep(1);
+      else if (e.key === "ArrowLeft" || e.key === "PageUp") presentStep(-1);
+      else return;
+      e.preventDefault();
+      return;
+    }
+    if (e.target.closest && e.target.closest(".dialog")) return;
     // ⌘C / Ctrl+C opens the Copy menu: the format is the user's choice.
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && selected && !e.target.closest("input, textarea, select, .menu")) {
       e.preventDefault();
@@ -820,8 +964,12 @@
     switch (e.key) {
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
-      case "Escape": openPicker(false); openExport(false); openMenu("copy", false); openCtx(false); setSelection(null); break;
+      case "Escape": openPicker(false); openExport(false); openMenu("copy", false); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
       case "g": case "G": toggleGrids(); break;
+      case "t": case "T": if (!$("theme").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
+      case "p": case "P": if (!$("present-btn").hidden) present(true); break;
+      case "n": case "N": if (!$("annotate-btn").hidden) openNote(); break;
+      case "i": case "I": if (selected) toggleInspector(); break;
       case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
       case "+": case "=": zoomAt(1.25, w / 2, h / 2); break;
       case "-": case "_": zoomAt(0.8, w / 2, h / 2); break;
@@ -885,16 +1033,11 @@
       img.loading = "lazy";
       img.src = `/api/thumb?project=${encodeURIComponent(p.id)}&v=${p.updated}`;
       img.onload = () => placePicker();
-      const meta = document.createElement("span");
-      meta.className = "meta";
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = p.name;
-      const sub = document.createElement("span");
-      sub.className = "sub";
-      sub.textContent = `${plural(p.components, "component")} · ${ago(p.updated)}`;
-      meta.append(name, sub);
-      b.append(img, meta);
+      b.title = p.name;
+      b.append(img, name);
       b.onclick = () => { openPicker(false); select(p.id, null); };
       cards.appendChild(b);
     }
@@ -905,10 +1048,14 @@
     const el = $("picker");
     const nav = $("nav-mockup").getBoundingClientRect();
     const last = [...$("nav").children].filter((c) => !c.hidden).pop().getBoundingClientRect();
-    const width = Math.min(Math.max(last.right - nav.left, 560), window.innerWidth - nav.left - 12);
-    el.style.left = nav.left + "px";
-    el.style.top = nav.bottom + 8 + "px";
+    // Never wider or taller than the window, 12px from its edges.
+    const width = Math.min(Math.max(last.right - nav.left, 560), window.innerWidth - 24);
+    const left = Math.max(12, Math.min(nav.left, window.innerWidth - 12 - width));
+    const top = nav.bottom + 8;
+    el.style.left = left + "px";
+    el.style.top = top + "px";
     el.style.width = width + "px";
+    el.style.maxHeight = window.innerHeight - top - 12 + "px";
     const cols = width >= 760 ? 4 : 3;
     $("cards").style.setProperty("--cols", cols);
     const card = $("cards").querySelector(".card");
@@ -916,7 +1063,7 @@
     if (!card) { scroll.style.maxHeight = ""; return; }
     const rows = Math.ceil(projects.length / cols);
     const rowH = card.getBoundingClientRect().height + 10;
-    const room = window.innerHeight - nav.bottom - 8 - 24 - (el.offsetHeight - scroll.offsetHeight);
+    const room = window.innerHeight - top - 12 - 24 - (el.offsetHeight - scroll.offsetHeight);
     const fit = Math.max(1, Math.floor((room - rowH / 2) / rowH));
     scroll.style.maxHeight = rows > fit ? (fit + 0.5) * rowH + "px" : "";
   }
@@ -995,10 +1142,10 @@
     };
   }
   for (const b of $("export-menu").querySelectorAll("button[data-node-format]")) {
-    b.onclick = () => { openExport(false); exportSelection(b.dataset.nodeFormat); };
+    b.onclick = () => { openExport(false); stage.focus(); exportSelection(b.dataset.nodeFormat); };
   }
   for (const b of $("copy-menu").querySelectorAll("button")) {
-    b.onclick = () => { openMenu("copy", false); copySelection(b.dataset.copyFormat); };
+    b.onclick = () => { openMenu("copy", false); stage.focus(); copySelection(b.dataset.copyFormat); };
   }
   // Arrow keys move between the choices of a menu.
   for (const m of document.querySelectorAll(".menu")) {
@@ -1015,6 +1162,254 @@
     if (!e.target.closest("#copy")) openMenu("copy", false);
     if (!e.target.closest("#ctx")) openCtx(false);
   });
+
+  // --- theme (light / dark modes of the maquette's variables) ------------------------------
+  const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+  const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+  const projectModes = () => (currentProject() && currentProject().modes) || [];
+  function currentMode() {
+    const modes = projectModes().map((m) => m.toLowerCase());
+    const m = store.get(`mode:${current.project}`);
+    return m && modes.includes(m) ? m : "";
+  }
+  function setMode(mode) {
+    store.set(`mode:${current.project}`, mode || "");
+    fillActions();
+    loadPage({ keepCamera: true });
+  }
+  $("theme").onclick = () => setMode(currentMode() === "dark" ? "light" : "dark");
+
+  // Buttons that depend on the view and the selection.
+  function fillActions() {
+    const modes = projectModes().map((m) => m.toLowerCase());
+    const theme = $("theme");
+    theme.hidden = !(modes.includes("dark") && modes.includes("light"));
+    const dark = currentMode() === "dark";
+    theme.innerHTML = dark ? SUN : MOON;
+    theme.setAttribute("aria-pressed", String(dark));
+    theme.setAttribute("aria-label", dark ? "Light theme" : "Dark theme");
+    $("present-btn").hidden = currentView() !== "screens" || !data || !data.frames.some((f) => f.kind === "screen");
+    // The all-screens view is a composite: notes are pinned on the real device pages.
+    $("annotate-btn").hidden = !selected || current.page === ALL_SCREENS;
+    $("inspect-btn").hidden = !selected;
+  }
+
+  // --- annotations: notes pinned for the agent (MCP `annotations`) ---------------------------
+  let notes = [];
+  async function loadAnnotations() {
+    if (!current.project) { notes = []; return renderPins(); }
+    try {
+      const r = await fetch(`/api/annotations?project=${encodeURIComponent(current.project)}`);
+      notes = r.ok ? (await r.json()).annotations : [];
+    } catch { notes = []; }
+    renderPins();
+  }
+  function renderPins() {
+    const pins = $("pins");
+    pins.innerHTML = "";
+    notes.forEach((n, i) => {
+      if (n.page !== current.page) return;
+      const b = document.createElement("button");
+      b.className = "pin";
+      b.textContent = i + 1;
+      b.dataset.id = n.id;
+      b.setAttribute("aria-label", `Annotation ${i + 1}: ${n.text}`);
+      b.onclick = (e) => { e.stopPropagation(); openPin(n, b); };
+      b.addEventListener("pointerdown", (e) => e.stopPropagation());
+      pins.appendChild(b);
+    });
+    placePins();
+  }
+  function placePins() {
+    for (const b of $("pins").children) {
+      const n = notes.find((x) => x.id === b.dataset.id);
+      if (!n) continue;
+      b.style.left = (n.x - cam.x) * cam.z + "px";
+      b.style.top = (n.y - cam.y) * cam.z + "px";
+    }
+  }
+  let openNoteId = null;
+  function openPin(n, b) {
+    openNoteId = n.id;
+    $("pin-on").textContent = n.node_name ? `On ${n.node_name}` : "On the canvas";
+    $("pin-text").textContent = n.text;
+    const pop = $("pin-pop"), r = b.getBoundingClientRect();
+    pop.classList.add("open");
+    pop.style.left = Math.min(r.right + 8, window.innerWidth - 272) + "px";
+    pop.style.top = Math.min(r.top, window.innerHeight - pop.offsetHeight - 12) + "px";
+    $("pin-delete").focus();
+  }
+  function closePin() { $("pin-pop").classList.remove("open"); openNoteId = null; }
+  $("pin-delete").onclick = async () => {
+    const id = openNoteId;
+    closePin();
+    await app.core.invoke("remove_annotations", { project: current.project, ids: [id] }).catch((err) => toast(`${err}`, 6000));
+    loadAnnotations();
+    stage.focus();
+  };
+  // A note on the selection (pinned at its top right corner), or at a point of the canvas.
+  let noteAt = null;
+  function openNote(point) {
+    if (!current.project) return;
+    noteAt = selected
+      ? { x: selected.box[0] + selected.box[2], y: selected.box[1], node: selected.id, name: selected.name }
+      : { x: point ? point[0] : cam.x + viewSize().w / 2 / cam.z, y: point ? point[1] : cam.y + viewSize().h / 2 / cam.z };
+    $("note-title").textContent = noteAt.name ? `Annotation on ${noteAt.name}` : "Annotation";
+    $("note-text").value = "";
+    $("note-dialog").classList.add("open");
+    $("note-text").focus();
+  }
+  function closeNote() { $("note-dialog").classList.remove("open"); stage.focus(); }
+  $("note-cancel").onclick = closeNote;
+  $("annotate-btn").onclick = () => openNote();
+  $("note-save").onclick = async () => {
+    const text = $("note-text").value.trim();
+    if (!text) return $("note-text").focus();
+    try {
+      await app.core.invoke("add_annotation", { project: current.project, page: current.page, node: noteAt.node || null, nodeName: noteAt.name || null, text, x: noteAt.x, y: noteAt.y });
+      toast(`Annotation added: ${agent.name || "the agent"} sees it through MCP.`, 3500);
+    } catch (err) { toast(`${err}`, 6000); }
+    closeNote();
+    loadAnnotations();
+  };
+  $("note-dialog").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); closeNote(); }
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("note-save").click(); }
+  });
+
+  // --- inspector ------------------------------------------------------------------------------
+  const INSPECT_KEYS = ["type", "component", "of", "variant", "layout", "w", "h", "x", "y", "padding", "gap", "align", "justify", "fill", "stroke", "radius", "shadow", "opacity", "text", "textStyle", "font", "size", "weight", "lineHeight", "color", "icon", "src", "props", "children"];
+  let inspected = null;
+  function toggleInspector(on) {
+    const panel = $("inspector");
+    const show = typeof on === "boolean" ? on : panel.hidden;
+    panel.hidden = !show;
+    $("inspect-btn").setAttribute("aria-pressed", String(show));
+    if (show) inspect();
+  }
+  async function inspect() {
+    if (!selected) return toggleInspector(false);
+    const id = selected.id;
+    $("inspector-title").textContent = selected.name;
+    const r = await fetch(`/api/node?project=${encodeURIComponent(current.project)}&id=${encodeURIComponent(id)}`);
+    if (!r.ok || !selected || selected.id !== id) return;
+    inspected = await r.json();
+    const dl = $("inspector-props");
+    dl.innerHTML = "";
+    const row = (k, v) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = k;
+      dd.textContent = typeof v === "string" ? v : JSON.stringify(v);
+      dl.append(dt, dd);
+    };
+    row("id", id);
+    if (inspected.inside) row("inside", inspected.inside);
+    row("size", `${Math.round(selected.box[2])} × ${Math.round(selected.box[3])}`);
+    for (const k of INSPECT_KEYS) if (inspected.node[k] !== undefined) row(k, inspected.node[k]);
+  }
+  $("inspect-btn").onclick = () => toggleInspector();
+  $("inspector-close").onclick = () => { toggleInspector(false); stage.focus(); };
+  $("inspector-copy").onclick = () => inspected && copyText(JSON.stringify(inspected.node, null, 2));
+
+  // --- search (⌘K) --------------------------------------------------------------------------
+  let results = [], active = 0;
+  function openSearch(on) {
+    $("search").classList.toggle("open", on);
+    if (on) {
+      $("search-input").value = "";
+      runSearch();
+      $("search-input").focus();
+    } else stage.focus();
+  }
+  function runSearch() {
+    const q = $("search-input").value.trim().toLowerCase();
+    const items = [];
+    const cur = currentProject();
+    for (const pg of cur ? cur.pages : []) items.push({ label: pageLabel(pg), hint: "page", page: pg.id });
+    for (const f of data ? data.frames : []) {
+      if (["screen", "section", "set", "frame"].includes(f.kind) && f.name) items.push({ label: f.name, hint: f.kind === "set" ? "component" : f.kind, frame: f });
+    }
+    for (const p of projects) if (p.id !== current.project) items.push({ label: p.name, hint: "mockup", project: p.id });
+    results = items.filter((i) => !q || i.label.toLowerCase().includes(q)).slice(0, 40);
+    active = 0;
+    renderResults();
+  }
+  function renderResults() {
+    const list = $("search-list");
+    list.innerHTML = "";
+    results.forEach((r, i) => {
+      const li = document.createElement("li");
+      li.setAttribute("role", "option");
+      li.id = `result-${i}`;
+      li.setAttribute("aria-selected", String(i === active));
+      const name = document.createElement("span");
+      name.textContent = r.label;
+      const hint = document.createElement("small");
+      hint.textContent = r.hint;
+      li.append(name, hint);
+      li.onclick = () => pick(i);
+      list.appendChild(li);
+    });
+    $("search-input").setAttribute("aria-activedescendant", results.length ? `result-${active}` : "");
+  }
+  async function pick(i) {
+    const r = results[i];
+    openSearch(false);
+    if (!r) return;
+    if (r.project) return select(r.project, null);
+    if (r.page) return select(current.project, r.page);
+    fit([r.frame.x, r.frame.y, r.frame.w, r.frame.h]);
+    commit();
+    const el = svgEl && svgEl.querySelector(`[data-id="${CSS.escape(r.frame.id)}"]`);
+    if (el) setSelection(el);
+  }
+  $("search-input").addEventListener("input", runSearch);
+  $("search-input").addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { active = Math.min(active + 1, results.length - 1); renderResults(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { active = Math.max(active - 1, 0); renderResults(); e.preventDefault(); }
+    else if (e.key === "Enter") { pick(active); e.preventDefault(); }
+    else if (e.key === "Escape") { openSearch(false); e.preventDefault(); }
+  });
+
+  // --- presentation: the screens one by one ---------------------------------------------------
+  let slides = [], slide = 0, beforePresent = null;
+  function present(on) {
+    if (on) {
+      slides = data.frames.filter((f) => f.kind === "screen").sort((a, b) => a.y - b.y || a.x - b.x);
+      if (!slides.length) return;
+      beforePresent = { ...cam };
+      document.body.classList.add("present");
+      setSelection(null);
+      slide = 0;
+      showSlide();
+      stage.focus();
+    } else {
+      document.body.classList.remove("present");
+      if (beforePresent) { cam = beforePresent; apply(); commit(); }
+    }
+  }
+  function presentStep(d) { slide = Math.max(0, Math.min(slides.length - 1, slide + d)); showSlide(); }
+  function showSlide() {
+    const f = slides[slide];
+    fit([f.x, f.y, f.w, f.h], 24);
+    $("present-count").textContent = `${f.name || "Screen"} · ${slide + 1} / ${slides.length}`;
+  }
+  $("present-btn").onclick = () => present(true);
+  $("present-prev").onclick = () => presentStep(-1);
+  $("present-next").onclick = () => presentStep(1);
+  $("present-exit").onclick = () => present(false);
+
+  // --- first run ------------------------------------------------------------------------------
+  let commandShown = false;
+  function showWelcome(on) {
+    $("welcome").classList.toggle("on", on);
+    if (on && !commandShown) {
+      commandShown = true;
+      app.core.invoke("cli_command").then((c) => { $("welcome-command").textContent = c; });
+    }
+  }
+  $("welcome-copy").onclick = () => copyText($("welcome-command").textContent);
+  $("welcome-folder").onclick = () => $("folder-change").click();
 
   // --- drop a .fig to import it ------------------------------------------------------------
   function toast(msg, ms = 4000) {
@@ -1043,29 +1438,97 @@
   });
   window.addEventListener("resize", () => { apply(); commit(); if ($("picker").classList.contains("open")) placePicker(); });
 
-  // --- live updates ------------------------------------------------------------------------
-  // The open view refreshes in place; it never jumps to what Claude edits. A discreet chip
-  // tells where Claude works, and "Show" goes there.
-  let claudeTarget = null;
-  function notifyClaude(text, target) {
-    claudeTarget = target;
-    $("claude-text").textContent = text;
-    $("claude").classList.add("on");
+  // --- agent activity ----------------------------------------------------------------------
+  // The open view refreshes in place and never jumps to what an agent edits. The button at
+  // the bottom left says when an agent (Claude Code, Codex…) is working; its panel lists what
+  // agents did, with "Show" to go there.
+  let agent = { name: "", t: 0 };
+  const activityLog = []; // { text, target, at }
+  let unseen = 0;
+  const agentName = () => agent.name || "The agent";
+  function renderActivity() {
+    const working = agent.t && Date.now() - agent.t < 10000;
+    $("activity").classList.toggle("working", !!working);
+    $("activity-text").textContent = working ? `${agent.name || "An agent"} is working` : agent.name ? `${agent.name} · idle` : "No agent working";
+    $("activity-count").hidden = !unseen;
+    $("activity-count").textContent = unseen;
+    const panel = $("activity-panel");
+    panel.innerHTML = "";
+    if (!activityLog.length) {
+      const empty = document.createElement("div");
+      empty.className = "log-empty";
+      empty.textContent = "Nothing yet: what agents change shows up here.";
+      panel.appendChild(empty);
+    }
+    for (const entry of activityLog) {
+      const row = document.createElement("div");
+      row.className = "log-row";
+      const text = document.createElement("span");
+      text.textContent = `${entry.text} · ${ago(entry.at)}`;
+      text.title = entry.text;
+      row.appendChild(text);
+      if (entry.action) {
+        const go = document.createElement("button");
+        go.textContent = entry.action.label;
+        go.onclick = () => { openActivity(false); entry.action.run(); };
+        row.appendChild(go);
+      }
+      panel.appendChild(row);
+    }
   }
-  $("claude-close").onclick = () => $("claude").classList.remove("on");
-  $("claude-go").onclick = async () => {
-    const t = claudeTarget;
-    $("claude").classList.remove("on");
-    if (!t) return;
-    if (t.project !== current.project || (t.page && t.page !== current.page)) await select(t.project, t.page, { keepCamera: !!t.bounds });
-    if (t.bounds) fit(t.bounds, 64);
-  };
+  function logActivity(text, action) {
+    activityLog.unshift({ text, action, at: Date.now() });
+    activityLog.length = Math.min(activityLog.length, 8);
+    if (!$("activity-panel").classList.contains("open")) unseen++;
+    $("activity-status").textContent = text;
+    renderActivity();
+  }
+  const goTo = (t) => ({
+    label: "Show",
+    run: async () => {
+      if (t.mode !== undefined && t.mode !== null) setMode(t.mode);
+      if (t.project !== current.project || (t.page && t.page !== current.page)) await select(t.project, t.page, { keepCamera: !!t.bounds });
+      if (t.bounds) fit(t.bounds, 64);
+    },
+  });
+  function notifyClaude(text, target) { logActivity(text, target ? goTo(target) : null); }
+  function openActivity(open) {
+    const panel = $("activity-panel");
+    const on = typeof open === "boolean" ? open : !panel.classList.contains("open");
+    panel.classList.toggle("open", on);
+    $("activity").setAttribute("aria-expanded", String(on));
+    if (on) { unseen = 0; renderActivity(); }
+  }
+  $("activity").onclick = () => openActivity();
+  setInterval(renderActivity, 2000);
+  renderActivity();
+
+  // --- updates --------------------------------------------------------------------------------
+  async function checkUpdate(manual) {
+    try {
+      const u = await app.core.invoke("check_update");
+      if (u && u.brew) { if (manual) toast("Installed with Homebrew: update with `brew upgrade --fetch-HEAD botgma`.", 8000); return; }
+      if (u && u.version) {
+        logActivity(`Botgma ${u.version} is available`, { label: "Install", run: installUpdate });
+        if (manual) openActivity(true);
+      } else if (manual) toast("Botgma is up to date.", 4000);
+    } catch (err) {
+      if (manual) toast(`Update check failed: ${err.message || err}`, 8000);
+    }
+  }
+  async function installUpdate() {
+    toast("Downloading the update… Botgma restarts when it is ready.", 0);
+    try { await app.core.invoke("install_update"); } catch (err) { toast(`Update failed: ${err.message || err}`, 8000); }
+  }
+  setTimeout(() => checkUpdate(false), 5000);
 
   function connect() {
     bridge.listen({
-      open: () => { $("live").classList.add("on"); $("live-text").textContent = "Live updates on"; },
       change: onChange,
-      show: (d) => notifyClaude(`Claude suggests ${describe(d.project, d.page)}`, d),
+      show: (d) => notifyClaude(`${agentName()} suggests ${describe(d.project, d.page)}`, d),
+      agent: (d) => { agent = d; renderActivity(); },
+      annotations: (d) => { if (d.project === current.project) loadAnnotations(); },
+      checkUpdate: () => checkUpdate(true),
       importing: (d) => toast(`Importing ${d.name}…`, 0),
       imported: async (d) => {
         await loadProjects();
@@ -1126,7 +1589,7 @@
       fillNav();
     }
     if (d.project !== current.project || (d.page && d.page !== current.page)) {
-      notifyClaude(`Claude edited ${describe(d.project, d.page)}`, { project: d.project, page: d.page });
+      notifyClaude(`${agentName()} edited ${describe(d.project, d.page)}`, { project: d.project, page: d.page });
     }
   }
 

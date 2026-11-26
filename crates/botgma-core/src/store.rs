@@ -187,6 +187,19 @@ pub struct Project {
 }
 
 impl Project {
+    /// The same maquette (variables, styles…) with other pages, without copying its own.
+    pub fn with_pages(&self, pages: Vec<Page>) -> Project {
+        Project {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            variables: self.variables.clone(),
+            styles: self.styles.clone(),
+            tokens: None,
+            pages,
+            next_id: self.next_id,
+        }
+    }
+
     pub fn new(id: &str, name: &str) -> Project {
         Project {
             id: id.into(),
@@ -539,16 +552,9 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// File-safe id of a name ("My App" → "my-app"), "project" when nothing is left.
 pub fn slug(name: &str) -> String {
-    let mut s: String = name
-        .to_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-        .collect();
-    while s.contains("--") {
-        s = s.replace("--", "-");
-    }
-    let s = s.trim_matches('-').to_string();
+    let s = crate::tokens_export::slug(name);
     if s.is_empty() { "project".into() } else { s }
 }
 

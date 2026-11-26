@@ -96,26 +96,20 @@ pub fn handle(store: &Store, req: &Request) -> Response {
         [""] => Response::new(200, "text/html; charset=utf-8", VIEWER_HTML),
         ["api", "projects"] => projects(store),
         ["api", "page"] => match q("project") {
-            Some(project) => page(store, &project, q("page").as_deref()),
+            Some(project) => page(store, &project, q("page").as_deref(), q("mode").as_deref()),
             None => Response::error(400, "missing field `project`"),
         },
         ["api", "thumb"] => match q("project") {
             Some(project) => thumb(store, &project, q("page")),
             None => Response::error(400, "missing field `project`"),
         },
-        ["api", "tokens"] => match q("project") {
-            Some(project) => tokens(store, &project, q("format").as_deref()),
-            None => Response::error(400, "missing field `project`"),
-        },
         ["api", "workspace"] => Response::json(&workspace(store)),
-        ["api", "export"] => match q("project") {
-            Some(project) => export(
-                store,
-                &project,
-                q("id").as_deref(),
-                q("page").as_deref(),
-                q("format").as_deref().unwrap_or("png"),
-            ),
+        ["api", "node"] => match (q("project"), q("id")) {
+            (Some(project), Some(id)) => node_info(store, &project, &id),
+            _ => Response::error(400, "missing field `project` or `id`"),
+        },
+        ["api", "annotations"] => match q("project") {
+            Some(project) => Response::json(&json!({"annotations": crate::annotations::list(store, &project)})),
             None => Response::error(400, "missing field `project`"),
         },
         ["assets", project, file] => match safe_name(project) {
@@ -204,6 +198,7 @@ fn projects(store: &Store) -> Response {
                 "pages": p.pages.iter().map(|pg| json!({"id": pg.id, "name": pg.name, "kind": pg.kind, "device": pg.device, "empty": !pg.generated() && pg.children.is_empty()})).collect::<Vec<_>>(),
                 "variables": p.variables.iter().map(|c| c.vars.len()).sum::<usize>(),
                 "components": p.component_count(),
+                "modes": modes(&p),
             })
         })
         .collect();
@@ -221,7 +216,9 @@ fn all_screens(
     store: &Store,
     p: &crate::store::Project,
 ) -> (crate::store::Project, Vec<(String, Vec<String>)>) {
-    let mut q = p.clone();
+    // Device pages are not copied: their layers move to the combined page. The other pages
+    // stay, they hold the main components the screens use.
+    let mut q = p.with_pages(p.pages.iter().filter(|pg| !pg.is_device()).cloned().collect());
     let mut children = vec![];
     let mut columns = vec![];
     let mut x = 0.0;
@@ -283,11 +280,45 @@ fn render_lock() -> std::sync::MutexGuard<'static, ()> {
     RENDER.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn page(store: &Store, project: &str, page: Option<&str>) -> Response {
+/// Variable modes of a maquette (from collections with several modes), e.g. ["light", "dark"].
+pub fn modes(p: &crate::store::Project) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for c in p.variables.iter().filter(|c| c.modes.len() > 1) {
+        for m in &c.modes {
+            if !out.iter().any(|o| o.eq_ignore_ascii_case(m)) {
+                out.push(m.clone());
+            }
+        }
+    }
+    out
+}
+
+/// The maquette seen in one mode (the viewer's light / dark switch): every page uses `mode`
+/// for each collection that has it. None keeps the maquette as it is.
+pub fn themed(p: std::sync::Arc<crate::store::Project>, mode: Option<&str>) -> std::sync::Arc<crate::store::Project> {
+    let Some(mode) = mode.filter(|m| !m.is_empty()) else { return p };
+    let collections: Vec<(String, String)> = p
+        .variables
+        .iter()
+        .filter_map(|c| c.modes.iter().find(|m| m.eq_ignore_ascii_case(mode)).map(|m| (c.name.clone(), m.clone())))
+        .collect();
+    if collections.is_empty() {
+        return p;
+    }
+    let mut q = (*p).clone();
+    for page in q.pages.iter_mut() {
+        for (c, m) in &collections {
+            page.modes.insert(c.clone(), m.clone());
+        }
+    }
+    std::sync::Arc::new(q)
+}
+
+fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>) -> Response {
     let res = (|| -> Result<Value, String> {
         let _render = render_lock();
         refresh_fonts(store);
-        let shared = store.load_shared(project)?;
+        let shared = themed(store.load_shared(project)?, mode);
         if page == Some(ALL_SCREENS) {
             return all_screens_page(store, &shared);
         }
@@ -309,19 +340,6 @@ fn page(store: &Store, project: &str, page: Option<&str>) -> Response {
         Ok(v) => Response::json(&v),
         Err(e) => Response::error(404, e),
     }
-}
-
-/// The maquette's variables and text styles as JSON / Tailwind / CSS, as a download.
-fn tokens(store: &Store, project: &str, format: Option<&str>) -> Response {
-    let p = match store.load_shared(project) {
-        Ok(p) => p,
-        Err(e) => return Response::error(404, e),
-    };
-    let (name, mime, body) = token_file(&p, format.unwrap_or("json"));
-    Response::new(200, mime, body).header(
-        "content-disposition",
-        format!("attachment; filename=\"{name}\""),
-    )
 }
 
 /// File name, MIME type and content of a tokens export.
@@ -373,7 +391,7 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
         })?;
         let r = render::page(store, &p, idx, Mode::Raster, 40.0, true);
         let scale = (480.0 / r.bounds.2.max(r.bounds.3 * 1.6).max(1.0)).min(1.0);
-        let png = render::png(store, &r.svg, scale)?;
+        let png = render::png(&r.svg, scale)?;
         // Drop older thumbnails of this page ("kwitzy-p1-" is not a prefix of "kwitzy-v2-…").
         let prefix = format!("{id}-{}-", safe_name(&page).unwrap_or(""));
         if let Ok(rd) = std::fs::read_dir(store.root.join("thumbs")) {
@@ -415,8 +433,9 @@ pub fn export_file(
     id: Option<&str>,
     page: Option<&str>,
     format: &str,
+    mode: Option<&str>,
 ) -> Result<(String, &'static str, Vec<u8>), String> {
-    let p = store.load_shared(project)?;
+    let p = themed(store.load_shared(project)?, mode);
     let idx = match id {
         Some(_) => 0,
         None => p.page_index(page)?,
@@ -439,6 +458,26 @@ pub fn export_file(
     Ok((format!("{} - {}.{ext}", p.name, base.trim()), mime, bytes))
 }
 
+/// A layer as authored (for the inspector): its props without its children, plus the
+/// component it comes from when it is a layer inside an instance ("n12/n3").
+fn node_info(store: &Store, project: &str, id: &str) -> Response {
+    let Ok(p) = store.load_shared(project) else {
+        return Response::error(404, "maquette not found");
+    };
+    let root = id.split('/').next().unwrap_or(id);
+    let Some(node) = p.find(id).or_else(|| p.find(root)) else {
+        return Response::error(404, format!("node '{id}' not found"));
+    };
+    let mut props = node.clone();
+    if let Some(o) = props.as_object_mut() {
+        let kids = o.remove("children").and_then(|c| c.as_array().map(Vec::len)).unwrap_or(0);
+        if kids > 0 {
+            o.insert("children".into(), json!(format!("{kids} layer(s)")));
+        }
+    }
+    Response::json(&json!({"id": id, "inside": (root != id).then_some(root), "node": props}))
+}
+
 /// Name of a node (or of the instance layer "n12/n3"), for file names.
 fn node_name(p: &crate::store::Project, id: &str) -> Option<String> {
     p.find(id)
@@ -446,22 +485,6 @@ fn node_name(p: &crate::store::Project, id: &str) -> Option<String> {
         .get("name")?
         .as_str()
         .map(str::to_string)
-}
-
-fn export(
-    store: &Store,
-    project: &str,
-    id: Option<&str>,
-    page: Option<&str>,
-    format: &str,
-) -> Response {
-    match export_file(store, project, id, page, format) {
-        Ok((name, mime, bytes)) => Response::new(200, mime, bytes).header(
-            "content-disposition",
-            format!("attachment; filename=\"{}\"", name.replace('"', "")),
-        ),
-        Err(e) => Response::error(404, e),
-    }
 }
 
 /// One pass over <workspace>/inbox: files are imported, then moved to inbox/imported
@@ -592,24 +615,44 @@ fn refresh_fonts(store: &Store) {
     *last = m;
 }
 
-/// A live update for the viewer: `change` (a maquette was modified, added or removed) or
-/// `show` (Claude asked to show a page or node).
+/// A live update for the viewer: `change` (a maquette was modified, added or removed, with the
+/// page that changed), `show` (the agent asked to show a page or node), `agent` (an agent used
+/// a tool: name and time) or `annotations` (a maquette's annotations changed).
 pub struct Event {
     pub name: &'static str,
     pub data: Value,
 }
 
-/// Detects maquette changes and `show` requests between two polls (every ~250 ms).
+/// Detects changes between two polls (every ~250 ms).
 pub struct Changes {
     snapshot: BTreeMap<String, u64>,
+    notes: BTreeMap<String, u128>,
     shown: u64,
+    agent: u64,
+}
+
+/// Page of a maquette whose file changed last: what the agent just edited.
+fn edited_page(store: &Store, project: &str) -> Option<String> {
+    std::fs::read_dir(store.project_dir(project).join("pages"))
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().strip_suffix(".json")?.to_string();
+            Some((crate::store::mtime(&e.path()), name))
+        })
+        .max()
+        .map(|(_, page)| page)
 }
 
 impl Changes {
     pub fn new(store: &Store) -> Changes {
+        let snapshot: BTreeMap<String, u64> = store.ids().into_iter().collect();
+        let state = store.state();
         Changes {
-            snapshot: store.ids().into_iter().collect(),
-            shown: show_t(&store.state()),
+            notes: snapshot.keys().map(|id| (id.clone(), crate::annotations::stamp(store, id))).collect(),
+            snapshot,
+            shown: show_t(&state),
+            agent: agent_t(&state),
         }
     }
 
@@ -623,41 +666,44 @@ impl Changes {
             .filter(|(k, v)| self.snapshot.get(*k) != Some(v))
             .map(|(k, _)| k.clone())
             .collect();
-        changed.extend(
-            self.snapshot
-                .keys()
-                .filter(|k| !now.contains_key(*k))
-                .cloned(),
-        );
+        changed.extend(self.snapshot.keys().filter(|k| !now.contains_key(*k)).cloned());
+        // The most recently listed change goes last so the viewer ends up following it.
+        for c in changed.iter().rev() {
+            events.push(Event {
+                name: "change",
+                data: json!({"project": c, "page": edited_page(store, c)}),
+            });
+        }
         if !changed.is_empty() {
-            let active_page = if state.get("project").and_then(Value::as_str)
-                == changed.first().map(String::as_str)
-            {
-                state.get("page").cloned()
-            } else {
-                None
-            };
-            // The most recently listed change goes last so the viewer ends up following it.
-            for c in changed.into_iter().rev() {
-                events.push(Event {
-                    name: "change",
-                    data: json!({"project": c, "page": active_page}),
-                });
-            }
             self.snapshot = now;
+        }
+        for id in self.snapshot.keys() {
+            let stamp = crate::annotations::stamp(store, id);
+            if self.notes.get(id) != Some(&stamp) {
+                self.notes.insert(id.clone(), stamp);
+                events.push(Event { name: "annotations", data: json!({"project": id}) });
+            }
         }
         let t = show_t(&state);
         if t != self.shown {
             self.shown = t;
             if let Some(show) = state.get("show") {
-                events.push(Event {
-                    name: "show",
-                    data: show.clone(),
-                });
+                events.push(Event { name: "show", data: show.clone() });
+            }
+        }
+        let t = agent_t(&state);
+        if t != self.agent {
+            self.agent = t;
+            if let Some(agent) = state.get("agent") {
+                events.push(Event { name: "agent", data: agent.clone() });
             }
         }
         events
     }
+}
+
+fn agent_t(state: &serde_json::Map<String, Value>) -> u64 {
+    state.get("agent").and_then(|a| a.get("t")).and_then(Value::as_u64).unwrap_or(0)
 }
 
 fn show_t(state: &serde_json::Map<String, Value>) -> u64 {
@@ -753,6 +799,98 @@ mod tests {
             },
         );
         assert_eq!(post.status, 405);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A maquette with light/dark variables and one Mobile screen "Home" filled with $bg.
+    fn demo(name: &str) -> (std::path::PathBuf, Store, String) {
+        let dir = std::env::temp_dir().join(format!("botgma-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let mut p = store.create("Demo").unwrap();
+        p.variables.push(crate::store::Collection {
+            name: "Colors".into(),
+            modes: vec!["Light".into(), "Dark".into()],
+            vars: [("bg".to_string(), json!({"Light": "#ffffff", "Dark": "#123456"}))].into(),
+        });
+        let mut screen = json!({"type": "frame", "name": "Home", "w": 390, "h": 844, "fill": "$bg"});
+        p.assign_ids(&mut screen, false);
+        let id = screen["id"].as_str().unwrap().to_string();
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(screen);
+        store.save(&p).unwrap();
+        (dir, store, id)
+    }
+
+    fn get(store: &Store, path: &str, query: &str) -> (u16, Value) {
+        let r = handle(store, &Request { method: "GET", path, query });
+        (r.status, serde_json::from_slice(&r.body).unwrap_or(Value::Null))
+    }
+
+    #[test]
+    fn theme_all_screens_node_and_annotations() {
+        let (dir, store, screen) = demo("viewer-views");
+        let (_, list) = get(&store, "/api/projects", "");
+        assert_eq!(list["projects"][0]["modes"], json!(["Light", "Dark"]));
+
+        // Light / dark switch: the same page rendered with the other mode's values.
+        let (status, light) = get(&store, "/api/page", "project=demo&page=Mobile");
+        assert_eq!(status, 200);
+        let (_, dark) = get(&store, "/api/page", "project=demo&page=Mobile&mode=dark");
+        let (light, dark) = (light["svg"].as_str().unwrap(), dark["svg"].as_str().unwrap());
+        assert!(light.contains("#ffffff") && !light.contains("#123456"));
+        assert!(dark.contains("#123456"));
+
+        // Every device page side by side, labelled by media.
+        let (status, all) = get(&store, "/api/page", "project=demo&page=screens:all");
+        assert_eq!(status, 200);
+        assert_eq!(all["page"], "screens:all");
+        assert!(all["frames"].as_array().unwrap().iter().any(|f| f["id"] == screen.as_str()));
+
+        let (status, node) = get(&store, "/api/node", &format!("project=demo&id={screen}"));
+        assert_eq!((status, node["node"]["name"].as_str()), (200, Some("Home")));
+        assert_eq!(get(&store, "/api/node", "project=demo&id=nope").0, 404);
+
+        let mobile = store.load("demo").unwrap().page(Some("Mobile")).unwrap().id.clone();
+        crate::annotations::add(&store, "demo", &mobile, Some((screen.clone(), "Home".into())), "Bigger title", (390.0, 0.0)).unwrap();
+        let (_, notes) = get(&store, "/api/annotations", "project=demo");
+        assert_eq!(notes["annotations"][0]["text"], "Bigger title");
+        assert_eq!(get(&store, "/api/workspace", "").0, 200);
+
+        // Exports of the selection, in the theme shown.
+        crate::text::init(&store.font_dirs());
+        for (format, magic) in [("png", &b"\x89PNG"[..]), ("pdf", b"%PDF"), ("svg", b"<svg")] {
+            let (name, _, bytes) = export_file(&store, "demo", Some(&screen), None, format, Some("dark")).unwrap();
+            assert_eq!(name, format!("Demo - Home.{format}"));
+            assert!(bytes.starts_with(magic), "{format}");
+        }
+        let (_, _, svg) = export_file(&store, "demo", Some(&screen), None, "svg", Some("dark")).unwrap();
+        assert!(String::from_utf8(svg).unwrap().contains("#123456"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn live_events() {
+        let (dir, store, screen) = demo("viewer-events");
+        let mut changes = Changes::new(&store);
+        assert!(changes.poll(&store).is_empty());
+        let names = |events: Vec<Event>| events.into_iter().map(|e| (e.name, e.data)).collect::<Vec<_>>();
+
+        // An edit names the page it touched, so the viewer refreshes only that view.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let mut p = store.load("demo").unwrap();
+        p.find_mut(&screen).unwrap()["name"] = json!("Welcome");
+        store.save(&p).unwrap();
+        let mobile = p.page(Some("Mobile")).unwrap().id.clone();
+        let events = names(changes.poll(&store));
+        assert_eq!(events, vec![("change", json!({"project": "demo", "page": mobile}))]);
+
+        crate::annotations::add(&store, "demo", &mobile, None, "Note", (0.0, 0.0)).unwrap();
+        store.set_state("agent", json!({"name": "Codex", "tool": "add", "t": 1}));
+        store.set_state("show", json!({"project": "demo", "page": mobile, "t": 2}));
+        let events: Vec<&str> = changes.poll(&store).iter().map(|e| e.name).collect();
+        assert_eq!(events, vec!["annotations", "show", "agent"]);
+        assert!(changes.poll(&store).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

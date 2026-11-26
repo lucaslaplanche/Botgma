@@ -1,498 +1,79 @@
-//! MCP server over stdio (newline-delimited JSON-RPC 2.0).
+//! What each MCP tool does.
 
-use base64::Engine;
-use botgma_core::model;
-use botgma_core::render;
-use botgma_core::store::{Page, Project, Store, now_ms};
-use botgma_core::svg::Mode;
-use botgma_core::{icons, text};
-use serde_json::{Map, Value, json};
-use std::io::{BufRead, Write};
+use super::*;
 
-pub const REFERENCE: &str = include_str!("reference.md");
-
-enum Content {
-    Text(String),
-    Image(Vec<u8>),
-}
-
-type ToolResult = Result<Vec<Content>, String>;
-
-pub fn run(store: Store) {
-    let stdin = std::io::stdin();
-    let mut stdout = std::io::stdout();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
-        if line.trim().is_empty() {
-            continue;
-        }
-        let Ok(msg) = serde_json::from_str::<Value>(&line) else {
-            let _ = writeln!(
-                stdout,
-                "{}",
-                json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error"}})
-            );
-            let _ = stdout.flush();
-            continue;
-        };
-        if let Some(resp) = handle(&store, &msg) {
-            let _ = writeln!(stdout, "{resp}");
-            let _ = stdout.flush();
-        }
-    }
-}
-
-fn handle(store: &Store, msg: &Value) -> Option<Value> {
-    let id = msg.get("id").cloned();
-    let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
-    let params = msg.get("params").cloned().unwrap_or(json!({}));
-    let id = id?; // notifications get no response
-    let result = match method {
-        "initialize" => {
-            let version = params
-                .get("protocolVersion")
-                .and_then(Value::as_str)
-                .unwrap_or("2025-06-18");
-            json!({
-                "protocolVersion": version,
-                "capabilities": {"tools": {}},
-                "serverInfo": {"name": "botgma", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": format!("The user watches the Botgma desktop app.\n\n{REFERENCE}"),
-            })
-        }
-        "ping" => json!({}),
-        "tools/list" => json!({"tools": tools()}),
-        "tools/call" => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            let args = args.as_object().cloned().unwrap_or_default();
-            let res =
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| call(store, name, &args)))
-                    .unwrap_or_else(|_| Err("internal error (panic) — please report".into()));
-            match res {
-                Ok(contents) => {
-                    json!({"content": contents.into_iter().map(content_json).collect::<Vec<_>>()})
-                }
-                Err(e) => {
-                    json!({"content": [{"type": "text", "text": format!("Error: {e}")}], "isError": true})
-                }
+pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    let p = load_project(store, a)?;
+    match s(a, "action").unwrap_or("list") {
+        "list" => {
+            let notes = botgma_core::annotations::list(store, &p.id);
+            if notes.is_empty() {
+                return Ok(vec![Content::Text(format!("no annotation on {}", p.id))]);
             }
-        }
-        "resources/list" => json!({"resources": []}),
-        "prompts/list" => json!({"prompts": []}),
-        _ => {
-            return Some(
-                json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":format!("unknown method {method}")}}),
-            );
-        }
-    };
-    Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
-}
-
-fn content_json(c: Content) -> Value {
-    match c {
-        Content::Text(t) => json!({"type": "text", "text": t}),
-        Content::Image(png) => json!({
-            "type": "image",
-            "mimeType": "image/png",
-            "data": base64::engine::general_purpose::STANDARD.encode(png),
-        }),
-    }
-}
-
-fn tools() -> Value {
-    let project =
-        json!({"type": "string", "description": "Project id or name (default: last used)"});
-    let page = json!({"type": "string", "description": "Page id or name (default: last used / first page)"});
-    let ids = json!({"type": "array", "items": {"type": "string"}});
-    json!([
-        {
-            "name": "workspace",
-            "description": "The folder holding the user's maquettes (one sub-folder per maquette, meant to be a git repo), and the inbox where .fig files are auto-imported (while the Botgma app runs). info: show it. set: switch to another folder (created if needed; existing maquettes stay where they are).",
-            "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["info", "set"]},
-                "path": {"type": "string"}
-            }, "required": ["action"]}
-        },
-        {
-            "name": "projects",
-            "description": "Maquettes (projects): list, create, open (make active and show it in the viewer), rename, duplicate (copy under `name`), or delete (moved to ~/.botgma/trash). Creating one makes it active with the standard pages.",
-            "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "create", "open", "rename", "duplicate", "delete"]},
-                "project": project, "name": {"type": "string"}
-            }, "required": ["action"]}
-        },
-        {
-            "name": "pages",
-            "description": "Pages. Every maquette has standard pages: Components (all main components, arranged in sets; components specific to one media go in its section: Mobile, Tablet or Desktop), Design system and Icons (generated from variables, text styles and icons — read-only), Mobile / Tablet / Desktop (screens only; every screen gets the page's width: 390, 768, 1440). Actions: list, create, rename, delete, set_background, set_modes (variable modes for a page), set_device (screen size w×h of a device page), ensure_standard (add missing standard pages, give them their English names and move components found on device pages to the Components page), reorganize (ensure_standard, plus: main components drawn inside screens move to Components and leave an instance, row titles of device pages become scenario sections, sets are arranged — nothing is deleted).",
-            "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "create", "rename", "delete", "set_background", "set_modes", "set_device", "ensure_standard", "reorganize"]},
-                "kind": {"type": "string", "description": "create: page role (components, mobile, tablet, desktop…)"},
-                "w": {"type": "number"}, "h": {"type": "number"},
-                "project": project, "page": page, "name": {"type": "string"}, "background": {"type": "string"},
-                "modes": {"type": "object"}
-            }, "required": ["action"]}
-        },
-        {
-            "name": "get_tree",
-            "description": "Outline of a page (or of one node): id, type, name, computed size and absolute position, and authored props. Use it to find ids before update.",
-            "inputSchema": {"type": "object", "properties": {
-                "project": project, "page": page,
-                "id": {"type": "string", "description": "Only this node's subtree"},
-                "depth": {"type": "integer", "description": "Max depth (default 50)"},
-                "props": {"type": "boolean", "description": "Include authored props (default true)"}
-            }}
-        },
-        {
-            "name": "add",
-            "description": "Add nodes (with nested children) to a page or inside a parent node. Write whole screens in one call using auto-layout. See the reference in the server instructions (or the `reference` tool) for all props. Returns the created ids with computed geometry.",
-            "inputSchema": {"type": "object", "properties": {
-                "project": project, "page": page,
-                "parent": {"type": "string", "description": "Parent node id (default: page root)"},
-                "index": {"type": "integer", "description": "Insert position among siblings (default: end = on top)"},
-                "nodes": {"type": "array", "items": {"type": "object"}, "description": "Node specs, e.g. {\"type\":\"frame\",\"name\":\"Home\",\"w\":390,\"h\":844,\"layout\":\"column\",\"children\":[…]}"},
-                "render": {"type": "boolean", "description": "Also return a PNG of the affected top-level frame(s)"}
-            }, "required": ["nodes"]}
-        },
-        {
-            "name": "update",
-            "description": "Patch props of one or many nodes: [{\"id\":\"n3\",\"fill\":\"#fff\",\"text\":\"Hi\"}]. null removes a prop; \"children\" replaces the children.",
-            "inputSchema": {"type": "object", "properties": {
-                "project": project,
-                "updates": {"type": "array", "items": {"type": "object"}},
-                "render": {"type": "boolean", "description": "Also return a PNG of the affected top-level frame(s)"}
-            }, "required": ["updates"]}
-        },
-        {
-            "name": "delete",
-            "description": "Delete nodes (with their children).",
-            "inputSchema": {"type": "object", "properties": {"project": project, "ids": ids}, "required": ["ids"]}
-        },
-        {
-            "name": "move",
-            "description": "Reparent and/or reorder nodes. parent = node id or page id/name (top level). index = position among siblings (0 = bottom). To change coordinates use update.",
-            "inputSchema": {"type": "object", "properties": {
-                "project": project, "ids": ids,
-                "parent": {"type": "string"}, "index": {"type": "integer"}
-            }, "required": ["ids"]}
-        },
-        {
-            "name": "duplicate",
-            "description": "Duplicate nodes (deep copy with new ids), inserted right after the originals. Top-level frames are placed to the right by default.",
-            "inputSchema": {"type": "object", "properties": {
-                "project": project, "ids": ids,
-                "dx": {"type": "number"}, "dy": {"type": "number"},
-                "parent": {"type": "string", "description": "Put the copies in another parent"}
-            }, "required": ["ids"]}
-        },
-        {
-            "name": "render",
-            "description": "Render a node (cropped to it) or a whole page to PNG and return the image so you can check the result.",
-            "inputSchema": {"type": "object", "properties": {
-                "project": project, "page": page,
-                "id": {"type": "string", "description": "Node to render (default: whole page)"},
-                "scale": {"type": "number", "description": "Pixel ratio (default: auto, max 2, longest side ≤ 1600px)"},
-                "background": {"type": "string", "description": "Background color behind a node render"}
-            }}
-        },
-        {
-            "name": "export",
-            "description": "Export a node or a page to a PNG, SVG or PDF file on disk.",
-            "inputSchema": {"type": "object", "properties": {
-                "project": project, "page": page, "id": {"type": "string"},
-                "path": {"type": "string", "description": "Output file (.png, .svg or .pdf). Default: <maquette>/exports/"},
-                "format": {"type": "string", "enum": ["png", "svg", "pdf"]},
-                "scale": {"type": "number", "description": "PNG / PDF pixel ratio (default 2)"}
-            }}
-        },
-        {
-            "name": "variables",
-            "description": "Figma-like variables. get: list collections, modes and values. set: create/merge a collection {collection, modes?, vars:{name: value | {mode: value} | null}} (values: color, number, string, boolean, or \"$alias\"). delete: a collection, or `names` in it. rename: variable `name` -> `to`, updating every reference. Use in any prop as \"$name\" (\"$color.primary/50\" adds opacity); pick modes per frame with \"modes\": {\"Theme\": \"dark\"}.",
-            "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["get", "set", "delete", "rename"]},
-                "project": project,
-                "collection": {"type": "string"},
-                "modes": {"type": "array", "items": {"type": "string"}, "description": "Modes of the collection, first = default (e.g. [\"light\",\"dark\"])"},
-                "vars": {"type": "object"},
-                "names": {"type": "array", "items": {"type": "string"}},
-                "name": {"type": "string"}, "to": {"type": "string"}
-            }, "required": ["action"]}
-        },
-        {
-            "name": "styles",
-            "description": "Read or merge text styles: text {name: {font,size,weight,lineHeight,letterSpacing,color,transform…} | null}, used with \"textStyle\":\"name\" (a style named \"default\" applies to all text). Values may reference variables. Call with no args to read.",
-            "inputSchema": {"type": "object", "properties": {"project": project, "text": {"type": "object"}}}
-        },
-        {
-            "name": "export_tokens",
-            "description": "Export variables + text styles for code: tailwind (v4 CSS @theme, default), tailwind-v3 (tailwind.config.js + tokens.css), css (CSS variables with mode selectors), json (W3C design tokens). Writes the file(s) and returns their content.",
-            "inputSchema": {"type": "object", "properties": {
-                "project": project,
-                "format": {"type": "string", "enum": ["tailwind", "tailwind-v3", "css", "json"]},
-                "path": {"type": "string", "description": "Output file or folder (default: <data>/exports/)"}
-            }}
-        },
-        {
-            "name": "components",
-            "description": "list main components (variants, props, ids); create = make node `id` a main component `name` (optional `variant` {prop: value} to add it as a variant of that name, optional `props` defaults used inside as \"{prop}\" placeholders); states = missing variant combinations and interaction states (hover, pressed, focus, disabled, error…); arrange = group the Components page into Figma-like sets, one column per media section (done automatically when mains are added there); detach = turn instance `id` into regular nodes.",
-            "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "create", "states", "arrange", "detach"]},
-                "page": page,
-                "project": project, "id": {"type": "string"}, "name": {"type": "string"},
-                "variant": {"type": "object"}, "props": {"type": "object"}
-            }, "required": ["action"]}
-        },
-        {
-            "name": "icons",
-            "description": "Search the 2400+ built-in Lucide icon names (use with {\"icon\":\"name\"}).",
-            "inputSchema": {"type": "object", "properties": {
-                "query": {"type": "string", "description": "Words, e.g. \"arrow right\", \"user\", \"cart\""},
-                "limit": {"type": "integer"}
-            }, "required": ["query"]}
-        },
-        {
-            "name": "fonts",
-            "description": "list installed font families (optionally filtered by query) or add a Google Font family (downloads all weights), e.g. Inter, Poppins, DM Sans.",
-            "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "add"]},
-                "family": {"type": "string"}, "query": {"type": "string"}
-            }, "required": ["action"]}
-        },
-        {
-            "name": "history",
-            "description": "Undo or redo previous tool calls on a project.",
-            "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["undo", "redo"]},
-                "project": project, "steps": {"type": "integer"}
-            }, "required": ["action"]}
-        },
-        {
-            "name": "show",
-            "description": "Suggest a project/page/node to the user: their viewer (desktop app or browser) offers a \"Claude suggests …\" shortcut that zooms on it when clicked. The view never moves by itself, so the user is not disturbed.",
-            "inputSchema": {"type": "object", "properties": {
-                "project": project, "page": page, "id": {"type": "string"}
-            }}
-        },
-        {
-            "name": "import_figma",
-            "description": "Import Figma into a new maquette. Prefer a .fig file (`file`): Figma > main menu > File > Save local copy — it needs no API call and keeps variables with their real names. Otherwise a Figma URL (all pages, or the page/node in node-id) through the REST API: auto-layout, components (variants, props, linked instances with overrides), text styles, color/effect styles as variables, fills, strokes, effects, images and exact vector shapes. The Figma file is cached locally (Figma allows only a few API calls per month on Starter plans): pass refresh=true to download it again. Missing fonts are installed from Google Fonts. The user must have saved a Figma token once with `botgma figma-token`.",
-            "inputSchema": {"type": "object", "properties": {
-                "refresh": {"type": "boolean", "description": "Download the file again instead of using the local cache"},
-                "detach": {"type": "boolean", "description": "Import instances as plain frames"},
-                "file": {"type": "string", "description": "Import a local file instead of calling the API: a .fig file (Figma > File > Save local copy; no API quota, keeps variables with their names) or a saved Figma REST JSON"},
-                "url": {"type": "string", "description": "Figma file or node URL (https://www.figma.com/design/<key>/...?node-id=1-2); not needed with `file`"},
-                "name": {"type": "string", "description": "Project name (default: the Figma file name)"},
-                "pages": {"type": "array", "items": {"type": "string"}, "description": "Only these page names/ids (default: all)"}
-            }}
-        },
-        {
-            "name": "audit",
-            "description": "Check a maquette against its own rules: screens without component instances, repeated structures that should become components, raw colors instead of variables, texts without text style, components missing variants or interaction states. Run it after building screens.",
-            "inputSchema": {"type": "object", "properties": {"project": project}}
-        },
-        {
-            "name": "skills",
-            "description": "Botgma skills for Claude Code (how to design, build design systems, import Figma and hand off with Botgma). list = the skills shipped with Botgma and their folder; install = copy them into ~/.claude/skills (or `path`) when the user asks for them. They take effect in the next Claude Code session.",
-            "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "install"]},
-                "path": {"type": "string", "description": "Install folder (default ~/.claude/skills)"}
-            }}
-        },
-        {
-            "name": "reference",
-            "description": "Full reference of node types and props (same as the server instructions).",
-            "inputSchema": {"type": "object", "properties": {}}
-        }
-    ])
-}
-
-// ---------------------------------------------------------------------------------------------
-
-fn s<'a>(a: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
-    a.get(k).and_then(Value::as_str).filter(|s| !s.is_empty())
-}
-
-fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
-    let id = match s(a, "project") {
-        Some(p) => p.to_string(),
-        None => store
-            .active_project()
-            .filter(|p| store.exists(p))
-            .or_else(|| store.list().first().map(|(p, _)| p.id.clone()))
-            .ok_or("no project yet: create one with projects action=create")?,
-    };
-    store.load(&id)
-}
-
-/// Page index: explicit param, else the active page of this project, else the first page.
-fn page_idx(store: &Store, p: &Project, a: &Map<String, Value>) -> Result<usize, String> {
-    if let Some(pg) = s(a, "page") {
-        return p.page_index(Some(pg));
-    }
-    let st = store.state();
-    if st.get("project").and_then(Value::as_str) == Some(p.id.as_str())
-        && let Some(pg) = st.get("page").and_then(Value::as_str)
-        && let Ok(i) = p.page_index(Some(pg))
-    {
-        return Ok(i);
-    }
-    Ok(0)
-}
-
-fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
-    match name {
-        "workspace" => workspace(store, a),
-        "projects" => projects(store, a),
-        "pages" => pages(store, a),
-        "get_tree" => {
-            let p = load_project(store, a)?;
-            let id = s(a, "id");
-            let idx = match id {
-                Some(id) => p
-                    .page_of(id)
-                    .ok_or_else(|| format!("node '{id}' not found"))?,
-                None => page_idx(store, &p, a)?,
-            };
-            let depth = a.get("depth").and_then(Value::as_u64).unwrap_or(50) as usize;
-            let props = a.get("props").and_then(Value::as_bool).unwrap_or(true);
-            let pg = &p.pages[idx];
-            let head = format!("project {} · page {} \"{}\"\n", p.id, pg.id, pg.name);
-            Ok(vec![Content::Text(
-                head + &render::outline(store, &p, idx, id, depth, props)?,
-            )])
-        }
-        "add" => add(store, a),
-        "update" => update(store, a),
-        "delete" => {
-            let mut p = load_project(store, a)?;
-            let ids = id_list(a)?;
-            let mut done = vec![];
-            for id in &ids {
-                if p.remove(id).is_some() {
-                    done.push(id.clone());
-                } else {
-                    return Err(format!("node '{id}' not found"));
-                }
-            }
-            store.save(&p)?;
-            Ok(vec![Content::Text(format!("deleted {}", done.join(", ")))])
-        }
-        "move" => move_nodes(store, a),
-        "duplicate" => duplicate(store, a),
-        "render" => render_tool(store, a),
-        "export" => export(store, a),
-        "variables" => variables(store, a),
-        // v1 tool name, kept for older prompts: colors -> "Tokens" collection, typography -> text styles.
-        "tokens" => {
-            let mut out = vec![];
-            if let Some(colors) = a.get("colors") {
-                let mut args = a.clone();
-                args.insert("action".into(), "set".into());
-                args.insert("collection".into(), "Tokens".into());
-                args.insert("vars".into(), colors.clone());
-                out.extend(variables(store, &args)?);
-            }
-            if let Some(t) = a.get("typography") {
-                let mut args = a.clone();
-                args.insert("text".into(), t.clone());
-                out.extend(styles(store, &args)?);
-            }
-            if out.is_empty() {
-                out.extend(variables(store, a)?);
-            }
-            Ok(out)
-        }
-        "styles" => styles(store, a),
-        "export_tokens" => export_tokens(store, a),
-        "components" => components(store, a),
-        "icons" => {
-            let q = s(a, "query").unwrap_or("");
-            let limit = a.get("limit").and_then(Value::as_u64).unwrap_or(40) as usize;
-            let hits = icons::search(q, limit);
-            Ok(vec![Content::Text(if hits.is_empty() {
-                format!("no icon matches '{q}' ({} icons available)", icons::count())
-            } else {
-                hits.join(", ")
-            })])
-        }
-        "fonts" => fonts(store, a),
-        "history" => {
-            let p = load_project(store, a)?;
-            let undo = s(a, "action") != Some("redo");
-            let steps = a.get("steps").and_then(Value::as_u64).unwrap_or(1).max(1);
-            let mut done = 0;
-            for _ in 0..steps {
-                if store.step(&p.id, undo)? {
-                    done += 1;
-                } else {
-                    break;
-                }
-            }
+            let lines: Vec<String> = notes
+                .iter()
+                .map(|n| {
+                    let page = p.page(Some(&n.page)).map(|pg| pg.name.clone()).unwrap_or_else(|_| n.page.clone());
+                    let on = match (&n.node, &n.node_name) {
+                        (Some(id), Some(name)) => format!(" on {name} ({id})"),
+                        (Some(id), None) => format!(" on {id}"),
+                        _ => String::new(),
+                    };
+                    format!("{} · page {page}{on}: {}", n.id, n.text)
+                })
+                .collect();
             Ok(vec![Content::Text(format!(
-                "{} {done} step(s)",
-                if undo { "undid" } else { "redid" }
-            ))])
-        }
-        "show" => {
-            let p = load_project(store, a)?;
-            let id = s(a, "id");
-            let idx = match id {
-                Some(id) => p
-                    .page_of(id)
-                    .ok_or_else(|| format!("node '{id}' not found"))?,
-                None => page_idx(store, &p, a)?,
-            };
-            let bounds = id.and_then(|id| render::bounds(store, &p, id));
-            let page_id = p.pages[idx].id.clone();
-            store.set_active(&p.id, Some(&page_id));
-            store.set_state(
-                "show",
-                json!({"project": p.id, "page": page_id, "id": id, "bounds": bounds.map(|b| [b.0, b.1, b.2, b.3]), "t": now_ms()}),
-            );
-            Ok(vec![Content::Text(format!(
-                "suggested {} / {}{} in the user's Botgma app",
+                "{} annotation(s) on {} — resolve each one once fixed:\n{}",
+                notes.len(),
                 p.id,
-                p.pages[idx].name,
-                id.map(|i| format!(" / {i}")).unwrap_or_default()
+                lines.join("\n")
             ))])
         }
-        "import_figma" => {
-            let url = s(a, "url").unwrap_or("local");
-            if s(a, "url").is_none() && s(a, "file").is_none() {
-                return Err(
-                    "give a .fig `file` (Figma > File > Save local copy) or a Figma `url`".into(),
-                );
-            }
-            let opts = botgma_core::figma::Options {
-                name: s(a, "name").map(str::to_string),
-                pages: match a.get("pages") {
-                    Some(Value::Array(p)) => p
-                        .iter()
-                        .filter_map(|v| v.as_str().map(str::to_string))
-                        .collect(),
-                    _ => vec![],
-                },
-                refresh: a.get("refresh").and_then(Value::as_bool).unwrap_or(false),
-                detach: a.get("detach").and_then(Value::as_bool).unwrap_or(false),
-                from_file: s(a, "file").map(botgma_core::store::shellexpand),
+        "add" => {
+            // Notes for the user too: the app shows them as pins.
+            let text = s(a, "text").ok_or("'text' is required")?;
+            let node = s(a, "id").map(|id| {
+                let name = p.find(id).and_then(|n| n.get("name")).and_then(Value::as_str).unwrap_or(id);
+                (id.to_string(), name.to_string())
+            });
+            let idx = match node.as_ref() {
+                Some((id, _)) => p.page_of(id.split('/').next().unwrap_or(id)).ok_or_else(|| format!("node '{id}' not found"))?,
+                None => page_idx(store, &p, a)?,
             };
-            let r = botgma_core::figma::import(store, url, &opts)?;
-            Ok(vec![Content::Text(format!(
-                "{}\nopen in the Botgma app; use get_tree / render to inspect it",
-                botgma_core::figma::report_text(&r)
-            ))])
+            let at = match node.as_ref().and_then(|(id, _)| render::bounds(store, &p, id)) {
+                Some(b) => ((b.0 + b.2) as f64, b.1 as f64),
+                None => (a.get("x").and_then(Value::as_f64).unwrap_or(0.0), a.get("y").and_then(Value::as_f64).unwrap_or(0.0)),
+            };
+            let n = botgma_core::annotations::add(store, &p.id, &p.pages[idx].id, node, text, at)?;
+            Ok(vec![Content::Text(format!("added annotation {} on page {}", n.id, p.pages[idx].name))])
         }
-        "audit" => {
-            let p = load_project(store, a)?;
-            Ok(vec![Content::Text(botgma_core::rules::audit(&p))])
+        "resolve" => {
+            let ids = id_list(a)?;
+            let n = botgma_core::annotations::remove(store, &p.id, &ids)?;
+            Ok(vec![Content::Text(format!("resolved {n} annotation(s)"))])
         }
-        "skills" => skills(a),
-        "reference" => Ok(vec![Content::Text(REFERENCE.to_string())]),
-        other => Err(format!("unknown tool '{other}'")),
+        other => Err(format!("unknown action '{other}'")),
     }
 }
 
-fn skills(a: &Map<String, Value>) -> ToolResult {
+pub(super) fn selection(store: &Store) -> ToolResult {
+    let state = store.state();
+    let Some(sel) = state.get("selection").filter(|v| v.get("id").is_some()) else {
+        return Ok(vec![Content::Text("nothing is selected in the Botgma app".into())]);
+    };
+    let project = sel.get("project").and_then(Value::as_str).unwrap_or("");
+    let id = sel.get("id").and_then(Value::as_str).unwrap_or("");
+    let name = sel.get("name").and_then(Value::as_str).unwrap_or(id);
+    let p = store.load(project)?;
+    let idx = p.page_of(id.split('/').next().unwrap_or(id)).unwrap_or(0);
+    let tree = render::outline(store, &p, idx, Some(id), 6, true).unwrap_or_default();
+    Ok(vec![Content::Text(format!(
+        "selected in the app: {name} ({id}) · project {project} · page {}\n{tree}",
+        p.pages[idx].name
+    ))])
+}
+
+pub(super) fn skills(a: &Map<String, Value>) -> ToolResult {
     let dir =
         crate::skills::dir().ok_or("the Botgma skills folder was not found (set BOTGMA_SKILLS)")?;
     let text = match s(a, "action").unwrap_or("list") {
@@ -516,7 +97,7 @@ fn skills(a: &Map<String, Value>) -> ToolResult {
     Ok(vec![Content::Text(text)])
 }
 
-fn id_list(a: &Map<String, Value>) -> Result<Vec<String>, String> {
+pub(super) fn id_list(a: &Map<String, Value>) -> Result<Vec<String>, String> {
     match a.get("ids") {
         Some(Value::Array(v)) => Ok(v
             .iter()
@@ -527,7 +108,7 @@ fn id_list(a: &Map<String, Value>) -> Result<Vec<String>, String> {
     }
 }
 
-fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
     match s(a, "action").unwrap_or("list") {
         "list" => {
             let active = store.active_project();
@@ -622,7 +203,7 @@ fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
 }
 
-fn workspace(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn workspace(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if s(a, "action") == Some("set") {
         let path = s(a, "path").ok_or("'path' is required")?;
         store.set_workspace(&botgma_core::store::shellexpand(path))?;
@@ -644,7 +225,7 @@ fn workspace(store: &Store, a: &Map<String, Value>) -> ToolResult {
     ))])
 }
 
-fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let action = s(a, "action").unwrap_or("list");
     let msg = match action {
@@ -786,7 +367,7 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
 }
 
 /// Import image sources found anywhere in a node tree into the assets dir.
-fn import_assets(store: &Store, project: &str, v: &mut Value, warnings: &mut Vec<String>) {
+pub(super) fn import_assets(store: &Store, project: &str, v: &mut Value, warnings: &mut Vec<String>) {
     match v {
         Value::Object(o) => {
             if let Some(Value::String(src)) = o.get("src") {
@@ -813,7 +394,7 @@ fn import_assets(store: &Store, project: &str, v: &mut Value, warnings: &mut Vec
     }
 }
 
-fn check_keys(v: &Value, warnings: &mut Vec<String>) {
+pub(super) fn check_keys(v: &Value, warnings: &mut Vec<String>) {
     if let Some(o) = v.as_object() {
         let unknown = model::unknown_keys(o);
         if !unknown.is_empty() {
@@ -836,7 +417,7 @@ fn check_keys(v: &Value, warnings: &mut Vec<String>) {
 }
 
 /// Ids of the top-level nodes containing the given nodes.
-fn top_levels(p: &Project, ids: &[String]) -> Vec<String> {
+pub(super) fn top_levels(p: &Project, ids: &[String]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for id in ids {
         let mut cur = id.clone();
@@ -854,7 +435,7 @@ fn top_levels(p: &Project, ids: &[String]) -> Vec<String> {
 }
 
 /// Text summary (+ optional renders) after a mutation.
-fn report(
+pub(super) fn report(
     store: &Store,
     p: &Project,
     ids: &[String],
@@ -880,7 +461,7 @@ fn report(
         for top in top_levels(p, ids).into_iter().take(4) {
             match render::node(store, p, &top, Mode::Raster, None).and_then(|r| {
                 let scale = auto_scale(r.bounds.2, r.bounds.3);
-                render::png(store, &r.svg, scale)
+                render::png(&r.svg, scale)
             }) {
                 Ok(png) => images.push(Content::Image(png)),
                 Err(e) => warnings.push(format!("render failed for {top}: {e}")),
@@ -896,11 +477,11 @@ fn report(
     Ok(out)
 }
 
-fn auto_scale(w: f32, h: f32) -> f32 {
+pub(super) fn auto_scale(w: f32, h: f32) -> f32 {
     (1600.0 / w.max(h).max(1.0)).clamp(0.05, 2.0)
 }
 
-fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let mut nodes = match a.get("nodes") {
         Some(Value::Array(n)) => n.clone(),
@@ -966,7 +547,7 @@ fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
 }
 
 /// Device size if the node is a screen of a device page (top-level or in a scenario section).
-fn screen_device(p: &Project, id: &str) -> Option<(f32, f32)> {
+pub(super) fn screen_device(p: &Project, id: &str) -> Option<(f32, f32)> {
     let page = &p.pages[p.page_of(id)?];
     let size = page.device?;
     let parent = p.parent_of(id)?;
@@ -979,7 +560,7 @@ fn screen_device(p: &Project, id: &str) -> Option<(f32, f32)> {
         .then_some(size)
 }
 
-fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let updates = match a.get("updates") {
         Some(Value::Array(u)) => u.clone(),
@@ -1061,7 +642,7 @@ fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
     )
 }
 
-fn move_nodes(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn move_nodes(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let ids = id_list(a)?;
     let mut msgs = vec![];
@@ -1094,7 +675,7 @@ fn move_nodes(store: &Store, a: &Map<String, Value>) -> ToolResult {
     Ok(vec![Content::Text(format!("moved {}", msgs.join(", ")))])
 }
 
-fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let ids = id_list(a)?;
     let mut new_ids = vec![];
@@ -1148,8 +729,13 @@ fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
     report(store, &p, &new_ids, vec![], false, 1)
 }
 
-fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
-    let p = load_project(store, a)?;
+/// The maquette in the variable mode asked (`mode`: light, dark…), like the app's theme switch.
+fn in_mode(p: Project, a: &Map<String, Value>) -> std::sync::Arc<Project> {
+    botgma_core::viewer::themed(std::sync::Arc::new(p), s(a, "mode"))
+}
+
+pub(super) fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    let p = in_mode(load_project(store, a)?, a);
     let r = match s(a, "id") {
         Some(id) => render::node(store, &p, id, Mode::Raster, s(a, "background"))?,
         None => {
@@ -1162,7 +748,7 @@ fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
         .and_then(Value::as_f64)
         .map(|v| v as f32)
         .unwrap_or_else(|| auto_scale(r.bounds.2, r.bounds.3));
-    let png = render::png(store, &r.svg, scale)?;
+    let png = render::png(&r.svg, scale)?;
     let mut text = format!(
         "{}×{} at {}x",
         r.bounds.2.round(),
@@ -1175,8 +761,8 @@ fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
     Ok(vec![Content::Image(png), Content::Text(text)])
 }
 
-fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
-    let p = load_project(store, a)?;
+pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    let p = in_mode(load_project(store, a)?, a);
     let id = s(a, "id");
     let format = s(a, "format")
         .map(str::to_string)
@@ -1205,7 +791,7 @@ fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
     Ok(vec![Content::Text(format!("exported {}", path.display()))])
 }
 
-fn variables_summary(p: &Project) -> String {
+pub(super) fn variables_summary(p: &Project) -> String {
     if p.variables.is_empty() {
         return "no variables yet (variables action=set)".into();
     }
@@ -1236,7 +822,7 @@ fn variables_summary(p: &Project) -> String {
 }
 
 /// Replace "$old" references (not "$old.more") in every string.
-fn rename_refs(v: &mut Value, old: &str, new: &str) -> usize {
+pub(super) fn rename_refs(v: &mut Value, old: &str, new: &str) -> usize {
     match v {
         Value::String(s) if s.contains(old) => {
             let needle = format!("${old}");
@@ -1276,7 +862,7 @@ fn rename_refs(v: &mut Value, old: &str, new: &str) -> usize {
     }
 }
 
-fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     match s(a, "action").unwrap_or("get") {
         "get" => Ok(vec![Content::Text(variables_summary(&p))]),
@@ -1414,7 +1000,7 @@ fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
 }
 
-fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     if let Some(Value::Object(text)) = a.get("text") {
         for (k, v) in text {
@@ -1433,7 +1019,7 @@ fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
     )])
 }
 
-fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = load_project(store, a)?;
     let format = s(a, "format").unwrap_or("tailwind");
     let files: Vec<(&str, String)> = match format {
@@ -1481,7 +1067,7 @@ fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
     Ok(vec![Content::Text(text)])
 }
 
-fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     match s(a, "action").unwrap_or("list") {
         "list" => {
@@ -1592,7 +1178,7 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
 }
 
-fn fonts(store: &Store, a: &Map<String, Value>) -> ToolResult {
+pub(super) fn fonts(store: &Store, a: &Map<String, Value>) -> ToolResult {
     match s(a, "action").unwrap_or("list") {
         "list" => {
             let q = s(a, "query").map(str::to_ascii_lowercase);

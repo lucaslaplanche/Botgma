@@ -23,6 +23,7 @@ fn main() {
     let protocol_store = store.clone();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(store)
         .register_asynchronous_uri_scheme_protocol("botgma", move |_ctx, request, responder| {
             // Renders can take a while: answer off the main thread.
@@ -48,7 +49,13 @@ fn main() {
             pick_workspace,
             save_export,
             copy_export,
-            copy_text
+            copy_text,
+            set_selection,
+            add_annotation,
+            remove_annotations,
+            cli_command,
+            check_update,
+            install_update
         ])
         .menu(menu)
         .on_menu_event(on_menu)
@@ -174,11 +181,12 @@ async fn save_export(
     id: Option<String>,
     page: Option<String>,
     format: String,
+    mode: Option<String>,
 ) -> Result<bool, String> {
     let store = app.state::<Store>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let (name, _, bytes) =
-            viewer::export_file(&store, &project, id.as_deref(), page.as_deref(), &format)?;
+            viewer::export_file(&store, &project, id.as_deref(), page.as_deref(), &format, mode.as_deref())?;
         let Some(path) = app
             .dialog()
             .file()
@@ -204,11 +212,12 @@ async fn copy_export(
     id: Option<String>,
     page: Option<String>,
     format: String,
+    mode: Option<String>,
 ) -> Result<(), String> {
     let store = app.state::<Store>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let (_, _, bytes) =
-            viewer::export_file(&store, &project, id.as_deref(), page.as_deref(), &format)?;
+            viewer::export_file(&store, &project, id.as_deref(), page.as_deref(), &format, mode.as_deref())?;
         clipboard::copy(&format, &bytes)
     })
     .await
@@ -219,6 +228,81 @@ async fn copy_export(
 #[tauri::command]
 fn copy_text(text: String) -> Result<(), String> {
     clipboard::copy("text", text.as_bytes())
+}
+
+/// The layer selected in the app, shared with the agent (MCP `selection`). None clears it.
+#[tauri::command]
+fn set_selection(store: State<'_, Store>, selection: Option<Value>) {
+    store.set_state("selection", selection.unwrap_or(Value::Null));
+}
+
+/// Pin a note on the maquette for the agent (MCP `annotations`).
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn add_annotation(
+    store: State<'_, Store>,
+    project: String,
+    page: String,
+    node: Option<String>,
+    node_name: Option<String>,
+    text: String,
+    x: f64,
+    y: f64,
+) -> Result<Value, String> {
+    let node = node.map(|id| (id.clone(), node_name.unwrap_or(id)));
+    let a = botgma_core::annotations::add(&store, &project, &page, node, &text, (x, y))?;
+    serde_json::to_value(a).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn remove_annotations(store: State<'_, Store>, project: String, ids: Vec<String>) -> Result<usize, String> {
+    botgma_core::annotations::remove(&store, &project, &ids)
+}
+
+/// Installed with Homebrew: updates come from `brew upgrade`, not from the app.
+fn installed_with_brew() -> bool {
+    std::env::current_exe()
+        .map(|exe| exe.to_string_lossy().contains("/Cellar/"))
+        .unwrap_or(false)
+}
+
+/// Look for a newer version (GitHub releases). Returns {version, notes} or null; with Homebrew,
+/// {brew: true} so the app tells the user to run `brew upgrade botgma`.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Value, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    if installed_with_brew() {
+        return Ok(json!({"brew": true}));
+    }
+    let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    Ok(match update {
+        Some(u) => json!({"version": u.version, "notes": u.body}),
+        None => Value::Null,
+    })
+}
+
+/// Download the new version, replace the app and restart it.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    let Some(update) = update else {
+        return Err("Botgma is up to date".into());
+    };
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    app.restart()
+}
+
+/// The command that connects an agent to Botgma (for the welcome screen).
+#[tauri::command]
+fn cli_command() -> String {
+    let cli = std::env::current_exe()
+        .ok()
+        .map(|exe| exe.with_file_name("botgma"))
+        .filter(|cli| cli.exists())
+        .map(|cli| cli.display().to_string())
+        .unwrap_or_else(|| "botgma".into());
+    format!("claude mcp add --scope user botgma -- \"{cli}\" mcp")
 }
 
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
@@ -267,6 +351,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             true,
             &[
                 &PredefinedMenuItem::about(app, Some("About Botgma"), None)?,
+                &item("update", "Check for Updates…", None)?,
                 &PredefinedMenuItem::separator(app)?,
                 &PredefinedMenuItem::hide(app, Some("Hide Botgma"))?,
                 &PredefinedMenuItem::hide_others(app, Some("Hide Others"))?,
@@ -284,6 +369,9 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         "import" => pick_and_import(app),
         "workspace" => change_workspace(app),
+        "update" => {
+            let _ = app.emit("botgma:check-update", ());
+        }
         _ => {}
     }
 }

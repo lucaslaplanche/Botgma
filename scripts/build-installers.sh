@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build the desktop app installers with the Tauri bundler (used by the GitHub workflow):
 # macOS .app + .dmg, Linux .deb + .AppImage. The `botgma` CLI ships inside as a sidecar
-# (the MCP server for Claude Code) and the skills as resources.
+# (the MCP server for Claude Code) and the skills as resources. When TAURI_SIGNING_PRIVATE_KEY
+# is set, the signed update archives used by the in-app updater are made too.
 #
 #   scripts/build-installers.sh [--target <rust target triple>] [--bundles app,dmg]
 #
@@ -34,6 +35,10 @@ cp "target/$target/release/botgma$ext" "crates/botgma-app/binaries/botgma-$targe
 echo "→ desktop app installers"
 cd crates/botgma-app
 args=(build --target "$target" --config tauri.bundle.json)
+# With the update signing key (GitHub secret), also make the in-app update archives (.sig).
+if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+  args+=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+fi
 if [ -n "$bundles" ]; then
   args+=(--bundles "$bundles")
 fi

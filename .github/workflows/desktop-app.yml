@@ -1,7 +1,10 @@
-# Builds the Botgma desktop app installers and keeps them as downloadable artifacts
-# (Actions › run › Artifacts). A version tag (v0.2.0) also attaches them to a GitHub release.
+# Tests, then builds the Botgma desktop app installers and keeps them as downloadable
+# artifacts (Actions › run › Artifacts). A version tag (v0.2.0) also publishes a GitHub release
+# with the installers and the in-app update files (latest.json + signed archives).
 # No Apple Developer account: the macOS app is signed ad hoc only, so a downloaded copy has
 # to be allowed once (right click › Open, or `xattr -dr com.apple.quarantine Botgma.app`).
+# Secret needed for updates: TAURI_SIGNING_PRIVATE_KEY (the key made by
+# `cargo tauri signer generate`; its public half is in crates/botgma-app/tauri.conf.json).
 name: Desktop app
 
 on:
@@ -15,8 +18,20 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Rust tests
+        run: cargo test --workspace --locked
+      - name: Viewer script parses
+        run: node scripts/check-viewer.mjs
+
   build:
     name: ${{ matrix.name }}
+    needs: test
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -25,15 +40,21 @@ jobs:
           - name: macOS (Apple silicon)
             runner: macos-latest
             target: aarch64-apple-darwin
+            platform: darwin-aarch64
             bundles: app,dmg
           - name: macOS (Intel)
             runner: macos-latest
             target: x86_64-apple-darwin
+            platform: darwin-x86_64
             bundles: app,dmg
           - name: Linux
             runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
+            platform: linux-x86_64
             bundles: deb,appimage
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
     steps:
       - uses: actions/checkout@v7
 
@@ -57,21 +78,42 @@ jobs:
       - name: Build
         run: scripts/build-installers.sh --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
 
+      - name: Name the update archive after its platform
+        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
+        shell: bash
+        run: |
+          mkdir -p updater
+          b=target/${{ matrix.target }}/release/bundle
+          for f in "$b"/macos/*.app.tar.gz "$b"/appimage/*.AppImage; do
+            [ -f "$f" ] || continue
+            case "$f" in *.app.tar.gz) ext="app.tar.gz" ;; *) ext="AppImage" ;; esac
+            cp "$f" "updater/Botgma_${{ matrix.platform }}.$ext"
+            cp "$f.sig" "updater/Botgma_${{ matrix.platform }}.$ext.sig"
+          done
+
       - name: Keep the installers
         uses: actions/upload-artifact@v7
         with:
-          name: botgma-${{ matrix.target }}
+          name: botgma-${{ matrix.platform }}
           path: |
             target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             target/${{ matrix.target }}/release/bundle/deb/*.deb
             target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            updater/*
           if-no-files-found: error
 
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
-          files: |
-            target/${{ matrix.target }}/release/bundle/dmg/*.dmg
-            target/${{ matrix.target }}/release/bundle/deb/*.deb
-            target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+          path: dist
+          merge-multiple: true
+      - name: Update manifest (latest.json)
+        run: python3 scripts/updater-manifest.py dist "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" > dist/latest.json
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*

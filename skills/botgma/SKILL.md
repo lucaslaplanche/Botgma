@@ -7,7 +7,8 @@ description: Design app or website mockups in Botgma, the local Figma-like tool 
 
 Botgma is a local design tool: you edit through the `botgma` MCP tools, the user watches
 the result live in the Botgma desktop app (read-only: pan, zoom, pick a maquette, select,
-export, `G` for grids).
+annotate, export, light/dark switch, `G` for grids). The app has no undo: undo is yours
+(`history`).
 Maquettes are folders in the user's maquettes workspace (`workspace` tool → path), one per
 maquette, meant to be committed to git.
 
@@ -27,6 +28,13 @@ missing ones to an older maquette):
 | Mobile / Tablet / Desktop | screens only, at 390 / 768 / 1440 px wide, grouped by scenario |
 
 Device pages may stay empty: only fill the sizes the user asked for.
+
+## What the user points at
+
+- `selection`: the layer the user selected in the app. "Change this", "make it bigger" mean it.
+- `annotations`: notes the user pinned on the maquette ("more spacing here"). Read them when
+  you start on a maquette, make each change, then `annotations` action=resolve with the ids you
+  fixed: the pins disappear in the app. `annotations` action=add pins a question for the user.
 
 ## Workflow
 
@@ -78,6 +86,9 @@ duplicate {ids: ["<screen>"]}                    # variant of a screen to the ri
 components {action: "list"}                     # mains, variants, props
 components {action: "states"}                   # missing variants / states
 audit {}                                         # component usage, raw values, states
+selection {}                                     # what the user selected in the app
+annotations {}                                   # the user's notes; then action: "resolve", ids
+render {id: "<screen>", mode: "dark"}           # check the dark theme
 show {id: "<screen id>"}
 export {id: "<screen id>", format: "png"}        # file in <maquette>/exports/
 ```

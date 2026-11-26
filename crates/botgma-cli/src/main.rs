@@ -27,6 +27,15 @@ fn main() {
         Some("mcp") => {
             // Claude's edits and renders never slow the computer down.
             botgma_core::background_priority();
+            // .fig files dropped in <workspace>/inbox are imported even when the app is closed.
+            let inbox_store = store.clone();
+            std::thread::spawn(move || {
+                botgma_core::background_priority();
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    botgma_core::viewer::import_inbox(&inbox_store);
+                }
+            });
             mcp::run(store)
         }
         Some("figma-token") => {
@@ -212,7 +221,7 @@ fn cli_render(store: &Store, args: &[String]) -> Result<(), String> {
         std::fs::write(&out, &r.svg).map_err(|e| e.to_string())?;
     } else {
         let scale = opt("--scale").and_then(|s| s.parse().ok()).unwrap_or(2.0);
-        std::fs::write(&out, render::png(store, &r.svg, scale)?).map_err(|e| e.to_string())?;
+        std::fs::write(&out, render::png(&r.svg, scale)?).map_err(|e| e.to_string())?;
     }
     println!("{out}");
     Ok(())

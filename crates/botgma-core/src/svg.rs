@@ -308,7 +308,7 @@ pub fn transform_d(d: &str, m: M) -> String {
     o
 }
 
-pub fn shape_of(l: &Laid, ctx: &Ctx) -> Option<Shape> {
+pub fn shape_of(l: &Laid) -> Option<Shape> {
     let n = l.n;
     let (w, h) = (l.w, l.h);
     let base = |d: String| Shape {
@@ -402,7 +402,7 @@ pub fn shape_of(l: &Laid, ctx: &Ctx) -> Option<Shape> {
         crate::model::Ty::Boolean => {
             let mut d = String::new();
             for c in l.children.iter().filter(|c| c.n.visible()) {
-                if let Some(s) = shape_of(c, ctx) {
+                if let Some(s) = shape_of(c) {
                     d += &transform_d(&s.d, node_matrix(c));
                 }
             }
@@ -664,7 +664,7 @@ impl<'c> Emitter<'c> {
         if n.ty == crate::model::Ty::Line {
             fills.clear();
         }
-        let shape = shape_of(l, self.ctx);
+        let shape = shape_of(l);
 
         // Outer group: transform, opacity, blend mode, layer blur.
         let mut g = format!("<g{}", mat(node_matrix(l)));
@@ -1207,7 +1207,7 @@ impl<'c> Emitter<'c> {
             .children
             .iter()
             .filter(|c| c.n.visible())
-            .filter_map(|c| shape_of(c, self.ctx).map(|s| transform_d(&s.d, node_matrix(c))))
+            .filter_map(|c| shape_of(c).map(|s| transform_d(&s.d, node_matrix(c))))
             .collect();
         if shapes.is_empty() {
             return;
