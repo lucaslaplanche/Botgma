@@ -5,8 +5,6 @@
 // No console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod claude;
-
 use botgma_core::store::Store;
 use botgma_core::{figma, text, viewer};
 use serde_json::{Value, json};
@@ -33,11 +31,18 @@ fn main() {
         .menu(menu)
         .on_menu_event(on_menu)
         .setup(|app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(viewer_url()))
-                .title("Botgma")
-                .inner_size(1280.0, 820.0)
-                .min_inner_size(480.0, 360.0)
-                .build()?;
+            let window =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(viewer_url()))
+                    .title("Botgma")
+                    .inner_size(1280.0, 820.0)
+                    .min_inner_size(480.0, 360.0);
+            // Immersive window: the viewer's top bar is the title bar (traffic lights kept).
+            #[cfg(target_os = "macos")]
+            let window = window
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(18.0, 32.0));
+            window.build()?;
             watch(app.handle().clone());
             Ok(())
         })
@@ -131,14 +136,14 @@ fn save_tokens(
     let (name, _, body) = viewer::token_file(&p, &format);
     app.dialog()
         .file()
-        .set_title("Exporter les variables")
+        .set_title("Export variables")
         .set_file_name(name)
         .save_file(move |path| {
             let Some(path) = path.and_then(|p| p.into_path().ok()) else {
                 return;
             };
             if let Err(e) = std::fs::write(&path, body) {
-                error(&app, &format!("Export impossible : {e}"));
+                error(&app, &format!("Export failed: {e}"));
             }
         });
     Ok(())
@@ -149,37 +154,38 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         |id: &str, text: &str, accel: Option<&str>| MenuItem::with_id(app, id, text, true, accel);
     let file = Submenu::with_items(
         app,
-        "Fichier",
+        "File",
         true,
         &[
-            &item("import", "Importer un fichier .fig…", Some("CmdOrCtrl+O"))?,
-            &item("workspace", "Choisir le dossier des maquettes…", None)?,
+            &item("import", "Import .fig File…", Some("CmdOrCtrl+O"))?,
+            &item("workspace", "Change Maquettes Folder…", None)?,
             &PredefinedMenuItem::separator(app)?,
-            &item("connect", "Connecter Claude…", None)?,
-            &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::close_window(app, Some("Fermer la fenêtre"))?,
+            &PredefinedMenuItem::close_window(app, Some("Close Window"))?,
         ],
     )?;
     let edit = Submenu::with_items(
         app,
-        "Édition",
+        "Edit",
         true,
         &[
-            &PredefinedMenuItem::copy(app, Some("Copier"))?,
-            &PredefinedMenuItem::select_all(app, Some("Tout sélectionner"))?,
+            &PredefinedMenuItem::copy(app, Some("Copy"))?,
+            &PredefinedMenuItem::select_all(app, Some("Select All"))?,
         ],
     )?;
     let view = Submenu::with_items(
         app,
-        "Présentation",
+        "View",
         true,
-        &[&PredefinedMenuItem::fullscreen(app, Some("Plein écran"))?],
+        &[&PredefinedMenuItem::fullscreen(
+            app,
+            Some("Enter Full Screen"),
+        )?],
     )?;
     let window = Submenu::with_items(
         app,
-        "Fenêtre",
+        "Window",
         true,
-        &[&PredefinedMenuItem::minimize(app, Some("Réduire"))?],
+        &[&PredefinedMenuItem::minimize(app, Some("Minimize"))?],
     )?;
     #[cfg(target_os = "macos")]
     {
@@ -188,12 +194,12 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             "Botgma",
             true,
             &[
-                &PredefinedMenuItem::about(app, Some("À propos de Botgma"), None)?,
+                &PredefinedMenuItem::about(app, Some("About Botgma"), None)?,
                 &PredefinedMenuItem::separator(app)?,
-                &PredefinedMenuItem::hide(app, Some("Masquer Botgma"))?,
-                &PredefinedMenuItem::hide_others(app, Some("Masquer les autres"))?,
+                &PredefinedMenuItem::hide(app, Some("Hide Botgma"))?,
+                &PredefinedMenuItem::hide_others(app, Some("Hide Others"))?,
                 &PredefinedMenuItem::separator(app)?,
-                &PredefinedMenuItem::quit(app, Some("Quitter Botgma"))?,
+                &PredefinedMenuItem::quit(app, Some("Quit Botgma"))?,
             ],
         )?;
         Menu::with_items(app, &[&app_menu, &file, &edit, &view, &window])
@@ -206,7 +212,6 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         "import" => pick_and_import(app),
         "workspace" => pick_workspace(app),
-        "connect" => connect_claude(app),
         _ => {}
     }
 }
@@ -216,7 +221,7 @@ fn pick_and_import(app: &AppHandle) {
     app.clone()
         .dialog()
         .file()
-        .set_title("Importer un fichier Figma")
+        .set_title("Import a Figma file")
         .add_filter("Figma", &["fig", "json"])
         .pick_file(move |path| {
             let Some(path) = path.and_then(|p| p.into_path().ok()) else {
@@ -247,32 +252,25 @@ fn pick_workspace(app: &AppHandle) {
     app.clone()
         .dialog()
         .file()
-        .set_title("Dossier des maquettes")
+        .set_title("Maquettes folder")
         .set_directory(store.workspace())
         .pick_folder(move |path| {
             let Some(path) = path.and_then(|p| p.into_path().ok()) else {
                 return;
             };
-            // The viewer follows through the change events of the new folder's maquettes.
+            // Saved as the default folder; the viewer picks up the new folder's maquettes
+            // through the change events.
             match store.set_workspace(&path) {
                 Ok(()) => info(
                     &app,
                     &format!(
-                        "Maquettes : {}\n\nClaude utilisera ce dossier à son prochain démarrage.",
+                        "Maquettes folder: {}\n\nEach maquette is a folder in it. Claude uses this folder from its next session.",
                         path.display()
                     ),
                 ),
-                Err(e) => error(&app, &format!("Dossier refusé : {e}")),
+                Err(e) => error(&app, &format!("This folder cannot be used: {e}")),
             }
         });
-}
-
-fn connect_claude(app: &AppHandle) {
-    let app = app.clone();
-    std::thread::spawn(move || match claude::connect() {
-        Ok(msg) => info(&app, &msg),
-        Err(e) => error(&app, &e),
-    });
 }
 
 fn file_name(path: &Path) -> String {

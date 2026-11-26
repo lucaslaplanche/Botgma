@@ -13,6 +13,26 @@ use std::time::{Duration, UNIX_EPOCH};
 
 pub const VIEWER_HTML: &str = include_str!("viewer.html");
 
+/// The viewer's own font (JetBrains Mono, SIL OFL 1.1), separate from the maquettes' fonts.
+const UI_FONTS: &[(&str, &[u8])] = &[
+    (
+        "JetBrainsMono-Regular.woff2",
+        include_bytes!("../assets/ui-fonts/JetBrainsMono-Regular.woff2"),
+    ),
+    (
+        "JetBrainsMono-Medium.woff2",
+        include_bytes!("../assets/ui-fonts/JetBrainsMono-Medium.woff2"),
+    ),
+    (
+        "JetBrainsMono-SemiBold.woff2",
+        include_bytes!("../assets/ui-fonts/JetBrainsMono-SemiBold.woff2"),
+    ),
+    (
+        "JetBrainsMono-Bold.woff2",
+        include_bytes!("../assets/ui-fonts/JetBrainsMono-Bold.woff2"),
+    ),
+];
+
 pub struct Request<'a> {
     pub method: &'a str,
     /// Path without the query string, still percent-encoded (e.g. `/assets/kwitzy/logo%201.png`).
@@ -113,6 +133,11 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             serve_file(&dir, file)
         }
         ["fonts.css"] => fonts_css(store),
+        ["ui", "fonts", file] => match UI_FONTS.iter().find(|(name, _)| name == file) {
+            Some((_, bytes)) => Response::new(200, "font/woff2", bytes.to_vec())
+                .header("cache-control", "max-age=31536000"),
+            None => Response::empty(404),
+        },
         _ => Response::empty(404),
     }
 }
@@ -146,8 +171,7 @@ fn page(store: &Store, project: &str, page: Option<&str>) -> Response {
             "page": p.pages[idx].id,
             "svg": r.svg,
             "bounds": [r.bounds.0, r.bounds.1, r.bounds.2, r.bounds.3],
-            // A generated page carries its own title: no canvas label.
-            "frames": if p.pages[idx].generated() { vec![] } else { render::frames(store, &p, idx) },
+            "frames": render::frames(store, &p, idx),
             "background": p.pages[idx].background.clone().unwrap_or_else(|| render::CANVAS_BG.to_string()),
             "empty": !p.pages[idx].generated() && p.pages[idx].children.is_empty(),
             "name": p.pages[idx].name,

@@ -1,25 +1,31 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Botgma</title>
 <link rel="stylesheet" href="/fonts.css">
 <style>
+  @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Medium.woff2") format("woff2"); font-weight: 500; }
+  @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; }
+  @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
   :root {
     --chip-bg: rgba(255, 255, 255, 0.92);
     --chip-fg: #1f2328;
     --chip-muted: #6b7280;
     --chip-border: rgba(0, 0, 0, 0.08);
+    --hover: rgba(127, 127, 127, 0.14);
     --label: #6b7280;
-    --label-strong: #1f2937;
+    --label-strong: #374151;
     --focus: #2563eb;
+    --accent: #9747ff;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --chip-bg: rgba(32, 33, 36, 0.92);
       --chip-fg: #f3f4f6;
-      --chip-muted: #9ca3af;
+      --chip-muted: #a1a1aa;
       --chip-border: rgba(255, 255, 255, 0.1);
     }
   }
@@ -27,7 +33,9 @@
   html, body { margin: 0; height: 100%; overflow: hidden; }
   body {
     background: #e8e9ea;
-    font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    font: 12px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-ligatures: contextual common-ligatures;
+    font-feature-settings: "calt" 1, "liga" 1;
     color: var(--chip-fg);
     touch-action: none;
     user-select: none;
@@ -44,7 +52,7 @@
   #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .label {
     position: absolute;
-    font-size: 12px;
+    font-size: 11px;
     color: var(--label);
     white-space: nowrap;
     overflow: hidden;
@@ -55,29 +63,25 @@
     cursor: pointer;
   }
   .label:hover { color: var(--focus); }
-  .label.section { font-size: 18px; font-weight: 700; color: var(--label-strong); padding-bottom: 30px; }
-  .label.set { font-size: 14px; font-weight: 600; color: #9747ff; padding-bottom: 8px; }
-  .label.variant { font-size: 11px; color: #9747ff; opacity: 0.85; }
-  .label.small { display: none; }
-  #tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; max-width: 62vw; }
-  #tabs button { white-space: nowrap; padding: 4px 9px; color: var(--chip-muted); }
-  #tabs button[aria-selected="true"] { color: var(--chip-fg); background: rgba(127, 127, 127, 0.16); font-weight: 600; }
-  #tabs button.empty { opacity: 0.55; }
-  #export { position: relative; }
-  #export-menu {
-    position: absolute; top: calc(100% + 8px); right: 0; display: none; flex-direction: column; min-width: 220px; padding: 6px;
-    background: var(--chip-bg); border: 1px solid var(--chip-border); border-radius: 10px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16); z-index: 12;
+  .label.section { font-weight: 600; color: var(--label-strong); padding-bottom: 6px; }
+  .label.set { font-weight: 600; color: var(--accent); padding-bottom: 6px; }
+  .label.variant { font-size: 10px; color: var(--accent); opacity: 0.85; }
+  .label.small, .label.hidden { display: none; }
+
+  /* Top bar: in the desktop app it is also the window's title bar (drag to move). */
+  #bar { position: fixed; top: 0; left: 0; right: 0; height: 52px; display: none; z-index: 4; }
+  body.app #bar { display: block; }
+  #title {
+    position: fixed; top: 0; left: 50%; transform: translateX(-50%); height: 52px; display: none; align-items: center;
+    color: var(--chip-muted); font-weight: 600; z-index: 4; pointer-events: none;
   }
-  #export-menu.open { display: flex; }
-  #export-menu a { color: inherit; text-decoration: none; padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 12px; }
-  #export-menu a:hover, #export-menu a:focus-visible { background: rgba(127, 127, 127, 0.14); outline: none; }
-  #export-menu small { color: var(--chip-muted); }
-  #actions { top: 12px; right: 12px; }
+  body.app #title { display: flex; }
+  body.app #title.crowded { visibility: hidden; }
   .chip {
     position: fixed;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     background: var(--chip-bg);
     border: 1px solid var(--chip-border);
     border-radius: 10px;
@@ -85,8 +89,11 @@
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
+    z-index: 5;
   }
-  #nav { top: 12px; left: 12px; max-width: calc(100vw - 24px); }
+  #nav { top: 10px; left: 12px; max-width: calc(100vw - 180px); }
+  body.app #nav { left: 84px; max-width: calc(100vw - 260px); }
+  #actions { top: 10px; right: 12px; }
   #zoom { bottom: 12px; right: 12px; }
   select, button {
     font: inherit;
@@ -94,45 +101,63 @@
     background: transparent;
     border: 0;
     border-radius: 6px;
-    padding: 4px 6px;
+    padding: 5px 8px;
     cursor: pointer;
-    max-width: 40vw;
   }
-  select:hover, button:hover { background: rgba(127, 127, 127, 0.14); }
+  select:hover, button:hover { background: var(--hover); }
   select:focus-visible, button:focus-visible, #stage:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-  .sep { width: 1px; height: 16px; background: var(--chip-border); }
+  .chev { width: 14px; height: 14px; flex: none; }
+  .with-chev { display: inline-flex; align-items: center; gap: 6px; }
+  .select { position: relative; display: inline-flex; align-items: center; }
+  .select select { appearance: none; -webkit-appearance: none; padding-right: 26px; max-width: 220px; text-overflow: ellipsis; }
+  .select .chev { position: absolute; right: 7px; pointer-events: none; color: var(--chip-muted); }
+  .select[hidden] { display: none; }
+  .sep { width: 1px; height: 16px; background: var(--chip-border); margin: 0 2px; flex: none; }
   #live { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; margin: 0 4px; flex: none; }
   #live.on { background: #16a34a; }
+  #views { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  #views button { white-space: nowrap; color: var(--chip-muted); }
+  #views button[aria-selected="true"] { color: var(--chip-fg); background: rgba(127, 127, 127, 0.16); font-weight: 600; }
   #empty {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
-    color: #6b7280; font-size: 14px; text-align: center; padding: 16px; pointer-events: none;
+    color: #6b7280; font-size: 13px; text-align: center; padding: 16px; pointer-events: none;
   }
-  #picker-btn { font-weight: 600; display: flex; align-items: center; gap: 6px; max-width: 46vw; }
+  #picker-btn { font-weight: 600; max-width: 30vw; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #picker {
-    position: fixed; top: 56px; left: 12px; width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 80px);
+    position: fixed; top: 54px; left: 12px; width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 80px);
     overflow: auto; display: none; padding: 12px; background: var(--chip-bg); color: var(--chip-fg);
     border: 1px solid var(--chip-border); border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); z-index: 10;
   }
+  body.app #picker { left: 84px; }
   #picker.open { display: block; }
   #picker header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 2px 4px 10px; }
-  #picker h2 { font-size: 14px; margin: 0; }
-  #picker .hint { color: var(--chip-muted); font-size: 12px; }
+  #picker h2 { font-size: 13px; margin: 0; }
+  #picker .hint { color: var(--chip-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
   .card {
     display: flex; flex-direction: column; text-align: left; padding: 0; border-radius: 10px; overflow: hidden;
-    border: 1px solid var(--chip-border); background: transparent; max-width: none; cursor: pointer;
+    border: 1px solid var(--chip-border); background: transparent; cursor: pointer;
   }
   .card:hover { background: rgba(127, 127, 127, 0.08); }
   .card[aria-current="true"] { outline: 2px solid var(--focus); outline-offset: -1px; }
   .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e8e9ea; display: block; }
   .card .meta { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
   .card .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card .sub { color: var(--chip-muted); font-size: 12px; }
+  .card .sub { color: var(--chip-muted); font-size: 11px; }
+  #export { position: relative; }
+  #export-menu {
+    position: absolute; top: calc(100% + 8px); right: 0; display: none; flex-direction: column; min-width: 240px; padding: 6px;
+    background: var(--chip-bg); border: 1px solid var(--chip-border); border-radius: 10px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16); z-index: 12;
+  }
+  #export-menu.open { display: flex; }
+  #export-menu a { color: inherit; text-decoration: none; padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 12px; }
+  #export-menu a:hover, #export-menu a:focus-visible { background: var(--hover); outline: none; }
+  #export-menu small { color: var(--chip-muted); }
   #drop {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20;
-    background: rgba(37, 99, 235, 0.12); border: 3px dashed var(--focus); color: #1e3a8a; font-size: 18px; font-weight: 600;
+    background: rgba(37, 99, 235, 0.12); border: 3px dashed var(--focus); color: #1e3a8a; font-size: 16px; font-weight: 600;
   }
   #drop.on { display: flex; }
   #toast {
@@ -141,32 +166,44 @@
     padding: 8px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15); max-width: calc(100vw - 24px);
   }
   #toast.on { display: block; }
+  /* What Claude is working on, without moving the view. */
+  #claude { bottom: 12px; left: 12px; display: none; max-width: min(560px, calc(100vw - 220px)); }
+  #claude.on { display: flex; }
+  #claude .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin: 0 4px 0 6px; flex: none; }
+  #claude-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--chip-muted); }
+  #claude-go { font-weight: 600; white-space: nowrap; }
   .mq-grid { display: none; }
   body.show-grids .mq-grid { display: inline; }
   #grids[aria-pressed="true"] { background: rgba(127, 127, 127, 0.22); }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
 <div id="stage" tabindex="0" aria-label="Canvas: drag to pan, scroll or pinch to zoom">
   <div id="layer"></div>
   <div id="labels"></div>
 </div>
-<div id="empty">Aucune maquette pour l'instant.<br>Demande à Claude d'en créer une, ou dépose un fichier .fig ici.</div>
-<div id="nav" class="chip">
-  <span id="live" title="Live"></span>
-  <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choisir une maquette (M)"><span id="picker-name">Maquettes</span> ▾</button>
+<div id="empty"></div>
+<div id="bar" data-tauri-drag-region></div>
+<div id="title">Botgma</div>
+<nav id="nav" class="chip" aria-label="Maquette">
+  <span id="live" title="Live updates"></span>
+  <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a maquette (M)"><span id="picker-name">Maquettes</span><svg class="chev"><use href="#chevron"/></svg></button>
   <span class="sep"></span>
-  <div id="tabs" role="tablist" aria-label="Pages"></div>
-</div>
+  <div id="views" role="tablist" aria-label="Views"></div>
+  <label class="select" id="variant-wrap" hidden><span class="sr" id="variant-label">Group</span><select id="variant"></select><svg class="chev"><use href="#chevron"/></svg></label>
+</nav>
 <div id="actions" class="chip">
   <div id="export">
-    <button id="export-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Exporter ▾</button>
+    <button id="export-btn" class="with-chev" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export<svg class="chev"><use href="#chevron"/></svg></button>
     <div id="export-menu" role="menu">
       <a role="menuitem" data-format="json" href="#">Variables JSON <small>W3C</small></a>
       <a role="menuitem" data-format="tailwind" href="#">Tailwind v4 <small>theme.css</small></a>
       <a role="menuitem" data-format="tailwind-v3" href="#">Tailwind v3 <small>config.js</small></a>
-      <a role="menuitem" data-format="css" href="#">Variables CSS <small>tokens.css</small></a>
+      <a role="menuitem" data-format="css" href="#">CSS variables <small>tokens.css</small></a>
     </div>
   </div>
 </div>
@@ -174,13 +211,19 @@
   <header><h2>Maquettes</h2><span class="hint" id="picker-hint"></span></header>
   <div class="cards" id="cards"></div>
 </div>
-<div id="drop" aria-hidden="true">Dépose un fichier .fig pour l'importer</div>
+<div id="drop" aria-hidden="true">Drop a .fig file to import it</div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="claude" class="chip" role="status" aria-live="polite">
+  <span class="dot" aria-hidden="true"></span>
+  <span id="claude-text"></span>
+  <button id="claude-go">Show</button>
+  <button id="claude-close" aria-label="Dismiss">×</button>
+</div>
 <div id="zoom" class="chip">
-  <button id="grids" aria-pressed="false" title="Grilles de mise en page (G)">#</button>
+  <button id="grids" aria-pressed="false" title="Layout grids (G)">#</button>
   <span class="sep"></span>
   <button id="zoomOut" aria-label="Zoom out">−</button>
-  <button id="zoomLabel" title="Tout voir (0) · 100% (1)">100%</button>
+  <button id="zoomLabel" title="Fit all (0) · 100% (1)">100%</button>
   <button id="zoomIn" aria-label="Zoom in">+</button>
 </div>
 <script>
@@ -193,6 +236,7 @@
   // drops and downloads differ: Server-Sent Events and the browser in a web page, Tauri events
   // and commands in the app.
   const app = window.__TAURI__ || null;
+  if (app) document.body.classList.add("app");
   const transport = {
     // h: { open(), error(), change(data), show(data), and for the app's File › Import menu:
     //      importing({ name }), imported({ project, name }), importFailed({ name, error }) }
@@ -232,7 +276,7 @@
         .then(async (r) => { if (!r.ok) throw new Error(await r.text()); return r.json(); });
     },
     downloadTokens(project, format) {
-      if (app) return app.core.invoke("save_tokens", { project, format }).catch((err) => toast(`Export impossible : ${err}`, 8000));
+      if (app) return app.core.invoke("save_tokens", { project, format }).catch((err) => toast(`Export failed: ${err}`, 8000));
       const link = document.createElement("a");
       link.href = `/api/tokens?project=${encodeURIComponent(project)}&format=${format}`;
       link.download = "";
@@ -241,11 +285,13 @@
       link.remove();
     },
   };
+
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
-  const tabsEl = $("tabs");
   let workspace = "";
   let projects = [];
-  let current = { project: null, page: null };
+  // group: on the Components view, "" = all, "shared" = components for every media, or the
+  // id of a media section.
+  let current = { project: null, page: null, group: "" };
   let data = null; // last /api/page payload
   // Camera: screen = (world - cam.x) * cam.z
   let cam = { x: 0, y: 0, z: 1 };
@@ -257,6 +303,151 @@
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   };
+
+  // --- views: Components · Screens · Design system · Icons -----------------------------------
+  const VIEWS = [
+    { id: "components", label: "Components" },
+    { id: "screens", label: "Screens" },
+    { id: "design-system", label: "Design system" },
+    { id: "icons", label: "Icons" },
+  ];
+  const KIND_LABEL = { components: "Components", "design-system": "Design system", icons: "Icons", mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
+  const MEDIA = ["mobile", "tablet", "desktop"];
+  const viewOf = (pg) => (["components", "design-system", "icons"].includes(pg.kind) ? pg.kind : "screens");
+  const pageLabel = (pg) => KIND_LABEL[pg.kind] || pg.name;
+  function pagesOf(project, view) {
+    const pages = project ? project.pages.filter((pg) => viewOf(pg) === view) : [];
+    // Device pages first, in media order; other pages after, as they come.
+    const rank = (pg) => { const i = MEDIA.indexOf(pg.kind); return i < 0 ? MEDIA.length : i; };
+    return pages.map((pg, i) => [pg, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([pg]) => pg);
+  }
+  const currentProject = () => projects.find((p) => p.id === current.project);
+  const currentPage = () => { const p = currentProject(); return p && p.pages.find((pg) => pg.id === current.page); };
+  const describe = (projectId, pageId) => {
+    const p = projects.find((x) => x.id === projectId);
+    const pg = p && p.pages.find((x) => x.id === pageId);
+    const where = pg ? pageLabel(pg) : "";
+    if (projectId === current.project) return where || (p ? p.name : projectId);
+    return [p ? p.name : projectId, where].filter(Boolean).join(" · ");
+  };
+
+  function fillNav() {
+    const cur = currentProject();
+    $("picker-name").textContent = cur ? cur.name : "Maquettes";
+    $("actions").style.display = cur ? "" : "none";
+    const views = $("views");
+    views.innerHTML = "";
+    const page = currentPage();
+    const view = page ? viewOf(page) : null;
+    for (const v of VIEWS) {
+      const pages = pagesOf(cur, v.id);
+      if (!pages.length) continue;
+      const b = document.createElement("button");
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", String(v.id === view));
+      b.textContent = v.label;
+      b.onclick = () => {
+        if (v.id === view) return;
+        const last = store.get(`view:${current.project}:${v.id}`);
+        const pg = pages.find((x) => x.id === last) || pages[0];
+        select(current.project, pg.id);
+      };
+      views.appendChild(b);
+    }
+    fillVariant(cur, view);
+    placeTitle();
+  }
+
+  // The window title hides when the bar's controls reach the middle.
+  function placeTitle() {
+    const title = $("title");
+    if (!app) return;
+    title.classList.remove("crowded");
+    const t = title.getBoundingClientRect();
+    const crowded = $("nav").getBoundingClientRect().right + 16 > t.left || $("actions").getBoundingClientRect().left - 16 < t.right;
+    title.classList.toggle("crowded", crowded);
+  }
+
+  // The select next to the views: the media of the Screens view, the groups of Components.
+  function fillVariant(cur, view) {
+    const wrap = $("variant-wrap"), sel = $("variant");
+    sel.innerHTML = "";
+    const add = (value, text, selected) => {
+      const o = document.createElement("option");
+      o.value = value;
+      o.textContent = text;
+      o.selected = selected;
+      sel.appendChild(o);
+    };
+    if (view === "screens") {
+      const pages = pagesOf(cur, "screens");
+      for (const pg of pages) add(pg.id, pageLabel(pg) + (pg.empty ? " (empty)" : ""), pg.id === current.page);
+      $("variant-label").textContent = "Media";
+      wrap.hidden = pages.length < 2;
+      sel.onchange = () => select(current.project, sel.value);
+    } else if (view === "components" && data) {
+      const groups = componentGroups();
+      if (groups.media.length) {
+        add("", "All", current.group === "");
+        if (groups.shared) add("shared", "Shared", current.group === "shared");
+        for (const g of groups.media) add(g.id, g.name, current.group === g.id);
+      }
+      $("variant-label").textContent = "Group";
+      wrap.hidden = !groups.media.length;
+      sel.onchange = () => setGroup(sel.value, true);
+    } else {
+      wrap.hidden = true;
+    }
+  }
+
+  // Media sections of the Components page, and whether components sit outside of them.
+  function componentGroups() {
+    const sections = data.frames.filter((f) => f.kind === "section");
+    const inside = (f, s) => f.x >= s.x && f.y >= s.y && f.x + f.w <= s.x + s.w + 0.5 && f.y + f.h <= s.y + s.h + 0.5;
+    const shared = data.frames.some((f) => f.kind === "set" && !sections.some((s) => inside(f, s)));
+    return { media: sections, shared, inside };
+  }
+
+  // Show one group of the Components page: hide the other top-level layers and labels.
+  function applyGroup() {
+    if (!svgEl || !data) return null;
+    const page = currentPage();
+    const on = page && page.kind === "components" ? current.group : "";
+    const groups = on ? componentGroups() : null;
+    const section = groups && groups.media.find((g) => g.id === on);
+    if (on && on !== "shared" && !section) { current.group = ""; return applyGroup(); }
+    const tops = [...svgEl.querySelectorAll("[data-id]")].filter((el) => !el.parentElement.closest("[data-id]"));
+    const sectionIds = new Set(groups ? groups.media.map((g) => g.id) : []);
+    for (const el of tops) {
+      const id = el.getAttribute("data-id");
+      const visible = !on || (on === "shared" ? !sectionIds.has(id) : id === on);
+      el.style.display = visible ? "" : "none";
+    }
+    data.frames.forEach((f, i) => {
+      const el = labelsEl.children[i];
+      if (!el) return;
+      let visible = true;
+      if (on === "shared") visible = !groups.media.some((s) => s.id === f.id || groups.inside(f, s));
+      else if (section) visible = f.id === section.id || groups.inside(f, section);
+      el.classList.toggle("hidden", !visible);
+    });
+    if (section) return [section.x, section.y, section.w, section.h];
+    if (on === "shared") {
+      const fs = data.frames.filter((f) => f.kind === "set" && !groups.media.some((s) => groups.inside(f, s)));
+      if (!fs.length) { current.group = ""; return applyGroup(); }
+      const x0 = Math.min(...fs.map((f) => f.x)), y0 = Math.min(...fs.map((f) => f.y));
+      return [x0, y0, Math.max(...fs.map((f) => f.x + f.w)) - x0, Math.max(...fs.map((f) => f.y + f.h)) - y0];
+    }
+    return data.bounds;
+  }
+  function setGroup(group, refit) {
+    current.group = group;
+    store.set(`group:${current.project}`, group);
+    const bounds = applyGroup();
+    updateHash();
+    if (refit) fit(bounds);
+  }
+  const visibleBounds = () => applyGroup() || (data && data.bounds);
 
   // Page backgrounds are any CSS color: let the browser parse it, then check luminance.
   function isDark(color) {
@@ -307,12 +498,11 @@
       el.style.top = y + "px";
       el.style.maxWidth = Math.max(f.w * cam.z, 60) + "px";
       // Small titles disappear when zoomed out, like in Figma.
-      el.classList.toggle("small", (f.kind === "variant" && cam.z < 0.35) || (f.kind === "screen" && f.w * cam.z < 50));
+      el.classList.toggle("small", (f.kind === "variant" && cam.z < 0.35) || ((f.kind === "screen" || f.kind === "set") && f.w * cam.z < 50));
     });
     // Dotted canvas: the grid follows pan and zoom, and gets coarser when zoomed out.
     let step = 24 * cam.z;
     while (step < 12) step *= 4;
-    const stage = $("stage");
     stage.style.backgroundSize = `${step}px ${step}px`;
     stage.style.backgroundPosition = `${(-cam.x * cam.z) % step}px ${(-cam.y * cam.z) % step}px`;
   }
@@ -320,10 +510,10 @@
   function fit(b, pad = 48) {
     const { w, h } = viewSize();
     if (!b || b[2] <= 0 || b[3] <= 0) { cam = { x: -w / 2, y: -h / 2, z: 1 }; apply(); return; }
-    // Section and screen titles sit above the frames at a fixed screen size.
-    const titles = 64;
-    const z = Math.min((w - pad * 2) / b[2], (h - pad * 2 - titles) / b[3], 4);
-    cam = { z, x: b[0] + b[2] / 2 - w / 2 / z, y: b[1] + b[3] / 2 - (h + titles) / 2 / z };
+    // The top bar and the titles above the frames take some room.
+    const top = 56, titles = 24;
+    const z = Math.min((w - pad * 2) / b[2], (h - pad * 2 - top - titles) / b[3], 4);
+    cam = { z, x: b[0] + b[2] / 2 - w / 2 / z, y: b[1] + b[3] / 2 - (h + top + titles) / 2 / z };
     apply();
   }
 
@@ -342,27 +532,16 @@
     return j.state || {};
   }
 
-  function fillSelects() {
-    const cur = projects.find((p) => p.id === current.project);
-    $("picker-name").textContent = cur ? cur.name : "Maquettes";
-    tabsEl.innerHTML = "";
-    for (const pg of cur ? cur.pages : []) {
-      const b = document.createElement("button");
-      b.setAttribute("role", "tab");
-      b.setAttribute("aria-selected", String(pg.id === current.page));
-      b.textContent = pg.name;
-      if (pg.empty) { b.classList.add("empty"); b.title = "Page vide pour l'instant"; }
-      if (pg.device) b.title = `${pg.name} · écrans ${pg.device[0]}×${pg.device[1]}`;
-      b.onclick = () => select(current.project, pg.id);
-      tabsEl.appendChild(b);
-    }
-    $("actions").style.display = cur ? "" : "none";
+  function updateHash() {
+    const parts = [current.project, current.page].concat(current.group ? [current.group] : []);
+    history.replaceState(null, "", "#" + parts.map(encodeURIComponent).join("/"));
   }
 
   async function loadPage({ keepCamera } = {}) {
-    $("empty").style.display = projects.length ? "none" : "flex";
-    $("empty").innerHTML = "Aucune maquette pour l'instant.<br>Demande à Claude d'en créer une, ou dépose un fichier .fig ici.";
-    if (!current.project) { layer.innerHTML = ""; labelsEl.innerHTML = ""; data = null; return; }
+    const empty = $("empty");
+    empty.style.display = projects.length ? "none" : "flex";
+    empty.innerHTML = "No maquette yet.<br>Ask Claude to create one, or drop a .fig file here.";
+    if (!current.project) { layer.innerHTML = ""; labelsEl.innerHTML = ""; data = null; svgEl = null; fillNav(); return; }
     const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "");
     const r = await fetch(url);
     if (!r.ok) return;
@@ -370,7 +549,7 @@
     data = await r.json();
     current.page = data.page;
     document.body.style.background = data.background;
-    $("stage").style.setProperty("--canvas", data.background);
+    stage.style.setProperty("--canvas", data.background);
     document.documentElement.style.setProperty("--label", isDark(data.background) ? "#a1a1aa" : "#6b7280");
     layer.innerHTML = data.svg;
     svgEl = layer.querySelector("svg");
@@ -383,21 +562,25 @@
       labelsEl.appendChild(el);
     }
     if (data.empty) {
-      $("empty").textContent = `Page « ${data.name} » vide pour l'instant.`;
-      $("empty").style.display = "flex";
+      empty.textContent = "Nothing here yet.";
+      empty.style.display = "flex";
     }
-    fillSelects();
-    location.hash = encodeURIComponent(current.project) + "/" + encodeURIComponent(current.page);
+    const page = currentPage();
+    if (page) store.set(`view:${current.project}:${viewOf(page)}`, page.id);
+    fillNav();
+    const bounds = visibleBounds();
+    updateHash();
     if (first && !keepCamera) {
       const saved = store.get("cam:" + current.project + ":" + current.page);
-      if (saved && typeof saved.z === "number") { cam = saved; apply(); } else fit(data.empty ? null : data.bounds);
+      if (saved && typeof saved.z === "number") { cam = saved; apply(); } else fit(data.empty ? null : bounds);
     }
     commit();
     placeLabels();
   }
 
   async function select(project, page, opts) {
-    current = { project, page: page || null };
+    const group = project === current.project ? current.group : store.get(`group:${project}`) || "";
+    current = { project, page: page || null, group };
     await loadPage(opts);
   }
 
@@ -466,7 +649,7 @@
   stage.addEventListener("dblclick", (e) => {
     const wx = cam.x + e.clientX / cam.z, wy = cam.y + e.clientY / cam.z;
     const f = data && data.frames.find((f) => wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h);
-    fit(f ? [f.x, f.y, f.w, f.h] : data && data.bounds);
+    fit(f ? [f.x, f.y, f.w, f.h] : visibleBounds());
   });
 
   window.addEventListener("keydown", (e) => {
@@ -476,7 +659,7 @@
     const { w, h } = viewSize();
     const step = 80 / cam.z;
     switch (e.key) {
-      case "0": fit(data && data.bounds); break;
+      case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       case "Escape": openPicker(false); openExport(false); break;
       case "g": case "G": toggleGrids(); break;
@@ -502,19 +685,21 @@
   toggleGrids(store.get("grids") === true);
   $("zoomIn").onclick = () => { const { w, h } = viewSize(); zoomAt(1.25, w / 2, h / 2); };
   $("zoomOut").onclick = () => { const { w, h } = viewSize(); zoomAt(0.8, w / 2, h / 2); };
-  $("zoomLabel").onclick = () => fit(data && data.bounds);
+  $("zoomLabel").onclick = () => fit(visibleBounds());
+
   // --- maquette picker ---------------------------------------------------------------------
   function ago(ms) {
     const s = Math.max(0, (Date.now() - ms) / 1000);
-    if (s < 60) return "à l'instant";
-    if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
-    if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
-    return new Date(ms).toLocaleDateString("fr-FR");
+    if (s < 60) return "just now";
+    if (s < 3600) return `${Math.round(s / 60)} min ago`;
+    if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+    return new Date(ms).toLocaleDateString("en-GB");
   }
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   function renderCards() {
     const cards = $("cards");
     cards.innerHTML = "";
-    $("picker-hint").textContent = workspace ? `${projects.length} maquette(s) · ${workspace}` : "";
+    $("picker-hint").textContent = workspace ? `${plural(projects.length, "maquette")} · ${workspace}` : "";
     for (const p of projects) {
       const b = document.createElement("button");
       b.className = "card";
@@ -530,7 +715,7 @@
       name.textContent = p.name;
       const sub = document.createElement("span");
       sub.className = "sub";
-      sub.textContent = `${p.pages.length} page${p.pages.length > 1 ? "s" : ""} · ${p.components} composant${p.components > 1 ? "s" : ""} · ${ago(p.updated)}`;
+      sub.textContent = `${plural(p.components, "component")} · ${ago(p.updated)}`;
       meta.append(name, sub);
       b.append(img, meta);
       b.onclick = () => { openPicker(false); select(p.id, null); };
@@ -550,7 +735,7 @@
   }
   $("picker-btn").onclick = () => openPicker();
 
-  // --- export variables -------------------------------------------------------------------------
+  // --- export variables --------------------------------------------------------------------
   function openExport(open) {
     const m = $("export-menu");
     const on = typeof open === "boolean" ? open : !m.classList.contains("open");
@@ -572,7 +757,7 @@
     if (!e.target.closest("#export")) openExport(false);
   });
 
-  // --- drop a .fig to import it ---------------------------------------------------------------
+  // --- drop a .fig to import it ------------------------------------------------------------
   function toast(msg, ms = 4000) {
     const t = $("toast");
     t.textContent = msg;
@@ -582,15 +767,15 @@
   }
   async function importDropped(names, importer) {
     const name = names[0];
-    if (!name) { toast("Dépose un fichier .fig (Figma › Fichier › Enregistrer une copie locale)."); return; }
-    toast(`Import de ${name}…`, 0);
+    if (!name) { toast("Drop a .fig file (Figma › File › Save local copy)."); return; }
+    toast(`Importing ${name}…`, 0);
     try {
       const j = await importer();
       await loadProjects();
       await select(j.project, null);
-      toast(`${name} importé.`);
+      toast(`${name} imported.`);
     } catch (err) {
-      toast(`Import impossible : ${err.message || err}`, 8000);
+      toast(`Import failed: ${err.message || err}`, 8000);
     }
   }
   // In the app, Tauri takes over file drops: the window drag events below never fire.
@@ -609,48 +794,72 @@
     const file = [...(e.dataTransfer ? e.dataTransfer.files : [])].find((f) => /\.(fig|json)$/i.test(f.name));
     await importDropped(file ? [file.name] : [], () => transport.importFile(file));
   });
-  window.addEventListener("resize", () => { apply(); commit(); });
+  window.addEventListener("resize", () => { apply(); commit(); placeTitle(); });
 
-  // --- live updates ----------------------------------------------------------------------
+  // --- live updates ------------------------------------------------------------------------
+  // The open view refreshes in place; it never jumps to what Claude edits. A discreet chip
+  // tells where Claude works, and "Show" goes there.
+  let claudeTarget = null;
+  function notifyClaude(text, target) {
+    claudeTarget = target;
+    $("claude-text").textContent = text;
+    $("claude").classList.add("on");
+  }
+  $("claude-close").onclick = () => $("claude").classList.remove("on");
+  $("claude-go").onclick = async () => {
+    const t = claudeTarget;
+    $("claude").classList.remove("on");
+    if (!t) return;
+    if (t.project !== current.project || (t.page && t.page !== current.page)) await select(t.project, t.page, { keepCamera: !!t.bounds });
+    if (t.bounds) fit(t.bounds, 64);
+  };
+
   function connect() {
     transport.listen({
       open: () => $("live").classList.add("on"),
       error: () => $("live").classList.remove("on"),
       change: onChange,
-      show: onShow,
-      importing: (d) => toast(`Import de ${d.name}…`, 0),
+      show: (d) => notifyClaude(`Claude suggests ${describe(d.project, d.page)}`, d),
+      importing: (d) => toast(`Importing ${d.name}…`, 0),
       imported: async (d) => {
         await loadProjects();
         await select(d.project, null);
-        toast(`${d.name} importé.`);
+        toast(`${d.name} imported.`);
       },
-      importFailed: (d) => toast(`Import impossible : ${d.error}`, 8000),
+      importFailed: (d) => toast(`Import failed: ${d.error}`, 8000),
     });
     async function onChange(d) {
       await loadProjects();
-      if (!projects.find((p) => p.id === current.project)) {
-        current = { project: projects[0] ? projects[0].id : null, page: null };
+      // Nothing open yet, or the open maquette is gone: open one.
+      if (!currentProject()) {
+        const next = projects.find((p) => p.id === d.project) || projects[0];
+        current = { project: next ? next.id : null, page: null, group: "" };
         return loadPage();
       }
       if (d.project === current.project) {
-        if (d.page && d.page !== current.page) return select(d.project, d.page);
-        return loadPage({ keepCamera: true });
+        // Any page can depend on the edited one (components): refresh what is open.
+        if (!currentPage()) current.page = null;
+        await loadPage({ keepCamera: true });
+        if (d.page && d.page !== current.page) notifyClaude(`Claude edited ${describe(d.project, d.page)}`, { project: d.project, page: d.page });
+        return;
       }
-      // Another project changed: follow it (Claude is working there).
-      return select(d.project, d.page);
-    }
-    async function onShow(d) {
-      await loadProjects();
-      if (d.project !== current.project || d.page !== current.page) await select(d.project, d.page, { keepCamera: !!d.bounds });
-      if (d.bounds) fit(d.bounds, 64); else if (data) fit(data.bounds);
+      fillNav();
+      notifyClaude(`Claude edited ${describe(d.project, d.page)}`, { project: d.project, page: d.page });
     }
   }
 
   (async () => {
     const state = await loadProjects();
-    const [hp, hpg] = location.hash.slice(1).split("/").map(decodeURIComponent);
+    const [hp, hpg, hgroup] = location.hash.slice(1).split("/").map(decodeURIComponent);
     const project = projects.find((p) => p.id === hp) ? hp : state.project && projects.find((p) => p.id === state.project) ? state.project : projects[0] && projects[0].id;
-    await select(project || null, project === hp ? hpg : state.page);
+    const wanted = project === hp ? hpg : project === state.project ? state.page : null;
+    const known = projects.find((p) => p.id === project);
+    current = {
+      project: project || null,
+      page: known && known.pages.some((pg) => pg.id === wanted) ? wanted : null,
+      group: (project === hp && hgroup) || store.get(`group:${project}`) || "",
+    };
+    await loadPage();
     stage.focus();
     connect();
   })();

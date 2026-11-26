@@ -43,27 +43,34 @@ viewer state, thumbnails, trash.
 
 ### Pages of a maquette
 
-Every new maquette starts with six pages (older ones get them with `pages` action=ensure_standard):
+Every new maquette starts with six pages. `pages` action=ensure_standard brings older ones
+(and Figma imports, which do it themselves) in line: it adds the missing pages, gives the
+standard pages their English names and moves the components found on device pages to
+Components.
 
 | Page | Content |
 | --- | --- |
-| Composants | Main components, arranged automatically into sets (dashed purple frame, one column per state) |
+| Components | Every main component, arranged automatically into sets (dashed purple frame, one column per state); components specific to one media sit in its section (Mobile, Tablet, Desktop) |
 | Design system | Generated: variables with a column per mode, text styles, spacing, radius, shadows |
-| Icônes | Generated: icon components and the Lucide icons used |
-| Mobile · Tablette · Desktop | Screens at 390 · 768 · 1440 px wide, grouped in titled scenario sections (may stay empty) |
+| Icons | Generated: icon components and the Lucide icons used |
+| Mobile · Tablet · Desktop | Screens only, at 390 · 768 · 1440 px wide, grouped in titled scenario sections (may stay empty) |
 
 Screens are built from component instances; `audit` reports screens without instances,
 repeated structures, raw colors, unstyled texts and missing component states.
 
 ## Viewer
 
-http://localhost:4747 — read-only: pick a maquette (`M`, with thumbnails), a page (tabs), pan
-and zoom on a dotted grey canvas; scenario sections and screens show their titles. Drop a
-`.fig` file on it to import it.
+The desktop app, or http://localhost:4747 — read-only: pick a maquette (`M`, with
+thumbnails), then a view: **Components** (with a select to show one media's components),
+**Screens** (with a select for the media: Mobile, Tablet, Desktop, other pages), **Design
+system**, **Icons**. Pan and zoom on a dotted grey canvas; sections, sets and screens show
+small titles. Drop a `.fig` file on it to import it. The interface uses JetBrains Mono (SIL
+OFL 1.1, `crates/botgma-core/assets/ui-fonts/`).
 
 | Action | Input |
 | --- | --- |
 | Pick a maquette | `M` or the name at the top left |
+| Pick a view | Components · Screens · Design system · Icons, and the select next to them |
 | Pan | drag, trackpad scroll, arrow keys |
 | Zoom | pinch, ctrl/⌘ + scroll, mouse wheel, `+` / `-` |
 | Fit all / 100% | `0` / `1`, or click the zoom value |
@@ -72,22 +79,30 @@ and zoom on a dotted grey canvas; scenario sections and screens show their title
 | Import | drop a `.fig` file |
 | Design tokens | Export menu: Tailwind v4, Tailwind v3, CSS, JSON |
 
-The view refreshes when Claude edits a maquette and follows the maquette Claude works on.
+The open view refreshes in place when Claude edits the maquette, but it never jumps to what
+Claude edits: a small chip at the bottom left says where Claude works ("Claude edited
+Desktop", "Claude suggests …" after `show`), and **Show** goes there.
 
 ## Desktop app
 
 `crates/botgma-app` is the same viewer in a native window (Tauri v2), without the local port:
 the page and its routes go through a `botgma://` protocol and live updates are app events.
+The window has no title bar: the viewer's top bar holds the window buttons and moves the
+window.
 
-- **File › Importer un fichier .fig…** (⌘O), or drop a `.fig` on the window.
-- **File › Choisir le dossier des maquettes…**: sets the maquettes folder (Claude picks it up
-  when its MCP server restarts).
-- **File › Connecter Claude…**: registers the MCP server
-  (`claude mcp add --scope user botgma -- <botgma next to the app> mcp`, replacing an existing
-  `botgma` entry) and copies the skills into `~/.claude/skills/`.
+- **File › Import .fig File…** (⌘O), or drop a `.fig` on the window.
+- **File › Change Maquettes Folder…**: the default folder of the app (one sub-folder per
+  maquette). Put it under git to version and push your maquettes yourself; Claude uses it
+  from its next session.
 - Export menu: saves the design tokens where you choose.
 
-Build `Botgma.app` (the app with the `botgma` CLI next to it, signed ad hoc):
+The app does not connect to Claude itself. Register the MCP server once
+(`claude mcp add --scope user botgma -- <path to botgma> mcp`, or `scripts/install.sh`), then
+ask Claude to install the Botgma skills: the `skills` MCP tool copies them from the skills
+folder shipped with Botgma (`Botgma.app/Contents/Resources/skills`, or `skills/` in a source
+checkout) into `~/.claude/skills/`.
+
+Build `Botgma.app` (the app, the `botgma` CLI next to it and the skills, signed ad hoc):
 
 ```sh
 scripts/bundle-macos.sh            # → target/release/bundle/macos/Botgma.app
@@ -100,15 +115,16 @@ would be blocked by Gatekeeper. Hence the Homebrew formula
 [`packaging/homebrew/botgma.rb`](packaging/homebrew/botgma.rb), which builds from source
 (`brew install --HEAD botgma` once it is in a tap).
 
-Development run (the `botgma` CLI must sit next to the app binary for « Connecter Claude »):
+Development run:
 
 ```sh
-cargo build -p botgma && cargo run -p botgma-app
+cargo run -p botgma-app
 ```
 
 ## Skills
 
-`skills/` holds Claude Code skills (installed by `scripts/install.sh`):
+`skills/` holds Claude Code skills, installed by `scripts/install.sh` or by Claude itself
+(`skills` MCP tool, when you ask for them):
 
 | Skill | Use |
 | --- | --- |
@@ -189,7 +205,7 @@ Claude does the same with the `import_figma` tool (`file` or `url`). The token i
 See [crates/botgma-cli/src/reference.md](crates/botgma-cli/src/reference.md) — the reference sent to Claude in the MCP instructions.
 Tools: `projects`, `pages`, `get_tree`, `add`, `update`, `delete`, `move`, `duplicate`, `render`,
 `export`, `variables`, `styles`, `export_tokens`, `components`, `icons`, `fonts`, `history`,
-`show`, `workspace`, `import_figma`, `reference`.
+`show`, `workspace`, `import_figma`, `audit`, `skills`, `reference`.
 
 CLI: `botgma serve`, `botgma workspace [folder]`, `botgma import <file.fig>`,
 `botgma render <maquette> [--page p] [--id node] [--scale 2] [-o out.png|out.svg]`,
@@ -211,7 +227,7 @@ A Cargo workspace:
 | `core/src/vars.rs` | Variables: collections, modes, aliases, `$name` resolution |
 | `core/src/components.rs` | Main components, variants, props placeholders, overrides, nested instances |
 | `core/src/rules.rs` | Maquette rules: device widths, scenario sections, auto placement, component sets, states report, audit |
-| `core/src/docs.rs` | Generated Design system and Icônes pages |
+| `core/src/docs.rs` | Generated Design system and Icons pages |
 | `core/src/layout.rs` | Build (instances, styles, variables per mode) and flex / grid / absolute layout |
 | `core/src/text.rs` | Font database, glyph measurement, line breaking, Google Fonts download |
 | `core/src/svg.rs` | SVG emitter (shapes, paints, effects, filters, masks, booleans, text, icons, grids) |
@@ -220,11 +236,11 @@ A Cargo workspace:
 | `core/src/fig.rs` | `.fig` reader: ZIP, kiwi schema + message decoding, mapping to the REST node format |
 | `core/src/figma.rs` | Figma import (REST or .fig): styles, variables, components, instances |
 | `cli/src/mcp.rs`, `cli/src/reference.md` | MCP stdio server and tools |
+| `cli/src/skills.rs` | Skills folder lookup and install (`skills` MCP tool) |
 | `core/src/viewer.rs`, `core/src/viewer.html` | Viewer (maquette picker, pan/zoom, .fig drop import) and its routes, shared by the web viewer and the desktop app: each request gives a status, a type and bytes; live update detection; inbox import |
 | `cli/src/server.rs` | Web viewer server (axum): the core routes, live updates over SSE, inbox watcher |
 | `cli/src/main.rs` | CLI commands |
 | `app/src/main.rs` | Desktop app: `botgma://` protocol on the core routes, live update events, menus, .fig drop and import, tokens export |
-| `app/src/claude.rs` | « Connecter Claude »: MCP registration and skills install |
 | `scripts/bundle-macos.sh`, `packaging/homebrew/botgma.rb` | `Botgma.app` build (ad hoc signature) and Homebrew formula (build from source) |
 
 Tests: `cargo test` (variables, components, history, token export, Figma import fixture in
