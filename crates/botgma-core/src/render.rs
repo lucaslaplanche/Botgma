@@ -237,7 +237,7 @@ pub fn png(store: &Store, svg: &str, scale: f32) -> Result<Vec<u8>, String> {
 }
 
 /// An export of a node (or of a whole page): file content, MIME type and extension.
-/// `format`: png | svg | pdf. PNG and PDF are rendered at `scale` (2 = retina).
+/// `format`: png | svg | pdf. PNG is rendered at `scale` (2 = retina); SVG and PDF are vectors.
 pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize, format: &str, scale: f32) -> Result<(Vec<u8>, &'static str, &'static str), String> {
     let r = match node_id {
         Some(id) => node(store, p, id, Mode::Raster, None)?,
@@ -245,7 +245,7 @@ pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize
     };
     Ok(match format {
         "svg" => (standalone_svg(store, &r.svg).into_bytes(), "image/svg+xml", "svg"),
-        "pdf" => (pdf(store, &r.svg, scale)?, "application/pdf", "pdf"),
+        "pdf" => (pdf(store, &r.svg)?, "application/pdf", "pdf"),
         _ => (png(store, &r.svg, scale)?, "image/png", "png"),
     })
 }
@@ -280,52 +280,22 @@ pub fn standalone_svg(_store: &Store, svg: &str) -> String {
     out
 }
 
-/// One-page PDF holding the rendering as an image, at the design's size (1px = 0.75pt).
-pub fn pdf(store: &Store, svg: &str, scale: f32) -> Result<Vec<u8>, String> {
-    use flate2::{Compression, write::ZlibEncoder};
-    use std::io::Write;
-    let pix = pixmap(store, svg, scale)?;
-    let (w, h) = (pix.width(), pix.height());
-    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
-    let mut alpha = Vec::with_capacity((w * h) as usize);
-    for px in pix.pixels() {
-        let c = px.demultiply();
-        rgb.extend([c.red(), c.green(), c.blue()]);
-        alpha.push(c.alpha());
+/// Vector PDF of an SVG (shapes and text stay vectors, fonts are embedded), at the design's
+/// size (1px = 0.75pt).
+pub fn pdf(store: &Store, svg: &str) -> Result<Vec<u8>, String> {
+    use svg2pdf::usvg;
+    // svg2pdf has its own copy of usvg: it gets the same fonts as the renderer.
+    let mut db = usvg::fontdb::Database::new();
+    db.load_system_fonts();
+    for dir in store.font_dirs() {
+        db.load_fonts_dir(dir);
     }
-    let deflate = |data: &[u8]| -> Result<Vec<u8>, String> {
-        let mut e = ZlibEncoder::new(Vec::new(), Compression::default());
-        e.write_all(data).map_err(|e| e.to_string())?;
-        e.finish().map_err(|e| e.to_string())
-    };
-    let (rgb, alpha) = (deflate(&rgb)?, deflate(&alpha)?);
-    let (pw, ph) = (w as f32 / scale * 0.75, h as f32 / scale * 0.75);
-    let content = format!("q {pw:.2} 0 0 {ph:.2} 0 0 cm /Im0 Do Q");
-    let mut out: Vec<u8> = b"%PDF-1.4\n".to_vec();
-    let mut offsets = vec![];
-    let mut obj = |out: &mut Vec<u8>, head: String, stream: Option<&[u8]>| {
-        offsets.push(out.len());
-        out.extend(format!("{} 0 obj\n{head}\n", offsets.len()).as_bytes());
-        if let Some(data) = stream {
-            out.extend(b"stream\n");
-            out.extend(data);
-            out.extend(b"\nendstream\n");
-        }
-        out.extend(b"endobj\n");
-    };
-    obj(&mut out, "<< /Type /Catalog /Pages 2 0 R >>".into(), None);
-    obj(&mut out, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(), None);
-    obj(&mut out, format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw:.2} {ph:.2}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 6 0 R >>"), None);
-    obj(&mut out, format!("<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask 5 0 R /Length {} >>", rgb.len()), Some(&rgb));
-    obj(&mut out, format!("<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>", alpha.len()), Some(&alpha));
-    obj(&mut out, format!("<< /Length {} >>", content.len()), Some(content.as_bytes()));
-    let xref = out.len();
-    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1).as_bytes());
-    for o in &offsets {
-        out.extend(format!("{o:010} 00000 n \n").as_bytes());
-    }
-    out.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", offsets.len() + 1).as_bytes());
-    Ok(out)
+    let mut opts = usvg::Options::default();
+    opts.font_family = text::DEFAULT_FONT.to_string();
+    opts.fontdb = std::sync::Arc::new(db);
+    let tree = usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))?;
+    let page = svg2pdf::PageOptions { dpi: 96.0 };
+    svg2pdf::to_pdf(&tree, svg2pdf::ConversionOptions::default(), page).map_err(|e| format!("pdf error: {e}"))
 }
 
 fn pixmap(_store: &Store, svg: &str, scale: f32) -> Result<resvg::tiny_skia::Pixmap, String> {

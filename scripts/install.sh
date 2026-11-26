@@ -76,4 +76,4 @@ if [ -n "$workspace" ]; then
   "$bin" workspace "$workspace"
 fi
 
-echo "done — viewer: http://localhost:4747 (starts with Claude, or run: botgma serve)"
+echo "done — open the Botgma app to see the maquettes"

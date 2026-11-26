@@ -83,18 +83,12 @@ fn viewer_url() -> tauri::Url {
 
 fn respond(store: &Store, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let uri = request.uri();
-    let filename = request
-        .headers()
-        .get("x-filename")
-        .and_then(|v| v.to_str().ok());
     let r = viewer::handle(
         store,
         &viewer::Request {
             method: request.method().as_str(),
             path: uri.path(),
             query: uri.query().unwrap_or(""),
-            filename,
-            body: request.body(),
         },
     );
     let mut out = Response::builder().status(r.status);

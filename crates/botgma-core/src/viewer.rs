@@ -1,6 +1,6 @@
-//! Viewer routes shared by the web viewer (`botgma serve`, axum) and the desktop app (custom
-//! protocol): each request is answered with a status, a content type and bytes. Live updates
-//! (SSE on the web, Tauri events in the app) come from [`Changes`].
+//! The desktop app's viewer: the page and its routes, served through the app's `botgma://`
+//! protocol (each request is answered with a status, a content type and bytes). Live updates
+//! (Tauri events) come from [`Changes`].
 
 use crate::render;
 use crate::store::Store;
@@ -39,9 +39,6 @@ pub struct Request<'a> {
     pub path: &'a str,
     /// Query string without the leading `?`.
     pub query: &'a str,
-    /// Value of the `x-filename` header sent with `/api/import`.
-    pub filename: Option<&'a str>,
-    pub body: &'a [u8],
 }
 
 pub struct Response {
@@ -91,21 +88,12 @@ pub fn handle(store: &Store, req: &Request) -> Response {
         .collect();
     let segments: Vec<&str> = segments.iter().map(String::as_str).collect();
     let q = |key: &str| query_param(req.query, key);
-    let route = match segments.as_slice() {
-        [""] => Some((
-            "GET",
-            Response::new(200, "text/html; charset=utf-8", VIEWER_HTML),
-        )),
-        ["api", "import"] => Some(("POST", Response::empty(0))),
-        _ => None,
-    };
-    // Routes are GET-only except the import.
-    let expected = route.as_ref().map(|(m, _)| *m).unwrap_or("GET");
-    if req.method != expected {
+    // The viewer only reads.
+    if req.method != "GET" {
         return Response::empty(405);
     }
     match segments.as_slice() {
-        [""] => route.unwrap().1,
+        [""] => Response::new(200, "text/html; charset=utf-8", VIEWER_HTML),
         ["api", "projects"] => projects(store),
         ["api", "page"] => match q("project") {
             Some(project) => page(store, &project, q("page").as_deref()),
@@ -119,7 +107,6 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => tokens(store, &project, q("format").as_deref()),
             None => Response::error(400, "missing field `project`"),
         },
-        ["api", "import"] => import(store, req.filename, req.body),
         ["api", "workspace"] => Response::json(&workspace(store)),
         ["api", "export"] => match q("project") {
             Some(project) => export(
@@ -395,27 +382,6 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
     }
 }
 
-/// Import a .fig (or Figma JSON) file dropped on the web viewer.
-fn import(store: &Store, filename: Option<&str>, body: &[u8]) -> Response {
-    let name = filename
-        .map(percent_decode)
-        .unwrap_or_else(|| "import.fig".into());
-    let res = (|| -> Result<Value, String> {
-        let dir = store.root.join("uploads");
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let file = dir.join(safe_name(&name).unwrap_or("import.fig"));
-        std::fs::write(&file, body).map_err(|e| e.to_string())?;
-        let report = import_file(store, &file);
-        let _ = std::fs::remove_file(&file);
-        let r = report?;
-        Ok(json!({"project": r.project, "report": crate::figma::report_text(&r)}))
-    })();
-    match res {
-        Ok(v) => Response::json(&v),
-        Err(e) => Response::error(422, e),
-    }
-}
-
 /// Import a .fig or Figma JSON file into a new maquette named after the file.
 pub fn import_file(store: &Store, file: &Path) -> Result<crate::figma::Report, String> {
     let name = file
@@ -514,8 +480,7 @@ pub fn import_inbox(store: &Store) {
         if age < Duration::from_secs(2) {
             continue;
         }
-        // Claim the file first: when the app and a web viewer both watch the inbox, only one
-        // of them imports it.
+        // Claim the file first: when two app windows watch the inbox, only one imports it.
         let claimed = inbox.join("importing").join(path.file_name().unwrap());
         let _ = std::fs::create_dir_all(inbox.join("importing"));
         if std::fs::rename(&path, &claimed).is_err() {
@@ -753,8 +718,6 @@ mod tests {
                     method: "GET",
                     path,
                     query,
-                    filename: None,
-                    body: &[],
                 },
             )
         };
@@ -777,8 +740,6 @@ mod tests {
                 method: "POST",
                 path: "/api/projects",
                 query: "",
-                filename: None,
-                body: &[],
             },
         );
         assert_eq!(post.status, 405);

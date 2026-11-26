@@ -11,8 +11,8 @@ A `.fig` file needs no API call (Figma limits REST calls to a few per month on S
 keeps **variables with their real names**, component properties, variants and linked instances.
 
 Ways to get one:
-- The user drops it on the viewer (http://localhost:4747) or into `<workspace>/inbox/`: it is
-  imported automatically (moved to `inbox/imported/`, errors in `inbox/failed/`).
+- The user drops it on the Botgma app (or File › Import .fig File…), or into
+  `<workspace>/inbox/` while the app runs: it is imported automatically (moved to `inbox/imported/`, errors in `inbox/failed/`).
 - The user downloads it: Figma → main menu → File → **Save local copy…**.
 - If a browser tool is available and the user is signed in to Figma there, open the file URL,
   open the main menu (Figma logo), File → "Save local copy…", then find the newest `.fig` in

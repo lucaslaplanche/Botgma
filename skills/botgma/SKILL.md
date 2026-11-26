@@ -6,7 +6,8 @@ description: Design app or website mockups in Botgma, the local Figma-like tool 
 # Designing with Botgma
 
 Botgma is a local design tool: you edit through the `botgma` MCP tools, the user watches
-the result live at http://localhost:4747 (read-only: pan, zoom, pick a maquette, `G` for grids).
+the result live in the Botgma desktop app (read-only: pan, zoom, pick a maquette, select,
+export, `G` for grids).
 Maquettes are folders in the user's maquettes workspace (`workspace` tool → path), one per
 maquette, meant to be committed to git.
 

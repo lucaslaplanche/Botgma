@@ -1,5 +1,5 @@
 //! Botgma engine: maquettes store, history, layout, SVG/PNG rendering, tokens export and
-//! Figma import. Shared by the `botgma` CLI (MCP server, web viewer) and the desktop app.
+//! Figma import. Shared by the `botgma` CLI (MCP server) and the desktop app.
 
 pub mod components;
 pub mod docs;

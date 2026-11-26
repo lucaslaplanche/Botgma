@@ -280,7 +280,7 @@
   <div id="folder">
     <span class="muted">Folder</span>
     <span class="path" id="folder-path"></span>
-    <button id="folder-change" class="outline" hidden>Change…</button>
+    <button id="folder-change" class="outline">Change…</button>
     <span class="spacer"></span>
     <span class="muted" id="git-info" hidden></span>
   </div>
@@ -304,36 +304,25 @@
 (() => {
   const $ = (id) => document.getElementById(id);
 
-  // --- transport ---------------------------------------------------------------------------
-  // Pages, thumbnails, assets and fonts are fetched from the same routes everywhere: over HTTP
-  // with `botgma serve`, through the botgma:// protocol in the desktop app. Live updates, file
-  // drops and downloads differ: Server-Sent Events and the browser in a web page, Tauri events
-  // and commands in the app.
-  const app = window.__TAURI__ || null;
-  if (app) document.body.classList.add("app");
-  const transport = {
-    // h: { open(), error(), change(data), show(data), and for the app's File › Import menu:
+  // --- desktop app bridge ------------------------------------------------------------------
+  // Pages, thumbnails, assets and fonts come from the app's botgma:// protocol; live updates,
+  // file drops, dialogs and the clipboard go through Tauri events and commands.
+  const app = window.__TAURI__;
+  document.body.classList.add("app");
+  const bridge = {
+    // h: { open(), change(data), show(data), and for the File › Import menu:
     //      importing({ name }), imported({ project, name }), importFailed({ name, error }) }
     listen(h) {
-      if (app) {
-        app.event.listen("botgma:change", (e) => h.change(e.payload));
-        app.event.listen("botgma:show", (e) => h.show(e.payload));
-        app.event.listen("botgma:importing", (e) => h.importing(e.payload));
-        app.event.listen("botgma:imported", (e) => h.imported(e.payload));
-        app.event.listen("botgma:import-failed", (e) => h.importFailed(e.payload));
-        h.open();
-        return;
-      }
-      const es = new EventSource("/api/events");
-      es.onopen = h.open;
-      es.onerror = h.error;
-      es.addEventListener("change", (e) => h.change(JSON.parse(e.data)));
-      es.addEventListener("show", (e) => h.show(JSON.parse(e.data)));
+      app.event.listen("botgma:change", (e) => h.change(e.payload));
+      app.event.listen("botgma:show", (e) => h.show(e.payload));
+      app.event.listen("botgma:importing", (e) => h.importing(e.payload));
+      app.event.listen("botgma:imported", (e) => h.imported(e.payload));
+      app.event.listen("botgma:import-failed", (e) => h.importFailed(e.payload));
+      h.open();
     },
-    // Native file drops (the app gets file paths, not file contents).
-    // h: { over(on), drop(names, importer) } where importer() resolves to { project }.
+    // File drops (the app gets file paths). h: { over(on), drop(names, importer) } where
+    // importer() resolves to { project }.
     listenDrops(h) {
-      if (!app) return;
       app.webview.getCurrentWebview().onDragDropEvent((e) => {
         const { type, paths } = e.payload;
         if (type === "enter" || type === "over") h.over(true);
@@ -345,18 +334,8 @@
         }
       });
     },
-    importFile(file) {
-      return fetch("/api/import", { method: "POST", headers: { "x-filename": encodeURIComponent(file.name) }, body: file })
-        .then(async (r) => { if (!r.ok) throw new Error(await r.text()); return r.json(); });
-    },
-    downloadTokens(project, format) {
-      if (app) return app.core.invoke("save_tokens", { project, format }).catch((err) => toast(`Export failed: ${err}`, 8000));
-      const link = document.createElement("a");
-      link.href = `/api/tokens?project=${encodeURIComponent(project)}&format=${format}`;
-      link.download = "";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+    saveTokens(project, format) {
+      return app.core.invoke("save_tokens", { project, format }).catch((err) => toast(`Export failed: ${err}`, 8000));
     },
   };
 
@@ -779,8 +758,7 @@
   });
   async function copyText(text) {
     try {
-      if (app) await app.core.invoke("copy_text", { text });
-      else await navigator.clipboard.writeText(text);
+      await app.core.invoke("copy_text", { text });
       toast(`Copied “${text}”`, 2500);
     } catch (err) {
       toast(`Copy failed: ${err.message || err}`, 6000);
@@ -795,50 +773,20 @@
   }
 
   // Export / copy the selected layer as PNG, PDF or SVG.
-  const exportUrl = (format) => `/api/export?project=${encodeURIComponent(current.project)}&id=${encodeURIComponent(selected.id)}&format=${format}`;
   async function exportSelection(format) {
     if (!selected) return;
     try {
-      if (app) {
-        if (await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format })) toast(`${selected.name} exported as ${format.toUpperCase()}`, 3000);
-        return;
+      if (await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format })) {
+        toast(`${selected.name} exported as ${format.toUpperCase()}`, 3000);
       }
-      const r = await fetch(exportUrl(format));
-      if (!r.ok) throw new Error(await r.text());
-      const name = (r.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || `export.${format}`;
-      const blob = await r.blob();
-      if (window.showSaveFilePicker) {
-        // Chromium: the user picks the folder and the name.
-        const handle = await window.showSaveFilePicker({ suggestedName: name });
-        const w = await handle.createWritable();
-        await w.write(blob);
-        await w.close();
-      } else {
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = name;
-        link.click();
-        URL.revokeObjectURL(link.href);
-      }
-      toast(`${selected.name} exported as ${format.toUpperCase()}`, 3000);
     } catch (err) {
-      if (err.name !== "AbortError") toast(`Export failed: ${err.message || err}`, 6000);
+      toast(`Export failed: ${err.message || err}`, 6000);
     }
   }
   async function copySelection(format) {
     if (!selected) return;
     try {
-      if (app) {
-        await app.core.invoke("copy_export", { project: current.project, id: selected.id, page: null, format });
-      } else if (format === "svg") {
-        const r = await fetch(exportUrl("svg"));
-        await navigator.clipboard.writeText(await r.text());
-      } else if (format === "png") {
-        const blob = fetch(exportUrl("png")).then((r) => r.blob());
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      } else {
-        throw new Error("copying a PDF needs the desktop app");
-      }
+      await app.core.invoke("copy_export", { project: current.project, id: selected.id, page: null, format });
       toast(`${selected.name} copied as ${format.toUpperCase()}`, 3000);
     } catch (err) {
       toast(`Copy failed: ${err.message || err}`, 6000);
@@ -847,10 +795,10 @@
 
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "SELECT") return;
-    // ⌘C / Ctrl+C copies the selected layer as a PNG image.
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && selected && (e.target === stage || e.target === document.body)) {
+    // ⌘C / Ctrl+C opens the Copy menu: the format is the user's choice.
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && selected && !e.target.closest("input, textarea, select, .menu")) {
       e.preventDefault();
-      copySelection("png");
+      openMenu("copy", true);
       return;
     }
     // Keep the keyboard inside the open dialog.
@@ -1000,13 +948,12 @@
   function showFolder(w) {
     $("folder-path").textContent = w.label;
     $("folder-path").title = w.path;
-    $("folder-change").hidden = !app;
+
     $("git-info").hidden = !w.git;
     $("git-info").textContent = w.git ? `Git repository · ${w.git.branch || "detached HEAD"}` : "";
     placePicker();
   }
   $("folder-change").onclick = async () => {
-    if (!app) return;
     const w = await app.core.invoke("pick_workspace").catch((err) => { toast(`${err}`, 6000); return null; });
     if (!w) return;
     showFolder(w);
@@ -1034,7 +981,7 @@
   for (const b of $("export-menu").querySelectorAll("button[data-format]")) {
     b.onclick = () => {
       if (!current.project) return;
-      transport.downloadTokens(current.project, b.dataset.format);
+      bridge.saveTokens(current.project, b.dataset.format);
       openExport(false);
     };
   }
@@ -1081,21 +1028,9 @@
       toast(`Import failed: ${err.message || err}`, 8000);
     }
   }
-  // In the app, Tauri takes over file drops: the window drag events below never fire.
-  transport.listenDrops({
+  bridge.listenDrops({
     over: (on) => $("drop").classList.toggle("on", on),
     drop: importDropped,
-  });
-  let dragDepth = 0;
-  window.addEventListener("dragenter", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { dragDepth++; $("drop").classList.add("on"); e.preventDefault(); } });
-  window.addEventListener("dragover", (e) => e.preventDefault());
-  window.addEventListener("dragleave", () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $("drop").classList.remove("on"); });
-  window.addEventListener("drop", async (e) => {
-    e.preventDefault();
-    dragDepth = 0;
-    $("drop").classList.remove("on");
-    const file = [...(e.dataTransfer ? e.dataTransfer.files : [])].find((f) => /\.(fig|json)$/i.test(f.name));
-    await importDropped(file ? [file.name] : [], () => transport.importFile(file));
   });
   window.addEventListener("resize", () => { apply(); commit(); if ($("picker").classList.contains("open")) placePicker(); });
 
@@ -1118,9 +1053,8 @@
   };
 
   function connect() {
-    transport.listen({
+    bridge.listen({
       open: () => { $("live").classList.add("on"); $("live-text").textContent = "Live updates on"; },
-      error: () => { $("live").classList.remove("on"); $("live-text").textContent = "Live updates off"; },
       change: onChange,
       show: (d) => notifyClaude(`Claude suggests ${describe(d.project, d.page)}`, d),
       importing: (d) => toast(`Importing ${d.name}…`, 0),

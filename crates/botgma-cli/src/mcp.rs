@@ -18,7 +18,7 @@ enum Content {
 
 type ToolResult = Result<Vec<Content>, String>;
 
-pub fn run(store: Store, port: u16) {
+pub fn run(store: Store) {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
     for line in stdin.lock().lines() {
@@ -35,14 +35,14 @@ pub fn run(store: Store, port: u16) {
             let _ = stdout.flush();
             continue;
         };
-        if let Some(resp) = handle(&store, port, &msg) {
+        if let Some(resp) = handle(&store, &msg) {
             let _ = writeln!(stdout, "{resp}");
             let _ = stdout.flush();
         }
     }
 }
 
-fn handle(store: &Store, port: u16, msg: &Value) -> Option<Value> {
+fn handle(store: &Store, msg: &Value) -> Option<Value> {
     let id = msg.get("id").cloned();
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
     let params = msg.get("params").cloned().unwrap_or(json!({}));
@@ -57,7 +57,7 @@ fn handle(store: &Store, port: u16, msg: &Value) -> Option<Value> {
                 "protocolVersion": version,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "botgma", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": format!("Viewer for the user: http://localhost:{port}\n\n{REFERENCE}"),
+                "instructions": format!("The user watches the Botgma desktop app.\n\n{REFERENCE}"),
             })
         }
         "ping" => json!({}),
@@ -66,10 +66,9 @@ fn handle(store: &Store, port: u16, msg: &Value) -> Option<Value> {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             let args = args.as_object().cloned().unwrap_or_default();
-            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                call(store, port, name, &args)
-            }))
-            .unwrap_or_else(|_| Err("internal error (panic) — please report".into()));
+            let res =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| call(store, name, &args)))
+                    .unwrap_or_else(|_| Err("internal error (panic) — please report".into()));
             match res {
                 Ok(contents) => {
                     json!({"content": contents.into_iter().map(content_json).collect::<Vec<_>>()})
@@ -109,7 +108,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "workspace",
-            "description": "The folder holding the user's maquettes (one sub-folder per maquette, meant to be a git repo), the viewer URL and the inbox where .fig files are auto-imported. info: show it. set: switch to another folder (created if needed; existing maquettes stay where they are).",
+            "description": "The folder holding the user's maquettes (one sub-folder per maquette, meant to be a git repo), and the inbox where .fig files are auto-imported (while the Botgma app runs). info: show it. set: switch to another folder (created if needed; existing maquettes stay where they are).",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["info", "set"]},
                 "path": {"type": "string"}
@@ -276,7 +275,7 @@ fn tools() -> Value {
         },
         {
             "name": "import_figma",
-            "description": "Import Figma into a new maquette. Prefer a .fig file (`file`): Figma > main menu > File > Save local copy — it needs no API call and keeps variables with their real names. Otherwise a Figma URL (all pages, or the page/node in node-id) through the REST API: auto-layout, components (variants, props, linked instances with overrides), text styles, color/effect styles as variables, fills, strokes, effects, images and exact vector shapes. The Figma file is cached locally (Figma allows only a few API calls per month on Starter plans): pass refresh=true to download it again. Missing fonts are installed from Google Fonts. The user must have saved a Figma token once with `maquette figma-token`.",
+            "description": "Import Figma into a new maquette. Prefer a .fig file (`file`): Figma > main menu > File > Save local copy — it needs no API call and keeps variables with their real names. Otherwise a Figma URL (all pages, or the page/node in node-id) through the REST API: auto-layout, components (variants, props, linked instances with overrides), text styles, color/effect styles as variables, fills, strokes, effects, images and exact vector shapes. The Figma file is cached locally (Figma allows only a few API calls per month on Starter plans): pass refresh=true to download it again. Missing fonts are installed from Google Fonts. The user must have saved a Figma token once with `botgma figma-token`.",
             "inputSchema": {"type": "object", "properties": {
                 "refresh": {"type": "boolean", "description": "Download the file again instead of using the local cache"},
                 "detach": {"type": "boolean", "description": "Import instances as plain frames"},
@@ -340,10 +339,10 @@ fn page_idx(store: &Store, p: &Project, a: &Map<String, Value>) -> Result<usize,
     Ok(0)
 }
 
-fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolResult {
+fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
     match name {
-        "workspace" => workspace(store, port, a),
-        "projects" => projects(store, port, a),
+        "workspace" => workspace(store, a),
+        "projects" => projects(store, a),
         "pages" => pages(store, a),
         "get_tree" => {
             let p = load_project(store, a)?;
@@ -451,7 +450,7 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
                 json!({"project": p.id, "page": page_id, "id": id, "bounds": bounds.map(|b| [b.0, b.1, b.2, b.3]), "t": now_ms()}),
             );
             Ok(vec![Content::Text(format!(
-                "suggested {} / {}{} in the user's viewer (app, or http://localhost:{port})",
+                "suggested {} / {}{} in the user's Botgma app",
                 p.id,
                 p.pages[idx].name,
                 id.map(|i| format!(" / {i}")).unwrap_or_default()
@@ -479,7 +478,7 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
             };
             let r = botgma_core::figma::import(store, url, &opts)?;
             Ok(vec![Content::Text(format!(
-                "{}\nviewer: http://localhost:{port} — use get_tree / render to inspect it",
+                "{}\nopen in the Botgma app; use get_tree / render to inspect it",
                 botgma_core::figma::report_text(&r)
             ))])
         }
@@ -494,16 +493,23 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
 }
 
 fn skills(a: &Map<String, Value>) -> ToolResult {
-    let dir = crate::skills::dir().ok_or("the Botgma skills folder was not found (set BOTGMA_SKILLS)")?;
+    let dir =
+        crate::skills::dir().ok_or("the Botgma skills folder was not found (set BOTGMA_SKILLS)")?;
     let text = match s(a, "action").unwrap_or("list") {
         "list" => {
-            let lines: Vec<String> = crate::skills::list(&dir).into_iter().map(|(n, d)| format!("- {n}: {d}")).collect();
+            let lines: Vec<String> = crate::skills::list(&dir)
+                .into_iter()
+                .map(|(n, d)| format!("- {n}: {d}"))
+                .collect();
             format!("Botgma skills in {}:\n{}", dir.display(), lines.join("\n"))
         }
         "install" => {
             let target = s(a, "path").map(botgma_core::store::shellexpand);
             let lines = crate::skills::install(&dir, target)?;
-            format!("{}\nThey take effect in the next Claude Code session.", lines.join("\n"))
+            format!(
+                "{}\nThey take effect in the next Claude Code session.",
+                lines.join("\n")
+            )
         }
         other => return Err(format!("unknown action '{other}'")),
     };
@@ -521,7 +527,7 @@ fn id_list(a: &Map<String, Value>) -> Result<Vec<String>, String> {
     }
 }
 
-fn projects(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
+fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
     match s(a, "action").unwrap_or("list") {
         "list" => {
             let active = store.active_project();
@@ -543,7 +549,7 @@ fn projects(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
                 out = "no projects yet".into();
             }
             Ok(vec![Content::Text(format!(
-                "{out}\nviewer: http://localhost:{port}"
+                "{out}\nshown in the Botgma app"
             ))])
         }
         "create" => {
@@ -556,12 +562,16 @@ fn projects(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
                 "show",
                 json!({"project": p.id, "page": "p1", "t": now_ms()}),
             );
-            let pages: Vec<String> = p.pages.iter().map(|pg| match pg.device {
-                Some((w, h)) => format!("{} \"{}\" ({w}×{h})", pg.id, pg.name),
-                None => format!("{} \"{}\"", pg.id, pg.name),
-            }).collect();
+            let pages: Vec<String> = p
+                .pages
+                .iter()
+                .map(|pg| match pg.device {
+                    Some((w, h)) => format!("{} \"{}\" ({w}×{h})", pg.id, pg.name),
+                    None => format!("{} \"{}\"", pg.id, pg.name),
+                })
+                .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} (now active) with the standard pages: {}. Put main components on Components (in the Mobile / Tablet / Desktop section when specific to one media), screens in titled sections on Mobile / Tablet / Desktop; Design system and Icons are generated. Viewer: http://localhost:{port}",
+                "created project {} (now active) with the standard pages: {}. Put main components on Components (in the Mobile / Tablet / Desktop section when specific to one media), screens in titled sections on Mobile / Tablet / Desktop; Design system and Icons are generated.",
                 p.id,
                 pages.join(", ")
             ))])
@@ -612,7 +622,7 @@ fn projects(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
     }
 }
 
-fn workspace(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
+fn workspace(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if s(a, "action") == Some("set") {
         let path = s(a, "path").ok_or("'path' is required")?;
         store.set_workspace(&botgma_core::store::shellexpand(path))?;
@@ -621,7 +631,7 @@ fn workspace(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
     let ws = store.workspace();
     let list = store.ids();
     Ok(vec![Content::Text(format!(
-        "maquettes folder: {}\n{} maquette(s): {}\ninbox (drop .fig files to import): {}\nfonts: {}\nviewer: http://localhost:{port} (drag a .fig onto it to import)\nmachine state (history, Figma cache, token): {}",
+        "maquettes folder: {}\n{} maquette(s): {}\ninbox (drop .fig files to import): {}\nfonts: {}\nthe Botgma app shows them (drop a .fig on it to import)\nmachine state (history, Figma cache, token): {}",
         ws.display(),
         list.len(),
         list.iter()
@@ -647,9 +657,18 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
                             "{} \"{}\"{} — {}{}",
                             pg.id,
                             pg.name,
-                            pg.kind.as_ref().map(|k| format!(" [{k}]")).unwrap_or_default(),
-                            if pg.generated() { "generated from the maquette data".to_string() } else { format!("{} top-level nodes", pg.children.len()) },
-                            pg.device.map(|(w, h)| format!(", screens {w}×{h}")).unwrap_or_default()
+                            pg.kind
+                                .as_ref()
+                                .map(|k| format!(" [{k}]"))
+                                .unwrap_or_default(),
+                            if pg.generated() {
+                                "generated from the maquette data".to_string()
+                            } else {
+                                format!("{} top-level nodes", pg.children.len())
+                            },
+                            pg.device
+                                .map(|(w, h)| format!(", screens {w}×{h}"))
+                                .unwrap_or_default()
                         )
                     })
                     .collect::<Vec<_>>()
@@ -664,7 +683,9 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let mut page = Page::new(&id, &name);
             page.background = s(a, "background").map(str::to_string);
             if let Some(kind) = s(a, "kind") {
-                let std = botgma_core::store::STANDARD_PAGES.iter().find(|(k, ..)| *k == kind);
+                let std = botgma_core::store::STANDARD_PAGES
+                    .iter()
+                    .find(|(k, ..)| *k == kind);
                 page.kind = Some(kind.to_string());
                 page.device = std.and_then(|s| s.2);
             }
@@ -687,7 +708,11 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         "reorganize" => {
             let changes = botgma_core::rules::reorganize(store, &mut p, true);
-            if changes.is_empty() { "the maquette is already in order".into() } else { changes.join("; ") }
+            if changes.is_empty() {
+                "the maquette is already in order".into()
+            } else {
+                changes.join("; ")
+            }
         }
         "ensure_standard" => {
             let mut changes = p.ensure_standard_pages();
@@ -697,11 +722,18 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 botgma_core::rules::arrange_components(store, &mut p, i);
                 changes.push(format!("moved {moved} component layers from the device pages to the Components page (one section per media)"));
             }
-            if changes.is_empty() { "the standard pages are in place".into() } else { changes.join("; ") }
+            if changes.is_empty() {
+                "the standard pages are in place".into()
+            } else {
+                changes.join("; ")
+            }
         }
         "set_device" => {
             let i = p.page_index(s(a, "page"))?;
-            let w = a.get("w").and_then(Value::as_f64).ok_or("'w' is required")? as f32;
+            let w = a
+                .get("w")
+                .and_then(Value::as_f64)
+                .ok_or("'w' is required")? as f32;
             let h = a.get("h").and_then(Value::as_f64).unwrap_or(900.0) as f32;
             p.pages[i].device = Some((w, h));
             // Re-apply the width to the screens already on the page.
@@ -713,12 +745,16 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     if let Some(Value::Array(screens)) = k.get_mut("children") {
                         botgma_core::rules::prepare_nodes(&p, &page_id, &mut [], &mut warnings)?;
                         for sc in screens.iter_mut() {
-                            if sc.get("type").and_then(Value::as_str) == Some("frame") && sc.get("component").is_none() {
+                            if sc.get("type").and_then(Value::as_str) == Some("frame")
+                                && sc.get("component").is_none()
+                            {
                                 sc["w"] = json!(w);
                             }
                         }
                     }
-                } else if k.get("type").and_then(Value::as_str) == Some("frame") && k.get("component").is_none() {
+                } else if k.get("type").and_then(Value::as_str) == Some("frame")
+                    && k.get("component").is_none()
+                {
                     k["w"] = json!(w);
                 }
             }
@@ -907,7 +943,11 @@ fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if let Some(idx) = ids.first().and_then(|id| p.page_of(id)) {
         if p.pages[idx].kind.as_deref() == Some("components") && adds_components {
             botgma_core::rules::arrange_components(store, &mut p, idx);
-        } else if adds_components && p.pages.iter().any(|pg| pg.kind.as_deref() == Some("components")) {
+        } else if adds_components
+            && p.pages
+                .iter()
+                .any(|pg| pg.kind.as_deref() == Some("components"))
+        {
             warnings.push("main components belong on the Components page, in the section of their media when they are specific to one (components are arranged there in sets with all their variants)".into());
         }
     }
@@ -934,7 +974,9 @@ fn screen_device(p: &Project, id: &str) -> Option<(f32, f32)> {
         return Some(size);
     }
     let parent_node = p.find(&parent)?;
-    (parent_node.get("type").and_then(Value::as_str) == Some("section") && p.parent_of(&parent)? == page.id).then_some(size)
+    (parent_node.get("type").and_then(Value::as_str) == Some("section")
+        && p.parent_of(&parent)? == page.id)
+        .then_some(size)
 }
 
 fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -984,11 +1026,17 @@ fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
         // Screens of device pages keep the page width.
         if obj.contains_key("w") {
             if let Some((w, _)) = device {
-                if obj.get("w").and_then(Value::as_f64).map(|x| (x as f32 - w).abs() > 0.5).unwrap_or(true)
+                if obj
+                    .get("w")
+                    .and_then(Value::as_f64)
+                    .map(|x| (x as f32 - w).abs() > 0.5)
+                    .unwrap_or(true)
                     && model::node_type(obj) == "frame"
                     && !obj.contains_key("component")
                 {
-                    warnings.push(format!("{id}: screens of this page are {w} wide; width kept"));
+                    warnings.push(format!(
+                        "{id}: screens of this page are {w} wide; width kept"
+                    ));
                     obj.insert("w".into(), json!(w));
                 }
             }
@@ -1146,7 +1194,9 @@ fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let (bytes, _, ext) = render::export(store, &p, id, idx, &format, scale)?;
     let path = match s(a, "path") {
         Some(path) => botgma_core::store::shellexpand(path),
-        None => store.exports_dir(&p.id).join(format!("{}.{ext}", id.unwrap_or("page").replace('/', "_"))),
+        None => store
+            .exports_dir(&p.id)
+            .join(format!("{}.{ext}", id.unwrap_or("page").replace('/', "_"))),
     };
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -1154,7 +1204,6 @@ fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
     std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
     Ok(vec![Content::Text(format!("exported {}", path.display()))])
 }
-
 
 fn variables_summary(p: &Project) -> String {
     if p.variables.is_empty() {
@@ -1392,7 +1441,10 @@ fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
             vec![("theme.css", botgma_core::tokens_export::tailwind_v4(&p))]
         }
         "tailwind-v3" | "tw3" => vec![
-            ("tailwind.config.js", botgma_core::tokens_export::tailwind_v3(&p)),
+            (
+                "tailwind.config.js",
+                botgma_core::tokens_export::tailwind_v3(&p),
+            ),
             ("tokens.css", botgma_core::tokens_export::css(&p)),
         ],
         "css" => vec![("tokens.css", botgma_core::tokens_export::css(&p))],
@@ -1500,11 +1552,15 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
         "arrange" => {
             let idx = match s(a, "page") {
                 Some(pg) => p.page_index(Some(pg))?,
-                None => botgma_core::rules::components_page(&p).ok_or("no Components page (pages action=ensure_standard)")?,
+                None => botgma_core::rules::components_page(&p)
+                    .ok_or("no Components page (pages action=ensure_standard)")?,
             };
             let n = botgma_core::rules::arrange_components(store, &mut p, idx);
             store.save(&p)?;
-            Ok(vec![Content::Text(format!("arranged {n} component set(s) on page {}", p.pages[idx].name))])
+            Ok(vec![Content::Text(format!(
+                "arranged {n} component set(s) on page {}",
+                p.pages[idx].name
+            ))])
         }
         "states" => Ok(vec![Content::Text(botgma_core::rules::states_report(&p))]),
         "detach" => {
@@ -1519,8 +1575,10 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
             }
             let mut warnings = vec![];
             let mut expanded =
-                botgma_core::components::expand(&raw, id, &ctx.components, &mut |w| warnings.push(w))
-                    .ok_or("component not found")?;
+                botgma_core::components::expand(&raw, id, &ctx.components, &mut |w| {
+                    warnings.push(w)
+                })
+                .ok_or("component not found")?;
             if let Some(Value::Array(kids)) = expanded.get_mut("children") {
                 for k in kids.iter_mut() {
                     p.assign_ids(k, false);

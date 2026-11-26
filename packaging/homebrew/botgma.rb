@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Homebrew formula that builds Botgma from source: the `botgma` CLI (MCP server, web viewer)
+# Homebrew formula that builds Botgma from source: the `botgma` CLI (MCP server)
 # and Botgma.app (desktop app), signed ad hoc on the Mac that builds it, so Gatekeeper does
 # not block it (no Apple Developer account, no notarisation).
 #

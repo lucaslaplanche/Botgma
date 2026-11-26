@@ -13,7 +13,8 @@ in the Botgma app. Everything stays on your Mac, as plain JSON files you can ver
   **Screens** (Mobile, Tablet, Desktop, or **All** side by side), **Design system**, **Icons**.
 - **Select a layer** with a click (⌘ click inside a component) to see its name; right click
   or two-finger click copies its id or name.
-- **Export or copy the selection** as PNG, PDF or SVG (Export and Copy menus; ⌘C copies a PNG).
+- **Export or copy the selection** as PNG, vector PDF or SVG (Export and Copy menus; ⌘C opens
+  Copy).
 - **Export design tokens** to Tailwind v4 / v3, CSS variables or W3C JSON. Spacing, radius,
   type and shadows follow Tailwind's defaults; only your changes are exported.
 - **Import Figma**: drop a `.fig` file (Figma › Save local copy) or a Figma URL; components,
@@ -39,7 +40,6 @@ in the Botgma app. Everything stays on your Mac, as plain JSON files you can ver
   per maquette, anywhere you like; the app itself can live elsewhere.
 - Keyboard: arrows pan, `+` / `-` zoom, `0` fits, `1` is 100%, `[` / `]` go from frame to
   frame, `G` toggles layout grids, `Esc` clears the selection.
-- Without the app: `botgma serve` opens the same viewer on http://localhost:4747.
 
 ## For Claude
 
@@ -72,9 +72,8 @@ sections). Machine state (undo history, Figma cache, thumbnails) lives in `~/.bo
 
 | Crate | Role |
 | --- | --- |
-| `crates/botgma-core` | Engine: store, layout, SVG/PNG/PDF rendering, rules, Figma import, tokens, viewer page and routes |
-| `crates/botgma-cli` | `botgma` binary: CLI, MCP server, web viewer server |
+| `crates/botgma-core` | Engine: store, layout, SVG/PNG/PDF rendering, rules, Figma import, tokens, the app's viewer page and routes |
+| `crates/botgma-cli` | `botgma` binary: CLI and MCP server |
 | `crates/botgma-app` | Desktop app (Tauri v2): the viewer in a native window, `botgma://` protocol |
 
-`cargo test`, `cargo run -p botgma-app`. Environment: `BOTGMA_WORKSPACE`, `BOTGMA_DATA`,
-`BOTGMA_PORT`. Icons: [Lucide](https://lucide.dev) (ISC); UI font: JetBrains Mono (OFL).
+`cargo test`, `cargo run -p botgma-app`. Environment: `BOTGMA_WORKSPACE`, `BOTGMA_DATA`. Icons: [Lucide](https://lucide.dev) (ISC); UI font: JetBrains Mono (OFL).

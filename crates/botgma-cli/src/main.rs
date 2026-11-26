@@ -1,5 +1,4 @@
 mod mcp;
-mod server;
 mod skills;
 
 use botgma_core::store::{self, Store};
@@ -8,8 +7,7 @@ use botgma_core::{data_dir, fig, figma, render, svg, text, tokens_export};
 const HELP: &str = "Botgma — lightweight local Figma-like mockup tool for AI agents (MCP)
 
 Usage:
-  botgma mcp                 MCP server on stdio (also starts the viewer if the port is free)
-  botgma serve               Viewer only: http://localhost:4747
+  botgma mcp                 MCP server on stdio (the Botgma app shows the maquettes)
   botgma render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.svg>]
   botgma workspace [path]    Show or set the folder holding the maquettes (a future git repo)
   botgma import <file.fig>   Import a Figma .fig file (Figma > File > Save local copy) or a Figma JSON
@@ -19,44 +17,14 @@ Usage:
 
 Environment:
   BOTGMA_WORKSPACE  maquettes folder (default: the one set with `botgma workspace`, else ~/Maquettes)
-  BOTGMA_DATA   machine state: history, Figma cache and token (default ~/.botgma)
-  BOTGMA_PORT   viewer port (default 4747)";
-
-fn port() -> u16 {
-    botgma_core::env_var("PORT")
-        .and_then(|p| p.to_str().and_then(|p| p.parse().ok()))
-        .unwrap_or(4747)
-}
+  BOTGMA_DATA   machine state: history, Figma cache and token (default ~/.botgma)";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let store = Store::open(data_dir());
     text::init(&store.font_dirs());
     match args.first().map(String::as_str) {
-        Some("mcp") => {
-            if let Some(listener) = server::bind(port()) {
-                let s = store.clone();
-                std::thread::spawn(move || server::serve(s, listener));
-            }
-            mcp::run(store, port());
-        }
-        Some("serve") => match server::bind(port()) {
-            Some(listener) => {
-                    eprintln!(
-                    "Botgma viewer: http://localhost:{} (maquettes: {})",
-                    port(),
-                    store.workspace().display()
-                );
-                server::serve(store, listener);
-            }
-            None => {
-                eprintln!(
-                    "port {} is already in use (a viewer is probably already running)",
-                    port()
-                );
-                std::process::exit(1);
-            }
-        },
+        Some("mcp") => mcp::run(store),
         Some("figma-token") => {
             eprintln!(
                 "Paste your Figma personal access token (scope file_content:read), then Enter:"
