@@ -1,14 +1,16 @@
 //! Structure rules of a maquette:
-//! - device pages (Mobile / Tablette / Desktop): every screen has the page's width and at
+//! - device pages (Mobile / Tablet / Desktop): every screen has the page's width and at
 //!   least its height; scenarios are sections laying their screens out in a row;
 //! - new top-level nodes without a position are stacked below the page's content;
-//! - the Components page groups each component's variants in a "set" (Figma-like dashed box);
+//! - all main components live on the Components page, in one section per media (Mobile,
+//!   Tablet, Desktop) when they are specific to one; each component's variants are grouped
+//!   in a "set" (Figma-like dashed box);
 //! - audits: missing component states, repeated structures that should be components,
 //!   raw colors and text sizes that should be variables / text styles.
 
 use crate::model::node_type;
 use crate::render;
-use crate::store::{Project, Store};
+use crate::store::{Project, Store, media_label};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 
@@ -39,7 +41,7 @@ pub fn prepare_nodes(p: &Project, parent: &str, nodes: &mut [Value], warnings: &
     let page = &p.pages[page_idx];
     if page.generated() {
         return Err(format!(
-            "page '{}' is generated from the maquette's data (variables, styles, icons) and cannot be edited; put components on the Composants page and screens on Mobile / Tablette / Desktop",
+            "page '{}' is generated from the maquette's data (variables, styles, icons) and cannot be edited; put components on the Components page and screens on Mobile / Tablet / Desktop",
             page.name
         ));
     }
@@ -51,7 +53,7 @@ pub fn prepare_nodes(p: &Project, parent: &str, nodes: &mut [Value], warnings: &
             .collect();
         if !loose.is_empty() {
             warnings.push(format!(
-                "{} added to '{}' without \"component\": this page holds main components; put screens on Mobile / Tablette / Desktop (pass \"page\")",
+                "{} added to '{}' without \"component\": this page holds main components; put screens on Mobile / Tablet / Desktop (pass \"page\")",
                 loose.join(", "),
                 page.name
             ));
@@ -132,13 +134,70 @@ pub fn has_component(nodes: &[Value]) -> bool {
     nodes.iter().any(contains_component)
 }
 
-/// Group the main components of a Components page into Figma-like sets: one dashed box
-/// per component, its variants in a grid (one column per value of the last variant prop).
-pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> usize {
-    let page = &mut p.pages[page_idx];
+/// A section of a device page that only holds components (Figma files often keep a
+/// "Components" section next to the screens).
+fn is_component_section(v: &Value) -> bool {
+    if v.get("type").and_then(Value::as_str) != Some("section") {
+        return false;
+    }
+    let name = v.get("name").and_then(Value::as_str).unwrap_or("").to_lowercase();
+    let kids = v.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mains = kids.iter().filter(|k| k.get("component").is_some() || k.get("set").is_some()).count();
+    name.contains("component") || name.contains("composant") || (!kids.is_empty() && mains * 2 > kids.len())
+}
+
+/// Move the main components found on device pages (component sections, loose main
+/// components and sets) to the Components page, into the section of their media.
+/// Returns the number of layers moved.
+pub fn consolidate_components(p: &mut Project) -> usize {
+    let Some(target) = p.pages.iter().position(|pg| pg.kind.as_deref() == Some("components")) else {
+        return 0;
+    };
+    let mut moved: Vec<(&'static str, Vec<Value>)> = vec![];
+    for page in p.pages.iter_mut() {
+        let Some(media) = page.kind.as_deref().and_then(media_label) else { continue };
+        let mut taken = vec![];
+        for node in std::mem::take(&mut page.children) {
+            if is_component_section(&node) {
+                taken.extend(node.get("children").and_then(Value::as_array).cloned().unwrap_or_default());
+            } else if node.get("component").is_some() || node.get("set").is_some() {
+                taken.push(node);
+            } else {
+                page.children.push(node);
+            }
+        }
+        if !taken.is_empty() {
+            moved.push((media, taken));
+        }
+    }
+    let count = moved.iter().map(|(_, nodes)| nodes.len()).sum();
+    for (media, nodes) in moved {
+        let page = &p.pages[target];
+        let existing = page.children.iter().position(|c| {
+            c.get("type").and_then(Value::as_str) == Some("section") && c.get("name").and_then(Value::as_str) == Some(media)
+        });
+        let at = match existing {
+            Some(i) => i,
+            None => {
+                let id = p.new_id("n");
+                p.pages[target].children.push(json!({"id": id, "type": "section", "name": media, "children": []}));
+                p.pages[target].children.len() - 1
+            }
+        };
+        if let Some(Value::Array(kids)) = p.pages[target].children[at].get_mut("children") {
+            kids.extend(nodes);
+        }
+    }
+    count
+}
+
+/// Group main components into Figma-like sets: one dashed box per component, its variants
+/// in a grid (one column per value of the last variant prop). Other layers are returned
+/// untouched.
+fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) {
     let mut groups: Vec<(String, Vec<Value>)> = vec![];
     let mut others = vec![];
-    for node in std::mem::take(&mut page.children) {
+    for node in nodes {
         let mut mains = vec![];
         if node.get("set").is_some() {
             for k in node.get("children").and_then(Value::as_array).cloned().unwrap_or_default() {
@@ -193,39 +252,95 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
                 o.remove("y");
             }
         }
-        let id = p.next_id + 1;
-        p.next_id = id;
+        *next_id += 1;
         sets.push(json!({
-            "id": format!("n{id}"), "type": "frame", "name": name, "set": name,
+            "id": format!("n{next_id}"), "type": "frame", "name": name, "set": name,
             "layout": "grid", "columns": columns, "gap": 40, "padding": 40,
             "stroke": {"width": 1.5, "color": "#9747ff", "dash": [6, 4], "align": "inside"},
             "radius": 16, "clip": false, "children": mains,
         }));
     }
-    let count = sets.len();
-    let page = &mut p.pages[page_idx];
-    page.children = others.into_iter().map(|mut o| {
-        // Loose layers keep their place.
-        if o.get("x").is_none() {
-            o["x"] = json!(-600);
+    (sets, others)
+}
+
+/// Arrange the Components page: sets of the shared components stacked on the left, then one
+/// column per media section (its sets flowing in rows inside). Returns the number of sets.
+pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> usize {
+    let mut next_id = p.next_id;
+    let mut count = 0;
+    let mut loose = vec![];
+    let mut sections = vec![];
+    for node in std::mem::take(&mut p.pages[page_idx].children) {
+        if node.get("type").and_then(Value::as_str) == Some("section") {
+            sections.push(node);
+        } else {
+            loose.push(node);
         }
-        o
-    }).collect();
+    }
+    for sec in sections.iter_mut() {
+        let kids = sec.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
+        let (sets, others) = group_sets(kids, &mut next_id);
+        count += sets.len();
+        // Sets flow in rows, wide enough for a few components of that media side by side.
+        let width = match sec.get("name").and_then(Value::as_str) {
+            Some("Mobile") => 1800,
+            Some("Desktop") => 3200,
+            _ => 2400,
+        };
+        let o = sec.as_object_mut().expect("section object");
+        o.insert("layout".into(), json!("row"));
+        o.insert("wrap".into(), json!(true));
+        o.insert("w".into(), json!(width));
+        o.insert("gap".into(), json!(80));
+        o.insert("rowGap".into(), json!(80));
+        o.insert("padding".into(), json!(80));
+        o.insert("align".into(), json!("start"));
+        o.insert("children".into(), Value::Array(sets.into_iter().chain(others).collect()));
+    }
+    // Media sections in the standard order (Mobile, Tablet, Desktop), others after.
+    let order = |s: &Value| {
+        let name = s.get("name").and_then(Value::as_str).unwrap_or("");
+        ["Mobile", "Tablet", "Desktop"].iter().position(|m| *m == name).unwrap_or(usize::MAX)
+    };
+    sections.sort_by_key(order);
+    let (sets, others) = group_sets(loose, &mut next_id);
+    count += sets.len();
+    p.next_id = next_id;
+    let page = &mut p.pages[page_idx];
+    page.children = others
+        .into_iter()
+        .map(|mut o| {
+            // Loose layers keep their place.
+            if o.get("x").is_none() {
+                o["x"] = json!(-600);
+            }
+            o
+        })
+        .collect();
     page.children.extend(sets);
-    // Stack the sets (they need their real sizes).
-    let set_ids: Vec<String> = p.pages[page_idx]
+    page.children.extend(sections);
+    // Stack the shared sets, then line the sections up to their right (real sizes needed).
+    let ids: Vec<String> = p.pages[page_idx]
         .children
         .iter()
-        .filter(|c| c.get("set").is_some())
+        .filter(|c| c.get("set").is_some() || c.get("type").and_then(Value::as_str) == Some("section"))
         .filter_map(|c| c.get("id").and_then(Value::as_str).map(str::to_string))
         .collect();
-    let sizes = render::sizes(store, p, &set_ids);
-    let mut y = 0.0;
+    let sizes = render::sizes(store, p, &ids);
+    let size = |c: &Value| sizes.get(c.get("id").and_then(Value::as_str).unwrap_or("")).copied().unwrap_or((400.0, 200.0));
+    let (mut y, mut x) = (0.0, 0.0f64);
     for c in p.pages[page_idx].children.iter_mut().filter(|c| c.get("set").is_some()) {
-        let id = c.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        let (w, h) = size(c);
         c["x"] = json!(0);
         c["y"] = json!(y);
-        y += sizes.get(&id).map(|s| s.1 as f64).unwrap_or(200.0) + 120.0;
+        y += h as f64 + 120.0;
+        x = x.max(w as f64 + 200.0);
+    }
+    for c in p.pages[page_idx].children.iter_mut().filter(|c| c.get("type").and_then(Value::as_str) == Some("section")) {
+        let (w, _) = size(c);
+        c["x"] = json!(x);
+        c["y"] = json!(0);
+        x += w as f64 + 200.0;
     }
     count
 }
@@ -453,4 +568,45 @@ pub fn audit(p: &Project) -> String {
     }
     out += &format!("\nComponent states:\n{}", states_report(p));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::Page;
+
+    #[test]
+    fn standard_pages_and_components_by_media() {
+        // A Figma-like maquette: French page names prefixed with the maquette name, and a
+        // "Components" section next to the screens of the mobile page.
+        let mut p = Project::new("demo", "Demo");
+        p.pages = vec![
+            Page { kind: Some("mobile".into()), device: Some((390.0, 844.0)), ..Page::new("p1", "Demo · Mobile") },
+            Page { kind: Some("tablet".into()), device: Some((768.0, 1024.0)), ..Page::new("p2", "Demo · Tablette") },
+            Page { kind: Some("icons".into()), ..Page::new("p3", "Icônes") },
+        ];
+        p.pages[0].children = vec![
+            json!({"id": "s1", "type": "section", "name": "Components", "children": [
+                {"id": "b1", "type": "frame", "name": "Button", "component": "Button"},
+            ]}),
+            json!({"id": "s2", "type": "section", "name": "Onboarding", "children": [
+                {"id": "f1", "type": "frame", "name": "Welcome"},
+            ]}),
+            json!({"id": "c2", "type": "frame", "name": "Tab bar", "component": "Tab bar"}),
+        ];
+        p.next_id = 10;
+        let changes = p.ensure_standard_pages();
+        assert!(changes.iter().any(|c| c.contains("\"Demo · Tablette\" to \"Tablet\"")), "{changes:?}");
+        let names: Vec<&str> = p.pages.iter().map(|pg| pg.name.as_str()).collect();
+        for n in ["Mobile", "Tablet", "Icons", "Components", "Design system", "Desktop"] {
+            assert!(names.contains(&n), "{names:?}");
+        }
+        assert_eq!(consolidate_components(&mut p), 2);
+        let mobile = p.pages.iter().find(|pg| pg.name == "Mobile").unwrap();
+        assert_eq!(mobile.children.len(), 1, "only the screens stay");
+        let comps = p.pages.iter().find(|pg| pg.kind.as_deref() == Some("components")).unwrap();
+        let section = &comps.children[0];
+        assert_eq!(section["name"], "Mobile");
+        assert_eq!(section["children"].as_array().unwrap().len(), 2);
+    }
 }

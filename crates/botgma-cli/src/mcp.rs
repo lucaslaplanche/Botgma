@@ -127,7 +127,7 @@ fn tools() -> Value {
         },
         {
             "name": "pages",
-            "description": "Pages. Every maquette has standard pages: Composants (main components, arranged in sets), Design system and Icônes (generated from variables, text styles and icons — read-only), Mobile / Tablette / Desktop (screens; every screen gets the page's width: 390, 768, 1440). Actions: list, create, rename, delete, set_background, set_modes (variable modes for a page), set_device (screen size w×h of a device page), ensure_standard (add missing standard pages).",
+            "description": "Pages. Every maquette has standard pages: Components (all main components, arranged in sets; components specific to one media go in its section: Mobile, Tablet or Desktop), Design system and Icons (generated from variables, text styles and icons — read-only), Mobile / Tablet / Desktop (screens only; every screen gets the page's width: 390, 768, 1440). Actions: list, create, rename, delete, set_background, set_modes (variable modes for a page), set_device (screen size w×h of a device page), ensure_standard (add missing standard pages, give them their English names and move components found on device pages to the Components page).",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "create", "rename", "delete", "set_background", "set_modes", "set_device", "ensure_standard"]},
                 "kind": {"type": "string", "description": "create: page role (components, mobile, tablet, desktop…)"},
@@ -237,7 +237,7 @@ fn tools() -> Value {
         },
         {
             "name": "components",
-            "description": "list main components (variants, props, ids); create = make node `id` a main component `name` (optional `variant` {prop: value} to add it as a variant of that name, optional `props` defaults used inside as \"{prop}\" placeholders); states = missing variant combinations and interaction states (hover, pressed, focus, disabled, error…); arrange = group the Composants page into Figma-like sets (done automatically when mains are added there); detach = turn instance `id` into regular nodes.",
+            "description": "list main components (variants, props, ids); create = make node `id` a main component `name` (optional `variant` {prop: value} to add it as a variant of that name, optional `props` defaults used inside as \"{prop}\" placeholders); states = missing variant combinations and interaction states (hover, pressed, focus, disabled, error…); arrange = group the Components page into Figma-like sets, one column per media section (done automatically when mains are added there); detach = turn instance `id` into regular nodes.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "create", "states", "arrange", "detach"]},
                 "page": page,
@@ -271,7 +271,7 @@ fn tools() -> Value {
         },
         {
             "name": "show",
-            "description": "Make the user's viewer (browser) jump to a project/page and zoom on a node.",
+            "description": "Suggest a project/page/node to the user: their viewer (desktop app or browser) offers a \"Claude suggests …\" shortcut that zooms on it when clicked. The view never moves by itself, so the user is not disturbed.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page, "id": {"type": "string"}
             }}
@@ -292,6 +292,14 @@ fn tools() -> Value {
             "name": "audit",
             "description": "Check a maquette against its own rules: screens without component instances, repeated structures that should become components, raw colors instead of variables, texts without text style, components missing variants or interaction states. Run it after building screens.",
             "inputSchema": {"type": "object", "properties": {"project": project}}
+        },
+        {
+            "name": "skills",
+            "description": "Botgma skills for Claude Code (how to design, build design systems, import Figma and hand off with Botgma). list = the skills shipped with Botgma and their folder; install = copy them into ~/.claude/skills (or `path`) when the user asks for them. They take effect in the next Claude Code session.",
+            "inputSchema": {"type": "object", "properties": {
+                "action": {"type": "string", "enum": ["list", "install"]},
+                "path": {"type": "string", "description": "Install folder (default ~/.claude/skills)"}
+            }}
         },
         {
             "name": "reference",
@@ -445,7 +453,7 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
                 json!({"project": p.id, "page": page_id, "id": id, "bounds": bounds.map(|b| [b.0, b.1, b.2, b.3]), "t": now_ms()}),
             );
             Ok(vec![Content::Text(format!(
-                "viewer moved to {} / {}{} — http://localhost:{port}",
+                "suggested {} / {}{} in the user's viewer (app, or http://localhost:{port})",
                 p.id,
                 p.pages[idx].name,
                 id.map(|i| format!(" / {i}")).unwrap_or_default()
@@ -481,9 +489,27 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
             let p = load_project(store, a)?;
             Ok(vec![Content::Text(botgma_core::rules::audit(&p))])
         }
+        "skills" => skills(a),
         "reference" => Ok(vec![Content::Text(REFERENCE.to_string())]),
         other => Err(format!("unknown tool '{other}'")),
     }
+}
+
+fn skills(a: &Map<String, Value>) -> ToolResult {
+    let dir = crate::skills::dir().ok_or("the Botgma skills folder was not found (set BOTGMA_SKILLS)")?;
+    let text = match s(a, "action").unwrap_or("list") {
+        "list" => {
+            let lines: Vec<String> = crate::skills::list(&dir).into_iter().map(|(n, d)| format!("- {n}: {d}")).collect();
+            format!("Botgma skills in {}:\n{}", dir.display(), lines.join("\n"))
+        }
+        "install" => {
+            let target = s(a, "path").map(botgma_core::store::shellexpand);
+            let lines = crate::skills::install(&dir, target)?;
+            format!("{}\nThey take effect in the next Claude Code session.", lines.join("\n"))
+        }
+        other => return Err(format!("unknown action '{other}'")),
+    };
+    Ok(vec![Content::Text(text)])
 }
 
 fn id_list(a: &Map<String, Value>) -> Result<Vec<String>, String> {
@@ -537,7 +563,7 @@ fn projects(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
                 None => format!("{} \"{}\"", pg.id, pg.name),
             }).collect();
             Ok(vec![Content::Text(format!(
-                "created project {} (now active) with the standard pages: {}. Put main components on Composants, screens in titled sections on Mobile / Tablette / Desktop; Design system and Icônes are generated. Viewer: http://localhost:{port}",
+                "created project {} (now active) with the standard pages: {}. Put main components on Components (in the Mobile / Tablet / Desktop section when specific to one media), screens in titled sections on Mobile / Tablet / Desktop; Design system and Icons are generated. Viewer: http://localhost:{port}",
                 p.id,
                 pages.join(", ")
             ))])
@@ -662,8 +688,14 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             format!("deleted page {} \"{}\"", pg.id, pg.name)
         }
         "ensure_standard" => {
-            let added = p.ensure_standard_pages();
-            if added.is_empty() { "all standard pages exist".into() } else { format!("added pages: {}", added.join(", ")) }
+            let mut changes = p.ensure_standard_pages();
+            let moved = botgma_core::rules::consolidate_components(&mut p);
+            if moved > 0 {
+                let i = p.pages.iter().position(|pg| pg.kind.as_deref() == Some("components")).ok_or("no Components page")?;
+                botgma_core::rules::arrange_components(store, &mut p, i);
+                changes.push(format!("moved {moved} component layers from the device pages to the Components page (one section per media)"));
+            }
+            if changes.is_empty() { "the standard pages are in place".into() } else { changes.join("; ") }
         }
         "set_device" => {
             let i = p.page_index(s(a, "page"))?;
@@ -874,7 +906,7 @@ fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         if p.pages[idx].kind.as_deref() == Some("components") && adds_components {
             botgma_core::rules::arrange_components(store, &mut p, idx);
         } else if adds_components && p.pages.iter().any(|pg| pg.kind.as_deref() == Some("components")) {
-            warnings.push("main components belong on the Composants page (components are arranged there in sets with all their variants)".into());
+            warnings.push("main components belong on the Components page, in the section of their media when they are specific to one (components are arranged there in sets with all their variants)".into());
         }
     }
     store.save(&p)?;
@@ -1511,7 +1543,7 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
         "arrange" => {
             let idx = match s(a, "page") {
                 Some(pg) => p.page_index(Some(pg))?,
-                None => p.pages.iter().position(|pg| pg.kind.as_deref() == Some("components")).ok_or("no Composants page (pages action=ensure_standard)")?,
+                None => p.pages.iter().position(|pg| pg.kind.as_deref() == Some("components")).ok_or("no Components page (pages action=ensure_standard)")?,
             };
             let n = botgma_core::rules::arrange_components(store, &mut p, idx);
             store.save(&p)?;

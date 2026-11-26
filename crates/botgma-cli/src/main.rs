@@ -1,5 +1,6 @@
 mod mcp;
 mod server;
+mod skills;
 
 use botgma_core::store::{self, Store};
 use botgma_core::{data_dir, fig, figma, render, svg, text, tokens_export};

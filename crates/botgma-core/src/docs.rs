@@ -1,5 +1,5 @@
 //! Generated pages: "Design system" (variables per mode, text styles, spacing, radius,
-//! shadows) and "Icônes" (icons used by the maquette and icon components). They are built
+//! shadows) and "Icons" (icons used by the maquette and icon components). They are built
 //! from the maquette's data at render time, so they are always up to date.
 
 use crate::store::Project;
@@ -53,7 +53,7 @@ fn show(v: &Value) -> String {
             let x = n.as_f64().unwrap_or(0.0);
             if x.fract() == 0.0 { format!("{}", x as i64) } else { format!("{x}") }
         }
-        Value::Bool(b) => if *b { "vrai".into() } else { "faux".into() },
+        Value::Bool(b) => if *b { "true".into() } else { "false".into() },
         other => other.to_string(),
     }
 }
@@ -62,10 +62,14 @@ pub fn design_system(p: &Project) -> Vec<Value> {
     let ids = Ids::new();
     let vars = Vars::new(&p.variables);
     let total: usize = p.variables.iter().map(|c| c.vars.len()).sum();
-    let mut sections = vec![json!({"id": ids.next(), "type": "frame", "name": "Titre", "layout": "column", "gap": 6, "children": [
-        text(&ids, "Design system", 36.0, 800, "#111827"),
-        text(&ids, &format!("{} · {} variable(s) dans {} collection(s) · {} style(s) de texte", p.name, total, p.variables.len(), p.styles.text.len()), 14.0, 400, MUTED),
-    ]})];
+    // The canvas label above the page names it: only a summary line here.
+    let mut sections = vec![text(
+        &ids,
+        &format!("{} variable(s) in {} collection(s) · {} text style(s)", total, p.variables.len(), p.styles.text.len()),
+        14.0,
+        400,
+        MUTED,
+    )];
 
     let mut spacing = vec![];
     let mut radius = vec![];
@@ -107,7 +111,7 @@ pub fn design_system(p: &Project) -> Vec<Value> {
                 _ => {}
             }
         }
-        let sub = format!("{} variable(s) · modes : {}", c.vars.len(), c.modes.join(", "));
+        let sub = format!("{} variable(s) · modes: {}", c.vars.len(), c.modes.join(", "));
         sections.push(panel(&ids, &format!("Variables · {}", c.name), &sub, rows));
     }
 
@@ -123,19 +127,19 @@ pub fn design_system(p: &Project) -> Vec<Value> {
             vars.apply(&mut st, &Modes::new());
             let g = |k: &str| st.get(k).map(show);
             let spec = [
-                g("font").unwrap_or_else(|| "police par défaut".into()),
+                g("font").unwrap_or_else(|| "default font".into()),
                 format!("{} / {}", g("size").unwrap_or_else(|| "16".into()), g("lineHeight").unwrap_or_else(|| "auto".into())),
                 g("weight").unwrap_or_else(|| "400".into()),
             ]
             .join(" · ");
-            let sample = json!({"id": ids.next(), "type": "text", "text": "Portez ce vieux whisky au juge blond", "textStyle": name, "w": "fill", "maxLines": 1});
+            let sample = json!({"id": ids.next(), "type": "text", "text": "The quick brown fox jumps over the lazy dog", "textStyle": name, "w": "fill", "maxLines": 1});
             rows.push(row(&ids, vec![
                 cell(&ids, 200.0, vec![text(&ids, name, 13.0, 600, "#111827")]),
                 json!({"id": ids.next(), "type": "frame", "w": "fill", "layout": "row", "clip": false, "children": [sample]}),
                 cell(&ids, 260.0, vec![text(&ids, &spec, 12.0, 400, MUTED)]),
             ]));
         }
-        sections.push(panel(&ids, "Typographie", "Styles de texte (textStyle)", rows));
+        sections.push(panel(&ids, "Typography", "Text styles (textStyle)", rows));
     }
 
     if !spacing.is_empty() {
@@ -146,7 +150,7 @@ pub fn design_system(p: &Project) -> Vec<Value> {
                 row(&ids, vec![cell(&ids, 200.0, vec![text(&ids, &format!("$${n}"), 13.0, 500, "#111827")]), bar])
             })
             .collect();
-        sections.push(panel(&ids, "Espacements", "Variables d'espacement", rows));
+        sections.push(panel(&ids, "Spacing", "Spacing variables", rows));
     }
     if !radius.is_empty() {
         let tiles: Vec<Value> = radius
@@ -159,7 +163,7 @@ pub fn design_system(p: &Project) -> Vec<Value> {
             })
             .collect();
         let grid = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 24, "children": tiles});
-        sections.push(panel(&ids, "Rayons", "Variables de rayon", vec![grid]));
+        sections.push(panel(&ids, "Radius", "Radius variables", vec![grid]));
     }
     if !shadows.is_empty() {
         let tiles: Vec<Value> = shadows
@@ -172,10 +176,10 @@ pub fn design_system(p: &Project) -> Vec<Value> {
             })
             .collect();
         let grid = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 24, "padding": [8, 8, 16, 8], "fill": "#f9fafb", "radius": 12, "children": tiles});
-        sections.push(panel(&ids, "Ombres", "Variables d'ombre", vec![grid]));
+        sections.push(panel(&ids, "Shadows", "Shadow variables", vec![grid]));
     }
     if p.variables.is_empty() && p.styles.text.is_empty() {
-        sections.push(panel(&ids, "Aucune variable pour l'instant", "Les variables (couleurs, espacements, rayons…) et les styles de texte de la maquette apparaîtront ici.", vec![]));
+        sections.push(panel(&ids, "No variables yet", "The maquette's variables (colors, spacing, radius…) and text styles will show up here.", vec![]));
     }
     vec![json!({"id": ids.next(), "type": "frame", "name": "Design system", "x": 0, "y": 0, "w": 1200, "layout": "column", "gap": 40,
                 "align": "stretch", "clip": false, "children": sections})]
@@ -231,10 +235,13 @@ pub fn icons(p: &Project) -> Vec<Value> {
                    {"id": ids.next(), "type": "text", "text": label, "size": 11, "color": MUTED, "w": "fill", "align": "center", "maxLines": 2}
                ]})
     };
-    let mut sections = vec![json!({"id": ids.next(), "type": "frame", "name": "Titre", "layout": "column", "gap": 6, "children": [
-        text(&ids, "Icônes", 36.0, 800, "#111827"),
-        text(&ids, &format!("{} icône(s) Lucide utilisée(s) · {} composant(s) d'icône", used.len(), icon_mains.len()), 14.0, 400, MUTED),
-    ]})];
+    let mut sections = vec![text(
+        &ids,
+        &format!("{} Lucide icon(s) used · {} icon component(s)", used.len(), icon_mains.len()),
+        14.0,
+        400,
+        MUTED,
+    )];
     if !icon_mains.is_empty() {
         let tiles: Vec<Value> = icon_mains
             .iter()
@@ -244,7 +251,7 @@ pub fn icons(p: &Project) -> Vec<Value> {
             })
             .collect();
         let grid = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 12, "children": tiles});
-        sections.push(panel(&ids, "Composants d'icônes", "Composants dont le nom contient « icon »", vec![grid]));
+        sections.push(panel(&ids, "Icon components", "Components whose name contains \"icon\"", vec![grid]));
     }
     if !used.is_empty() {
         let tiles: Vec<Value> = used
@@ -255,11 +262,11 @@ pub fn icons(p: &Project) -> Vec<Value> {
             })
             .collect();
         let grid = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 12, "children": tiles});
-        sections.push(panel(&ids, "Icônes Lucide utilisées", "Bibliothèque intégrée (2 400+ icônes) — {\"icon\": \"nom\"}", vec![grid]));
+        sections.push(panel(&ids, "Lucide icons used", "Built-in library (2,400+ icons) — {\"icon\": \"name\"}", vec![grid]));
     }
     if used.is_empty() && icon_mains.is_empty() {
-        sections.push(panel(&ids, "Aucune icône pour l'instant", "Les icônes utilisées par la maquette et les composants d'icône apparaîtront ici.", vec![]));
+        sections.push(panel(&ids, "No icons yet", "The icons used by the maquette and its icon components will show up here.", vec![]));
     }
-    vec![json!({"id": ids.next(), "type": "frame", "name": "Icônes", "x": 0, "y": 0, "w": 1200, "layout": "column", "gap": 40,
+    vec![json!({"id": ids.next(), "type": "frame", "name": "Icons", "x": 0, "y": 0, "w": 1200, "layout": "column", "gap": 40,
                 "align": "stretch", "clip": false, "children": sections})]
 }

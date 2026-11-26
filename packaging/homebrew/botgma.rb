@@ -25,7 +25,9 @@ class Botgma < Formula
     <<~EOS
       Botgma.app is in #{opt_prefix}. To find it in Applications and Spotlight:
         ln -sfn #{opt_prefix}/Botgma.app /Applications/Botgma.app
-      Then open Botgma and choose Fichier › Connecter Claude.
+      Register the MCP server in Claude Code:
+        claude mcp add --scope user botgma -- #{opt_bin}/botgma mcp
+      then ask Claude to install the Botgma skills.
     EOS
   end
 

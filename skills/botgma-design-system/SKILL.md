@@ -49,7 +49,7 @@ styles {text: {
 
 ## 3. Components
 
-Add mains to the **Composants** page (`add {page: "Composants", nodes: [...]}`): Botgma
+Add mains to the **Components** page (`add {page: "Components", nodes: [...]}`; a component for one media only goes in that media's section of the page): Botgma
 arranges them into Figma-like sets, one column per value of the last variant property. One
 main per variant, sharing the component name; props declared on the main and used as
 `{placeholders}`:
@@ -69,9 +69,9 @@ main per variant, sharing the component name; props declared on the main and use
   that are used. `components {action: "states"}` lists missing combinations and states.
 - Compose bigger components from instances (a Card containing a Button instance); override
   nested layers with paths: `"overrides": {"Action/Label": {"color": "$color.danger"}}`.
-- `components {action: "list"}` to review; render the Composants page and check every variant.
+- `components {action: "list"}` to review; render the Components page and check every variant.
 - The **Design system** page is generated from the variables and text styles (one column per
-  mode) and **Icônes** from the icons: never add nodes there, they refresh themselves.
+  mode) and **Icons** from the icons: never add nodes there, they refresh themselves.
 - Fonts: system fonts work (`"font.sans": "system-ui"` → San Francisco on macOS,
   `ui-monospace`, `ui-rounded`, `ui-serif`); a brand font comes from Google Fonts (`fonts`).
 

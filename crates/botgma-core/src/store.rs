@@ -62,11 +62,11 @@ pub struct Page {
 
 /// Standard pages of a maquette: (kind, name, device size).
 pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
-    ("components", "Composants", None),
+    ("components", "Components", None),
     ("design-system", "Design system", None),
-    ("icons", "Icônes", None),
+    ("icons", "Icons", None),
     ("mobile", "Mobile", Some((390.0, 844.0))),
-    ("tablet", "Tablette", Some((768.0, 1024.0))),
+    ("tablet", "Tablet", Some((768.0, 1024.0))),
     ("desktop", "Desktop", Some((1440.0, 900.0))),
 ];
 
@@ -91,6 +91,40 @@ impl Page {
     pub fn is_device(&self) -> bool {
         self.device.is_some()
     }
+}
+
+/// Media label of a device kind ("mobile" → "Mobile").
+pub fn media_label(kind: &str) -> Option<&'static str> {
+    STANDARD_PAGES
+        .iter()
+        .find(|(k, _, device)| *k == kind && device.is_some())
+        .map(|(_, name, _)| *name)
+}
+
+/// A page name that only states its standard role, possibly in French or prefixed with the
+/// maquette name ("Composants", "Kwitzy · Tablette"): returns that role.
+fn plain_role_name(name: &str, project: &str) -> Option<&'static str> {
+    let n = name.trim();
+    let n = n
+        .strip_prefix(project)
+        .map(|rest| rest.trim_start_matches([' ', '·', '-', '—', '/']).trim())
+        .filter(|rest| !rest.is_empty())
+        .unwrap_or(n)
+        .to_lowercase();
+    const ROLES: &[(&str, &str)] = &[
+        ("components", "components"),
+        ("composants", "components"),
+        ("design system", "design-system"),
+        ("icons", "icons"),
+        ("icônes", "icons"),
+        ("icones", "icons"),
+        ("mobile", "mobile"),
+        ("tablet", "tablet"),
+        ("tablette", "tablet"),
+        ("desktop", "desktop"),
+        ("ordinateur", "desktop"),
+    ];
+    ROLES.iter().find(|(label, _)| *label == n).map(|(_, kind)| *kind)
 }
 
 /// Guess the role of an existing page from its name (imports, v1 maquettes).
@@ -189,8 +223,8 @@ impl Project {
         }
     }
 
-    /// Give roles to pages that look like standard ones and add the missing standard pages.
-    /// Returns the names of the pages added.
+    /// Give roles to pages that look like standard ones, give standard pages their English
+    /// name and add the missing standard pages. Returns the changes made.
     pub fn ensure_standard_pages(&mut self) -> Vec<String> {
         for pg in self.pages.iter_mut().filter(|pg| pg.kind.is_none()) {
             if let Some((kind, device)) = kind_from_name(&pg.name) {
@@ -203,13 +237,21 @@ impl Project {
                 pg.device = pg.device.or(device);
             }
         }
-        // Main components already live next to the screens (e.g. Figma imports).
-        let comps_elsewhere = !self.components().is_empty();
+        // Standard pages named in French or after the maquette get the English name.
         let mut added = vec![];
-        for (kind, name, device) in STANDARD_PAGES {
-            if *kind == "components" && comps_elsewhere {
-                continue;
+        let project = self.name.clone();
+        for pg in self.pages.iter_mut() {
+            let Some(kind) = pg.kind.clone() else { continue };
+            let standard = STANDARD_PAGES.iter().find(|(k, ..)| *k == kind).map(|(_, n, _)| *n);
+            if let Some(standard) = standard
+                && pg.name != standard
+                && plain_role_name(&pg.name, &project) == Some(kind.as_str())
+            {
+                added.push(format!("renamed \"{}\" to \"{standard}\"", pg.name));
+                pg.name = standard.to_string();
             }
+        }
+        for (kind, name, device) in STANDARD_PAGES {
             if !self.pages.iter().any(|pg| pg.kind.as_deref() == Some(*kind)) {
                 let id = self.new_id("p");
                 let page = Page { kind: Some(kind.to_string()), device: *device, ..Page::new(&id, name) };
@@ -218,7 +260,7 @@ impl Project {
                 let mine = order(Some(kind));
                 let at = self.pages.iter().rposition(|pg| order(pg.kind.as_deref()) < mine).map(|i| i + 1).unwrap_or(0);
                 self.pages.insert(at, page);
-                added.push(name.to_string());
+                added.push(format!("added \"{name}\""));
             }
         }
         added
@@ -245,6 +287,11 @@ impl Project {
                 .pages
                 .iter()
                 .find(|p| p.id == k || p.name.eq_ignore_ascii_case(k))
+                // A standard page by its role, in English or French ("Composants", "Icônes").
+                .or_else(|| {
+                    let kind = plain_role_name(k, &self.name)?;
+                    self.pages.iter().find(|p| p.kind.as_deref() == Some(kind))
+                })
                 .ok_or_else(|| format!("page '{k}' not found")),
         }
     }

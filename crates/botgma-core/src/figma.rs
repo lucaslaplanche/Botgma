@@ -2444,6 +2444,13 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         text::reload();
     }
 
+    // Components drawn next to the screens move to the Components page (one section per media).
+    if crate::rules::consolidate_components(&mut project) > 0
+        && let Some(i) = project.pages.iter().position(|pg| pg.kind.as_deref() == Some("components"))
+    {
+        crate::rules::arrange_components(store, &mut project, i);
+    }
+
     store.write(&project)?;
     store.set_active(&project.id, Some("p1"));
     store.set_state(
