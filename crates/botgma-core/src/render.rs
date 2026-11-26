@@ -39,9 +39,24 @@ pub fn page(
     pad: f32,
     with_bg: bool,
 ) -> Rendered {
+    page_view(store, p, page_idx, mode, pad, with_bg).0
+}
+
+/// A page's SVG and its viewer titles (see `frames`), from a single layout pass.
+pub fn page_view(
+    store: &Store,
+    p: &Project,
+    page_idx: usize,
+    mode: Mode,
+    pad: f32,
+    with_bg: bool,
+) -> (Rendered, Vec<Value>) {
     let ctx = ctx(store, p);
-    let root = layout::page_root(p, page_idx, &ctx);
+    let generated = layout::generated_nodes(p, page_idx);
+    let nodes = generated.as_deref().unwrap_or(&p.pages[page_idx].children);
+    let root = layout::page_root_from(p, page_idx, &ctx, nodes);
     let laid = layout::layout_page(&root, &ctx);
+    let frames = frames_of(&laid, nodes, &p.pages[page_idx]);
     let mut e = Emitter::new(&ctx, mode);
     e.emit(&laid, &laid, 0.0, 0.0);
     let (x, y, w, h) = layout::page_bounds(&laid);
@@ -58,11 +73,12 @@ pub fn page(
             .unwrap_or_else(|| CANVAS_BG.to_string())
     });
     let svg = svg::document(&e, vb, 1.0, bg.as_deref());
-    Rendered {
+    let rendered = Rendered {
         svg,
         bounds: vb,
         warnings: finish_warnings(&ctx),
-    }
+    };
+    (rendered, frames)
 }
 
 /// Render one node (and its subtree), cropped to its box.
@@ -150,20 +166,21 @@ pub fn sizes(
 }
 
 /// Titles for the viewer: scenarios (sections), screens, component sets and variants.
-pub fn frames(store: &Store, p: &Project, page_idx: usize) -> Vec<Value> {
-    let ctx = ctx(store, p);
-    let root = layout::page_root(p, page_idx, &ctx);
-    let laid = layout::layout_page(&root, &ctx);
-    let _ = text::take_missing();
-    let page = &p.pages[page_idx];
-    // Generated pages are built at render time (same ids every time).
-    let generated = match page.kind.as_deref() {
-        Some("design-system") => crate::docs::design_system(p),
-        Some("icons") => crate::docs::icons(p),
-        _ => vec![],
-    };
-    let raw: &[Value] = if page.generated() { &generated } else { &page.children };
-    let raw_of = |id: &str| crate::store::find_in(raw, id);
+fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value> {
+    // Raw nodes by id (sets and variants are looked up for every label).
+    fn index<'v>(nodes: &'v [Value], out: &mut std::collections::HashMap<&'v str, &'v Value>) {
+        for n in nodes {
+            if let Some(id) = n.get("id").and_then(Value::as_str) {
+                out.insert(id, n);
+            }
+            if let Some(kids) = n.get("children").and_then(Value::as_array) {
+                index(kids, out);
+            }
+        }
+    }
+    let mut by_id = std::collections::HashMap::new();
+    index(raw, &mut by_id);
+    let raw_of = |id: &str| by_id.get(id).copied();
     let label = |kind: &str, l: &Laid, x: f32, y: f32, name: String| json!({"id": l.n.id, "kind": kind, "name": name, "x": x, "y": y, "w": l.w, "h": l.h});
     let mut out = vec![];
     // Label of a component set and of its variants.

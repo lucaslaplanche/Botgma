@@ -1031,7 +1031,23 @@ fn list_prefix(text: &str, list: Option<&str>) -> String {
 
 /// Build and lay out a whole page. The returned N tree must outlive the Laid tree, so the
 /// caller keeps both.
+/// Layers of a generated page (Design system, Icons), built from the maquette's data at
+/// render time; None for a page with its own layers.
+pub fn generated_nodes(p: &Project, page_idx: usize) -> Option<Vec<Value>> {
+    match p.pages[page_idx].kind.as_deref() {
+        Some("design-system") => Some(crate::docs::design_system(p)),
+        Some("icons") => Some(crate::docs::icons(p)),
+        _ => None,
+    }
+}
+
 pub fn page_root(p: &Project, page_idx: usize, ctx: &Ctx) -> N {
+    let generated = generated_nodes(p, page_idx);
+    page_root_from(p, page_idx, ctx, generated.as_deref().unwrap_or(&p.pages[page_idx].children))
+}
+
+/// Page tree built from `nodes` (the page's layers, or its generated ones).
+pub fn page_root_from(p: &Project, page_idx: usize, ctx: &Ctx, nodes: &[Value]) -> N {
     let page = &p.pages[page_idx];
     let vars = Vars::new(&ctx.variables);
     let modes: Modes = page
@@ -1039,15 +1055,7 @@ pub fn page_root(p: &Project, page_idx: usize, ctx: &Ctx) -> N {
         .iter()
         .map(|(k, v)| (k.to_ascii_lowercase(), v.clone()))
         .collect();
-    // Generated pages are built from the maquette's data at render time.
-    let generated = match page.kind.as_deref() {
-        Some("design-system") => Some(crate::docs::design_system(p)),
-        Some("icons") => Some(crate::docs::icons(p)),
-        _ => None,
-    };
-    let children = generated
-        .as_ref()
-        .unwrap_or(&page.children)
+    let children = nodes
         .iter()
         .filter_map(|c| build_depth(c, ctx, &vars, &modes, 0))
         .collect();

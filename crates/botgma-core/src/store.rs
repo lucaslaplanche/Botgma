@@ -378,6 +378,16 @@ impl Project {
     }
 
     /// Main components grouped by name (variants share a name), plus an entry per id.
+    /// Number of main components (variants count one each), without copying them.
+    pub fn component_count(&self) -> usize {
+        fn count(list: &[Value]) -> usize {
+            list.iter()
+                .map(|v| v.get("component").is_some() as usize + v.get("children").and_then(Value::as_array).map_or(0, |c| count(c)))
+                .sum()
+        }
+        self.pages.iter().map(|p| count(&p.children)).sum()
+    }
+
     pub fn components(&self) -> BTreeMap<String, Vec<Value>> {
         fn walk(list: &[Value], out: &mut BTreeMap<String, Vec<Value>>) {
             for v in list {
@@ -548,7 +558,7 @@ fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
-fn mtime(path: &Path) -> u128 {
+pub(crate) fn mtime(path: &Path) -> u128 {
     fs::metadata(path)
         .and_then(|m| m.modified())
         .ok()
@@ -567,9 +577,6 @@ impl Store {
     /// `root`: machine state. The workspace comes from BOTGMA_WORKSPACE, then
     /// <root>/config.json, then a default.
     pub fn open(root: PathBuf) -> Store {
-        for d in ["history", "trash", "figma-cache", "thumbs"] {
-            let _ = fs::create_dir_all(root.join(d));
-        }
         let configured = crate::env_var("WORKSPACE")
             .map(PathBuf::from)
             .or_else(|| {
@@ -585,18 +592,12 @@ impl Store {
                 shellexpand("~/Maquettes")
             }
         });
-        let store = Store {
-            root,
-            workspace: Arc::new(RwLock::new(workspace)),
-            cache: Arc::new(Mutex::new(HashMap::new())),
-        };
-        store.prepare_workspace();
+        let store = Store::open_at(root, workspace);
         store.migrate_legacy();
         store
     }
 
     /// Explicit machine dir and workspace (tests, tools).
-    #[allow(dead_code)]
     pub fn open_at(root: PathBuf, workspace: PathBuf) -> Store {
         for d in ["history", "trash", "figma-cache", "thumbs"] {
             let _ = fs::create_dir_all(root.join(d));
@@ -614,7 +615,6 @@ impl Store {
         self.workspace.read().unwrap().clone()
     }
 
-    /// Switch to another workspace folder (created if needed) and remember it.
     /// Machine settings (<root>/config.json): workspace, sync…
     pub fn config(&self) -> Map<String, Value> {
         fs::read(self.root.join("config.json"))
@@ -630,6 +630,7 @@ impl Store {
         write_atomic(&self.root.join("config.json"), &pretty(&Value::Object(cfg))?)
     }
 
+    /// Switch to another workspace folder (created if needed) and remember it.
     pub fn set_workspace(&self, path: &Path) -> Result<(), String> {
         fs::create_dir_all(path).map_err(|e| format!("cannot create {}: {e}", path.display()))?;
         let path = path.canonicalize().map_err(|e| e.to_string())?;

@@ -21,7 +21,6 @@
     --label-strong: #1f2937;
     --focus: #2563eb;
     --accent: #6d28d9;
-    --ink: #181611;
     --ok: #15803d;
     --bad: #b91c1c;
   }
@@ -70,7 +69,8 @@
     cursor: pointer;
   }
   .label:hover { color: var(--focus); }
-  .label.section { font-weight: 600; color: var(--label-strong); padding-bottom: 6px; }
+  /* Above the titles of the screens it holds. */
+  .label.section { font-weight: 600; color: var(--label-strong); padding-bottom: 24px; }
   .label.set { font-weight: 600; color: var(--accent); padding-bottom: 6px; }
   .label.variant { font-size: 10px; color: var(--accent); }
   .label.small, .label.hidden { display: none; }
@@ -78,10 +78,11 @@
   /* In the desktop app the top strip is the window's title bar (drag to move). */
   #bar { position: fixed; top: 0; left: 0; right: 0; height: 54px; display: none; z-index: 4; }
   body.app #bar { display: block; }
-  #top { position: fixed; top: 10px; left: 12px; display: flex; align-items: center; gap: 12px; z-index: 5; max-width: calc(100vw - 140px); }
+  #top { position: fixed; top: 10px; left: 12px; display: flex; align-items: center; gap: 8px; z-index: 5; max-width: calc(100vw - 140px); }
   body.app #top { left: 96px; max-width: calc(100vw - 220px); }
-  #brand { display: flex; align-items: center; height: 34px; color: var(--wordmark, var(--ink)); flex: none; }
-  #brand svg { height: 30px; width: auto; display: block; }
+  /* The logo's B, as tall as the content of a chip and spaced like the chips. */
+  #brand { display: flex; align-items: center; justify-content: center; height: 34px; flex: none; }
+  #brand svg { height: 24px; width: auto; display: block; }
   #nav { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .chip {
     display: flex;
@@ -126,7 +127,7 @@
   #views button[aria-pressed="true"] { color: var(--chip-fg); background: rgba(127, 127, 127, 0.18); font-weight: 600; }
   #empty {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
-    color: #374151; font-size: 13px; text-align: center; padding: 16px; pointer-events: none;
+    color: var(--label); font-size: 13px; text-align: center; padding: 16px; pointer-events: none;
   }
   #picker-btn { font-weight: 600; max-width: 26vw; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -203,7 +204,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
-<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: arrow keys pan, + and − zoom, 0 fits everything">
+<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next">
   <div id="layer"></div>
   <div id="labels" aria-hidden="true"></div>
 </div>
@@ -211,8 +212,7 @@
 <div id="bar" data-tauri-drag-region></div>
 <div id="top">
   <div id="brand">
-    <!-- Wordmark: the logo's B, then "otgma" drawn in the same geometric, rounded style. -->
-    <svg viewBox="-3 -3 390 140" role="img" aria-label="Botgma">
+    <svg viewBox="-3 -3 85.6 106" role="img" aria-label="Botgma">
       <g stroke="#181611" stroke-width="5" stroke-linejoin="round">
         <path fill="#FFB86A" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
         <path fill="#E9D5FF" d="M0 33.2 H28 V66.8 H0 Z"/>
@@ -220,20 +220,11 @@
         <path fill="#BFDBFE" d="M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z"/>
         <path fill="#FBCFE8" d="M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z"/>
       </g>
-      <g fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="115" cy="75" r="18"/>
-        <path d="M162 40 V84 Q162 100 178 100 M150 58 H176"/>
-        <circle cx="215" cy="75" r="18"/>
-        <path d="M233 57 V106 Q233 126 213 126 Q201 126 195 120"/>
-        <path d="M254 100 V57 M254 76 Q254 57 270 57 Q286 57 286 76 V100 M286 76 Q286 57 302 57 Q318 57 318 76 V100"/>
-        <circle cx="357" cy="75" r="18"/>
-        <path d="M375 57 V100"/>
-      </g>
     </svg>
   </div>
   <nav id="nav" aria-label="Mockup">
     <div class="chip" id="nav-mockup">
-      <span id="live" aria-hidden="true" title="Live updates"></span>
+      <span id="live" aria-hidden="true" title="Live updates"></span><span class="sr" id="live-text">Live updates off</span>
       <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     </div>
     <div class="chip" id="views" role="group" aria-label="View" hidden></div>
@@ -244,12 +235,12 @@
 </div>
 <div id="actions" class="chip float">
   <div id="export">
-    <button id="export-btn" class="with-chev" aria-haspopup="true" aria-expanded="false" aria-controls="export-menu">Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
-    <div id="export-menu" aria-label="Export variables">
-      <button data-format="json">Variables JSON <small>W3C</small></button>
-      <button data-format="tailwind">Tailwind v4 <small>theme.css</small></button>
-      <button data-format="tailwind-v3">Tailwind v3 <small>config.js</small></button>
-      <button data-format="css">CSS variables <small>tokens.css</small></button>
+    <button id="export-btn" class="with-chev" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <div id="export-menu" role="menu" aria-label="Export variables">
+      <button role="menuitem" data-format="json">Variables JSON <small>W3C</small></button>
+      <button role="menuitem" data-format="tailwind">Tailwind v4 <small>theme.css</small></button>
+      <button role="menuitem" data-format="tailwind-v3">Tailwind v3 <small>config.js</small></button>
+      <button role="menuitem" data-format="css">CSS variables <small>tokens.css</small></button>
     </div>
   </div>
 </div>
@@ -268,9 +259,9 @@
 </div>
 <div id="drop" aria-hidden="true">Drop a .fig file to import it</div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="claude" class="chip float" role="status" aria-live="polite">
+<div id="claude" class="chip float">
   <span class="dot" aria-hidden="true"></span>
-  <span id="claude-text"></span>
+  <span id="claude-text" role="status" aria-live="polite"></span>
   <button id="claude-go">Show</button>
   <button id="claude-close" aria-label="Dismiss">×</button>
 </div>
@@ -278,7 +269,7 @@
   <button id="grids" aria-pressed="false" aria-label="Layout grids" title="Layout grids (G)">#</button>
   <span class="sep" aria-hidden="true"></span>
   <button id="zoomOut" aria-label="Zoom out">−</button>
-  <button id="zoomLabel" aria-label="Fit everything" title="Fit all (0) · 100% (1)">100%</button>
+  <button id="zoomLabel" title="Fit all (0) · 100% (1)"><span class="sr">Fit everything, zoom </span><span id="zoomValue">100%</span></button>
   <button id="zoomIn" aria-label="Zoom in">+</button>
 </div>
 <script>
@@ -513,7 +504,7 @@
     const tx = (committed.x - cam.x) * cam.z;
     const ty = (committed.y - cam.y) * cam.z;
     layer.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
-    $("zoomLabel").textContent = Math.round(cam.z * 100) + "%";
+    $("zoomValue").textContent = Math.round(cam.z * 100) + "%";
     placeLabels();
     clearTimeout(commitTimer);
     commitTimer = setTimeout(commit, 120);
@@ -581,23 +572,28 @@
     history.replaceState(null, "", "#" + parts.map(encodeURIComponent).join("/"));
   }
 
+  let loadSeq = 0;
   async function loadPage({ keepCamera } = {}) {
+    const seq = ++loadSeq;
     const empty = $("empty");
     empty.style.display = projects.length ? "none" : "flex";
     empty.innerHTML = "No mockup yet.<br>Ask Claude to create one, or drop a .fig file here.";
     if (!current.project) { layer.innerHTML = ""; labelsEl.innerHTML = ""; data = null; svgEl = null; fillNav(); return; }
     const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "");
     const r = await fetch(url);
-    if (!r.ok) return;
+    if (!r.ok || seq !== loadSeq) return;
+    const next = await r.json();
+    // A slower, older answer must not replace a newer page.
+    if (seq !== loadSeq) return;
     const first = !data || data.project !== current.project || data.page !== current.page;
-    data = await r.json();
+    data = next;
     current.page = data.page;
     document.body.style.background = data.background;
     stage.style.setProperty("--canvas", data.background);
     const dark = isDark(data.background);
     document.documentElement.style.setProperty("--label", dark ? "#d4d4d8" : "#4b5563");
     document.documentElement.style.setProperty("--label-strong", dark ? "#f4f4f5" : "#1f2937");
-    document.documentElement.style.setProperty("--wordmark", dark ? "#fcfaf6" : "#181611");
+    document.documentElement.style.setProperty("--accent", dark ? "#c4b5fd" : "#6d28d9");
     layer.innerHTML = data.svg;
     svgEl = layer.querySelector("svg");
     labelsEl.innerHTML = "";
@@ -712,6 +708,8 @@
     if (e.target.closest && e.target.closest("#export-menu") && e.key !== "Escape") return;
     if (e.target.closest && e.target.closest("#picker") && e.key !== "Escape") return;
     if (e.target.closest && e.target.closest("button") && (e.key === "Enter" || e.key === " ")) return;
+    // One-key shortcuts only act from the canvas (or nothing focused), never from a control.
+    if (e.key !== "Escape" && e.target !== stage && e.target !== document.body) return;
     const { w, h } = viewSize();
     const step = 80 / cam.z;
     switch (e.key) {
@@ -726,10 +724,23 @@
       case "ArrowRight": cam.x += step; apply(); break;
       case "ArrowUp": cam.y -= step; apply(); break;
       case "ArrowDown": cam.y += step; apply(); break;
+      case "]": case "[": nextFrame(e.key === "]" ? 1 : -1); break;
       default: return;
     }
     e.preventDefault();
   });
+
+  // Keyboard alternative to clicking the frame titles: go from one frame to the next.
+  let frameIndex = -1;
+  function nextFrame(step) {
+    if (!data) return;
+    const visible = data.frames.filter((f, i) => f.kind !== "variant" && !labelsEl.children[i].classList.contains("hidden"));
+    if (!visible.length) return;
+    frameIndex = (frameIndex + step + visible.length) % visible.length;
+    const f = visible[frameIndex];
+    fit([f.x, f.y, f.w, f.h]);
+    toast(`${f.name || f.id} (${frameIndex + 1}/${visible.length})`, 2500);
+  }
 
   function toggleGrids(force) {
     const on = typeof force === "boolean" ? force : !document.body.classList.contains("show-grids");
@@ -876,6 +887,7 @@
     else if (m.contains(document.activeElement)) $("export-btn").focus();
   }
   $("export-btn").onclick = () => openExport();
+  $("export").addEventListener("focusout", (e) => { if (!$("export").contains(e.relatedTarget)) openExport(false); });
   for (const b of document.querySelectorAll("#export-menu button")) {
     b.onclick = () => {
       if (!current.project) return;
@@ -954,8 +966,8 @@
 
   function connect() {
     transport.listen({
-      open: () => $("live").classList.add("on"),
-      error: () => $("live").classList.remove("on"),
+      open: () => { $("live").classList.add("on"); $("live-text").textContent = "Live updates on"; },
+      error: () => { $("live").classList.remove("on"); $("live-text").textContent = "Live updates off"; },
       change: onChange,
       show: (d) => notifyClaude(`Claude suggests ${describe(d.project, d.page)}`, d),
       importing: (d) => toast(`Importing ${d.name}…`, 0),
@@ -988,7 +1000,8 @@
 
   (async () => {
     const state = await loadProjects();
-    const [hp, hpg, hgroup] = location.hash.slice(1).split("/").map(decodeURIComponent);
+    const decode = (part) => { try { return decodeURIComponent(part); } catch { return ""; } };
+    const [hp, hpg, hgroup] = location.hash.slice(1).split("/").map(decode);
     const project = projects.find((p) => p.id === hp) ? hp : state.project && projects.find((p) => p.id === state.project) ? state.project : projects[0] && projects[0].id;
     const wanted = project === hp ? hpg : project === state.project ? state.page : null;
     const known = projects.find((p) => p.id === project);

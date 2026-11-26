@@ -174,43 +174,84 @@ fn message(lines: &[String]) -> (String, String) {
     (subject, body)
 }
 
-/// Commit the maquettes folder's changes and send them to the remote. Returns a summary.
-pub fn commit_and_push(store: &Store, lines: &[String]) -> Result<String, String> {
+/// Result of a sync: what happened, or what failed (`committed`: the commit was made, only the
+/// push failed — the actions must not be committed again).
+pub struct Failure {
+    pub committed: bool,
+    pub message: String,
+}
+
+fn fail(committed: bool) -> impl Fn(String) -> Failure {
+    move |message| Failure { committed, message }
+}
+
+/// Commit the maquettes folder's changes and send them to the remote (commits left unpushed
+/// by an earlier failure go too). Returns a summary.
+pub fn commit_and_push(store: &Store, lines: &[String]) -> Result<String, Failure> {
     let ws = store.workspace();
-    let r = repo(&ws).ok_or("the maquettes folder is not in a git repository")?;
+    let r = repo(&ws)
+        .ok_or_else(|| fail(false)("the maquettes folder is not in a git repository".into()))?;
     let ws_arg = ws.to_string_lossy().into_owned();
     // The inbox holds .fig files waiting to be imported: never committed.
     let exclude = format!(":(exclude){}", ws.join("inbox").to_string_lossy());
-    let changes = git(&r.root, &["status", "--porcelain", "--", &ws_arg, &exclude])?;
-    if changes.is_empty() {
+    let changes =
+        git(&r.root, &["status", "--porcelain", "--", &ws_arg, &exclude]).map_err(fail(false))?;
+    let target = r.target();
+    let mut subject = String::new();
+    if !changes.is_empty() {
+        if r.branch.as_deref() != Some(target.as_str()) {
+            // Botgma's own branch (uncommitted changes follow the switch).
+            if git(&r.root, &["switch", &target]).is_err() {
+                git(&r.root, &["switch", "-c", &target]).map_err(fail(false))?;
+            }
+        }
+        git(&r.root, &["add", "-A", "--", &ws_arg, &exclude]).map_err(fail(false))?;
+        let (s, body) = message(lines);
+        git(
+            &r.root,
+            &["commit", "-m", &s, "-m", &body, "--", &ws_arg, &exclude],
+        )
+        .map_err(fail(false))?;
+        subject = s;
+    } else if r.branch.as_deref() != Some(target.as_str()) {
         return Ok("nothing to commit".into());
     }
-    let target = r.target();
-    if r.branch.as_deref() != Some(target.as_str()) {
-        // Botgma's own branch (uncommitted changes follow the switch).
-        if git(&r.root, &["switch", &target]).is_err() {
-            git(&r.root, &["switch", "-c", &target])?;
-        }
-    }
-    git(&r.root, &["add", "-A", "--", &ws_arg, &exclude])?;
-    let (subject, body) = message(lines);
-    git(
-        &r.root,
-        &[
-            "commit", "-m", &subject, "-m", &body, "--", &ws_arg, &exclude,
-        ],
-    )?;
-    let sent = if r.upstream.is_some() && r.branch.as_deref() == Some(target.as_str()) {
-        git(&r.root, &["push"]).map(|_| true)
-    } else if r.has_remote {
-        git(&r.root, &["push", "-u", "origin", &target]).map(|_| true)
-    } else {
-        Ok(false)
+    let Some(remote) = git(&r.root, &["remote"])
+        .ok()
+        .and_then(|r| r.lines().next().map(str::to_string))
+    else {
+        return Ok(if subject.is_empty() {
+            "nothing to commit".into()
+        } else {
+            format!("committed on {target} (no remote): {subject}")
+        });
     };
-    match sent {
-        Ok(true) => Ok(format!("committed and pushed to {target}: {subject}")),
-        Ok(false) => Ok(format!("committed on {target} (no remote): {subject}")),
-        Err(e) => Err(format!("committed on {target}, but the push failed: {e}")),
+    let upstream = git(
+        &r.root,
+        &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+    )
+    .ok();
+    let ahead = match &upstream {
+        Some(_) => git(&r.root, &["rev-list", "--count", "@{u}..HEAD"])
+            .ok()
+            .and_then(|n| n.parse::<u32>().ok())
+            .unwrap_or(0),
+        None => 1,
+    };
+    if ahead == 0 {
+        return Ok("nothing to commit".into());
+    }
+    let pushed = match upstream {
+        Some(_) => git(&r.root, &["push"]),
+        None => git(&r.root, &["push", "-u", &remote, &target]),
+    };
+    let committed = !subject.is_empty();
+    match pushed {
+        Ok(_) if committed => Ok(format!("committed and pushed to {target}: {subject}")),
+        Ok(_) => Ok(format!("pushed {ahead} pending commit(s) to {target}")),
+        Err(e) => Err(fail(committed)(format!(
+            "committed on {target}, but the push failed: {e}"
+        ))),
     }
 }
 
@@ -236,15 +277,19 @@ pub fn run_once(store: &Store, now: bool) {
         .map(str::to_string)
         .collect();
     let result = commit_and_push(store, &lines);
-    if result.is_err() {
-        // Retried with the next actions.
+    if let Err(Failure {
+        committed: false, ..
+    }) = &result
+    {
+        // Nothing was committed: these actions go with the next sync. (A failed push is
+        // retried at the next sync without committing them again.)
         let previous = std::fs::read_to_string(&path).unwrap_or_default();
         let _ = std::fs::write(&path, lines.join("\n") + "\n" + &previous);
     }
     let _ = std::fs::remove_file(&claimed);
     let (ok, text) = match result {
         Ok(t) => (true, t),
-        Err(e) => (false, e),
+        Err(e) => (false, e.message),
     };
     let _ = std::fs::write(
         store.root.join("sync-status.json"),

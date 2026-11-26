@@ -43,10 +43,11 @@ viewer state, thumbnails, trash.
 
 ### Pages of a maquette
 
-Every new maquette starts with six pages. `pages` action=ensure_standard brings older ones
-(and Figma imports, which do it themselves) in line: it adds the missing pages, gives the
-standard pages their English names and moves the components found on device pages to
-Components.
+Every new maquette starts with six pages. `pages` action=reorganize brings older ones (and
+Figma imports, which do it themselves) in line without deleting anything: it adds the missing
+pages, gives the standard pages their English names, moves every main component to Components
+(a main drawn inside a screen leaves an instance in its place; Figma component sets become
+sets), turns the row titles of device pages into scenario sections and arranges the sets.
 
 | Page | Content |
 | --- | --- |
@@ -120,6 +121,16 @@ would be blocked by Gatekeeper. Hence the Homebrew formula
 [`packaging/homebrew/botgma.rb`](packaging/homebrew/botgma.rb), which builds from source
 (`brew install --HEAD botgma` once it is in a tap).
 
+Installers for macOS (.app, .dmg) and Linux (.deb, .AppImage) come from the Tauri bundler:
+`scripts/build-installers.sh` (needs `cargo install tauri-cli --version "^2" --locked`), which
+the GitHub workflow [`.github/workflows/desktop-app.yml`](.github/workflows/desktop-app.yml)
+runs on pull requests, on `main` and on version tags (the installers are attached to the
+release of a `v*` tag; otherwise download them from the run's artifacts). A downloaded macOS
+app is quarantined (ad hoc signature only): allow it once with right click › Open, or
+`xattr -dr com.apple.quarantine /Applications/Botgma.app`. The app can live anywhere: the
+mockups folder is a setting (File › Change Mockups Folder…), the CLI and the skills ship
+inside the app.
+
 Development run:
 
 ```sh
@@ -137,6 +148,7 @@ cargo run -p botgma-app
 | `botgma-design-system` | Variables & modes, text styles, components with variants, Tailwind export |
 | `botgma-figma` | Importing from Figma (.fig preferred) and tidying the result |
 | `botgma-handoff` | From Botgma to code with Tailwind |
+| `botgma-reorganize` | Putting a maquette in order (`pages` action=reorganize) without deleting anything |
 
 ## Figma feature coverage (design)
 

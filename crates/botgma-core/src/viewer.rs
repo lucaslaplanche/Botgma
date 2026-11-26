@@ -9,7 +9,7 @@ use crate::text;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 
 pub const VIEWER_HTML: &str = include_str!("viewer.html");
 
@@ -177,7 +177,7 @@ fn projects(store: &Store) -> Response {
                 "id": p.id, "name": p.name, "updated": mtime,
                 "pages": p.pages.iter().map(|pg| json!({"id": pg.id, "name": pg.name, "kind": pg.kind, "device": pg.device, "empty": !pg.generated() && pg.children.is_empty()})).collect::<Vec<_>>(),
                 "variables": p.variables.iter().map(|c| c.vars.len()).sum::<usize>(),
-                "components": p.components().values().map(|v| v.len()).sum::<usize>() / 2,
+                "components": p.component_count(),
             })
         })
         .collect();
@@ -189,15 +189,15 @@ fn projects(store: &Store) -> Response {
 fn page(store: &Store, project: &str, page: Option<&str>) -> Response {
     let res = (|| -> Result<Value, String> {
         refresh_fonts(store);
-        let p = store.load(project)?;
+        let p = store.load_shared(project)?;
         let idx = p.page_index(page)?;
-        let r = render::page(store, &p, idx, Mode::Web, 0.0, false);
+        let (r, frames) = render::page_view(store, &p, idx, Mode::Web, 0.0, false);
         Ok(json!({
             "project": p.id,
             "page": p.pages[idx].id,
             "svg": r.svg,
             "bounds": [r.bounds.0, r.bounds.1, r.bounds.2, r.bounds.3],
-            "frames": render::frames(store, &p, idx),
+            "frames": frames,
             "background": p.pages[idx].background.clone().unwrap_or_else(|| render::CANVAS_BG.to_string()),
             "empty": !p.pages[idx].generated() && p.pages[idx].children.is_empty(),
             "name": p.pages[idx].name,
@@ -271,13 +271,11 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
         let r = render::page(store, &p, idx, Mode::Raster, 40.0, true);
         let scale = (480.0 / r.bounds.2.max(r.bounds.3 * 1.6).max(1.0)).min(1.0);
         let png = render::png(store, &r.svg, scale)?;
-        // Drop older thumbnails of this maquette.
+        // Drop older thumbnails of this page ("kwitzy-p1-" is not a prefix of "kwitzy-v2-…").
+        let prefix = format!("{id}-{}-", safe_name(&page).unwrap_or(""));
         if let Ok(rd) = std::fs::read_dir(store.root.join("thumbs")) {
             for e in rd.flatten() {
-                if e.file_name()
-                    .to_string_lossy()
-                    .starts_with(&format!("{id}-"))
-                {
+                if e.file_name().to_string_lossy().starts_with(&prefix) {
                     let _ = std::fs::remove_file(e.path());
                 }
             }
@@ -304,7 +302,6 @@ fn import(store: &Store, filename: Option<&str>, body: &[u8]) -> Response {
         let report = import_file(store, &file);
         let _ = std::fs::remove_file(&file);
         let r = report?;
-        crate::sync::record(store, &format!("import {name} · {}", r.project));
         Ok(json!({"project": r.project, "report": crate::figma::report_text(&r)}))
     })();
     match res {
@@ -326,7 +323,13 @@ pub fn import_file(store: &Store, file: &Path) -> Result<crate::figma::Report, S
         detach: false,
         from_file: Some(file.to_path_buf()),
     };
-    crate::figma::import(store, "local", &opts)
+    let report = crate::figma::import(store, "local", &opts)?;
+    let file_name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    crate::sync::record(store, &format!("import {file_name} · {}", report.project));
+    Ok(report)
 }
 
 /// One pass over <workspace>/inbox: files are imported, then moved to inbox/imported
@@ -365,16 +368,6 @@ pub fn import_inbox(store: &Store) {
         let done = inbox.join("imported");
         let _ = std::fs::create_dir_all(&done);
         let result = import_file(store, &claimed);
-        if let Ok(r) = &result {
-            crate::sync::record(
-                store,
-                &format!(
-                    "import {} · {}",
-                    path.file_name().unwrap().to_string_lossy(),
-                    r.project
-                ),
-            );
-        }
         let target = match &result {
             Ok(r) => done.join(format!(
                 "{}-{}",
@@ -456,20 +449,11 @@ fn mime(f: &str) -> &'static str {
     }
 }
 
-fn mtime(path: &Path) -> u128 {
-    std::fs::metadata(path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_nanos())
-        .unwrap_or(0)
-}
-
 /// Reload the font database when fonts were installed by another process.
 fn refresh_fonts(store: &Store) {
     use std::sync::Mutex;
     static LAST: Mutex<u128> = Mutex::new(0);
-    let m = mtime(&store.fonts_dir());
+    let m = crate::store::mtime(&store.fonts_dir());
     let mut last = LAST.lock().unwrap();
     if *last != 0 && *last != m {
         text::reload();
@@ -494,7 +478,7 @@ impl Changes {
     pub fn new(store: &Store) -> Changes {
         Changes {
             snapshot: store.ids().into_iter().collect(),
-            shown: show_t(store),
+            shown: show_t(&store.state()),
         }
     }
 
@@ -531,7 +515,7 @@ impl Changes {
             }
             self.snapshot = now;
         }
-        let t = show_t(store);
+        let t = show_t(&state);
         if t != self.shown {
             self.shown = t;
             if let Some(show) = state.get("show") {
@@ -545,9 +529,8 @@ impl Changes {
     }
 }
 
-fn show_t(store: &Store) -> u64 {
-    store
-        .state()
+fn show_t(state: &serde_json::Map<String, Value>) -> u64 {
+    state
         .get("show")
         .and_then(|s| s.get("t"))
         .and_then(Value::as_u64)
@@ -562,14 +545,17 @@ fn query_param(query: &str, key: &str) -> Option<String> {
     })
 }
 
-pub fn percent_decode(s: &str) -> String {
+fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = vec![];
     let mut i = 0;
     while i < bytes.len() {
+        // Decoded on bytes: "%" may be followed by a multi-byte character.
         if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let Ok(b) = u8::from_str_radix(&s[i + 1..i + 3], 16)
+            && let Some(b) = bytes
+                .get(i + 1..i + 3)
+                .and_then(|h| std::str::from_utf8(h).ok())
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
         {
             out.push(b);
             i += 3;

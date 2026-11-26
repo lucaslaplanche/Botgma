@@ -25,7 +25,19 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("botgma", move |_ctx, request, responder| {
             // Renders can take a while: answer off the main thread.
             let store = protocol_store.clone();
-            std::thread::spawn(move || responder.respond(respond(&store, request)));
+            std::thread::spawn(move || {
+                // A panic must not leave the page waiting for an answer.
+                let response = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    respond(&store, request)
+                }))
+                .unwrap_or_else(|_| {
+                    Response::builder()
+                        .status(500)
+                        .body(vec![])
+                        .expect("empty response")
+                });
+                responder.respond(response)
+            });
         })
         .invoke_handler(tauri::generate_handler![
             import_file,
@@ -117,10 +129,6 @@ fn watch(app: AppHandle) {
 
 fn import(store: &Store, path: &Path) -> Result<Value, String> {
     let r = viewer::import_file(store, path)?;
-    botgma_core::sync::record(
-        store,
-        &format!("import {} · {}", file_name(path), r.project),
-    );
     Ok(json!({"project": r.project, "report": figma::report_text(&r)}))
 }
 
