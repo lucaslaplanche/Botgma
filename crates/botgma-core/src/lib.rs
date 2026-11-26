@@ -13,6 +13,8 @@ pub mod render;
 pub mod rules;
 pub mod store;
 pub mod svg;
+pub mod sync;
+pub mod tailwind;
 pub mod text;
 pub mod tokens_export;
 pub mod vars;

@@ -33,8 +33,9 @@ impl<'a> Vars<'a> {
         Vars { cols, index }
     }
 
+    /// Defined in the maquette, or one of Tailwind's default values (`$space.4`).
     pub fn exists(&self, name: &str) -> bool {
-        self.lookup(name).is_some()
+        self.lookup(name).is_some() || crate::tailwind::default(name).is_some()
     }
 
     fn lookup(&self, name: &str) -> Option<(&'a Collection, &'a Value)> {
@@ -84,7 +85,9 @@ impl<'a> Vars<'a> {
         if depth > 16 {
             return None;
         }
-        let (c, def) = self.lookup(name)?;
+        let Some((c, def)) = self.lookup(name) else {
+            return crate::tailwind::default(name);
+        };
         let v = Self::raw(def, c, self.mode_of(c, modes));
         Some(match v {
             Value::String(s) if s.contains('$') => self.subst(&s, modes, depth + 1),
@@ -190,7 +193,10 @@ impl<'a> Vars<'a> {
     /// Variable type: explicit "type", else inferred from the default-mode value.
     pub fn type_of(&self, name: &str) -> &'static str {
         let Some((_, def)) = self.lookup(name) else {
-            return "string";
+            return match crate::tailwind::default(name) {
+                Some(Value::Number(_)) => "number",
+                _ => "string",
+            };
         };
         if let Some(t) = def.get("type").and_then(Value::as_str) {
             return match t {

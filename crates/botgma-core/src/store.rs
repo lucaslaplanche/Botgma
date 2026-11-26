@@ -615,22 +615,25 @@ impl Store {
     }
 
     /// Switch to another workspace folder (created if needed) and remember it.
-    pub fn set_workspace(&self, path: &Path) -> Result<(), String> {
-        fs::create_dir_all(path).map_err(|e| format!("cannot create {}: {e}", path.display()))?;
-        let path = path.canonicalize().map_err(|e| e.to_string())?;
-        let mut cfg = fs::read(self.root.join("config.json"))
+    /// Machine settings (<root>/config.json): workspace, sync…
+    pub fn config(&self) -> Map<String, Value> {
+        fs::read(self.root.join("config.json"))
             .ok()
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
             .and_then(|v| v.as_object().cloned())
-            .unwrap_or_default();
-        cfg.insert(
-            "workspace".into(),
-            Value::String(path.to_string_lossy().into_owned()),
-        );
-        write_atomic(
-            &self.root.join("config.json"),
-            &pretty(&Value::Object(cfg))?,
-        )?;
+            .unwrap_or_default()
+    }
+
+    pub fn set_config(&self, key: &str, value: Value) -> Result<(), String> {
+        let mut cfg = self.config();
+        cfg.insert(key.into(), value);
+        write_atomic(&self.root.join("config.json"), &pretty(&Value::Object(cfg))?)
+    }
+
+    pub fn set_workspace(&self, path: &Path) -> Result<(), String> {
+        fs::create_dir_all(path).map_err(|e| format!("cannot create {}: {e}", path.display()))?;
+        let path = path.canonicalize().map_err(|e| e.to_string())?;
+        self.set_config("workspace", Value::String(path.to_string_lossy().into_owned()))?;
         *self.workspace.write().unwrap() = path;
         self.cache.lock().unwrap().clear();
         self.prepare_workspace();

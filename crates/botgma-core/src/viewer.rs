@@ -96,7 +96,7 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             "GET",
             Response::new(200, "text/html; charset=utf-8", VIEWER_HTML),
         )),
-        ["api", "import"] => Some(("POST", Response::empty(0))),
+        ["api", "import"] | ["api", "sync"] => Some(("POST", Response::empty(0))),
         _ => None,
     };
     // Routes are GET-only except the import.
@@ -120,6 +120,17 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             None => Response::error(400, "missing field `project`"),
         },
         ["api", "import"] => import(store, req.filename, req.body),
+        ["api", "workspace"] => Response::json(&workspace(store)),
+        ["api", "sync"] => {
+            let on = serde_json::from_slice::<Value>(req.body)
+                .ok()
+                .and_then(|v| v.get("enabled").and_then(Value::as_bool));
+            match on.map(|on| crate::sync::set_enabled(store, on)) {
+                Some(Ok(())) => Response::json(&workspace(store)),
+                Some(Err(e)) => Response::error(500, e),
+                None => Response::error(400, "expected {\"enabled\": true|false}"),
+            }
+        }
         ["assets", project, file] => match safe_name(project) {
             Some(p) => serve_file(&store.project_assets(p), file),
             None => Response::empty(400),
@@ -140,6 +151,21 @@ pub fn handle(store: &Store, req: &Request) -> Response {
         },
         _ => Response::empty(404),
     }
+}
+
+/// The maquettes folder (short label: parent/folder) and its git sync.
+pub fn workspace(store: &Store) -> Value {
+    let ws = store.workspace();
+    let name = |p: Option<&Path>| {
+        p.and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+    };
+    let label = match (name(ws.parent()), name(Some(&ws))) {
+        (Some(parent), Some(folder)) => format!("{parent}/{folder}"),
+        (_, Some(folder)) => folder,
+        _ => ws.display().to_string(),
+    };
+    json!({"path": ws, "label": label, "sync": crate::sync::status(store)})
 }
 
 fn projects(store: &Store) -> Response {
@@ -278,6 +304,7 @@ fn import(store: &Store, filename: Option<&str>, body: &[u8]) -> Response {
         let report = import_file(store, &file);
         let _ = std::fs::remove_file(&file);
         let r = report?;
+        crate::sync::record(store, &format!("import {name} · {}", r.project));
         Ok(json!({"project": r.project, "report": crate::figma::report_text(&r)}))
     })();
     match res {
@@ -338,6 +365,16 @@ pub fn import_inbox(store: &Store) {
         let done = inbox.join("imported");
         let _ = std::fs::create_dir_all(&done);
         let result = import_file(store, &claimed);
+        if let Ok(r) = &result {
+            crate::sync::record(
+                store,
+                &format!(
+                    "import {} · {}",
+                    path.file_name().unwrap().to_string_lossy(),
+                    r.project
+                ),
+            );
+        }
         let target = match &result {
             Ok(r) => done.join(format!(
                 "{}-{}",

@@ -40,6 +40,29 @@ pub fn run(store: Store, port: u16) {
             let _ = stdout.flush();
         }
     }
+    // Claude closed the session: sync what is left without waiting.
+    botgma_core::sync::run_once(&store, true);
+}
+
+/// Line describing a tool call for the git sync commit message ("add · kwitzy/Mobile"), or
+/// None for calls that only read.
+fn sync_line(store: &Store, name: &str, a: &Map<String, Value>) -> Option<String> {
+    let action = s(a, "action");
+    let reads = matches!(name, "get_tree" | "render" | "reference" | "audit" | "show" | "icons" | "skills" | "workspace")
+        || matches!(action, Some("list" | "info" | "states" | "open"));
+    if reads {
+        return None;
+    }
+    let project = s(a, "project").map(str::to_string).or_else(|| store.active_project()).unwrap_or_default();
+    let place = match s(a, "page") {
+        Some(page) => format!("{project}/{page}"),
+        None => project,
+    };
+    let what = match action {
+        Some(act) => format!("{name} {act}"),
+        None => name.to_string(),
+    };
+    Some(format!("{what} · {place}"))
 }
 
 fn handle(store: &Store, port: u16, msg: &Value) -> Option<Value> {
@@ -72,6 +95,11 @@ fn handle(store: &Store, port: u16, msg: &Value) -> Option<Value> {
             }))
             .unwrap_or_else(|_| Err("internal error (panic) — please report".into()));
             let _ = t0;
+            if res.is_ok()
+                && let Some(line) = sync_line(store, name, &args)
+            {
+                botgma_core::sync::record(store, &line);
+            }
             match res {
                 Ok(contents) => {
                     json!({"content": contents.into_iter().map(content_json).collect::<Vec<_>>()})

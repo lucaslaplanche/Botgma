@@ -34,6 +34,7 @@ fn main() {
     text::init(&store.font_dirs());
     match args.first().map(String::as_str) {
         Some("mcp") => {
+            botgma_core::sync::spawn_worker(store.clone());
             if let Some(listener) = server::bind(port()) {
                 let s = store.clone();
                 std::thread::spawn(move || server::serve(s, listener));
@@ -42,6 +43,7 @@ fn main() {
         }
         Some("serve") => match server::bind(port()) {
             Some(listener) => {
+                botgma_core::sync::spawn_worker(store.clone());
                 eprintln!(
                     "Botgma viewer: http://localhost:{} (maquettes: {})",
                     port(),

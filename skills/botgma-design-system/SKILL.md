@@ -11,15 +11,19 @@ component updates every screen.
 
 ## 1. Variables
 
+Spacing, radius, type sizes, weights, line heights, letter spacing, shadows, blur and
+breakpoints come from Tailwind's defaults: use `$space.4`, `$radius.lg`, `$font-size.xl`,
+`$shadow.md`… without defining them. Define one only to change its value (here the radii):
+the Design system page and the Tailwind export show just those changes.
+
 Two collections, primitives then semantic tokens that alias them:
 
 ```
 variables {action: "set", collection: "Primitives", vars: {
   "gray.50": "#f9fafb", "gray.500": "#6b7280", "gray.900": "#111827", "gray.950": "#0b0b0f",
   "brand.500": "#6366f1", "brand.600": "#4f46e5", "red.600": "#dc2626",
-  "space.1": 4, "space.2": 8, "space.3": 12, "space.4": 16, "space.6": 24, "space.8": 32,
-  "radius.sm": 6, "radius.md": 10, "radius.lg": 16, "radius.full": 999,
-  "font.sans": "Inter", "shadow.card": "0 8 24 0 #0000001f", "breakpoint.md": 768}}
+  "radius.md": 10, "radius.lg": 16,
+  "font.sans": "Inter", "shadow.card": "0 8 24 0 #0000001f"}}
 
 variables {action: "set", collection: "Theme", modes: ["light", "dark"], vars: {
   "color.bg":      {"light": "$gray.50",  "dark": "$gray.950"},

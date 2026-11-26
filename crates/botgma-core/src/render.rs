@@ -156,7 +156,13 @@ pub fn frames(store: &Store, p: &Project, page_idx: usize) -> Vec<Value> {
     let laid = layout::layout_page(&root, &ctx);
     let _ = text::take_missing();
     let page = &p.pages[page_idx];
-    let raw = &page.children;
+    // Generated pages are built at render time (same ids every time).
+    let generated = match page.kind.as_deref() {
+        Some("design-system") => crate::docs::design_system(p),
+        Some("icons") => crate::docs::icons(p),
+        _ => vec![],
+    };
+    let raw: &[Value] = if page.generated() { &generated } else { &page.children };
     let raw_of = |id: &str| crate::store::find_in(raw, id);
     let label = |kind: &str, l: &Laid, x: f32, y: f32, name: String| json!({"id": l.n.id, "kind": kind, "name": name, "x": x, "y": y, "w": l.w, "h": l.h});
     let mut out = vec![];
@@ -181,7 +187,7 @@ pub fn frames(store: &Store, p: &Project, page_idx: usize) -> Vec<Value> {
             set_labels(c, c.x, c.y, &mut out);
         } else if ty == Some("section") {
             // A section that only says what the view already says ("Screens") gets no title.
-            let generic = ["screens", "écrans", "ecrans", "components", "composants"].contains(&c.n.name().trim().to_lowercase().as_str());
+            let generic = ["", "screens", "écrans", "ecrans", "components", "composants"].contains(&c.n.name().trim().to_lowercase().as_str());
             if !generic {
                 out.push(label("section", c, c.x, c.y, c.n.name().to_string()));
             }

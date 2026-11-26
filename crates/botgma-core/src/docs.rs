@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 const MUTED: &str = "#6b7280";
+/// Color rows per card on the Design system page.
+const COLOR_ROWS: usize = 16;
 const LINE: &str = "#ececec";
 
 struct Ids(std::cell::Cell<u32>);
@@ -27,14 +29,22 @@ fn text(ids: &Ids, t: &str, size: f32, weight: u16, color: &str) -> Value {
     json!({"id": ids.next(), "type": "text", "text": t, "size": size, "weight": weight, "color": color})
 }
 
-fn panel(ids: &Ids, title: &str, subtitle: &str, children: Vec<Value>) -> Value {
-    let mut kids = vec![json!({"id": ids.next(), "type": "frame", "name": "Header", "layout": "column", "gap": 4, "children": [
-        text(ids, title, 20.0, 700, "#111827"),
-        text(ids, subtitle, 13.0, 400, MUTED),
-    ]})];
-    kids.extend(children);
-    json!({"id": ids.next(), "type": "frame", "name": title, "layout": "column", "gap": 20, "padding": 32,
-           "w": "fill", "radius": 16, "fill": "#ffffff", "stroke": "1 #e5e7eb", "align": "stretch", "children": kids})
+/// A white card, named for its canvas title (no heading inside: the canvas labels it).
+fn card(ids: &Ids, name: &str, w: f32, children: Vec<Value>) -> Value {
+    json!({"id": ids.next(), "type": "frame", "name": name, "w": w, "layout": "column", "gap": 16, "padding": 28,
+           "radius": 16, "fill": "#ffffff", "stroke": "1 #e5e7eb", "align": "stretch", "clip": false, "children": children})
+}
+
+/// Cards stacked in columns side by side (unnamed sections: each card gets its own title).
+fn columns(ids: &Ids, cols: Vec<(f32, Vec<Value>)>) -> Vec<Value> {
+    let mut x = 0.0;
+    let mut out = vec![];
+    for (w, cards) in cols.into_iter().filter(|(_, c)| !c.is_empty()) {
+        out.push(json!({"id": ids.next(), "type": "section", "name": "", "x": x, "y": 0, "w": w,
+                        "layout": "column", "gap": 72, "align": "stretch", "children": cards}));
+        x += w + 120.0;
+    }
+    out
 }
 
 fn row(ids: &Ids, cells: Vec<Value>) -> Value {
@@ -61,60 +71,79 @@ fn show(v: &Value) -> String {
 pub fn design_system(p: &Project) -> Vec<Value> {
     let ids = Ids::new();
     let vars = Vars::new(&p.variables);
-    let total: usize = p.variables.iter().map(|c| c.vars.len()).sum();
-    // The canvas label above the page names it: only a summary line here.
-    let mut sections = vec![text(
-        &ids,
-        &format!("{} variable(s) in {} collection(s) · {} text style(s)", total, p.variables.len(), p.styles.text.len()),
-        14.0,
-        400,
-        MUTED,
-    )];
+    let modes_of = |c: &crate::store::Collection, m: &str| {
+        let mut modes = Modes::new();
+        modes.insert(c.name.to_ascii_lowercase(), m.to_string());
+        modes
+    };
+    let value_label = |c: &crate::store::Collection, name: &str, def: &Value, m: &str| {
+        let raw = Vars::raw(def, c, m);
+        let resolved = vars.resolve(name, &modes_of(c, m)).unwrap_or(Value::Null);
+        if raw != resolved { format!("{} → {}", show(&raw), show(&resolved)) } else { show(&raw) }
+    };
 
-    let mut spacing = vec![];
-    let mut radius = vec![];
-    let mut shadows = vec![];
+    let mut color_cards = vec![];
+    let mut color_width: f32 = 0.0;
+    let (mut spacing, mut radius, mut shadows, mut others) = (vec![], vec![], vec![], vec![]);
     for c in &p.variables {
-        // One table per collection: a column per mode, like Figma's variables table.
-        let mut header = vec![cell(&ids, 300.0, vec![text(&ids, "Variable", 12.0, 600, MUTED)])];
-        for m in &c.modes {
-            header.push(cell(&ids, 240.0, vec![text(&ids, m, 12.0, 600, MUTED)]));
-        }
-        let mut rows = vec![row(&ids, header)];
+        let mut rows = vec![];
         for (name, def) in &c.vars {
             let ty = vars.type_of(name);
-            let cat = category(name, ty, vars.scope_of(name).as_deref());
-            let mut cells = vec![cell(&ids, 300.0, vec![text(&ids, &format!("$${name}"), 13.0, 500, "#111827")])];
-            for m in &c.modes {
-                let raw = Vars::raw(def, c, m);
-                let mut modes = Modes::new();
-                modes.insert(c.name.to_ascii_lowercase(), m.clone());
-                let resolved = vars.resolve(name, &modes).unwrap_or(Value::Null);
-                let mut label = show(&raw);
-                if raw != resolved {
-                    label = format!("{label} → {}", show(&resolved));
+            if ty == "color" {
+                let mut cells = vec![cell(&ids, 260.0, vec![text(&ids, &format!("$${name}"), 13.0, 500, "#111827")])];
+                for m in &c.modes {
+                    let swatch = json!({"id": ids.next(), "type": "rect", "w": 28, "h": 28, "radius": 7, "fill": format!("${name}"), "stroke": "1 #0000001f"});
+                    let label = json!({"id": ids.next(), "type": "text", "text": value_label(c, name, def, m).replace('$', "$$"), "size": 12, "color": "#374151", "w": "fill", "maxLines": 1});
+                    let mut cellv = cell(&ids, 200.0, vec![swatch, label]);
+                    cellv["modes"] = json!({c.name.clone(): m});
+                    cells.push(cellv);
                 }
-                let mut kids = vec![];
-                if ty == "color" {
-                    kids.push(json!({"id": ids.next(), "type": "rect", "w": 28, "h": 28, "radius": 7, "fill": format!("${name}"), "stroke": "1 #0000001f"}));
-                }
-                kids.push(json!({"id": ids.next(), "type": "text", "text": label.replace('$', "$$"), "size": 12, "color": "#374151", "w": "fill", "maxLines": 1}));
-                let mut cellv = cell(&ids, 240.0, kids);
-                cellv["modes"] = json!({c.name.clone(): m});
-                cells.push(cellv);
+                rows.push(row(&ids, cells));
+                continue;
             }
-            rows.push(row(&ids, cells));
-            match (cat, ty) {
+            // Tailwind's defaults need no definition: only the changes show.
+            let changed = c.modes.iter().any(|m| {
+                let v = vars.resolve(name, &modes_of(c, m)).unwrap_or(Value::Null);
+                !crate::tailwind::is_default(name, &v)
+            });
+            if !changed {
+                continue;
+            }
+            match (category(name, ty, vars.scope_of(name).as_deref()), ty) {
                 (Some("spacing"), "number") => spacing.push(name.clone()),
                 (Some("radius"), "number") => radius.push(name.clone()),
                 (Some("shadow"), _) => shadows.push(name.clone()),
-                _ => {}
+                _ => others.push((c, name.clone(), def.clone())),
             }
         }
-        let sub = format!("{} variable(s) · modes: {}", c.vars.len(), c.modes.join(", "));
-        sections.push(panel(&ids, &format!("Variables · {}", c.name), &sub, rows));
+        // Long palettes are cut into cards of COLOR_ROWS so the columns stay balanced.
+        let chunks: Vec<Vec<Value>> = rows.chunks(COLOR_ROWS).map(<[Value]>::to_vec).collect();
+        let count = chunks.len();
+        for (i, mut rows) in chunks.into_iter().enumerate() {
+            let mut header = vec![cell(&ids, 260.0, vec![])];
+            for m in &c.modes {
+                header.push(cell(&ids, 200.0, vec![text(&ids, m, 12.0, 600, MUTED)]));
+            }
+            rows.insert(0, row(&ids, header));
+            color_width = color_width.max(56.0 + 260.0 + 200.0 * c.modes.len() as f32);
+            let name = if count > 1 { format!("Colors · {} ({}/{count})", c.name, i + 1) } else { format!("Colors · {}", c.name) };
+            color_cards.push((name, rows));
+        }
+    }
+    // Pack the color cards into columns of about COLOR_ROWS rows.
+    let mut color_cols: Vec<(f32, Vec<Value>)> = vec![];
+    let mut filled = usize::MAX;
+    for (name, rows) in color_cards {
+        let n = rows.len();
+        if filled.saturating_add(n) > COLOR_ROWS + 1 {
+            color_cols.push((color_width, vec![]));
+            filled = 0;
+        }
+        filled += n;
+        color_cols.last_mut().expect("a column").1.push(card(&ids, &name, color_width, rows));
     }
 
+    let mut type_cards = vec![];
     if !p.styles.text.is_empty() {
         let mut rows = vec![];
         for (name, st) in &p.styles.text {
@@ -134,55 +163,70 @@ pub fn design_system(p: &Project) -> Vec<Value> {
             .join(" · ");
             let sample = json!({"id": ids.next(), "type": "text", "text": "The quick brown fox jumps over the lazy dog", "textStyle": name, "w": "fill", "maxLines": 1});
             rows.push(row(&ids, vec![
-                cell(&ids, 200.0, vec![text(&ids, name, 13.0, 600, "#111827")]),
+                cell(&ids, 160.0, vec![text(&ids, name, 13.0, 600, "#111827")]),
                 json!({"id": ids.next(), "type": "frame", "w": "fill", "layout": "row", "clip": false, "children": [sample]}),
-                cell(&ids, 260.0, vec![text(&ids, &spec, 12.0, 400, MUTED)]),
+                cell(&ids, 220.0, vec![text(&ids, &spec, 12.0, 400, MUTED)]),
             ]));
         }
-        sections.push(panel(&ids, "Typography", "Text styles (textStyle)", rows));
+        type_cards.push(card(&ids, "Typography", 960.0, rows));
     }
 
+    let mut token_cards = vec![];
+    const SIDE: f32 = 520.0;
     if !spacing.is_empty() {
         let rows = spacing
             .iter()
             .map(|n| {
-                let bar = json!({"id": ids.next(), "type": "rect", "w": format!("${n}"), "h": 12, "radius": 3, "fill": "#6366f1", "maxW": 600});
-                row(&ids, vec![cell(&ids, 200.0, vec![text(&ids, &format!("$${n}"), 13.0, 500, "#111827")]), bar])
+                let bar = json!({"id": ids.next(), "type": "rect", "w": format!("${n}"), "h": 12, "radius": 3, "fill": "#6366f1", "maxW": 300});
+                row(&ids, vec![cell(&ids, 160.0, vec![text(&ids, &format!("$${n}"), 13.0, 500, "#111827")]), bar])
             })
             .collect();
-        sections.push(panel(&ids, "Spacing", "Spacing variables", rows));
+        token_cards.push(card(&ids, "Spacing", SIDE, rows));
     }
     if !radius.is_empty() {
         let tiles: Vec<Value> = radius
             .iter()
             .map(|n| {
                 json!({"id": ids.next(), "type": "frame", "layout": "column", "gap": 8, "align": "center", "children": [
-                    {"id": ids.next(), "type": "rect", "w": 72, "h": 72, "radius": format!("${n}"), "fill": "#eef2ff", "stroke": "1.5 #a5b4fc"},
+                    {"id": ids.next(), "type": "rect", "w": 64, "h": 64, "radius": format!("${n}"), "fill": "#eef2ff", "stroke": "1.5 #a5b4fc"},
                     text(&ids, &format!("$${n}"), 12.0, 500, "#374151")
                 ]})
             })
             .collect();
         let grid = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 24, "children": tiles});
-        sections.push(panel(&ids, "Radius", "Radius variables", vec![grid]));
+        token_cards.push(card(&ids, "Radius", SIDE, vec![grid]));
     }
     if !shadows.is_empty() {
         let tiles: Vec<Value> = shadows
             .iter()
             .map(|n| {
                 json!({"id": ids.next(), "type": "frame", "layout": "column", "gap": 12, "align": "center", "padding": 12, "children": [
-                    {"id": ids.next(), "type": "rect", "w": 140, "h": 90, "radius": 12, "fill": "#ffffff", "shadow": format!("${n}")},
+                    {"id": ids.next(), "type": "rect", "w": 120, "h": 80, "radius": 12, "fill": "#ffffff", "shadow": format!("${n}")},
                     text(&ids, &format!("$${n}"), 12.0, 500, "#374151")
                 ]})
             })
             .collect();
-        let grid = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 24, "padding": [8, 8, 16, 8], "fill": "#f9fafb", "radius": 12, "children": tiles});
-        sections.push(panel(&ids, "Shadows", "Shadow variables", vec![grid]));
+        let grid = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 16, "padding": [8, 8, 16, 8], "fill": "#f9fafb", "radius": 12, "children": tiles});
+        token_cards.push(card(&ids, "Shadows", SIDE, vec![grid]));
     }
-    if p.variables.is_empty() && p.styles.text.is_empty() {
-        sections.push(panel(&ids, "No variables yet", "The maquette's variables (colors, spacing, radius…) and text styles will show up here.", vec![]));
+    if !others.is_empty() {
+        let rows = others
+            .iter()
+            .map(|(c, name, def)| {
+                let values: Vec<String> = c.modes.iter().map(|m| value_label(c, name, def, m)).collect();
+                row(&ids, vec![
+                    cell(&ids, 200.0, vec![text(&ids, &format!("$${name}"), 13.0, 500, "#111827")]),
+                    json!({"id": ids.next(), "type": "text", "text": values.join(" · ").replace('$', "$$"), "size": 12, "color": "#374151", "w": "fill", "maxLines": 1}),
+                ])
+            })
+            .collect();
+        token_cards.push(card(&ids, "Other variables", SIDE, rows));
     }
-    vec![json!({"id": ids.next(), "type": "frame", "name": "Design system", "x": 0, "y": 0, "w": 1200, "layout": "column", "gap": 40,
-                "align": "stretch", "clip": false, "children": sections})]
+    token_cards.push(json!({"id": ids.next(), "type": "text", "name": "Tailwind", "w": SIDE,
+        "text": "Spacing, radius, type sizes, weights, line heights, letter spacing, shadows and blur follow Tailwind's defaults; only the changes show here.",
+        "size": 12, "color": MUTED}));
+    color_cols.extend([(960.0, type_cards), (SIDE, token_cards)]);
+    columns(&ids, color_cols)
 }
 
 /// Lucide icon names used anywhere in the maquette (icon layers, props, overrides).
@@ -224,49 +268,34 @@ pub fn icons(p: &Project) -> Vec<Value> {
             mains.iter().filter_map(move |m| {
                 let id = m.get("id").and_then(Value::as_str)?.to_string();
                 let variant = m.get("variant").and_then(Value::as_object).map(|v| v.values().map(show).collect::<Vec<_>>().join(", ")).unwrap_or_default();
-                Some((id, if variant.is_empty() { k.clone() } else { format!("{k} · {variant}") }))
+                Some((id, if variant.is_empty() { k.clone() } else { variant }))
             })
         })
         .collect();
+    // Plain icons with a short name under each: no cards.
     let tile = |ids: &Ids, content: Value, label: &str| {
-        json!({"id": ids.next(), "type": "frame", "w": 132, "h": 104, "radius": 12, "fill": "#ffffff", "stroke": "1 #e5e7eb",
-               "layout": "column", "gap": 10, "align": "center", "justify": "center", "padding": [12, 8], "children": [
-                   content,
-                   {"id": ids.next(), "type": "text", "text": label, "size": 11, "color": MUTED, "w": "fill", "align": "center", "maxLines": 2}
-               ]})
+        json!({"id": ids.next(), "type": "frame", "w": 88, "layout": "column", "gap": 8, "align": "center", "children": [
+            content,
+            {"id": ids.next(), "type": "text", "text": label, "size": 10, "color": MUTED, "w": "fill", "align": "center", "maxLines": 1}
+        ]})
     };
-    let mut sections = vec![text(
-        &ids,
-        &format!("{} Lucide icon(s) used · {} icon component(s)", used.len(), icon_mains.len()),
-        14.0,
-        400,
-        MUTED,
-    )];
+    let grid = |ids: &Ids, name: &str, x: f32, tiles: Vec<Value>| {
+        json!({"id": ids.next(), "type": "frame", "name": name, "x": x, "y": 0, "w": 720, "layout": "row", "wrap": true,
+               "gap": 16, "rowGap": 24, "clip": false, "children": tiles})
+    };
+    let mut out = vec![];
+    let mut x = 0.0;
     if !icon_mains.is_empty() {
-        let tiles: Vec<Value> = icon_mains
-            .iter()
-            .map(|(id, label)| {
-                let inst = json!({"id": ids.next(), "of": id});
-                tile(&ids, inst, label)
-            })
-            .collect();
-        let grid = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 12, "children": tiles});
-        sections.push(panel(&ids, "Icon components", "Components whose name contains \"icon\"", vec![grid]));
+        let tiles = icon_mains.iter().map(|(id, label)| tile(&ids, json!({"id": ids.next(), "of": id}), label)).collect();
+        out.push(grid(&ids, "Icon components", x, tiles));
+        x += 840.0;
     }
     if !used.is_empty() {
-        let tiles: Vec<Value> = used
-            .iter()
-            .map(|name| {
-                let icon = json!({"id": ids.next(), "icon": name, "size": 24, "color": "#111827"});
-                tile(&ids, icon, name)
-            })
-            .collect();
-        let grid = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 12, "children": tiles});
-        sections.push(panel(&ids, "Lucide icons used", "Built-in library (2,400+ icons) — {\"icon\": \"name\"}", vec![grid]));
+        let tiles = used.iter().map(|name| tile(&ids, json!({"id": ids.next(), "icon": name, "size": 24, "color": "#111827"}), name)).collect();
+        out.push(grid(&ids, "Lucide icons", x, tiles));
     }
-    if used.is_empty() && icon_mains.is_empty() {
-        sections.push(panel(&ids, "No icons yet", "The icons used by the maquette and its icon components will show up here.", vec![]));
+    if out.is_empty() {
+        out.push(json!({"id": ids.next(), "type": "text", "name": "Icons", "x": 0, "y": 0, "text": "No icons used yet.", "size": 13, "color": MUTED}));
     }
-    vec![json!({"id": ids.next(), "type": "frame", "name": "Icons", "x": 0, "y": 0, "w": 1200, "layout": "column", "gap": 40,
-                "align": "stretch", "clip": false, "children": sections})]
+    out
 }

@@ -131,6 +131,10 @@ impl Token {
     fn multi(&self) -> bool {
         self.values.windows(2).any(|w| w[0].1 != w[1].1)
     }
+    /// Same value as Tailwind's default theme: nothing to declare.
+    fn is_tailwind_default(&self) -> bool {
+        !self.multi() && self.alias[0].is_none() && crate::tailwind::is_default(&self.name, &self.resolved[0].1)
+    }
 }
 
 /// Tailwind namespace of a variable ("color", "spacing", "radius"…), if any.
@@ -372,7 +376,8 @@ pub fn tailwind_v4(p: &Project) -> String {
         s += "@custom-variant dark (&:where(.dark, .dark *, [data-theme=\"dark\"], [data-theme=\"dark\"] *));\n";
     }
     s += "\n@theme {\n";
-    for t in tokens.iter().filter(|t| t.cat.is_some() && !t.multi()) {
+    // Values equal to Tailwind's defaults are left out: the theme lists only the changes.
+    for t in tokens.iter().filter(|t| t.cat.is_some() && !t.multi() && !t.is_tailwind_default()) {
         let _ = writeln!(s, "  {}: {};", t.css_var(), t.values[0].1);
     }
     let mut families: BTreeMap<String, String> = BTreeMap::new();
@@ -681,7 +686,8 @@ mod tests {
     fn v4_theme() {
         let s = tailwind_v4(&project());
         assert!(s.contains("--color-gray-50: #f9fafb;"), "{s}");
-        assert!(s.contains("--spacing-4: 16px;"));
+        // space.4 = 16 is Tailwind's default (left out); radius.md = 8 changes it (6px).
+        assert!(!s.contains("--spacing-4:"), "{s}");
         assert!(s.contains("--radius-md: 8px;"));
         assert!(s.contains("--font-sans: Inter;"));
         assert!(s.contains("--text-h1: 32px;"));
