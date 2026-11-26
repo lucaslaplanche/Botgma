@@ -610,9 +610,10 @@ impl Store {
         }
         let m = mtime(&meta_path);
         if let Some((cm, p)) = self.cache.lock().unwrap().get(id)
-            && *cm == m {
-                return Ok(p.clone());
-            }
+            && *cm == m
+        {
+            return Ok(p.clone());
+        }
         let bytes = fs::read(&meta_path).map_err(|e| e.to_string())?;
         let meta: Meta = serde_json::from_slice(&bytes)
             .map_err(|e| format!("corrupt {}: {e}", meta_path.display()))?;
@@ -659,10 +660,11 @@ impl Store {
     /// Save, recording an undo step (a patch of what changed, not a full copy).
     pub fn save(&self, p: &Project) -> Result<(), String> {
         if let Ok(prev) = self.load_shared(&p.id)
-            && let Some(patch) = history::diff(&prev, p) {
-                self.push_history(&p.id, "undo", &patch)?;
-                self.clear_history(&p.id, "redo");
-            }
+            && let Some(patch) = history::diff(&prev, p)
+        {
+            self.push_history(&p.id, "undo", &patch)?;
+            self.clear_history(&p.id, "redo");
+        }
         self.write(p)
     }
 

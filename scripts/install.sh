@@ -6,6 +6,7 @@
 #   --copy        copy the skills into ~/.claude/skills instead of linking them to this repo
 #   --workspace   folder that holds the maquettes (a git repo of its own, e.g. ~/Maquettes)
 set -euo pipefail
+export PATH="$HOME/.cargo/bin:$PATH"
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 mode="link"

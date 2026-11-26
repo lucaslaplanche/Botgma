@@ -2168,12 +2168,13 @@ impl Conv<'_> {
             }
         }
         if let Some(sym) = ov.get("overriddenSymbolID").and_then(crate::fig::gid)
-            && let Some(meta) = self.comps.get(&sym) {
-                patch.insert("of".into(), meta.name.clone().into());
-                if !meta.variant.is_empty() {
-                    patch.insert("variant".into(), Value::Object(meta.variant.clone()));
-                }
+            && let Some(meta) = self.comps.get(&sym)
+        {
+            patch.insert("of".into(), meta.name.clone().into());
+            if !meta.variant.is_empty() {
+                patch.insert("variant".into(), Value::Object(meta.variant.clone()));
             }
+        }
         let assigned = ctx.assignments(ov.get("componentPropAssignments"));
         if !assigned.is_empty() {
             let mut props = Map::new();
@@ -2184,9 +2185,9 @@ impl Conv<'_> {
                         .as_str()
                         .and_then(|id| self.comps.get(id))
                         .map(|m| m.name.clone())
-                    {
-                        v = name.into();
-                    }
+                {
+                    v = name.into();
+                }
                 props.insert(prop_name(&k), v);
             }
             patch.insert("props".into(), Value::Object(props));

@@ -121,6 +121,34 @@ pub fn bounds(store: &Store, p: &Project, node_id: &str) -> Option<(f32, f32, f3
     Some((ax, ay, l.w, l.h))
 }
 
+/// Sizes of many nodes, laying out each page only once.
+pub fn sizes(
+    store: &Store,
+    p: &Project,
+    ids: &[String],
+) -> std::collections::HashMap<String, (f32, f32)> {
+    let mut out = std::collections::HashMap::new();
+    let ctx = ctx(store, p);
+    for page_idx in 0..p.pages.len() {
+        let wanted: Vec<&String> = ids
+            .iter()
+            .filter(|id| crate::store::find_in(&p.pages[page_idx].children, id).is_some())
+            .collect();
+        if wanted.is_empty() {
+            continue;
+        }
+        let root = layout::page_root(p, page_idx, &ctx);
+        let laid = layout::layout_page(&root, &ctx);
+        for id in wanted {
+            if let Some((l, ..)) = find_with_parent(&laid, id, 0.0, 0.0) {
+                out.insert(id.clone(), (l.w, l.h));
+            }
+        }
+    }
+    let _ = text::take_missing();
+    out
+}
+
 /// Top-level frames of a page (for viewer labels).
 pub fn frames(store: &Store, p: &Project, page_idx: usize) -> Vec<Value> {
     let ctx = ctx(store, p);

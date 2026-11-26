@@ -1362,7 +1362,17 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
     match s(a, "action").unwrap_or("list") {
         "list" => {
             let mut out = String::new();
-            for (key, mains) in p.components() {
+            let lib = p.components();
+            let ids: Vec<String> = lib
+                .iter()
+                .filter(|(k, m)| m[0].get("component").and_then(Value::as_str) == Some(k.as_str()))
+                .flat_map(|(_, m)| {
+                    m.iter()
+                        .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
+                })
+                .collect();
+            let sizes = render::sizes(store, &p, &ids);
+            for (key, mains) in lib {
                 let name = mains[0]
                     .get("component")
                     .and_then(Value::as_str)
@@ -1373,8 +1383,9 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 out += &format!("{name}\n");
                 for m in &mains {
                     let id = m.get("id").and_then(Value::as_str).unwrap_or("?");
-                    let size = render::bounds(store, &p, id)
-                        .map(|b| format!(" {}×{}", b.2.round(), b.3.round()))
+                    let size = sizes
+                        .get(id)
+                        .map(|b| format!(" {}×{}", b.0.round(), b.1.round()))
                         .unwrap_or_default();
                     let variant = m
                         .get("variant")

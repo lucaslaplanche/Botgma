@@ -198,9 +198,10 @@ impl Schema {
         for d in &defs {
             for f in &d.fields {
                 if let Some(FieldType::Def(i)) = f.ty
-                    && i >= defs.len() {
-                        return Err(format!("bad kiwi type index {i}"));
-                    }
+                    && i >= defs.len()
+                {
+                    return Err(format!("bad kiwi type index {i}"));
+                }
             }
         }
         Ok(Schema { defs })
@@ -565,15 +566,16 @@ impl FigDoc {
                 continue;
             }
             if let Some(pi) = n.get("parentIndex")
-                && let Some(p) = gid(pi) {
-                    let pos = pi
-                        .get("position")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string();
-                    kids.entry(p.clone()).or_default().push((pos, id.clone()));
-                    parent.insert(id.clone(), p);
-                }
+                && let Some(p) = gid(pi)
+            {
+                let pos = pi
+                    .get("position")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                kids.entry(p.clone()).or_default().push((pos, id.clone()));
+                parent.insert(id.clone(), p);
+            }
             nodes.insert(id, n.clone());
         }
         let children: HashMap<String, Vec<String>> = kids
@@ -794,9 +796,9 @@ impl RestCtx<'_> {
                         .and_then(|p| p.get("isStateGroup"))
                         .and_then(Value::as_bool)
                         == Some(true)
-                    {
-                        c.insert("componentSetId".into(), p.clone().into());
-                    }
+                {
+                    c.insert("componentSetId".into(), p.clone().into());
+                }
                 components.insert(id.clone(), Value::Object(c));
             }
             if n.get("isStateGroup").and_then(Value::as_bool) == Some(true) {
@@ -1043,9 +1045,10 @@ impl RestCtx<'_> {
             );
         }
         if raw_ty == "CANVAS"
-            && let Some(c) = n.get("backgroundColor") {
-                o.insert("backgroundColor".into(), c.clone());
-            }
+            && let Some(c) = n.get("backgroundColor")
+        {
+            o.insert("backgroundColor".into(), c.clone());
+        }
         o.insert("fills".into(), self.paints(n.get("fillPaints")));
         o.insert("strokes".into(), self.paints(n.get("strokePaints")));
         for (from, to) in [
@@ -1461,17 +1464,20 @@ impl RestCtx<'_> {
                 }
             }
             if let Some(st) = style("styleIdForFill")
-                && let Some(v) = st.get("fillPaints") {
-                    o.insert("fillPaints".into(), v.clone());
-                }
+                && let Some(v) = st.get("fillPaints")
+            {
+                o.insert("fillPaints".into(), v.clone());
+            }
             if let Some(st) = style("styleIdForStrokeFill")
-                && let Some(v) = st.get("fillPaints") {
-                    o.insert("strokePaints".into(), v.clone());
-                }
+                && let Some(v) = st.get("fillPaints")
+            {
+                o.insert("strokePaints".into(), v.clone());
+            }
             if let Some(st) = style("styleIdForEffect")
-                && let Some(v) = st.get("effects") {
-                    o.insert("effects".into(), v.clone());
-                }
+                && let Some(v) = st.get("effects")
+            {
+                o.insert("effects".into(), v.clone());
+            }
             // Character overrides that use a text style.
             if let Some(Value::Array(table)) = o
                 .get_mut("textData")

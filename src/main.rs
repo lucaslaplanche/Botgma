@@ -141,10 +141,11 @@ fn main() {
         }
         Some("workspace") => {
             if let Some(path) = args.get(1)
-                && let Err(e) = store.set_workspace(&store::shellexpand(path)) {
-                    eprintln!("error: {e}");
-                    std::process::exit(1);
-                }
+                && let Err(e) = store.set_workspace(&store::shellexpand(path))
+            {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
             println!("{}", store.workspace().display());
         }
         Some("import") => {
