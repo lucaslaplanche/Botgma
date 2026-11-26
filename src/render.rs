@@ -149,33 +149,40 @@ pub fn sizes(
     out
 }
 
-/// Top-level frames of a page (for viewer labels).
+/// Titles for the viewer: scenarios (sections), screens, component sets and variants.
 pub fn frames(store: &Store, p: &Project, page_idx: usize) -> Vec<Value> {
     let ctx = ctx(store, p);
     let root = layout::page_root(p, page_idx, &ctx);
     let laid = layout::layout_page(&root, &ctx);
     let _ = text::take_missing();
-    let raw = &p.pages[page_idx].children;
+    let page = &p.pages[page_idx];
+    let raw = &page.children;
+    let raw_of = |id: &str| crate::store::find_in(raw, id);
+    let label = |kind: &str, l: &Laid, x: f32, y: f32, name: String| json!({"id": l.n.id, "kind": kind, "name": name, "x": x, "y": y, "w": l.w, "h": l.h});
     let mut out = vec![];
-    for c in laid
-        .children
-        .iter()
-        .filter(|c| c.n.visible() && c.n.ty == crate::model::Ty::Frame)
-    {
-        out.push(json!({"id": c.n.id, "name": c.n.name(), "x": c.x, "y": c.y, "w": c.w, "h": c.h}));
-        // Screens inside a section get their own label, like in Figma.
-        let is_section = crate::store::find_in(raw, &c.n.id)
-            .and_then(|v| v.get("type"))
-            .and_then(Value::as_str)
-            == Some("section");
-        if is_section {
-            for k in c
-                .children
-                .iter()
-                .filter(|k| k.n.visible() && k.n.ty == crate::model::Ty::Frame)
-            {
-                out.push(json!({"id": k.n.id, "name": k.n.name(), "x": c.x + k.x, "y": c.y + k.y, "w": k.w, "h": k.h}));
+    for c in laid.children.iter().filter(|c| c.n.visible() && c.n.ty == crate::model::Ty::Frame) {
+        let raw_c = raw_of(&c.n.id);
+        let ty = raw_c.and_then(|v| v.get("type")).and_then(Value::as_str);
+        if raw_c.map(|v| v.get("set").is_some()).unwrap_or(false) {
+            out.push(label("set", c, c.x, c.y, c.n.name().to_string()));
+            for k in c.children.iter().filter(|k| k.n.visible()) {
+                let v = raw_of(&k.n.id);
+                let name = v
+                    .and_then(|v| v.get("variant"))
+                    .and_then(Value::as_object)
+                    .filter(|m| !m.is_empty())
+                    .map(|m| m.iter().map(|(k, v)| format!("{k}={}", v.as_str().unwrap_or(""))).collect::<Vec<_>>().join(", "))
+                    .unwrap_or_else(|| k.n.name().to_string());
+                out.push(label("variant", k, c.x + k.x, c.y + k.y, name));
             }
+        } else if ty == Some("section") {
+            out.push(label("section", c, c.x, c.y, c.n.name().to_string()));
+            for k in c.children.iter().filter(|k| k.n.visible() && k.n.ty == crate::model::Ty::Frame) {
+                out.push(label("screen", k, c.x + k.x, c.y + k.y, k.n.name().to_string()));
+            }
+        } else {
+            let kind = if page.is_device() { "screen" } else { "frame" };
+            out.push(label(kind, c, c.x, c.y, c.n.name().to_string()));
         }
     }
     out

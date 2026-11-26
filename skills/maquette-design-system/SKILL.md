@@ -49,8 +49,10 @@ styles {text: {
 
 ## 3. Components
 
-Put mains in a `section` named "Components" on a page "Components". One main per variant,
-sharing the component name; props declared on the main and used as `{placeholders}`:
+Add mains to the **Composants** page (`add {page: "Composants", nodes: [...]}`): maquette
+arranges them into Figma-like sets, one column per value of the last variant property. One
+main per variant, sharing the component name; props declared on the main and used as
+`{placeholders}`:
 
 ```
 {"name": "Button/primary/md", "component": "Button", "variant": {"kind": "primary", "size": "md"},
@@ -61,11 +63,17 @@ sharing the component name; props declared on the main and used as `{placeholder
               {"name": "Icon", "icon": "{icon}", "size": 16, "color": "#fff", "visible": "{showIcon}"}]}
 ```
 
-- Cover the states a product needs: kind (primary, secondary, ghost, danger), size (sm, md, lg),
-  state (default, disabled) — only the combinations that are used.
+- Make **every state** of an interactive component, as the last variant property `state`:
+  buttons default/hover/pressed/focus/disabled, inputs default/hover/focus/filled/error/disabled,
+  toggles and checkboxes off/on/disabled. Other axes (kind, size) only for the combinations
+  that are used. `components {action: "states"}` lists missing combinations and states.
 - Compose bigger components from instances (a Card containing a Button instance); override
   nested layers with paths: `"overrides": {"Action/Label": {"color": "$color.danger"}}`.
-- `components {action: "list"}` to review; render the Components page and check every variant.
+- `components {action: "list"}` to review; render the Composants page and check every variant.
+- The **Design system** page is generated from the variables and text styles (one column per
+  mode) and **Icônes** from the icons: never add nodes there, they refresh themselves.
+- Fonts: system fonts work (`"font.sans": "system-ui"` → San Francisco on macOS,
+  `ui-monospace`, `ui-rounded`, `ui-serif`); a brand font comes from Google Fonts (`fonts`).
 
 ## 4. Modes on screens
 
@@ -82,5 +90,5 @@ export_tokens {format: "css"}           # CSS variables, one block per mode
 export_tokens {format: "json"}          # W3C design tokens
 ```
 
-Files go to `<maquette>/exports/`. Mode-dependent variables become CSS variables switched by
+Files go to `<maquette>/exports/`; the user can also download them from the viewer's Export menu. Mode-dependent variables become CSS variables switched by
 `.dark` / `[data-theme="dark"]`, so `bg-bg`, `text-text`, `dark:` utilities follow the mode.

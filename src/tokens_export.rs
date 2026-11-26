@@ -133,6 +133,11 @@ impl Token {
     }
 }
 
+/// Tailwind namespace of a variable ("color", "spacing", "radius"…), if any.
+pub fn category(name: &str, ty: &str, scope: Option<&str>) -> Option<&'static str> {
+    categorize(name, ty, scope).0.map(Cat::ns)
+}
+
 fn categorize(name: &str, ty: &str, scope: Option<&str>) -> (Option<Cat>, String) {
     let segs: Vec<&str> = name.split(['.', '/']).collect();
     let first = segs
@@ -193,6 +198,7 @@ fn format_value(v: &Value, cat: Option<Cat>) -> Option<String> {
                 let pct = s.trim_end_matches('%').parse::<f64>().ok()?;
                 format!("{}em", (pct / 100.0 * 1000.0).round() / 1000.0)
             }
+            Some(Cat::Font) if crate::text::system_stack(s).is_some() => crate::text::system_stack(s).unwrap().to_string(),
             Some(Cat::Font) => s
                 .split(',')
                 .map(|f| {

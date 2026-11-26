@@ -1,6 +1,7 @@
 # Maquette — Figma-like mockups as JSON nodes
 
 Workflow (same principles as Figma): set up **variables** (colors, spacing, radius… with light/dark modes) and **text styles** → build **components** (with variants and props) → compose screens with **auto-layout** and **instances** → check the PNG (`render`, or `render:true` on add/update) → `show` to point the user's live viewer at it → `export_tokens` for Tailwind/CSS.
+Every maquette has standard pages: **Composants** (main components only; auto-arranged into sets with one column per state), **Design system** and **Icônes** (generated from variables, text styles and icons — read-only), **Mobile / Tablette / Desktop** (device pages; may stay empty). On a device page, group screens by scenario in titled `section`s (`{"type":"section","name":"Onboarding","children":[…screens]}`): every screen gets the page width (390 / 768 / 1440, `pages` set_device to change) and at least its height. Give every section and screen a `name` (shown as titles). Build screens from instances; give components every state (`components` action=states lists the missing ones); run `audit` before handing over.
 The user watches http://localhost:4747 (read-only, pan/zoom, live refresh, `G` toggles layout grids). `project` and `page` params are optional: the last used project/page is the default.
 
 ## Node
@@ -11,7 +12,7 @@ Types: frame (container; clips content unless `clip:false`), section (canvas are
 ## Geometry & constraints
 - `x`,`y`: relative to the parent (ignored in auto-layout unless `absolute:true`). Also `"center"`, `"50%"` (scale), or `right`/`bottom` offsets from the parent's edges (pin right/bottom). `w:"fill"` with x/right offsets = pin left & right.
 - `w`,`h`: number | `"hug"` (fit content) | `"fill"` (share remaining space in auto-layout; full parent size otherwise; `"fill:2"` = grow 2) | `"50%"`. Defaults: text & frames hug, shapes 100, icons 24, images natural size (ratio kept if only one side is set).
-- `minW` `maxW` `minH` `maxH`, `rotation` (deg), `flipX`, `flipY`. Top-level frames are artboards: place screens side by side (e.g. x: 0, 480, 960…) or inside sections.
+- `minW` `maxW` `minH` `maxH` (a hug frame grown by a min size still applies `justify`/`align` to the larger box), `rotation` (deg), `flipX`, `flipY`. Top-level nodes added without x/y are stacked below the existing content.
 
 ## Auto-layout (frames)
 - `layout`: `"row"` | `"column"` | `"grid"`; `gap` (or `"auto"` = space-between), `padding`: n | [v,h] | [t,r,b,l]
@@ -23,7 +24,7 @@ Types: frame (container; clips content unless `clip:false`), section (canvas are
 ## Variables (Figma variables) and modes
 - Collections group variables that share modes: `variables` action=set `{"collection":"Theme","modes":["light","dark"],"vars":{"color.bg":{"light":"#ffffff","dark":"#0b0b0f"},"color.text":{"light":"$gray.900","dark":"$gray.50"}}}`; a primitives collection usually has one mode: `{"collection":"Primitives","vars":{"gray.900":"#111827","space.4":16,"radius.md":8,"font.sans":"Inter","shadow.card":"0 4 12 0 #0000001a"}}`.
 - Types are inferred: color, number, string, boolean. A value `"$other"` is an alias. Optional explicit form: `{"value"|"values":…, "type":…, "scope":"spacing|radius|font-size|…", "description":…}`.
-- Use anywhere in props: `"fill":"$color.bg"`, `"gap":"$space.4"`, `"radius":"$radius.md"`, `"padding":["$space.4","$space.6"]`, `"shadow":"$shadow.card"`, `"visible":"$flags.promo"`, `"text":"$copy.cta"`, inside strings `"stroke":"1 $color.border"`, with opacity `"$color.primary/50"`.
+- Use anywhere in props: `"fill":"$color.bg"`, `"gap":"$space.4"`, `"radius":"$radius.md"`, `"padding":["$space.4","$space.6"]`, `"shadow":"$shadow.card"`, `"visible":"$flags.promo"`, `"text":"$copy.cta"`, inside strings `"stroke":"1 $color.border"`, with opacity `"$color.primary/50"`. `$$` writes a literal `$` (`"text":"$$19"`).
 - Modes: `"modes":{"Theme":"dark"}` on any frame applies to its subtree (put a light and a dark copy of a screen side by side); `pages` action=set_modes for a whole page. Unset collections use their first mode.
 - Name variables with dots by category (`color.*`, `space.*`, `radius.*`, `font.*`, `font-size.*`, `weight.*`, `leading.*`, `tracking.*`, `shadow.*`, `blur.*`, `breakpoint.*`) so `export_tokens` maps them to Tailwind namespaces (`--color-*`, `--spacing-*`, `--radius-*`…). `variables` action=rename updates every reference.
 
@@ -41,7 +42,7 @@ Types: frame (container; clips content unless `clip:false`), section (canvas are
 
 ## Text
 - `text` (`\n` = line break) or `spans`: `[{"text":"Bold ","weight":700},{"text":"link","color":"$color.primary","decoration":"underline"}]`.
-- `font` (family; default Helvetica Neue — use `fonts` to install Google Fonts like Inter), `size` (16), `weight` (100-900 or "bold"/"semibold"…), `italic`, `color` (or `fill` for gradient text), `lineHeight` (1.4 | "24px" | "150%"), `letterSpacing` (px | "2%" | "0.05em"), `align` left|center|right, `valign` top|center|bottom (with fixed h), `decoration` underline|line-through, `transform` uppercase|lowercase|capitalize, `maxLines` (ellipsis), `paragraphSpacing` (px after each line break), `list` "bullet"|"number" (one item per line), `textStyle`, `stroke` (outline).
+- `font` (family; default Helvetica Neue; system fonts: `system-ui` / `-apple-system` (San Francisco), `ui-monospace`, `ui-rounded`, `ui-serif`; `fonts` installs Google Fonts like Inter), `size` (16), `weight` (100-900 or "bold"/"semibold"…), `italic`, `color` (or `fill` for gradient text), `lineHeight` (1.4 | "24px" | "150%"), `letterSpacing` (px | "2%" | "0.05em"), `align` left|center|right, `valign` top|center|bottom (with fixed h), `decoration` underline|line-through, `transform` uppercase|lowercase|capitalize, `maxLines` (ellipsis), `paragraphSpacing` (px after each line break), `list` "bullet"|"number" (one item per line), `textStyle`, `stroke` (outline).
 - Width hug = one line (only `\n` breaks); fixed or fill width = wraps. In a column with `align:"stretch"` (or text `w:"fill"`) paragraphs wrap to the column width.
 
 ## Images, icons, vectors
@@ -53,13 +54,13 @@ Types: frame (container; clips content unless `clip:false`), section (canvas are
 - ellipse arc: `"arc":{"start":-90,"end":180,"inner":0.6}` (degrees, 0 = 3 o'clock, clockwise; `inner` = donut hole ratio).
 
 ## Components (Figma components, variants, properties)
-- Main component: any node with `"component":"Button"`. **Variants** share the name and differ by `"variant":{"size":"md","kind":"primary"}` (create one main per variant, e.g. in a section "Components").
+- Main component: any node with `"component":"Button"`, added to the Composants page. **Variants** share the name and differ by `"variant":{"size":"md","state":"hover"}` (one main per combination; the last variant property becomes the set's columns). Make every state: buttons default/hover/pressed/focus/disabled, inputs default/hover/focus/filled/error/disabled, toggles off/on/disabled.
 - **Component properties**: declare defaults on the main `"props":{"label":"Button","showIcon":true,"icon":"Icon/Plus"}` and use placeholders inside it: `"text":"{label}"`, `"visible":"{showIcon}"`, `"of":"{icon}"` (instance swap), or inside strings `"Hello {name}"`. The main itself renders with the defaults.
 - Instance: `{"of":"Button","variant":{"size":"lg"},"props":{"label":"Sign in","showIcon":false},"w":"fill","overrides":{"Badge":false,"Icon":{"color":"$color.danger"}}}`. Override keys are descendant names, "Parent/Child" paths or ids; they reach into nested instances ("Card/Action/Label", or `{"Action":{"props":{"label":"Open"},"variant":{"kind":"ghost"}}}` to change a nested instance). A string sets text (or icon / src), an object merges props (null removes), false hides. Instance props (x, y, w, fill…) override the component root.
 - Instances follow later edits of the main component. `components` action=list shows variants and props; action=create turns a node into a main (with `variant` / `props`); action=detach turns an instance into editable nodes.
 
 ## Export for code
-`export_tokens` format `tailwind` (v4: `@theme` with `--color-*`, `--spacing-*`, `--radius-*`, `--text-*` + `--text-*--line-height`…, mode-dependent variables through CSS variables with `.dark` / `[data-theme="dark"]` selectors and a `dark` custom variant), `tailwind-v3` (tailwind.config.js + tokens.css), `css`, `json` (W3C design tokens with modes and aliases).
+The user can also download the tokens from the viewer (Export menu). `export_tokens` format `tailwind` (v4: `@theme` with `--color-*`, `--spacing-*`, `--radius-*`, `--text-*` + `--text-*--line-height`…, mode-dependent variables through CSS variables with `.dark` / `[data-theme="dark"]` selectors and a `dark` custom variant), `tailwind-v3` (tailwind.config.js + tokens.css), `css`, `json` (W3C design tokens with modes and aliases).
 
 ## Maquettes folder
 Maquettes live in the user's workspace folder (`workspace` action=info), one sub-folder each (`maquette.json`, `pages/*.json`, `assets/`, `exports/`), meant to be versioned with git. `projects` lists, creates, opens (also shows it in the viewer), renames, duplicates and deletes them. The user picks the maquette to look at in the viewer (`M`).

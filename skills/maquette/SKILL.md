@@ -13,30 +13,51 @@ maquette, meant to be committed to git.
 The full prop reference is in the MCP server instructions (or the `reference` tool). Read it
 once per session before building anything non-trivial.
 
+## Structure of a maquette
+
+Every maquette is created with six standard pages (`pages` action=ensure_standard adds the
+missing ones to an older maquette):
+
+| Page | Content |
+|---|---|
+| Composants | main components only, auto-arranged in Figma-like sets (dashed purple frame, one column per state) |
+| Design system | generated: variables per collection and mode, text styles, spacing, radius, shadows (read-only) |
+| Icônes | generated: icon components and the Lucide icons used (read-only) |
+| Mobile / Tablette / Desktop | screens at 390 / 768 / 1440 px wide, grouped by scenario |
+
+Device pages may stay empty: only fill the sizes the user asked for.
+
 ## Workflow
 
 1. **Locate**: `projects` action=list (or `workspace` action=info). Open the maquette the user
    means (`projects` action=open shows it in their viewer), or create one.
-2. **Foundations first** (for anything bigger than one screen) — see the
-   `maquette-design-system` skill: variables (colors with light/dark modes, spacing, radius),
-   text styles, then components with variants and props.
-3. **Screens**: one `add` call per screen, written as a nested tree with auto-layout
-   (`layout: "column"`, `gap`, `padding`, `align: "stretch"`, `w: "fill"`). Use instances
-   (`{"of": "Button", "variant": {...}, "props": {...}}`) and variables (`"$color.text"`), not
-   raw values. Place screens in a `section` side by side (x: 0, 440, 880…).
-4. **Check**: pass `render: true` on `add`/`update` (or call `render`) and look at the PNG.
-   Fix what is wrong (overflow, alignment, contrast, spacing rhythm, truncated text) with one
-   `update` call carrying several patches. Read the warnings in tool results: unknown props,
-   variables, icons, fonts or components mean something will not render as intended.
-5. **Show**: `show` with the screen id so the user's viewer zooms on it. Tell the user what you
-   made and where (maquette name, page, screen names).
+2. **Foundations first** — see the `maquette-design-system` skill: variables (colors with
+   light/dark modes, spacing, radius), text styles, then components on **Composants**.
+3. **Components with every state**: a component that has states gets one main per state
+   (`"variant": {"state": "hover"}`…): buttons default/hover/pressed/focus/disabled, inputs
+   default/hover/focus/filled/error/disabled, toggles off/on/disabled. Run `components`
+   action=states to see what is missing.
+4. **Screens from instances**: on a device page, add one titled `section` per scenario
+   (`{"type":"section","name":"Onboarding","children":[screens…]}`), each screen a named frame.
+   Screens get the page width automatically (390 / 768 / 1440) and at least its height; their
+   content is built from instances (`{"of": "Button", "variant": {...}, "props": {...}}`) and
+   variables (`"$color.text"`), not raw values. Sections lay their screens out side by side
+   and stack below each other.
+5. **Check**: pass `render: true` on `add`/`update` (or call `render`) and look at the PNG.
+   Fix what is wrong with one `update` call carrying several patches. Read the warnings.
+   Run `audit` before handing over: screens without instances, repeated structures that
+   should be components, raw colors, texts without style, missing states.
+6. **Show**: `show` with the screen id so the user's viewer zooms on it. Tell the user what you
+   made and where (maquette name, page, scenario and screen names).
 
 ## Rules of thumb
 
-- Mobile screens: frame `w: 390`, `h: 844` (or hug height for long pages), padding 16–24.
-  Desktop: `w: 1440`, content max width ~1200, 12-column `grids` overlay.
+- Screen height: hug (long pages) or the device height; padding 16–24 on mobile. Desktop:
+  content max width ~1200, 12-column `grids` overlay.
 - Spacing scale 4/8/12/16/24/32/48; radius scale 6/10/16/24; 2–3 font sizes per screen; text
   colors from variables; contrast ≥ 4.5:1 for body text (WCAG AA).
+- System fonts work: `"font": "system-ui"` (San Francisco on macOS), `ui-monospace`,
+  `ui-rounded`, `ui-serif`. Google Fonts are installed with the `fonts` tool.
 - Real-looking content (names, prices, dates in the user's language), never lorem ipsum.
 - Icons: `{"icon": "name"}` from Lucide — search names with the `icons` tool.
 - Images: `{"type": "image", "src": "placeholder"}` or a local path / URL.
@@ -49,11 +70,13 @@ once per session before building anything non-trivial.
 
 ```
 projects {action: "create", name: "Kwitzy v2"}
-add {nodes: [...], render: true}
+add {page: "Mobile", nodes: [{type: "section", name: "Onboarding", children: [...]}], render: true}
 get_tree {id: "<screen id>", depth: 3}         # ids, computed sizes, props
 update {updates: [{id, ...props}], render: true}
 duplicate {ids: ["<screen>"]}                    # variant of a screen to the right
 components {action: "list"}                     # mains, variants, props
+components {action: "states"}                   # missing variants / states
+audit {}                                         # component usage, raw values, states
 show {id: "<screen id>"}
 export {id: "<screen id>", format: "png"}        # file in <maquette>/exports/
 ```

@@ -2388,6 +2388,8 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         page_counts.push((name.clone(), conv.nodes - before));
     }
     project.next_id = conv.next_id.max(fetched.roots.len() as u64) + 1;
+    // Same structure as maquettes made in maquette: roles for recognised pages + standard pages.
+    project.ensure_standard_pages();
 
     // Variables and text styles from Figma styles / bound variables.
     let mut vars_count = 0;
@@ -2542,14 +2544,18 @@ mod tests {
             let r = crate::render::page(&store, &p, page, crate::svg::Mode::Raster, 0.0, false);
             crate::render::png(&store, &r.svg, 1.0).unwrap()
         };
-        for page in 0..2 {
+        // Compare the imported pages (generated ones show the maquette name).
+        let p = store.load(&linked.project).unwrap();
+        let imported: Vec<usize> = (0..p.pages.len()).filter(|i| p.pages[*i].kind.is_none() || p.pages[*i].kind.as_deref() == Some("components")).collect();
+        assert_eq!(imported.len(), 2);
+        for &page in &imported {
             assert!(
                 png(&linked.project, page) == png(&detached.project, page),
                 "page {page} differs"
             );
         }
-        let p = store.load(&linked.project).unwrap();
-        let submit = p.pages[1].children[0]["children"][0].clone();
+        let screens = p.pages.iter().position(|pg| pg.name == "Screens").unwrap();
+        let submit = p.pages[screens].children[0]["children"][0].clone();
         assert_eq!(submit["of"], "Button");
         assert_eq!(submit["variant"]["Size"], "lg");
         assert_eq!(submit["props"]["Label"], "Sign in");

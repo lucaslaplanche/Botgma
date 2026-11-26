@@ -39,4 +39,7 @@ On a 429 error, tell the user how long Figma asks to wait and suggest the .fig r
    (`variables {action: "rename"}`) to meaningful names; .fig imports already have real names.
 4. `components {action: "list"}` to see the imported mains, variants and props, so new screens
    can reuse them.
-5. Tell the user where the maquette lives (`workspace` action=info) and what to check.
+5. The Figma pages are kept as they are, and the standard pages are added: Design system and
+   Icônes (generated), Mobile / Tablette / Desktop (empty). Do not move Figma screens unless
+   the user asks; new screens go to the device pages, in titled sections.
+6. Tell the user where the maquette lives (`workspace` action=info) and what to check.

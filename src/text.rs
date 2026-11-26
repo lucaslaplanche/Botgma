@@ -108,6 +108,30 @@ pub fn take_missing() -> Vec<String> {
     std::mem::take(&mut *MISSING.get_or_init(Default::default).lock().unwrap())
 }
 
+/// System font aliases (CSS generic names and Apple names) -> installed family names.
+pub fn system_alias(family: &str) -> Option<&'static [&'static str]> {
+    let f = family.trim().trim_matches(['\'', '"']).to_ascii_lowercase();
+    Some(match f.as_str() {
+        "system-ui" | "-apple-system" | "blinkmacsystemfont" | "system" | "ui-sans-serif" | "sf pro" | "sf pro text"
+        | "sf pro display" | "san francisco" | "system font" => &[".SF NS", "SF Pro", "SF Pro Text", "Segoe UI", "Roboto", "Helvetica Neue"],
+        "ui-monospace" | "sf mono" | "monospace" => &[".SF NS Mono", "SF Mono", "Menlo", "Consolas"],
+        "ui-rounded" | "sf pro rounded" => &[".SF NS Rounded", "SF Pro Rounded"],
+        "ui-serif" | "new york" | "serif" => &["New York", ".New York", "Georgia", "Times New Roman"],
+        _ => return None,
+    })
+}
+
+/// CSS font stack for a system alias (browser side and code export).
+pub fn system_stack(family: &str) -> Option<&'static str> {
+    let first = system_alias(family)?.first()?;
+    Some(match *first {
+        ".SF NS" => "system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+        ".SF NS Mono" => "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+        ".SF NS Rounded" => "ui-rounded, system-ui, sans-serif",
+        _ => "ui-serif, \"New York\", Georgia, serif",
+    })
+}
+
 fn resolve_face(st: &mut FontState, family: &str, weight: u16, italic: bool) -> Option<ID> {
     let key = (family.to_ascii_lowercase(), weight, italic);
     if let Some(id) = st.faces.get(&key) {
@@ -125,7 +149,7 @@ fn resolve_face(st: &mut FontState, family: &str, weight: u16, italic: bool) -> 
     let mut id = if has_family_in(&st.db, family) {
         query(family)
     } else {
-        None
+        system_alias(family).and_then(|names| names.iter().filter(|n| has_family_in(&st.db, n)).find_map(|n| query(n)))
     };
     if id.is_none() {
         let mut missing = MISSING.get_or_init(Default::default).lock().unwrap();

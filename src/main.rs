@@ -1,4 +1,5 @@
 mod components;
+mod docs;
 mod fig;
 mod figma;
 mod history;
@@ -7,6 +8,7 @@ mod layout;
 mod mcp;
 mod model;
 mod render;
+mod rules;
 mod server;
 mod store;
 mod svg;

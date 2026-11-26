@@ -978,6 +978,7 @@ pub const KNOWN_KEYS: &[&str] = &[
     "grids",
     "paragraphSpacing",
     "list",
+    "set",
 ];
 
 pub fn unknown_keys(p: &Props) -> Vec<String> {

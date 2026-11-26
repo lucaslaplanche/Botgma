@@ -12,6 +12,7 @@
     --chip-muted: #6b7280;
     --chip-border: rgba(0, 0, 0, 0.08);
     --label: #6b7280;
+    --label-strong: #1f2937;
     --focus: #2563eb;
   }
   @media (prefers-color-scheme: dark) {
@@ -32,14 +33,18 @@
     user-select: none;
     -webkit-user-select: none;
   }
-  #stage { position: fixed; inset: 0; cursor: grab; outline: none; }
+  #stage {
+    position: fixed; inset: 0; cursor: grab; outline: none;
+    background-color: var(--canvas, #e5e5e5);
+    background-image: radial-gradient(circle, rgba(0, 0, 0, 0.16) 1px, transparent 1.4px);
+  }
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
   #layer > svg { display: block; overflow: visible; }
   #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .label {
     position: absolute;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--label);
     white-space: nowrap;
     overflow: hidden;
@@ -50,6 +55,24 @@
     cursor: pointer;
   }
   .label:hover { color: var(--focus); }
+  .label.section { font-size: 18px; font-weight: 700; color: var(--label-strong); padding-bottom: 30px; }
+  .label.set { font-size: 14px; font-weight: 600; color: #9747ff; padding-bottom: 8px; }
+  .label.variant { font-size: 11px; color: #9747ff; opacity: 0.85; }
+  .label.small { display: none; }
+  #tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; max-width: 62vw; }
+  #tabs button { white-space: nowrap; padding: 4px 9px; color: var(--chip-muted); }
+  #tabs button[aria-selected="true"] { color: var(--chip-fg); background: rgba(127, 127, 127, 0.16); font-weight: 600; }
+  #tabs button.empty { opacity: 0.55; }
+  #export { position: relative; }
+  #export-menu {
+    position: absolute; top: calc(100% + 8px); right: 0; display: none; flex-direction: column; min-width: 220px; padding: 6px;
+    background: var(--chip-bg); border: 1px solid var(--chip-border); border-radius: 10px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16); z-index: 12;
+  }
+  #export-menu.open { display: flex; }
+  #export-menu a { color: inherit; text-decoration: none; padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 12px; }
+  #export-menu a:hover, #export-menu a:focus-visible { background: rgba(127, 127, 127, 0.14); outline: none; }
+  #export-menu small { color: var(--chip-muted); }
+  #actions { top: 12px; right: 12px; }
   .chip {
     position: fixed;
     display: flex;
@@ -134,8 +157,18 @@
   <span id="live" title="Live"></span>
   <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choisir une maquette (M)"><span id="picker-name">Maquettes</span> ▾</button>
   <span class="sep"></span>
-  <label class="sr" for="page">Page</label>
-  <select id="page"></select>
+  <div id="tabs" role="tablist" aria-label="Pages"></div>
+</div>
+<div id="actions" class="chip">
+  <div id="export">
+    <button id="export-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Exporter ▾</button>
+    <div id="export-menu" role="menu">
+      <a role="menuitem" data-format="json" href="#">Variables JSON <small>W3C</small></a>
+      <a role="menuitem" data-format="tailwind" href="#">Tailwind v4 <small>theme.css</small></a>
+      <a role="menuitem" data-format="tailwind-v3" href="#">Tailwind v3 <small>config.js</small></a>
+      <a role="menuitem" data-format="css" href="#">Variables CSS <small>tokens.css</small></a>
+    </div>
+  </div>
 </div>
 <div id="picker" role="dialog" aria-label="Maquettes">
   <header><h2>Maquettes</h2><span class="hint" id="picker-hint"></span></header>
@@ -154,7 +187,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
-  const pageSel = $("page");
+  const tabsEl = $("tabs");
   let workspace = "";
   let projects = [];
   let current = { project: null, page: null };
@@ -217,15 +250,25 @@
       const x = (f.x - cam.x) * cam.z, y = (f.y - cam.y) * cam.z;
       el.style.left = x + "px";
       el.style.top = y + "px";
-      el.style.maxWidth = Math.max(f.w * cam.z, 40) + "px";
+      el.style.maxWidth = Math.max(f.w * cam.z, 60) + "px";
+      // Small titles disappear when zoomed out, like in Figma.
+      el.classList.toggle("small", (f.kind === "variant" && cam.z < 0.35) || (f.kind === "screen" && f.w * cam.z < 50));
     });
+    // Dotted canvas: the grid follows pan and zoom, and gets coarser when zoomed out.
+    let step = 24 * cam.z;
+    while (step < 12) step *= 4;
+    const stage = $("stage");
+    stage.style.backgroundSize = `${step}px ${step}px`;
+    stage.style.backgroundPosition = `${(-cam.x * cam.z) % step}px ${(-cam.y * cam.z) % step}px`;
   }
 
   function fit(b, pad = 48) {
     const { w, h } = viewSize();
     if (!b || b[2] <= 0 || b[3] <= 0) { cam = { x: -w / 2, y: -h / 2, z: 1 }; apply(); return; }
-    const z = Math.min((w - pad * 2) / b[2], (h - pad * 2) / b[3], 4);
-    cam = { z, x: b[0] + b[2] / 2 - w / 2 / z, y: b[1] + b[3] / 2 - h / 2 / z };
+    // Section and screen titles sit above the frames at a fixed screen size.
+    const titles = 64;
+    const z = Math.min((w - pad * 2) / b[2], (h - pad * 2 - titles) / b[3], 4);
+    cam = { z, x: b[0] + b[2] / 2 - w / 2 / z, y: b[1] + b[3] / 2 - (h + titles) / 2 / z };
     apply();
   }
 
@@ -247,15 +290,23 @@
   function fillSelects() {
     const cur = projects.find((p) => p.id === current.project);
     $("picker-name").textContent = cur ? cur.name : "Maquettes";
-    const proj = projects.find((p) => p.id === current.project);
-    pageSel.innerHTML = "";
-    for (const pg of proj ? proj.pages : []) pageSel.add(new Option(pg.name, pg.id, false, pg.id === current.page));
-    pageSel.parentElement.querySelector(".sep").style.display = proj && proj.pages.length > 1 ? "" : "none";
-    pageSel.style.display = proj && proj.pages.length > 1 ? "" : "none";
+    tabsEl.innerHTML = "";
+    for (const pg of cur ? cur.pages : []) {
+      const b = document.createElement("button");
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", String(pg.id === current.page));
+      b.textContent = pg.name;
+      if (pg.empty) { b.classList.add("empty"); b.title = "Page vide pour l'instant"; }
+      if (pg.device) b.title = `${pg.name} · écrans ${pg.device[0]}×${pg.device[1]}`;
+      b.onclick = () => select(current.project, pg.id);
+      tabsEl.appendChild(b);
+    }
+    $("actions").style.display = cur ? "" : "none";
   }
 
   async function loadPage({ keepCamera } = {}) {
     $("empty").style.display = projects.length ? "none" : "flex";
+    $("empty").innerHTML = "Aucune maquette pour l'instant.<br>Demande à Claude d'en créer une, ou dépose un fichier .fig ici.";
     if (!current.project) { layer.innerHTML = ""; labelsEl.innerHTML = ""; data = null; return; }
     const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "");
     const r = await fetch(url);
@@ -264,23 +315,27 @@
     data = await r.json();
     current.page = data.page;
     document.body.style.background = data.background;
+    $("stage").style.setProperty("--canvas", data.background);
     document.documentElement.style.setProperty("--label", isDark(data.background) ? "#a1a1aa" : "#6b7280");
     layer.innerHTML = data.svg;
     svgEl = layer.querySelector("svg");
     labelsEl.innerHTML = "";
     for (const f of data.frames) {
       const el = document.createElement("div");
-      el.className = "label";
+      el.className = "label " + (f.kind || "frame");
       el.textContent = f.name || f.id;
       el.addEventListener("click", () => fit([f.x, f.y, f.w, f.h]));
       labelsEl.appendChild(el);
     }
-    if (data.empty) $("empty").style.display = "flex";
+    if (data.empty) {
+      $("empty").textContent = `Page « ${data.name} » vide pour l'instant.`;
+      $("empty").style.display = "flex";
+    }
     fillSelects();
     location.hash = encodeURIComponent(current.project) + "/" + encodeURIComponent(current.page);
     if (first && !keepCamera) {
       const saved = store.get("cam:" + current.project + ":" + current.page);
-      if (saved && typeof saved.z === "number") { cam = saved; apply(); } else fit(data.bounds);
+      if (saved && typeof saved.z === "number") { cam = saved; apply(); } else fit(data.empty ? null : data.bounds);
     }
     commit();
     placeLabels();
@@ -361,13 +416,14 @@
 
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "SELECT") return;
+    if (e.target.closest && e.target.closest("#export-menu") && e.key !== "Escape") return;
     if (e.target.closest && e.target.closest("#picker") && e.key !== "Escape") return;
     const { w, h } = viewSize();
     const step = 80 / cam.z;
     switch (e.key) {
       case "0": fit(data && data.bounds); break;
       case "m": case "M": openPicker(); break;
-      case "Escape": openPicker(false); break;
+      case "Escape": openPicker(false); openExport(false); break;
       case "g": case "G": toggleGrids(); break;
       case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
       case "+": case "=": zoomAt(1.25, w / 2, h / 2); break;
@@ -438,8 +494,32 @@
     }
   }
   $("picker-btn").onclick = () => openPicker();
+
+  // --- export variables -------------------------------------------------------------------------
+  function openExport(open) {
+    const m = $("export-menu");
+    const on = typeof open === "boolean" ? open : !m.classList.contains("open");
+    m.classList.toggle("open", on);
+    $("export-btn").setAttribute("aria-expanded", String(on));
+    if (on) m.querySelector("a").focus();
+  }
+  $("export-btn").onclick = () => openExport();
+  for (const a of document.querySelectorAll("#export-menu a")) {
+    a.onclick = (e) => {
+      e.preventDefault();
+      if (!current.project) return;
+      const link = document.createElement("a");
+      link.href = `/api/tokens?project=${encodeURIComponent(current.project)}&format=${a.dataset.format}`;
+      link.download = "";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      openExport(false);
+    };
+  }
   document.addEventListener("pointerdown", (e) => {
     if (!e.target.closest("#picker") && !e.target.closest("#picker-btn")) openPicker(false);
+    if (!e.target.closest("#export")) openExport(false);
   });
 
   // --- drop a .fig to import it ---------------------------------------------------------------
@@ -472,7 +552,6 @@
       toast(`Import impossible : ${err.message}`, 8000);
     }
   });
-  pageSel.onchange = () => select(current.project, pageSel.value);
   window.addEventListener("resize", () => { apply(); commit(); });
 
   // --- live updates ----------------------------------------------------------------------

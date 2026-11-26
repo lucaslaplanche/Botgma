@@ -12,7 +12,7 @@ fn meta(p: &Project) -> Value {
 }
 
 fn header(pg: &Page) -> Value {
-    json!({"name": pg.name, "background": pg.background, "modes": pg.modes})
+    json!({"name": pg.name, "background": pg.background, "modes": pg.modes, "kind": pg.kind, "device": pg.device})
 }
 
 fn node_id(v: &Value) -> &str {
@@ -114,6 +114,8 @@ pub fn apply(cur: &Project, patch: &Value) -> Project {
                     .get("background")
                     .and_then(Value::as_str)
                     .map(str::to_string);
+                page.kind = h.get("kind").and_then(Value::as_str).map(str::to_string);
+                page.device = serde_json::from_value(h.get("device").cloned().unwrap_or(Value::Null)).ok().flatten();
                 page.modes = serde_json::from_value(h.get("modes").cloned().unwrap_or(Value::Null))
                     .unwrap_or_default();
             }
@@ -151,7 +153,7 @@ mod tests {
         let mut new = old.clone();
         new.pages[0].children[1]["x"] = json!(99);
         new.pages[0].children.push(json!({"id": "n3"}));
-        new.pages.push(Page::new("p2", "Two"));
+        new.pages.push(Page::new("p9", "Two"));
         new.name = "Renamed".into();
         let patch = diff(&old, &new).unwrap();
         // Only the changed top-level node is stored.

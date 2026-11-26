@@ -1540,6 +1540,12 @@ fn stops_xml(stops: &[Stop]) -> String {
 }
 
 pub fn family_list(family: &str) -> String {
+    // System fonts: the installed name for the renderer, the CSS generic names for browsers.
+    if let Some(names) = crate::text::system_alias(family) {
+        let mut fams: Vec<String> = names.iter().map(|n| format!("'{}'", esc(n))).collect();
+        fams.push(esc(crate::text::system_stack(family).unwrap_or("sans-serif")).replace("&quot;", "'"));
+        return fams.join(", ");
+    }
     let mut fams = vec![format!("'{}'", esc(family))];
     for fb in ["Helvetica Neue", "Arial"] {
         if !family.eq_ignore_ascii_case(fb) {

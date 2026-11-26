@@ -50,9 +50,25 @@ pub struct Page {
     /// Variable modes for the whole page: {collection: mode}.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub modes: BTreeMap<String, String>,
+    /// Standard page role: components, design-system, icons, mobile, tablet, desktop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Screen size (w, h) of a device page; every screen of the page gets this width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<(f32, f32)>,
     #[serde(default)]
     pub children: Vec<Value>,
 }
+
+/// Standard pages of a maquette: (kind, name, device size).
+pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
+    ("components", "Composants", None),
+    ("design-system", "Design system", None),
+    ("icons", "Icônes", None),
+    ("mobile", "Mobile", Some((390.0, 844.0))),
+    ("tablet", "Tablette", Some((768.0, 1024.0))),
+    ("desktop", "Desktop", Some((1440.0, 900.0))),
+];
 
 impl Page {
     pub fn new(id: &str, name: &str) -> Page {
@@ -61,8 +77,63 @@ impl Page {
             name: name.into(),
             background: None,
             modes: BTreeMap::new(),
+            kind: None,
+            device: None,
             children: vec![],
         }
+    }
+
+    /// Pages computed from the maquette's data (variables, icons): not editable.
+    pub fn generated(&self) -> bool {
+        matches!(self.kind.as_deref(), Some("design-system") | Some("icons"))
+    }
+
+    pub fn is_device(&self) -> bool {
+        self.device.is_some()
+    }
+}
+
+/// Guess the role of an existing page from its name (imports, v1 maquettes).
+/// Most common width of the screens of a page (top-level frames and frames inside sections).
+fn common_screen_width(pg: &Page) -> Option<f32> {
+    let mut counts: Vec<(f32, usize)> = vec![];
+    let mut count = |v: &Value| {
+        let is_frame = v.get("children").is_some() || v.get("layout").is_some();
+        if let Some(w) = v.get("w").and_then(Value::as_f64).filter(|_| is_frame) {
+            let w = w as f32;
+            match counts.iter_mut().find(|(cw, _)| (*cw - w).abs() < 0.5) {
+                Some(c) => c.1 += 1,
+                None => counts.push((w, 1)),
+            }
+        }
+    };
+    for c in &pg.children {
+        if c.get("type").and_then(Value::as_str) == Some("section") {
+            c.get("children").and_then(Value::as_array).into_iter().flatten().for_each(&mut count);
+        } else {
+            count(c);
+        }
+    }
+    counts.into_iter().max_by_key(|c| c.1).map(|c| c.0)
+}
+
+pub fn kind_from_name(name: &str) -> Option<(&'static str, Option<(f32, f32)>)> {
+    let n = name.to_lowercase();
+    let has = |w: &str| n.contains(w);
+    if has("component") || has("composant") {
+        Some(("components", None))
+    } else if has("design system") || has("design-system") || has("tokens") {
+        Some(("design-system", None))
+    } else if has("icon") || has("icône") {
+        Some(("icons", None))
+    } else if has("tablet") || has("tablette") || has("ipad") {
+        Some(("tablet", Some((768.0, 1024.0))))
+    } else if has("desktop") || has("web") || has("ordinateur") {
+        Some(("desktop", Some((1440.0, 900.0))))
+    } else if has("mobile") || has("iphone") || has("phone") {
+        Some(("mobile", Some((390.0, 844.0))))
+    } else {
+        None
     }
 }
 
@@ -89,8 +160,12 @@ impl Project {
             variables: vec![],
             styles: Styles::default(),
             tokens: None,
-            pages: vec![Page::new("p1", "Page 1")],
-            next_id: 1,
+            pages: STANDARD_PAGES
+                .iter()
+                .enumerate()
+                .map(|(i, (kind, name, device))| Page { kind: Some(kind.to_string()), device: *device, ..Page::new(&format!("p{}", i + 1), name) })
+                .collect(),
+            next_id: STANDARD_PAGES.len() as u64,
         }
     }
 
@@ -112,6 +187,41 @@ impl Project {
                 self.styles.text.entry(k).or_insert(v);
             }
         }
+    }
+
+    /// Give roles to pages that look like standard ones and add the missing standard pages.
+    /// Returns the names of the pages added.
+    pub fn ensure_standard_pages(&mut self) -> Vec<String> {
+        for pg in self.pages.iter_mut().filter(|pg| pg.kind.is_none()) {
+            if let Some((kind, device)) = kind_from_name(&pg.name) {
+                pg.kind = Some(kind.to_string());
+                // Existing screens keep their width: the page adopts the most common one.
+                let device = match (device, common_screen_width(pg)) {
+                    (Some((_, h)), Some(w)) => Some((w, h)),
+                    (d, _) => d,
+                };
+                pg.device = pg.device.or(device);
+            }
+        }
+        // Main components already live next to the screens (e.g. Figma imports).
+        let comps_elsewhere = !self.components().is_empty();
+        let mut added = vec![];
+        for (kind, name, device) in STANDARD_PAGES {
+            if *kind == "components" && comps_elsewhere {
+                continue;
+            }
+            if !self.pages.iter().any(|pg| pg.kind.as_deref() == Some(*kind)) {
+                let id = self.new_id("p");
+                let page = Page { kind: Some(kind.to_string()), device: *device, ..Page::new(&id, name) };
+                // Keep the standard order: insert after the last page of an earlier kind.
+                let order = |k: Option<&str>| STANDARD_PAGES.iter().position(|(sk, ..)| Some(*sk) == k).unwrap_or(usize::MAX);
+                let mine = order(Some(kind));
+                let at = self.pages.iter().rposition(|pg| order(pg.kind.as_deref()) < mine).map(|i| i + 1).unwrap_or(0);
+                self.pages.insert(at, page);
+                added.push(name.to_string());
+            }
+        }
+        added
     }
 
     pub fn collection_mut(&mut self, name: &str) -> Option<&mut Collection> {
@@ -351,6 +461,10 @@ struct PageMeta {
     background: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     modes: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    device: Option<(f32, f32)>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -633,6 +747,8 @@ impl Store {
                 name: pm.name,
                 background: pm.background,
                 modes: pm.modes,
+                kind: pm.kind,
+                device: pm.device,
                 children: content.children,
             });
         }
@@ -755,6 +871,8 @@ impl Store {
                     name: pg.name.clone(),
                     background: pg.background.clone(),
                     modes: pg.modes.clone(),
+                    kind: pg.kind.clone(),
+                    device: pg.device,
                 })
                 .collect(),
             next_id: p.next_id,

@@ -185,7 +185,10 @@ fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, depth: usize) -
             p.insert("arrow".into(), "end".into());
         }
         "section" => {
-            p.entry("fill").or_insert_with(|| "#f4f4f5".into());
+            // Sections group screens on the canvas: no background, the viewer shows their title.
+            for k in ["fill", "stroke", "shadow"] {
+                p.remove(k);
+            }
             p.entry("clip").or_insert(false.into());
         }
         _ => {}
@@ -325,13 +328,23 @@ pub fn compute<'a>(n: &'a N, iw: Option<f32>, ih: Option<f32>, ctx: &Ctx) -> Lai
         }
         Ty::Frame if n.layout_kind().is_some() => {
             let grid = n.layout_kind() == Some("grid");
-            let (kids, cw, ch) = if grid {
-                grid_layout(n, w0, h0, ctx)
-            } else {
-                flex_layout(n, w0, h0, ctx)
+            let run = |w: Option<f32>, h: Option<f32>| {
+                if grid {
+                    grid_layout(n, w, h, ctx)
+                } else {
+                    flex_layout(n, w, h, ctx)
+                }
             };
+            let (mut kids, cw, ch) = run(w0, h0);
             laid.w = w0.unwrap_or(clamp_dim(n, cw, true));
             laid.h = h0.unwrap_or(clamp_dim(n, ch, false));
+            // A hug frame grown by minW/minH lays its content out again in the
+            // larger box, so justify/align and fill children use that space.
+            let grown_w = w0.is_none() && laid.w > cw + 0.01;
+            let grown_h = h0.is_none() && laid.h > ch + 0.01;
+            if grown_w || grown_h {
+                kids = run(Some(laid.w), Some(laid.h)).0;
+            }
             laid.children = kids;
             // Absolute children inside an auto-layout frame.
             for c in n
@@ -1026,8 +1039,15 @@ pub fn page_root(p: &Project, page_idx: usize, ctx: &Ctx) -> N {
         .iter()
         .map(|(k, v)| (k.to_ascii_lowercase(), v.clone()))
         .collect();
-    let children = page
-        .children
+    // Generated pages are built from the maquette's data at render time.
+    let generated = match page.kind.as_deref() {
+        Some("design-system") => Some(crate::docs::design_system(p)),
+        Some("icons") => Some(crate::docs::icons(p)),
+        _ => None,
+    };
+    let children = generated
+        .as_ref()
+        .unwrap_or(&page.children)
         .iter()
         .filter_map(|c| build_depth(c, ctx, &vars, &modes, 0))
         .collect();

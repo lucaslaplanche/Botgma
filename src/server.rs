@@ -41,6 +41,7 @@ pub fn serve(store: Store, listener: std::net::TcpListener) {
             .route("/api/page", get(page))
             .route("/api/events", get(events))
             .route("/api/thumb", get(thumb))
+            .route("/api/tokens", get(tokens))
             .route(
                 "/api/import",
                 post(import).layer(DefaultBodyLimit::max(1024 * 1024 * 1024)),
@@ -63,7 +64,8 @@ async fn projects(State(store): State<Store>) -> Response {
             .map(|(p, mtime)| {
                 json!({
                     "id": p.id, "name": p.name, "updated": mtime,
-                    "pages": p.pages.iter().map(|pg| json!({"id": pg.id, "name": pg.name})).collect::<Vec<_>>(),
+                    "pages": p.pages.iter().map(|pg| json!({"id": pg.id, "name": pg.name, "kind": pg.kind, "device": pg.device, "empty": !pg.generated() && pg.children.is_empty()})).collect::<Vec<_>>(),
+                    "variables": p.variables.iter().map(|c| c.vars.len()).sum::<usize>(),
                     "components": p.components().values().map(|v| v.len()).sum::<usize>() / 2,
                 })
             })
@@ -92,9 +94,11 @@ async fn page(State(store): State<Store>, Query(q): Query<PageQuery>) -> Respons
             "page": p.pages[idx].id,
             "svg": r.svg,
             "bounds": [r.bounds.0, r.bounds.1, r.bounds.2, r.bounds.3],
-            "frames": render::frames(&store, &p, idx),
+            // A generated page carries its own title: no canvas label.
+            "frames": if p.pages[idx].generated() { vec![] } else { render::frames(&store, &p, idx) },
             "background": p.pages[idx].background.clone().unwrap_or_else(|| render::CANVAS_BG.to_string()),
-            "empty": p.pages[idx].children.is_empty(),
+            "empty": !p.pages[idx].generated() && p.pages[idx].children.is_empty(),
+            "name": p.pages[idx].name,
         }))
     })
     .await
@@ -230,6 +234,35 @@ async fn asset(
     match safe_name(&project) {
         Some(p) => serve_file(store.project_assets(p), file).await,
         None => StatusCode::BAD_REQUEST.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct TokensQuery {
+    project: String,
+    format: Option<String>,
+}
+
+/// Download the maquette's variables and text styles as JSON / Tailwind / CSS.
+async fn tokens(State(store): State<Store>, Query(q): Query<TokensQuery>) -> Response {
+    let res = tokio::task::spawn_blocking(move || -> Result<(String, &'static str, String), String> {
+        let p = store.load_shared(&q.project)?;
+        Ok(match q.format.as_deref().unwrap_or("json") {
+            "tailwind" | "tailwind-v4" => (format!("{}-theme.css", p.id), "text/css", crate::tokens_export::tailwind_v4(&p)),
+            "tailwind-v3" => (format!("{}-tailwind.config.js", p.id), "text/javascript", crate::tokens_export::tailwind_v3(&p)),
+            "css" => (format!("{}-tokens.css", p.id), "text/css", crate::tokens_export::css(&p)),
+            _ => (format!("{}-tokens.json", p.id), "application/json", crate::tokens_export::dtcg_json(&p)),
+        })
+    })
+    .await
+    .unwrap_or_else(|e| Err(e.to_string()));
+    match res {
+        Ok((name, mime, body)) => (
+            [(header::CONTENT_TYPE, mime.to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\""))],
+            body,
+        )
+            .into_response(),
+        Err(e) => (StatusCode::NOT_FOUND, e).into_response(),
     }
 }
 

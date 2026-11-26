@@ -41,10 +41,25 @@ All maquettes live in one folder meant to be its own git repository (`maquette w
 Machine state stays out of the repo, in `~/.maquette`: undo history, Figma cache and token,
 viewer state, thumbnails, trash.
 
+### Pages of a maquette
+
+Every new maquette starts with six pages (older ones get them with `pages` action=ensure_standard):
+
+| Page | Content |
+| --- | --- |
+| Composants | Main components, arranged automatically into sets (dashed purple frame, one column per state) |
+| Design system | Generated: variables with a column per mode, text styles, spacing, radius, shadows |
+| Icônes | Generated: icon components and the Lucide icons used |
+| Mobile · Tablette · Desktop | Screens at 390 · 768 · 1440 px wide, grouped in titled scenario sections (may stay empty) |
+
+Screens are built from component instances; `audit` reports screens without instances,
+repeated structures, raw colors, unstyled texts and missing component states.
+
 ## Viewer
 
-http://localhost:4747 — read-only: pick a maquette (`M`, with thumbnails), a page, pan and zoom.
-Drop a `.fig` file on it to import it.
+http://localhost:4747 — read-only: pick a maquette (`M`, with thumbnails), a page (tabs), pan
+and zoom on a dotted grey canvas; scenario sections and screens show their titles. Drop a
+`.fig` file on it to import it.
 
 | Action | Input |
 | --- | --- |
@@ -55,6 +70,7 @@ Drop a `.fig` file on it to import it.
 | Zoom on a screen | double-click it or click its label |
 | Layout grids | `G` or the `#` button |
 | Import | drop a `.fig` file |
+| Design tokens | Export menu: Tailwind v4, Tailwind v3, CSS, JSON |
 
 The view refreshes when Claude edits a maquette and follows the maquette Claude works on.
 
@@ -156,6 +172,8 @@ CLI: `maquette serve`, `maquette workspace [folder]`, `maquette import <file.fig
 | `src/model.rs` | Lenient parsing of props (colors, gradients, strokes, shadows, sizes) |
 | `src/vars.rs` | Variables: collections, modes, aliases, `$name` resolution |
 | `src/components.rs` | Main components, variants, props placeholders, overrides, nested instances |
+| `src/rules.rs` | Maquette rules: device widths, scenario sections, auto placement, component sets, states report, audit |
+| `src/docs.rs` | Generated Design system and Icônes pages |
 | `src/layout.rs` | Build (instances, styles, variables per mode) and flex / grid / absolute layout |
 | `src/text.rs` | Font database, glyph measurement, line breaking |
 | `src/svg.rs` | SVG emitter (shapes, paints, effects, filters, masks, booleans, text, icons, grids) |

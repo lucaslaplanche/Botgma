@@ -95,7 +95,7 @@ impl<'a> Vars<'a> {
     /// Replace variable references in a string. A string that is exactly "$name" takes the
     /// variable's type (number, boolean...); "$name/50" keeps the opacity suffix for colors.
     pub fn subst(&self, s: &str, modes: &Modes, depth: u8) -> Value {
-        if let Some(rest) = s.strip_prefix('$') {
+        if let Some(rest) = s.strip_prefix('$').filter(|r| !r.starts_with('$')) {
             let (name, suffix) = match rest.find(|c: char| !is_name_char(c)) {
                 Some(i) => (&rest[..i], &rest[i..]),
                 None => (rest, ""),
@@ -120,6 +120,12 @@ impl<'a> Vars<'a> {
         while let Some(i) = rest.find('$') {
             out.push_str(&rest[..i]);
             let after = &rest[i + 1..];
+            // "$$" is an escaped, literal "$".
+            if let Some(tail) = after.strip_prefix('$') {
+                out.push('$');
+                rest = tail;
+                continue;
+            }
             let end = after
                 .find(|c: char| !is_name_char(c))
                 .unwrap_or(after.len());
@@ -163,7 +169,7 @@ impl<'a> Vars<'a> {
     pub fn unknown_refs(&self, v: &Value, out: &mut Vec<String>) {
         match v {
             Value::String(s) => {
-                if let Some(rest) = s.strip_prefix('$') {
+                if let Some(rest) = s.strip_prefix('$').filter(|r| !r.starts_with('$')) {
                     let name: String = rest.chars().take_while(|c| is_name_char(*c)).collect();
                     let looks_like_var = name
                         .chars()
@@ -258,6 +264,11 @@ mod tests {
         assert_eq!(
             v.subst("Costs $20. See $space.4.", &light, 0),
             json!("Costs $20. See 16.")
+        );
+        assert_eq!(v.subst("$$color.bg", &light, 0), json!("$color.bg"));
+        assert_eq!(
+            v.subst("$$space.4 = $space.4", &light, 0),
+            json!("$space.4 = 16")
         );
         assert_eq!(v.type_of("color.bg"), "color");
         assert_eq!(v.type_of("space.4"), "number");

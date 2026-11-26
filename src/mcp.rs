@@ -127,9 +127,11 @@ fn tools() -> Value {
         },
         {
             "name": "pages",
-            "description": "List, create, rename, delete pages, set a page background color, or set_modes (variable modes for the whole page, e.g. {\"Theme\": \"dark\"}).",
+            "description": "Pages. Every maquette has standard pages: Composants (main components, arranged in sets), Design system and Icônes (generated from variables, text styles and icons — read-only), Mobile / Tablette / Desktop (screens; every screen gets the page's width: 390, 768, 1440). Actions: list, create, rename, delete, set_background, set_modes (variable modes for a page), set_device (screen size w×h of a device page), ensure_standard (add missing standard pages).",
             "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "create", "rename", "delete", "set_background", "set_modes"]},
+                "action": {"type": "string", "enum": ["list", "create", "rename", "delete", "set_background", "set_modes", "set_device", "ensure_standard"]},
+                "kind": {"type": "string", "description": "create: page role (components, mobile, tablet, desktop…)"},
+                "w": {"type": "number"}, "h": {"type": "number"},
                 "project": project, "page": page, "name": {"type": "string"}, "background": {"type": "string"},
                 "modes": {"type": "object"}
             }, "required": ["action"]}
@@ -235,9 +237,10 @@ fn tools() -> Value {
         },
         {
             "name": "components",
-            "description": "list main components (variants, props, ids); create = make node `id` a main component `name` (optional `variant` {prop: value} to add it as a variant of that name, optional `props` defaults used inside as \"{prop}\" placeholders); detach = turn instance `id` into regular nodes.",
+            "description": "list main components (variants, props, ids); create = make node `id` a main component `name` (optional `variant` {prop: value} to add it as a variant of that name, optional `props` defaults used inside as \"{prop}\" placeholders); states = missing variant combinations and interaction states (hover, pressed, focus, disabled, error…); arrange = group the Composants page into Figma-like sets (done automatically when mains are added there); detach = turn instance `id` into regular nodes.",
             "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "create", "detach"]},
+                "action": {"type": "string", "enum": ["list", "create", "states", "arrange", "detach"]},
+                "page": page,
                 "project": project, "id": {"type": "string"}, "name": {"type": "string"},
                 "variant": {"type": "object"}, "props": {"type": "object"}
             }, "required": ["action"]}
@@ -284,6 +287,11 @@ fn tools() -> Value {
                 "name": {"type": "string", "description": "Project name (default: the Figma file name)"},
                 "pages": {"type": "array", "items": {"type": "string"}, "description": "Only these page names/ids (default: all)"}
             }}
+        },
+        {
+            "name": "audit",
+            "description": "Check a maquette against its own rules: screens without component instances, repeated structures that should become components, raw colors instead of variables, texts without text style, components missing variants or interaction states. Run it after building screens.",
+            "inputSchema": {"type": "object", "properties": {"project": project}}
         },
         {
             "name": "reference",
@@ -469,6 +477,10 @@ fn call(store: &Store, port: u16, name: &str, a: &Map<String, Value>) -> ToolRes
                 crate::figma::report_text(&r)
             ))])
         }
+        "audit" => {
+            let p = load_project(store, a)?;
+            Ok(vec![Content::Text(crate::rules::audit(&p))])
+        }
         "reference" => Ok(vec![Content::Text(REFERENCE.to_string())]),
         other => Err(format!("unknown tool '{other}'")),
     }
@@ -520,9 +532,14 @@ fn projects(store: &Store, port: u16, a: &Map<String, Value>) -> ToolResult {
                 "show",
                 json!({"project": p.id, "page": "p1", "t": now_ms()}),
             );
+            let pages: Vec<String> = p.pages.iter().map(|pg| match pg.device {
+                Some((w, h)) => format!("{} \"{}\" ({w}×{h})", pg.id, pg.name),
+                None => format!("{} \"{}\"", pg.id, pg.name),
+            }).collect();
             Ok(vec![Content::Text(format!(
-                "created project {} with page p1 \"Page 1\" (now active). Viewer: http://localhost:{port}",
-                p.id
+                "created project {} (now active) with the standard pages: {}. Put main components on Composants, screens in titled sections on Mobile / Tablette / Desktop; Design system and Icônes are generated. Viewer: http://localhost:{port}",
+                p.id,
+                pages.join(", ")
             ))])
         }
         "open" => {
@@ -603,14 +620,12 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     .iter()
                     .map(|pg| {
                         format!(
-                            "{} \"{}\" — {} top-level nodes{}",
+                            "{} \"{}\"{} — {}{}",
                             pg.id,
                             pg.name,
-                            pg.children.len(),
-                            pg.background
-                                .as_ref()
-                                .map(|b| format!(", bg {b}"))
-                                .unwrap_or_default()
+                            pg.kind.as_ref().map(|k| format!(" [{k}]")).unwrap_or_default(),
+                            if pg.generated() { "generated from the maquette data".to_string() } else { format!("{} top-level nodes", pg.children.len()) },
+                            pg.device.map(|(w, h)| format!(", screens {w}×{h}")).unwrap_or_default()
                         )
                     })
                     .collect::<Vec<_>>()
@@ -622,13 +637,14 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let name = s(a, "name")
                 .map(str::to_string)
                 .unwrap_or_else(|| format!("Page {}", p.pages.len() + 1));
-            p.pages.push(Page {
-                modes: Default::default(),
-                id: id.clone(),
-                name: name.clone(),
-                background: s(a, "background").map(str::to_string),
-                children: vec![],
-            });
+            let mut page = Page::new(&id, &name);
+            page.background = s(a, "background").map(str::to_string);
+            if let Some(kind) = s(a, "kind") {
+                let std = crate::store::STANDARD_PAGES.iter().find(|(k, ..)| *k == kind);
+                page.kind = Some(kind.to_string());
+                page.device = std.and_then(|s| s.2);
+            }
+            p.pages.push(page);
             store.set_active(&p.id, Some(&id));
             format!("created page {id} \"{name}\" (now active)")
         }
@@ -644,6 +660,36 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let i = p.page_index(Some(s(a, "page").ok_or("'page' is required")?))?;
             let pg = p.pages.remove(i);
             format!("deleted page {} \"{}\"", pg.id, pg.name)
+        }
+        "ensure_standard" => {
+            let added = p.ensure_standard_pages();
+            if added.is_empty() { "all standard pages exist".into() } else { format!("added pages: {}", added.join(", ")) }
+        }
+        "set_device" => {
+            let i = p.page_index(s(a, "page"))?;
+            let w = a.get("w").and_then(Value::as_f64).ok_or("'w' is required")? as f32;
+            let h = a.get("h").and_then(Value::as_f64).unwrap_or(900.0) as f32;
+            p.pages[i].device = Some((w, h));
+            // Re-apply the width to the screens already on the page.
+            let mut warnings = vec![];
+            let page_id = p.pages[i].id.clone();
+            let mut kids = std::mem::take(&mut p.pages[i].children);
+            for k in kids.iter_mut() {
+                if k.get("type").and_then(Value::as_str) == Some("section") {
+                    if let Some(Value::Array(screens)) = k.get_mut("children") {
+                        crate::rules::prepare_nodes(&p, &page_id, &mut [], &mut warnings)?;
+                        for sc in screens.iter_mut() {
+                            if sc.get("type").and_then(Value::as_str) == Some("frame") && sc.get("component").is_none() {
+                                sc["w"] = json!(w);
+                            }
+                        }
+                    }
+                } else if k.get("type").and_then(Value::as_str) == Some("frame") && k.get("component").is_none() {
+                    k["w"] = json!(w);
+                }
+            }
+            p.pages[i].children = kids;
+            format!("page {} screens are now {w}×{h}", p.pages[i].name)
         }
         "set_modes" => {
             let i = p.page_index(s(a, "page"))?;
@@ -804,6 +850,8 @@ fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         Some(par) => par.to_string(),
         None => p.pages[page_idx(store, &p, a)?].id.clone(),
     };
+    crate::rules::prepare_nodes(&p, &parent, &mut nodes, &mut warnings)?;
+    let adds_components = crate::rules::has_component(&nodes);
     let ids: Vec<String> = nodes
         .iter()
         .filter_map(|n| n.get("id").and_then(Value::as_str).map(str::to_string))
@@ -819,6 +867,16 @@ fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
             list.insert(at + k, n);
         }
     }
+    if let Some(idx) = p.pages.iter().position(|pg| pg.id == parent) {
+        crate::rules::place_new(store, &mut p, idx, &ids);
+    }
+    if let Some(idx) = ids.first().and_then(|id| p.page_of(id)) {
+        if p.pages[idx].kind.as_deref() == Some("components") && adds_components {
+            crate::rules::arrange_components(store, &mut p, idx);
+        } else if adds_components && p.pages.iter().any(|pg| pg.kind.as_deref() == Some("components")) {
+            warnings.push("main components belong on the Composants page (components are arranged there in sets with all their variants)".into());
+        }
+    }
     store.save(&p)?;
     if let Some(idx) = ids.first().and_then(|id| p.page_of(id)) {
         store.set_active(&p.id, Some(&p.pages[idx].id));
@@ -831,6 +889,18 @@ fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         a.get("render").and_then(Value::as_bool).unwrap_or(false),
         50,
     )
+}
+
+/// Device size if the node is a screen of a device page (top-level or in a scenario section).
+fn screen_device(p: &Project, id: &str) -> Option<(f32, f32)> {
+    let page = &p.pages[p.page_of(id)?];
+    let size = page.device?;
+    let parent = p.parent_of(id)?;
+    if parent == page.id {
+        return Some(size);
+    }
+    let parent_node = p.find(&parent)?;
+    (parent_node.get("type").and_then(Value::as_str) == Some("section") && p.parent_of(&parent)? == page.id).then_some(size)
 }
 
 fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -865,6 +935,7 @@ fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .unwrap()
                 .insert("children".into(), kids);
         }
+        let device = screen_device(&p, &id);
         let node = p
             .find_mut(&id)
             .ok_or_else(|| format!("node '{id}' not found"))?;
@@ -874,6 +945,18 @@ fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 obj.remove(&k);
             } else {
                 obj.insert(k, v);
+            }
+        }
+        // Screens of device pages keep the page width.
+        if obj.contains_key("w") {
+            if let Some((w, _)) = device {
+                if obj.get("w").and_then(Value::as_f64).map(|x| (x as f32 - w).abs() > 0.5).unwrap_or(true)
+                    && model::node_type(obj) == "frame"
+                    && !obj.contains_key("component")
+                {
+                    warnings.push(format!("{id}: screens of this page are {w} wide; width kept"));
+                    obj.insert("w".into(), json!(w));
+                }
             }
         }
         let unknown = model::unknown_keys(obj);
@@ -1425,6 +1508,16 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 "{id} is now component \"{name}\"; place instances with {{\"of\":\"{name}\"}}"
             ))])
         }
+        "arrange" => {
+            let idx = match s(a, "page") {
+                Some(pg) => p.page_index(Some(pg))?,
+                None => p.pages.iter().position(|pg| pg.kind.as_deref() == Some("components")).ok_or("no Composants page (pages action=ensure_standard)")?,
+            };
+            let n = crate::rules::arrange_components(store, &mut p, idx);
+            store.save(&p)?;
+            Ok(vec![Content::Text(format!("arranged {n} component set(s) on page {}", p.pages[idx].name))])
+        }
+        "states" => Ok(vec![Content::Text(crate::rules::states_report(&p))]),
         "detach" => {
             let id = s(a, "id").ok_or("'id' is required")?;
             let ctx = render::ctx(store, &p);
