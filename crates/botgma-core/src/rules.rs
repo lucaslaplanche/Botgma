@@ -146,11 +146,54 @@ fn is_component_section(v: &Value) -> bool {
     name.contains("component") || name.contains("composant") || (!kids.is_empty() && mains * 2 > kids.len())
 }
 
-/// Move the main components found on device pages (component sections, loose main
-/// components and sets) to the Components page, into the section of their media.
+/// A frame holding only the variants of one component: a Figma component set imported as a
+/// plain frame.
+fn variant_group(v: &Value) -> Option<&str> {
+    if v.get("set").is_some() || v.get("component").is_some() {
+        return None;
+    }
+    let kids = v.get("children")?.as_array()?;
+    let first = kids.first()?.get("component")?.as_str()?;
+    kids.iter().all(|k| k.get("component").and_then(Value::as_str) == Some(first)).then_some(first)
+}
+
+fn is_main_or_set(v: &Value) -> bool {
+    v.get("component").is_some() || v.get("set").is_some() || variant_group(v).is_some()
+}
+
+/// Add layers to the Components page: into the section of their media, or at the top level
+/// for components shared by every media.
+fn add_to_components(p: &mut Project, target: usize, media: Option<&str>, nodes: Vec<Value>) {
+    let Some(media) = media else {
+        p.pages[target].children.extend(nodes);
+        return;
+    };
+    let existing = p.pages[target].children.iter().position(|c| {
+        c.get("type").and_then(Value::as_str) == Some("section") && c.get("name").and_then(Value::as_str) == Some(media)
+    });
+    let at = match existing {
+        Some(i) => i,
+        None => {
+            let id = p.new_id("n");
+            p.pages[target].children.push(json!({"id": id, "type": "section", "name": media, "children": []}));
+            p.pages[target].children.len() - 1
+        }
+    };
+    if let Some(Value::Array(kids)) = p.pages[target].children[at].get_mut("children") {
+        kids.extend(nodes);
+    }
+}
+
+/// Index of the Components page.
+pub fn components_page(p: &Project) -> Option<usize> {
+    p.pages.iter().position(|pg| pg.kind.as_deref() == Some("components"))
+}
+
+/// Move the main components found at the top level of device pages (component sections,
+/// loose main components and sets) to the Components page, into the section of their media.
 /// Returns the number of layers moved.
 pub fn consolidate_components(p: &mut Project) -> usize {
-    let Some(target) = p.pages.iter().position(|pg| pg.kind.as_deref() == Some("components")) else {
+    let Some(target) = components_page(p) else {
         return 0;
     };
     let mut moved: Vec<(&'static str, Vec<Value>)> = vec![];
@@ -160,7 +203,7 @@ pub fn consolidate_components(p: &mut Project) -> usize {
         for node in std::mem::take(&mut page.children) {
             if is_component_section(&node) {
                 taken.extend(node.get("children").and_then(Value::as_array).cloned().unwrap_or_default());
-            } else if node.get("component").is_some() || node.get("set").is_some() {
+            } else if is_main_or_set(&node) {
                 taken.push(node);
             } else {
                 page.children.push(node);
@@ -172,23 +215,198 @@ pub fn consolidate_components(p: &mut Project) -> usize {
     }
     let count = moved.iter().map(|(_, nodes)| nodes.len()).sum();
     for (media, nodes) in moved {
-        let page = &p.pages[target];
-        let existing = page.children.iter().position(|c| {
-            c.get("type").and_then(Value::as_str) == Some("section") && c.get("name").and_then(Value::as_str) == Some(media)
-        });
-        let at = match existing {
-            Some(i) => i,
-            None => {
-                let id = p.new_id("n");
-                p.pages[target].children.push(json!({"id": id, "type": "section", "name": media, "children": []}));
-                p.pages[target].children.len() - 1
-            }
-        };
-        if let Some(Value::Array(kids)) = p.pages[target].children[at].get_mut("children") {
-            kids.extend(nodes);
-        }
+        add_to_components(p, target, Some(media), nodes);
     }
     count
+}
+
+/// Main components drawn inside screens (or on other pages) move to the Components page and
+/// leave an instance of themselves in place, at the same position and size.
+pub fn extract_nested_components(p: &mut Project) -> usize {
+    let Some(target) = components_page(p) else {
+        return 0;
+    };
+    // Layout props the instance keeps from the main it replaces.
+    const PLACE: &[&str] = &["x", "y", "w", "h", "right", "bottom", "absolute", "alignSelf", "minW", "maxW", "minH", "maxH", "rotation", "colSpan", "visible"];
+    fn take(v: &mut Value, next_id: &mut u64, out: &mut Vec<Value>, top: bool) {
+        let Some(kids) = v.get_mut("children").and_then(Value::as_array_mut) else { return };
+        for k in kids.iter_mut() {
+            if !top && k.get("component").is_some() {
+                *next_id += 1;
+                let mut inst = serde_json::Map::new();
+                inst.insert("id".into(), json!(format!("n{next_id}")));
+                inst.insert("name".into(), k.get("name").cloned().unwrap_or(Value::Null));
+                inst.insert("of".into(), k["component"].clone());
+                if let Some(v) = k.get("variant") {
+                    inst.insert("variant".into(), v.clone());
+                }
+                for key in PLACE {
+                    if let Some(v) = k.get(*key) {
+                        inst.insert((*key).into(), v.clone());
+                    }
+                }
+                let mut main = std::mem::replace(k, Value::Object(inst));
+                if let Some(o) = main.as_object_mut() {
+                    for key in PLACE {
+                        o.remove(*key);
+                    }
+                }
+                out.push(main);
+            } else {
+                take(k, next_id, out, false);
+            }
+        }
+    }
+    let mut next_id = p.next_id;
+    let mut moved: Vec<(Option<&'static str>, Vec<Value>)> = vec![];
+    for page in p.pages.iter_mut().filter(|pg| !pg.generated() && pg.kind.as_deref() != Some("components")) {
+        let media = page.kind.as_deref().and_then(media_label);
+        let mut out = vec![];
+        let device = page.is_device();
+        for node in std::mem::take(&mut page.children) {
+            if is_main_or_set(&node) && !device {
+                // A main or a set drawn at the top level of another page moves as it is
+                // (device pages are handled by consolidate_components).
+                out.push(node);
+                continue;
+            }
+            let mut node = node;
+            // The variants of a set stay in their set.
+            let in_set = node.get("set").is_some() || variant_group(&node).is_some();
+            take(&mut node, &mut next_id, &mut out, in_set);
+            page.children.push(node);
+        }
+        if !out.is_empty() {
+            moved.push((media, out));
+        }
+    }
+    p.next_id = next_id;
+    let count = moved.iter().map(|(_, n)| n.len()).sum();
+    for (media, nodes) in moved {
+        add_to_components(p, target, media, nodes);
+    }
+    count
+}
+
+/// On a device page, Figma files often label rows of screens with a loose text ("Onboarding").
+/// Each such title becomes a scenario section holding the screens of its row (the title text
+/// is the section's name). Nothing else changes; titles without screens stay as they are.
+pub fn sections_from_titles(p: &mut Project) -> usize {
+    let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64);
+    let mut next_id = p.next_id;
+    let mut made = 0;
+    let group = |nodes: Vec<Value>, ox: f64, oy: f64, next_id: &mut u64| -> (Vec<Value>, Vec<Value>) {
+        let mut titles: Vec<(f64, f64, String, Value)> = vec![];
+        let mut screens: Vec<Value> = vec![];
+        let mut rest = vec![];
+        for n in nodes {
+            let ty = n.as_object().map(node_type).unwrap_or_default();
+            match (ty.as_str(), num(&n, "x"), num(&n, "y")) {
+                ("text", Some(x), Some(y)) => {
+                    let text = n.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                    if text.is_empty() { rest.push(n) } else { titles.push((y, x, text, n)) }
+                }
+                (_, Some(_), Some(_)) if is_screen_candidate(&n) => screens.push(n),
+                _ => rest.push(n),
+            }
+        }
+        if titles.is_empty() {
+            rest.extend(screens);
+            return (vec![], rest);
+        }
+        titles.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut rows: Vec<Vec<Value>> = vec![vec![]; titles.len()];
+        for s in screens {
+            let y = num(&s, "y").unwrap_or(0.0);
+            match titles.iter().rposition(|t| t.0 <= y + 1.0) {
+                Some(i) => rows[i].push(s),
+                None => rest.push(s),
+            }
+        }
+        let mut sections = vec![];
+        for ((ty, tx, text, title), mut row) in titles.into_iter().zip(rows) {
+            if row.is_empty() {
+                rest.push(title);
+                continue;
+            }
+            row.sort_by(|a, b| num(a, "x").unwrap_or(0.0).total_cmp(&num(b, "x").unwrap_or(0.0)));
+            for s in row.iter_mut() {
+                if let Some(o) = s.as_object_mut() {
+                    o.remove("x");
+                    o.remove("y");
+                }
+            }
+            *next_id += 1;
+            sections.push(json!({"id": format!("n{next_id}"), "type": "section", "name": text, "x": ox + tx, "y": oy + ty,
+                                 "layout": "row", "gap": 80, "padding": 0, "align": "start", "children": row}));
+        }
+        (sections, rest)
+    };
+    for page in p.pages.iter_mut().filter(|pg| pg.is_device()) {
+        let original = page.children.clone();
+        let mut page_made = 0;
+        let mut out = vec![];
+        let mut loose = vec![];
+        for node in std::mem::take(&mut page.children) {
+            let is_section = node.get("type").and_then(Value::as_str) == Some("section");
+            if is_section && node.get("layout").is_none() {
+                let (ox, oy) = (num(&node, "x").unwrap_or(0.0), num(&node, "y").unwrap_or(0.0));
+                let kids = node.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
+                let (sections, rest) = group(kids, ox, oy, &mut next_id);
+                page_made += sections.len();
+                out.extend(sections);
+                // The wrapper section stays only if something is left in it.
+                if !rest.is_empty() {
+                    let mut wrapper = node;
+                    wrapper["children"] = Value::Array(rest);
+                    out.push(wrapper);
+                }
+            } else {
+                loose.push(node);
+            }
+        }
+        let (sections, rest) = group(loose, 0.0, 0.0, &mut next_id);
+        page_made += sections.len();
+        out.extend(sections);
+        out.extend(rest);
+        // A page without row titles keeps its layers as they were (order included).
+        if page_made > 0 {
+            made += page_made;
+            page.children = out;
+        } else {
+            page.children = original;
+        }
+    }
+    p.next_id = next_id;
+    made
+}
+
+/// Put a maquette in order without removing anything: standard pages, every main component
+/// on the Components page (an instance stays where a nested main was), scenario sections from
+/// the row titles of device pages, component sets arranged (always with `arrange`, else only
+/// when components moved). Returns what changed.
+pub fn reorganize(store: &Store, p: &mut Project, arrange: bool) -> Vec<String> {
+    let mut changes = p.ensure_standard_pages();
+    let moved = consolidate_components(p);
+    if moved > 0 {
+        changes.push(format!("moved {moved} component layers from the device pages to the Components page"));
+    }
+    let nested = extract_nested_components(p);
+    if nested > 0 {
+        changes.push(format!("moved {nested} main components found inside screens to the Components page (an instance replaces each one)"));
+    }
+    let sections = sections_from_titles(p);
+    if sections > 0 {
+        changes.push(format!("made {sections} scenario sections from the row titles of the device pages"));
+    }
+    if let Some(i) = components_page(p).filter(|_| arrange || moved + nested > 0) {
+        let before = serde_json::to_string(&p.pages[i].children).unwrap_or_default();
+        let sets = arrange_components(store, p, i);
+        if serde_json::to_string(&p.pages[i].children).unwrap_or_default() != before {
+            changes.push(format!("arranged {sets} component sets on the Components page"));
+        }
+    }
+    changes
 }
 
 /// Group main components into Figma-like sets: one dashed box per component, its variants
@@ -197,9 +415,14 @@ pub fn consolidate_components(p: &mut Project) -> usize {
 fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) {
     let mut groups: Vec<(String, Vec<Value>)> = vec![];
     let mut others = vec![];
+    // Sets keep their id when they are arranged again.
+    let mut set_ids: HashMap<String, Value> = HashMap::new();
     for node in nodes {
         let mut mains = vec![];
-        if node.get("set").is_some() {
+        if let (Some(name), Some(id)) = (node.get("set").and_then(Value::as_str), node.get("id")) {
+            set_ids.insert(name.to_string(), id.clone());
+        }
+        if node.get("set").is_some() || variant_group(&node).is_some() {
             for k in node.get("children").and_then(Value::as_array).cloned().unwrap_or_default() {
                 if k.get("component").is_some() {
                     mains.push(k);
@@ -252,9 +475,12 @@ fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) 
                 o.remove("y");
             }
         }
-        *next_id += 1;
+        let id = set_ids.remove(&name).unwrap_or_else(|| {
+            *next_id += 1;
+            json!(format!("n{next_id}"))
+        });
         sets.push(json!({
-            "id": format!("n{next_id}"), "type": "frame", "name": name, "set": name,
+            "id": id, "type": "frame", "name": name, "set": name,
             "layout": "grid", "columns": columns, "gap": 40, "padding": 40,
             "stroke": {"width": 1.5, "color": "#9747ff", "dash": [6, 4], "align": "inside"},
             "radius": 16, "clip": false, "children": mains,
@@ -608,5 +834,41 @@ mod tests {
         let section = &comps.children[0];
         assert_eq!(section["name"], "Mobile");
         assert_eq!(section["children"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn nested_components_and_row_titles() {
+        let mut p = Project::new("demo", "Demo");
+        p.pages = vec![
+            Page { kind: Some("components".into()), ..Page::new("p0", "Components") },
+            Page { kind: Some("mobile".into()), device: Some((390.0, 844.0)), ..Page::new("p1", "Mobile") },
+        ];
+        p.pages[1].children = vec![json!({"id": "w", "type": "section", "name": "Screens", "x": 100, "y": 0, "children": [
+            {"id": "t1", "type": "text", "name": "Row · Start", "text": "Start", "x": 0, "y": 0},
+            {"id": "s1", "type": "frame", "name": "Welcome", "x": 0, "y": 70, "w": 390, "children": [
+                {"id": "b1", "type": "frame", "name": "Button", "component": "Button", "x": 16, "y": 700, "w": 120}
+            ]},
+            {"id": "s2", "type": "frame", "name": "Sign in", "x": 470, "y": 70, "w": 390},
+            {"id": "t2", "type": "text", "name": "Row · Home", "text": "Home", "x": 0, "y": 1000},
+            {"id": "s3", "type": "frame", "name": "Home", "x": 0, "y": 1070, "w": 390}
+        ]})];
+        p.next_id = 100;
+        assert_eq!(extract_nested_components(&mut p), 1);
+        let screen = &p.pages[1].children[0]["children"][1];
+        assert_eq!(screen["children"][0]["of"], "Button", "an instance replaces the main");
+        assert_eq!(screen["children"][0]["x"], 16);
+        let comps = &p.pages[0].children;
+        assert_eq!(comps[0]["children"][0]["component"], "Button");
+        assert!(comps[0]["children"][0].get("x").is_none());
+
+        assert_eq!(sections_from_titles(&mut p), 2);
+        let names: Vec<&str> = p.pages[1].children.iter().filter_map(|c| c["name"].as_str()).collect();
+        assert_eq!(names, vec!["Start", "Home"], "the generic wrapper is gone, titles became sections");
+        assert_eq!(p.pages[1].children[0]["children"].as_array().unwrap().len(), 2);
+        assert_eq!(p.pages[1].children[0]["x"], 100.0);
+        // A second pass changes nothing.
+        let before = p.pages[1].children.clone();
+        assert_eq!(sections_from_titles(&mut p), 0);
+        assert_eq!(p.pages[1].children, before);
     }
 }

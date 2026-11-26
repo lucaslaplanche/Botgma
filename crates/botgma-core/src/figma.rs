@@ -2444,12 +2444,9 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         text::reload();
     }
 
-    // Components drawn next to the screens move to the Components page (one section per media).
-    if crate::rules::consolidate_components(&mut project) > 0
-        && let Some(i) = project.pages.iter().position(|pg| pg.kind.as_deref() == Some("components"))
-    {
-        crate::rules::arrange_components(store, &mut project, i);
-    }
+    // Every main component ends up on the Components page (one section per media), row titles
+    // of device pages become scenario sections.
+    crate::rules::reorganize(store, &mut project, false);
 
     store.write(&project)?;
     store.set_active(&project.id, Some("p1"));

@@ -89,12 +89,10 @@ fn handle(store: &Store, port: u16, msg: &Value) -> Option<Value> {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             let args = args.as_object().cloned().unwrap_or_default();
-            let t0 = std::time::Instant::now();
             let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 call(store, port, name, &args)
             }))
             .unwrap_or_else(|_| Err("internal error (panic) — please report".into()));
-            let _ = t0;
             if res.is_ok()
                 && let Some(line) = sync_line(store, name, &args)
             {
@@ -155,9 +153,9 @@ fn tools() -> Value {
         },
         {
             "name": "pages",
-            "description": "Pages. Every maquette has standard pages: Components (all main components, arranged in sets; components specific to one media go in its section: Mobile, Tablet or Desktop), Design system and Icons (generated from variables, text styles and icons — read-only), Mobile / Tablet / Desktop (screens only; every screen gets the page's width: 390, 768, 1440). Actions: list, create, rename, delete, set_background, set_modes (variable modes for a page), set_device (screen size w×h of a device page), ensure_standard (add missing standard pages, give them their English names and move components found on device pages to the Components page).",
+            "description": "Pages. Every maquette has standard pages: Components (all main components, arranged in sets; components specific to one media go in its section: Mobile, Tablet or Desktop), Design system and Icons (generated from variables, text styles and icons — read-only), Mobile / Tablet / Desktop (screens only; every screen gets the page's width: 390, 768, 1440). Actions: list, create, rename, delete, set_background, set_modes (variable modes for a page), set_device (screen size w×h of a device page), ensure_standard (add missing standard pages, give them their English names and move components found on device pages to the Components page), reorganize (ensure_standard, plus: main components drawn inside screens move to Components and leave an instance, row titles of device pages become scenario sections, sets are arranged — nothing is deleted).",
             "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "create", "rename", "delete", "set_background", "set_modes", "set_device", "ensure_standard"]},
+                "action": {"type": "string", "enum": ["list", "create", "rename", "delete", "set_background", "set_modes", "set_device", "ensure_standard", "reorganize"]},
                 "kind": {"type": "string", "description": "create: page role (components, mobile, tablet, desktop…)"},
                 "w": {"type": "number"}, "h": {"type": "number"},
                 "project": project, "page": page, "name": {"type": "string"}, "background": {"type": "string"},
@@ -715,11 +713,15 @@ fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let pg = p.pages.remove(i);
             format!("deleted page {} \"{}\"", pg.id, pg.name)
         }
+        "reorganize" => {
+            let changes = botgma_core::rules::reorganize(store, &mut p, true);
+            if changes.is_empty() { "the maquette is already in order".into() } else { changes.join("; ") }
+        }
         "ensure_standard" => {
             let mut changes = p.ensure_standard_pages();
             let moved = botgma_core::rules::consolidate_components(&mut p);
             if moved > 0 {
-                let i = p.pages.iter().position(|pg| pg.kind.as_deref() == Some("components")).ok_or("no Components page")?;
+                let i = botgma_core::rules::components_page(&p).ok_or("no Components page")?;
                 botgma_core::rules::arrange_components(store, &mut p, i);
                 changes.push(format!("moved {moved} component layers from the device pages to the Components page (one section per media)"));
             }
@@ -1571,7 +1573,7 @@ fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
         "arrange" => {
             let idx = match s(a, "page") {
                 Some(pg) => p.page_index(Some(pg))?,
-                None => p.pages.iter().position(|pg| pg.kind.as_deref() == Some("components")).ok_or("no Components page (pages action=ensure_standard)")?,
+                None => botgma_core::rules::components_page(&p).ok_or("no Components page (pages action=ensure_standard)")?,
             };
             let n = botgma_core::rules::arrange_components(store, &mut p, idx);
             store.save(&p)?;
