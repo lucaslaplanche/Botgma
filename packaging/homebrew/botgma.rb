@@ -1,0 +1,36 @@
+# frozen_string_literal: true
+
+# Homebrew formula that builds Botgma from source: the `botgma` CLI (MCP server, web viewer)
+# and Botgma.app (desktop app), signed ad hoc on the Mac that builds it, so Gatekeeper does
+# not block it (no Apple Developer account, no notarisation).
+#
+# Meant for a tap (e.g. lucaslaplanche/homebrew-tap, Formula/botgma.rb). The repository is
+# private: the clone goes through SSH and needs your GitHub key. No release tag yet, so only
+# `brew install --HEAD botgma` works; add `url` + `tag` + `revision` once a version is tagged.
+class Botgma < Formula
+  desc "Local Figma-like mockup tool driven by Claude through MCP"
+  homepage "https://github.com/lucaslaplanche/Botgma"
+  license :cannot_represent
+  head "git@github.com:lucaslaplanche/Botgma.git", branch: "main", using: :git
+
+  depends_on "rust" => :build
+  depends_on :macos
+
+  def install
+    system "scripts/bundle-macos.sh", "--out", prefix
+    bin.install_symlink prefix/"Botgma.app/Contents/MacOS/botgma"
+  end
+
+  def caveats
+    <<~EOS
+      Botgma.app is in #{opt_prefix}. To find it in Applications and Spotlight:
+        ln -sfn #{opt_prefix}/Botgma.app /Applications/Botgma.app
+      Then open Botgma and choose Fichier › Connecter Claude.
+    EOS
+  end
+
+  test do
+    assert_match "Botgma", shell_output("#{bin}/botgma help")
+    assert_path_exists prefix/"Botgma.app/Contents/MacOS/botgma-app"
+  end
+end

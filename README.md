@@ -87,6 +87,19 @@ the page and its routes go through a `botgma://` protocol and live updates are a
   `botgma` entry) and copies the skills into `~/.claude/skills/`.
 - Export menu: saves the design tokens where you choose.
 
+Build `Botgma.app` (the app with the `botgma` CLI next to it, signed ad hoc):
+
+```sh
+scripts/bundle-macos.sh            # → target/release/bundle/macos/Botgma.app
+open target/release/bundle/macos/Botgma.app
+```
+
+There is no Apple Developer account behind it: no Developer ID signature, no notarisation. An
+app built on your Mac is not quarantined and opens normally; a copy downloaded from the web
+would be blocked by Gatekeeper. Hence the Homebrew formula
+[`packaging/homebrew/botgma.rb`](packaging/homebrew/botgma.rb), which builds from source
+(`brew install --HEAD botgma` once it is in a tap).
+
 Development run (the `botgma` CLI must sit next to the app binary for « Connecter Claude »):
 
 ```sh
@@ -212,6 +225,7 @@ A Cargo workspace:
 | `cli/src/main.rs` | CLI commands |
 | `app/src/main.rs` | Desktop app: `botgma://` protocol on the core routes, live update events, menus, .fig drop and import, tokens export |
 | `app/src/claude.rs` | « Connecter Claude »: MCP registration and skills install |
+| `scripts/bundle-macos.sh`, `packaging/homebrew/botgma.rb` | `Botgma.app` build (ad hoc signature) and Homebrew formula (build from source) |
 
 Tests: `cargo test` (variables, components, history, token export, Figma import fixture in
 `crates/botgma-core/tests/fixtures/`).
