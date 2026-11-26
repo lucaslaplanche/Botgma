@@ -1,0 +1,84 @@
+# Using the Botgma app
+
+The app shows your maquettes. It never edits them: changes come from the agent (Claude, Codex,
+Cursor… through MCP). You look, select, annotate and export.
+
+## Mockups
+
+- **Mockups** (`M`, or the maquette name in the bar) lists the maquettes of your mockups
+  folder. The folder button (top right of the dialog) changes the folder and shows its git
+  branch when the folder is a git repository.
+- **File › Import .fig File…** (⌘O) or drop a `.fig` file on the window to import a Figma file.
+  The agent can import too (`import_figma`, or a file dropped in `<mockups folder>/inbox`).
+
+## Views
+
+| View | Shows |
+| --- | --- |
+| **Components** | every main component, filtered by media (All, Mobile, Tablet, Desktop) |
+| **Screens** | the Mobile, Tablet or Desktop page, or **All** side by side |
+| **Design system** | variables and text styles (generated) |
+| **Icons** | the icons the maquette uses (generated) |
+
+The view you are on refreshes when the agent edits it, without moving your camera.
+
+## Selecting and sharing with the agent
+
+- Click a layer to select it (⌘ click goes inside a component instance). The agent sees the
+  selection with the MCP tool `selection`: select something and ask "make this bigger".
+- **Right click** (or two-finger click): copy the layer id or name, or **Add annotation…**.
+- **Inspect** (`I`) shows the properties of the selection; **Copy JSON** copies them.
+
+## Annotations
+
+An annotation is a note pinned on the maquette for the agent ("more spacing here").
+
+- Select a layer and press `N` (or **Annotate**, or right click › **Add annotation…**), type the
+  note, then **Add** (⌘↩).
+- Numbered pins show the notes. Click a pin to read it or delete it.
+- The agent lists them with the MCP tool `annotations` and removes each one once it has made
+  the change, so the pins disappear as the work gets done.
+- Notes live in `<maquette>/annotations.json`. They are not available in **Screens › All**
+  (a composite view): add them on the device page.
+
+## Agent activity
+
+The dot at the bottom left pulses while an agent works and shows its name. Click it to open
+the activity panel: what the agent edited or suggested, with a link to go there.
+
+## Export and copy
+
+**Export** saves the selection as PNG, vector PDF or SVG where you choose; **Copy** (⌘C) puts
+it on the clipboard. Exports use the theme shown.
+
+## Theme
+
+When the maquette has light and dark variable modes, the theme button (zoom bar, `T`) switches
+the whole maquette between them. The choice is kept per maquette.
+
+## Search and presentation
+
+- ⌘K searches pages, screens, sections, components and other maquettes.
+- **Present** (`P`, Screens view) shows the screens one by one: ←/→ or space, `Esc` to leave.
+
+## Undo
+
+There is no undo in the app: it does not edit anything. Ask the agent to undo; it uses the
+MCP tool `history`.
+
+## Keyboard
+
+| Key | Action |
+| --- | --- |
+| arrows | pan |
+| `+` / `-`, `0`, `1` | zoom in / out, fit, 100% |
+| `[` / `]` | previous / next frame |
+| `M` | Mockups |
+| `G` | layout grids |
+| `T` | light / dark |
+| `N` | annotate the selection |
+| `I` | inspect the selection |
+| `P` | present the screens |
+| ⌘K | search |
+| ⌘C | copy the selection |
+| `Esc` | close menus, clear the selection |
