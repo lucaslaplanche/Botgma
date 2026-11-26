@@ -96,7 +96,7 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             "GET",
             Response::new(200, "text/html; charset=utf-8", VIEWER_HTML),
         )),
-        ["api", "import"] | ["api", "sync"] => Some(("POST", Response::empty(0))),
+        ["api", "import"] => Some(("POST", Response::empty(0))),
         _ => None,
     };
     // Routes are GET-only except the import.
@@ -121,16 +121,16 @@ pub fn handle(store: &Store, req: &Request) -> Response {
         },
         ["api", "import"] => import(store, req.filename, req.body),
         ["api", "workspace"] => Response::json(&workspace(store)),
-        ["api", "sync"] => {
-            let on = serde_json::from_slice::<Value>(req.body)
-                .ok()
-                .and_then(|v| v.get("enabled").and_then(Value::as_bool));
-            match on.map(|on| crate::sync::set_enabled(store, on)) {
-                Some(Ok(())) => Response::json(&workspace(store)),
-                Some(Err(e)) => Response::error(500, e),
-                None => Response::error(400, "expected {\"enabled\": true|false}"),
-            }
-        }
+        ["api", "export"] => match q("project") {
+            Some(project) => export(
+                store,
+                &project,
+                q("id").as_deref(),
+                q("page").as_deref(),
+                q("format").as_deref().unwrap_or("png"),
+            ),
+            None => Response::error(400, "missing field `project`"),
+        },
         ["assets", project, file] => match safe_name(project) {
             Some(p) => serve_file(&store.project_assets(p), file),
             None => Response::empty(400),
@@ -153,7 +153,7 @@ pub fn handle(store: &Store, req: &Request) -> Response {
     }
 }
 
-/// The maquettes folder (short label: parent/folder) and its git sync.
+/// The maquettes folder (short label: parent/folder) and whether it is in a git repository.
 pub fn workspace(store: &Store) -> Value {
     let ws = store.workspace();
     let name = |p: Option<&Path>| {
@@ -165,7 +165,46 @@ pub fn workspace(store: &Store) -> Value {
         (_, Some(folder)) => folder,
         _ => ws.display().to_string(),
     };
-    json!({"path": ws, "label": label, "sync": crate::sync::status(store)})
+    json!({"path": ws, "label": label, "git": crate::git::info(&ws)})
+}
+
+fn all_screens_page(store: &Store, p: &crate::store::Project) -> Result<Value, String> {
+    let (q, columns) = all_screens(store, p);
+    let idx = q.pages.len() - 1;
+    let (r, mut frames) = render::page_view(store, &q, idx, Mode::Web, 0.0, false);
+    // A title above each media column.
+    for (name, ids) in columns {
+        let tops: Vec<&Value> = frames
+            .iter()
+            .filter(|f| {
+                f["id"]
+                    .as_str()
+                    .is_some_and(|id| ids.iter().any(|i| i == id))
+            })
+            .collect();
+        let num = |f: &Value, k: &str| f[k].as_f64().unwrap_or(0.0);
+        let (Some(x0), Some(y0)) = (
+            tops.iter().map(|f| num(f, "x")).reduce(f64::min),
+            tops.iter().map(|f| num(f, "y")).reduce(f64::min),
+        ) else {
+            continue;
+        };
+        let x1 = tops
+            .iter()
+            .map(|f| num(f, "x") + num(f, "w"))
+            .fold(x0, f64::max);
+        frames.push(json!({"id": format!("media:{name}"), "kind": "media", "name": name, "x": x0, "y": y0, "w": x1 - x0, "h": 0}));
+    }
+    Ok(json!({
+        "project": p.id,
+        "page": ALL_SCREENS,
+        "svg": r.svg,
+        "bounds": [r.bounds.0, r.bounds.1, r.bounds.2, r.bounds.3],
+        "frames": frames,
+        "background": render::CANVAS_BG,
+        "empty": q.pages[idx].children.is_empty(),
+        "name": "All screens",
+    }))
 }
 
 fn projects(store: &Store) -> Response {
@@ -186,10 +225,77 @@ fn projects(store: &Store) -> Response {
     )
 }
 
+/// Page id of the Screens view showing every device page side by side.
+const ALL_SCREENS: &str = "screens:all";
+
+/// A copy of the maquette with one more page: the device pages side by side (Mobile, Tablet,
+/// Desktop), each moved right of the previous one. Returns it with the media columns.
+fn all_screens(
+    store: &Store,
+    p: &crate::store::Project,
+) -> (crate::store::Project, Vec<(String, Vec<String>)>) {
+    let mut q = p.clone();
+    let mut children = vec![];
+    let mut columns = vec![];
+    let mut x = 0.0;
+    for kind in ["mobile", "tablet", "desktop"] {
+        let Some(pg) = p.pages.iter().find(|pg| pg.kind.as_deref() == Some(kind)) else {
+            continue;
+        };
+        if pg.children.is_empty() {
+            continue;
+        }
+        let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        let left = pg
+            .children
+            .iter()
+            .map(|c| num(c, "x"))
+            .fold(f64::MAX, f64::min);
+        let ids_here: Vec<String> = pg
+            .children
+            .iter()
+            .filter_map(|c| c.get("id").and_then(Value::as_str).map(str::to_string))
+            .collect();
+        // Real widths (sections hug their screens): the next media starts after the widest.
+        let sizes = render::sizes(store, p, &ids_here);
+        let mut right: f64 = x;
+        let mut ids = vec![];
+        for c in &pg.children {
+            let mut c = c.clone();
+            let cx = num(&c, "x") - left + x;
+            let w = c
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|id| sizes.get(id))
+                .map(|s| s.0 as f64)
+                .unwrap_or(0.0);
+            right = right.max(cx + w);
+            c["x"] = json!(cx);
+            ids.extend(c.get("id").and_then(Value::as_str).map(str::to_string));
+            children.push(c);
+        }
+        columns.push((
+            crate::store::media_label(kind).unwrap_or(kind).to_string(),
+            ids,
+        ));
+        x = right + 600.0;
+    }
+    let mut page = crate::store::Page::new(ALL_SCREENS, "All screens");
+    page.kind = Some("screens".into());
+    page.device = Some((390.0, 844.0));
+    page.children = children;
+    q.pages.push(page);
+    (q, columns)
+}
+
 fn page(store: &Store, project: &str, page: Option<&str>) -> Response {
     let res = (|| -> Result<Value, String> {
         refresh_fonts(store);
-        let p = store.load_shared(project)?;
+        let shared = store.load_shared(project)?;
+        if page == Some(ALL_SCREENS) {
+            return all_screens_page(store, &shared);
+        }
+        let p = shared;
         let idx = p.page_index(page)?;
         let (r, frames) = render::page_view(store, &p, idx, Mode::Web, 0.0, false);
         Ok(json!({
@@ -323,13 +429,63 @@ pub fn import_file(store: &Store, file: &Path) -> Result<crate::figma::Report, S
         detach: false,
         from_file: Some(file.to_path_buf()),
     };
-    let report = crate::figma::import(store, "local", &opts)?;
-    let file_name = file
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    crate::sync::record(store, &format!("import {file_name} · {}", report.project));
-    Ok(report)
+    crate::figma::import(store, "local", &opts)
+}
+
+/// File name, MIME type and content of a node (or page) export: png | svg | pdf.
+pub fn export_file(
+    store: &Store,
+    project: &str,
+    id: Option<&str>,
+    page: Option<&str>,
+    format: &str,
+) -> Result<(String, &'static str, Vec<u8>), String> {
+    let p = store.load_shared(project)?;
+    let idx = match id {
+        Some(_) => 0,
+        None => p.page_index(page)?,
+    };
+    let (bytes, mime, ext) = render::export(store, &p, id, idx, format, 2.0)?;
+    let base = match id {
+        Some(id) => node_name(&p, id).unwrap_or_else(|| id.to_string()),
+        None => p.pages[idx].name.clone(),
+    };
+    let base: String = base
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == ' ' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    Ok((format!("{} - {}.{ext}", p.name, base.trim()), mime, bytes))
+}
+
+/// Name of a node (or of the instance layer "n12/n3"), for file names.
+fn node_name(p: &crate::store::Project, id: &str) -> Option<String> {
+    p.find(id)
+        .or_else(|| p.find(id.split('/').next()?))?
+        .get("name")?
+        .as_str()
+        .map(str::to_string)
+}
+
+fn export(
+    store: &Store,
+    project: &str,
+    id: Option<&str>,
+    page: Option<&str>,
+    format: &str,
+) -> Response {
+    match export_file(store, project, id, page, format) {
+        Ok((name, mime, bytes)) => Response::new(200, mime, bytes).header(
+            "content-disposition",
+            format!("attachment; filename=\"{}\"", name.replace('"', "")),
+        ),
+        Err(e) => Response::error(404, e),
+    }
 }
 
 /// One pass over <workspace>/inbox: files are imported, then moved to inbox/imported

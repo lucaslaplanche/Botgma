@@ -20,7 +20,10 @@
     --label: #4b5563;
     --label-strong: #1f2937;
     --focus: #2563eb;
+    /* Focus ring: a black border around the whole focused element (white on dark). */
+    --ring: #000000;
     --accent: #6d28d9;
+    --select: #0b6bcb;
     --ok: #15803d;
     --bad: #b91c1c;
   }
@@ -31,6 +34,7 @@
       --chip-muted: #c4c4cc;
       --chip-border: rgba(255, 255, 255, 0.14);
       --focus: #60a5fa;
+      --ring: #ffffff;
       --ok: #4ade80;
       --bad: #f87171;
     }
@@ -113,7 +117,8 @@
     cursor: pointer;
   }
   select:hover, button:hover { background: var(--hover); }
-  select:focus-visible, button:focus-visible, #stage:focus-visible, [role="switch"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  select:focus-visible, button:focus-visible, .card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  #stage:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .chev { width: 14px; height: 14px; flex: none; }
   .with-chev { display: inline-flex; align-items: center; gap: 6px; }
   .select { position: relative; display: inline-flex; align-items: center; }
@@ -149,7 +154,6 @@
     border: 1px solid var(--chip-border); background: transparent; cursor: pointer;
   }
   .card:hover { background: rgba(127, 127, 127, 0.08); }
-  .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   .card[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--focus); }
   .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e8e9ea; display: block; }
   .card .meta { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
@@ -160,22 +164,27 @@
   #folder .muted { color: var(--chip-muted); font-size: 11px; }
   #folder .spacer { flex: 1; }
   .outline { border: 1px solid var(--chip-border); }
-  [role="switch"] { display: inline-flex; align-items: center; gap: 8px; }
-  [role="switch"] .track { width: 30px; height: 18px; border-radius: 9px; background: #9ca3af; position: relative; flex: none; transition: background 0.15s; }
-  [role="switch"] .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left 0.15s; }
-  [role="switch"][aria-checked="true"] .track { background: var(--ok); }
-  [role="switch"][aria-checked="true"] .track::after { left: 14px; }
-  #sync-status.bad { color: var(--bad); }
-  @media (prefers-reduced-motion: reduce) { [role="switch"] .track, [role="switch"] .track::after { transition: none; } }
-
-  #export { position: relative; }
-  #export-menu {
-    position: absolute; top: calc(100% + 8px); right: 0; display: none; flex-direction: column; min-width: 240px; padding: 6px;
+  /* Selected layer: a frame around it and its name above, like the titles of components. */
+  #selection { position: absolute; display: none; border: 2px solid var(--select); pointer-events: none; }
+  #selection.on { display: block; }
+  #selection .tag {
+    position: absolute; bottom: 100%; left: -2px; margin-bottom: 2px; padding: 1px 6px; border-radius: 4px;
+    background: var(--select); color: #fff; font-size: 11px; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
+  }
+  .menu {
+    position: absolute; display: none; flex-direction: column; min-width: 200px; padding: 6px;
     background: var(--chip-bg); border: 1px solid var(--chip-border); border-radius: 10px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16); z-index: 12;
   }
-  #export-menu.open { display: flex; }
-  #export-menu button { text-align: left; padding: 7px 10px; display: flex; justify-content: space-between; gap: 12px; }
-  #export-menu small { color: var(--chip-muted); }
+  .menu.open { display: flex; }
+  .menu button { text-align: left; padding: 7px 10px; display: flex; justify-content: space-between; gap: 12px; }
+  .menu small { color: var(--chip-muted); }
+  .menu .menu-title { padding: 6px 10px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--chip-muted); }
+  #ctx { position: fixed; }
+  .label.media { font-weight: 700; font-size: 12px; color: var(--label-strong); padding-bottom: 46px; }
+
+  #export, #copy { position: relative; }
+  #export-menu, #copy-menu { top: calc(100% + 8px); right: 0; min-width: 240px; }
+  #copy[hidden] { display: none; }
   #drop {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20;
     background: rgba(37, 99, 235, 0.12); border: 3px dashed var(--focus); color: #1e3a8a; font-size: 16px; font-weight: 600;
@@ -204,9 +213,15 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
-<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next">
+<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component), right click to copy its id; arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next">
   <div id="layer"></div>
   <div id="labels" aria-hidden="true"></div>
+  <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span></div>
+</div>
+<span class="sr" id="selection-status" role="status" aria-live="polite"></span>
+<div id="ctx" class="menu" role="menu" aria-label="Layer">
+  <button role="menuitem" data-copy="id">Copy ID</button>
+  <button role="menuitem" data-copy="name">Copy name</button>
 </div>
 <div id="empty" role="status"></div>
 <div id="bar" data-tauri-drag-region></div>
@@ -234,9 +249,24 @@
   </nav>
 </div>
 <div id="actions" class="chip float">
+  <div id="copy" hidden>
+    <button id="copy-btn" class="with-chev" aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <div id="copy-menu" class="menu" role="menu" aria-label="Copy the selection">
+      <button role="menuitem" data-copy-format="png">PNG <small>image</small></button>
+      <button role="menuitem" data-copy-format="pdf">PDF <small>document</small></button>
+      <button role="menuitem" data-copy-format="svg">SVG <small>code</small></button>
+    </div>
+  </div>
   <div id="export">
     <button id="export-btn" class="with-chev" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
-    <div id="export-menu" role="menu" aria-label="Export variables">
+    <div id="export-menu" class="menu" role="menu" aria-label="Export">
+      <div id="export-selection" role="group" aria-labelledby="export-selection-title" hidden>
+        <div class="menu-title" id="export-selection-title">Selection</div>
+        <button role="menuitem" data-node-format="png">PNG <small>image</small></button>
+        <button role="menuitem" data-node-format="pdf">PDF <small>document</small></button>
+        <button role="menuitem" data-node-format="svg">SVG <small>vector</small></button>
+      </div>
+      <div class="menu-title" id="export-variables-title">Variables</div>
       <button role="menuitem" data-format="json">Variables JSON <small>W3C</small></button>
       <button role="menuitem" data-format="tailwind">Tailwind v4 <small>theme.css</small></button>
       <button role="menuitem" data-format="tailwind-v3">Tailwind v3 <small>config.js</small></button>
@@ -253,8 +283,6 @@
     <button id="folder-change" class="outline" hidden>Change…</button>
     <span class="spacer"></span>
     <span class="muted" id="git-info" hidden></span>
-    <button id="sync" role="switch" aria-checked="false" hidden><span class="track" aria-hidden="true"></span><span>Sync with git</span></button>
-    <span class="muted" id="sync-status" role="status" aria-live="polite"></span>
   </div>
 </div>
 <div id="drop" aria-hidden="true">Drop a .fig file to import it</div>
@@ -335,8 +363,7 @@
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
   let workspace = "";
   let projects = [];
-  // group: on the Components view, "" = all, "shared" = components for every media, or the
-  // id of a media section.
+  // group: on the Components view, "" = all, or the id of a media section.
   let current = { project: null, page: null, group: "" };
   let data = null; // last /api/page payload
   // Camera: screen = (world - cam.x) * cam.z
@@ -359,6 +386,8 @@
   ];
   const KIND_LABEL = { components: "Components", "design-system": "Design system", icons: "Icons", mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
   const MEDIA = ["mobile", "tablet", "desktop"];
+  // Page id of the Screens view showing every device page side by side.
+  const ALL_SCREENS = "screens:all";
   const viewOf = (pg) => (["components", "design-system", "icons"].includes(pg.kind) ? pg.kind : "screens");
   const pageLabel = (pg) => KIND_LABEL[pg.kind] || pg.name;
   function pagesOf(project, view) {
@@ -369,6 +398,7 @@
   }
   const currentProject = () => projects.find((p) => p.id === current.project);
   const currentPage = () => { const p = currentProject(); return p && p.pages.find((pg) => pg.id === current.page); };
+  const currentView = () => (current.page === ALL_SCREENS ? "screens" : currentPage() ? viewOf(currentPage()) : null);
   const describe = (projectId, pageId) => {
     const p = projects.find((x) => x.id === projectId);
     const pg = p && p.pages.find((x) => x.id === pageId);
@@ -384,8 +414,7 @@
     const views = $("views");
     views.innerHTML = "";
     views.hidden = !cur;
-    const page = currentPage();
-    const view = page ? viewOf(page) : null;
+    const view = currentView();
     for (const v of VIEWS) {
       const pages = pagesOf(cur, v.id);
       if (!pages.length) continue;
@@ -395,6 +424,7 @@
       b.onclick = () => {
         if (v.id === view) return;
         const last = store.get(`view:${current.project}:${v.id}`);
+        if (v.id === "screens" && last === ALL_SCREENS) return select(current.project, ALL_SCREENS);
         const pg = pages.find((x) => x.id === last) || pages[0];
         select(current.project, pg.id);
       };
@@ -416,15 +446,16 @@
     };
     if (view === "screens") {
       const pages = pagesOf(cur, "screens");
+      const devices = pages.filter((pg) => MEDIA.includes(pg.kind) && !pg.empty);
+      if (devices.length > 1) add(ALL_SCREENS, "All", current.page === ALL_SCREENS);
       for (const pg of pages) add(pg.id, pageLabel(pg) + (pg.empty ? " (empty)" : ""), pg.id === current.page);
       $("variant-label").textContent = "Media";
-      wrap.hidden = pages.length < 2;
+      wrap.hidden = sel.options.length < 2;
       sel.onchange = () => select(current.project, sel.value);
     } else if (view === "components" && data) {
       const groups = componentGroups();
       if (groups.media.length) {
         add("", "All", current.group === "");
-        if (groups.shared) add("shared", "Shared", current.group === "shared");
         for (const g of groups.media) add(g.id, g.name, current.group === g.id);
       }
       $("variant-label").textContent = "Group";
@@ -435,12 +466,11 @@
     }
   }
 
-  // Media sections of the Components page, and whether components sit outside of them.
+  // Media sections of the Components page.
   function componentGroups() {
     const sections = data.frames.filter((f) => f.kind === "section");
     const inside = (f, s) => f.x >= s.x && f.y >= s.y && f.x + f.w <= s.x + s.w + 0.5 && f.y + f.h <= s.y + s.h + 0.5;
-    const shared = data.frames.some((f) => f.kind === "set" && !sections.some((s) => inside(f, s)));
-    return { media: sections, shared, inside };
+    return { media: sections, inside };
   }
 
   // Show one group of the Components page: hide the other top-level layers and labels.
@@ -450,30 +480,14 @@
     const on = page && page.kind === "components" ? current.group : "";
     const groups = on ? componentGroups() : null;
     const section = groups && groups.media.find((g) => g.id === on);
-    if (on && on !== "shared" && !section) { current.group = ""; return applyGroup(); }
+    if (on && !section) { current.group = ""; return applyGroup(); }
     const tops = [...svgEl.querySelectorAll("[data-id]")].filter((el) => !el.parentElement.closest("[data-id]"));
-    const sectionIds = new Set(groups ? groups.media.map((g) => g.id) : []);
-    for (const el of tops) {
-      const id = el.getAttribute("data-id");
-      const visible = !on || (on === "shared" ? !sectionIds.has(id) : id === on);
-      el.style.display = visible ? "" : "none";
-    }
+    for (const el of tops) el.style.display = !on || el.getAttribute("data-id") === on ? "" : "none";
     data.frames.forEach((f, i) => {
       const el = labelsEl.children[i];
-      if (!el) return;
-      let visible = true;
-      if (on === "shared") visible = !groups.media.some((s) => s.id === f.id || groups.inside(f, s));
-      else if (section) visible = f.id === section.id || groups.inside(f, section);
-      el.classList.toggle("hidden", !visible);
+      if (el) el.classList.toggle("hidden", !!section && f.id !== section.id && !groups.inside(f, section));
     });
-    if (section) return [section.x, section.y, section.w, section.h];
-    if (on === "shared") {
-      const fs = data.frames.filter((f) => f.kind === "set" && !groups.media.some((s) => groups.inside(f, s)));
-      if (!fs.length) { current.group = ""; return applyGroup(); }
-      const x0 = Math.min(...fs.map((f) => f.x)), y0 = Math.min(...fs.map((f) => f.y));
-      return [x0, y0, Math.max(...fs.map((f) => f.x + f.w)) - x0, Math.max(...fs.map((f) => f.y + f.h)) - y0];
-    }
-    return data.bounds;
+    return section ? [section.x, section.y, section.w, section.h] : data.bounds;
   }
   function setGroup(group, refit) {
     current.group = group;
@@ -523,6 +537,7 @@
   }
 
   function placeLabels() {
+    placeSelection();
     if (!data) return;
     const items = labelsEl.children;
     data.frames.forEach((f, i) => {
@@ -608,8 +623,7 @@
       empty.textContent = "Nothing here yet.";
       empty.style.display = "flex";
     }
-    const page = currentPage();
-    if (page) store.set(`view:${current.project}:${viewOf(page)}`, page.id);
+    if (currentView()) store.set(`view:${current.project}:${currentView()}`, current.page);
     fillNav();
     const bounds = visibleBounds();
     updateHash();
@@ -619,6 +633,7 @@
     }
     commit();
     placeLabels();
+    refreshSelection();
   }
 
   async function select(project, page, opts) {
@@ -630,7 +645,9 @@
   // --- input ---------------------------------------------------------------------------
   let drag = null;
   const pointers = new Map();
+  let press = null; // where a click started, to tell it from a drag
   stage.addEventListener("pointerdown", (e) => {
+    if (e.button === 0 && pointers.size === 0) press = { x: e.clientX, y: e.clientY };
     stage.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) { drag = { x: e.clientX, y: e.clientY }; stage.classList.add("dragging"); }
@@ -660,6 +677,11 @@
     }
   });
   const end = (e) => {
+    // A click (no drag) selects the layer under the pointer.
+    if (e.type === "pointerup" && press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4 && pointers.size === 1) {
+      selectAt(e.clientX, e.clientY, e.metaKey || e.altKey);
+    }
+    if (pointers.size <= 1) press = null;
     pointers.delete(e.pointerId);
     if (pointers.size === 0) { drag = null; stage.classList.remove("dragging"); }
     else { const [p] = [...pointers.values()]; drag = { ...p }; }
@@ -695,8 +717,142 @@
     fit(f ? [f.x, f.y, f.w, f.h] : visibleBounds());
   });
 
+  // --- selection ---------------------------------------------------------------------------
+  // selected: { id, name, box: [x, y, w, h] in canvas coordinates }
+  let selected = null;
+  // The layer under the pointer. Inside a component instance ("n12/n3" layers belong to
+  // instance n12), the instance itself, unless `deep` (⌘ / Alt click) asks for the inner layer.
+  function layerAt(x, y, deep) {
+    const hit = document.elementFromPoint(x, y);
+    let el = hit && hit.closest ? hit.closest("#layer [data-id]") : null;
+    while (!deep && el && el.getAttribute("data-id").includes("/")) {
+      el = el.parentElement.closest("[data-id]");
+    }
+    return el;
+  }
+  function boxOf(el) {
+    const r = el.getBoundingClientRect();
+    return [cam.x + r.left / cam.z, cam.y + r.top / cam.z, r.width / cam.z, r.height / cam.z];
+  }
+  function setSelection(el) {
+    selected = el ? { id: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), box: boxOf(el) } : null;
+    $("selection").classList.toggle("on", !!selected);
+    $("selection-name").textContent = selected ? selected.name : "";
+    $("selection-status").textContent = selected ? `Selected ${selected.name}` : "";
+    $("copy").hidden = !selected;
+    $("export-selection").hidden = !selected;
+    placeSelection();
+  }
+  function selectAt(x, y, deep) { setSelection(layerAt(x, y, deep)); }
+  function placeSelection() {
+    if (!selected) return;
+    const [x, y, w, h] = selected.box;
+    const el = $("selection");
+    el.style.left = (x - cam.x) * cam.z - 2 + "px";
+    el.style.top = (y - cam.y) * cam.z - 2 + "px";
+    el.style.width = w * cam.z + 4 + "px";
+    el.style.height = h * cam.z + 4 + "px";
+  }
+  // After a refresh, the selection follows its layer (or goes away with it).
+  function refreshSelection() {
+    if (!selected || !svgEl) return setSelection(null);
+    const el = svgEl.querySelector(`[data-id="${CSS.escape(selected.id)}"]`);
+    if (el) {
+      commit();
+      setSelection(el);
+    } else setSelection(null);
+  }
+
+  // Right click or two-finger click: copy the layer's id or name.
+  function openCtx(open, x, y) {
+    const m = $("ctx");
+    m.classList.toggle("open", open);
+    if (!open) return;
+    m.style.left = Math.min(x, window.innerWidth - 220) + "px";
+    m.style.top = Math.min(y, window.innerHeight - 100) + "px";
+    m.querySelector("button").focus();
+  }
+  stage.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    selectAt(e.clientX, e.clientY);
+    if (selected) openCtx(true, e.clientX, e.clientY);
+  });
+  async function copyText(text) {
+    try {
+      if (app) await app.core.invoke("copy_text", { text });
+      else await navigator.clipboard.writeText(text);
+      toast(`Copied “${text}”`, 2500);
+    } catch (err) {
+      toast(`Copy failed: ${err.message || err}`, 6000);
+    }
+  }
+  for (const b of $("ctx").querySelectorAll("button")) {
+    b.onclick = () => {
+      openCtx(false);
+      if (selected) copyText(b.dataset.copy === "id" ? selected.id : selected.name);
+      stage.focus();
+    };
+  }
+
+  // Export / copy the selected layer as PNG, PDF or SVG.
+  const exportUrl = (format) => `/api/export?project=${encodeURIComponent(current.project)}&id=${encodeURIComponent(selected.id)}&format=${format}`;
+  async function exportSelection(format) {
+    if (!selected) return;
+    try {
+      if (app) {
+        if (await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format })) toast(`${selected.name} exported as ${format.toUpperCase()}`, 3000);
+        return;
+      }
+      const r = await fetch(exportUrl(format));
+      if (!r.ok) throw new Error(await r.text());
+      const name = (r.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || `export.${format}`;
+      const blob = await r.blob();
+      if (window.showSaveFilePicker) {
+        // Chromium: the user picks the folder and the name.
+        const handle = await window.showSaveFilePicker({ suggestedName: name });
+        const w = await handle.createWritable();
+        await w.write(blob);
+        await w.close();
+      } else {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = name;
+        link.click();
+        URL.revokeObjectURL(link.href);
+      }
+      toast(`${selected.name} exported as ${format.toUpperCase()}`, 3000);
+    } catch (err) {
+      if (err.name !== "AbortError") toast(`Export failed: ${err.message || err}`, 6000);
+    }
+  }
+  async function copySelection(format) {
+    if (!selected) return;
+    try {
+      if (app) {
+        await app.core.invoke("copy_export", { project: current.project, id: selected.id, page: null, format });
+      } else if (format === "svg") {
+        const r = await fetch(exportUrl("svg"));
+        await navigator.clipboard.writeText(await r.text());
+      } else if (format === "png") {
+        const blob = fetch(exportUrl("png")).then((r) => r.blob());
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      } else {
+        throw new Error("copying a PDF needs the desktop app");
+      }
+      toast(`${selected.name} copied as ${format.toUpperCase()}`, 3000);
+    } catch (err) {
+      toast(`Copy failed: ${err.message || err}`, 6000);
+    }
+  }
+
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "SELECT") return;
+    // ⌘C / Ctrl+C copies the selected layer as a PNG image.
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && selected && (e.target === stage || e.target === document.body)) {
+      e.preventDefault();
+      copySelection("png");
+      return;
+    }
     // Keep the keyboard inside the open dialog.
     if (e.key === "Tab" && $("picker").classList.contains("open")) {
       const items = [...$("picker").querySelectorAll("button:not([hidden])")];
@@ -705,7 +861,7 @@
       else if (!e.shiftKey && i === items.length - 1) { items[0].focus(); e.preventDefault(); }
       return;
     }
-    if (e.target.closest && e.target.closest("#export-menu") && e.key !== "Escape") return;
+    if (e.target.closest && e.target.closest(".menu") && e.key !== "Escape") return;
     if (e.target.closest && e.target.closest("#picker") && e.key !== "Escape") return;
     if (e.target.closest && e.target.closest("button") && (e.key === "Enter" || e.key === " ")) return;
     // One-key shortcuts only act from the canvas (or nothing focused), never from a control.
@@ -715,7 +871,7 @@
     switch (e.key) {
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
-      case "Escape": openPicker(false); openExport(false); break;
+      case "Escape": openPicker(false); openExport(false); openMenu("copy", false); openCtx(false); setSelection(null); break;
       case "g": case "G": toggleGrids(); break;
       case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
       case "+": case "=": zoomAt(1.25, w / 2, h / 2); break;
@@ -739,6 +895,10 @@
     frameIndex = (frameIndex + step + visible.length) % visible.length;
     const f = visible[frameIndex];
     fit([f.x, f.y, f.w, f.h]);
+    // The frame becomes the selection, so it can be exported or copied from the keyboard.
+    commit();
+    const el = svgEl && svgEl.querySelector(`[data-id="${CSS.escape(f.id)}"]`);
+    if (el) setSelection(el);
     toast(`${f.name || f.id} (${frameIndex + 1}/${visible.length})`, 2500);
   }
 
@@ -831,7 +991,7 @@
   }
   $("picker-btn").onclick = () => openPicker();
 
-  // Folder of the mockups, and its git sync.
+  // Folder of the mockups, and whether it is a git repository.
   async function loadFolder() {
     const r = await fetch("/api/workspace");
     if (!r.ok) return;
@@ -841,30 +1001,10 @@
     $("folder-path").textContent = w.label;
     $("folder-path").title = w.path;
     $("folder-change").hidden = !app;
-    const git = w.sync.git;
-    $("git-info").hidden = !git;
-    $("sync").hidden = !git;
-    const sync = $("sync");
-    sync.setAttribute("aria-checked", String(!!(git && w.sync.enabled)));
-    let info = "";
-    if (git) {
-      info = `Git repository · ${git.branch || "detached HEAD"}`;
-      if (git.protected) info += ` · commits go to the “${git.target}” branch`;
-      if (!git.remote) info += " · no remote";
-    }
-    $("git-info").textContent = info;
-    const last = w.sync.last;
-    const status = $("sync-status");
-    status.textContent = git && w.sync.enabled && last ? `${last.ok ? "Last sync" : "Sync failed"} ${ago(last.time)}: ${last.message}` : "";
-    status.classList.toggle("bad", !!(last && !last.ok));
+    $("git-info").hidden = !w.git;
+    $("git-info").textContent = w.git ? `Git repository · ${w.git.branch || "detached HEAD"}` : "";
     placePicker();
   }
-  $("sync").onclick = async () => {
-    const on = $("sync").getAttribute("aria-checked") !== "true";
-    const r = await fetch("/api/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: on }) });
-    if (r.ok) showFolder(await r.json());
-    else toast(`Sync: ${await r.text()}`, 6000);
-  };
   $("folder-change").onclick = async () => {
     if (!app) return;
     const w = await app.core.invoke("pick_workspace").catch((err) => { toast(`${err}`, 6000); return null; });
@@ -876,35 +1016,48 @@
     if (!currentProject()) select(projects[0] ? projects[0].id : null, null);
   };
 
-  // --- export variables --------------------------------------------------------------------
-  function openExport(open) {
-    const m = $("export-menu");
+  // --- Export and Copy menus ----------------------------------------------------------------
+  function openMenu(name, open) {
+    const m = $(`${name}-menu`), btn = $(`${name}-btn`);
     const on = typeof open === "boolean" ? open : !m.classList.contains("open");
     if (on === m.classList.contains("open")) return;
     m.classList.toggle("open", on);
-    $("export-btn").setAttribute("aria-expanded", String(on));
-    if (on) m.querySelector("button").focus();
-    else if (m.contains(document.activeElement)) $("export-btn").focus();
+    btn.setAttribute("aria-expanded", String(on));
+    if (on) [...m.querySelectorAll("button")].find((b) => b.offsetParent).focus();
+    else if (m.contains(document.activeElement)) btn.focus();
   }
-  $("export-btn").onclick = () => openExport();
-  $("export").addEventListener("focusout", (e) => { if (!$("export").contains(e.relatedTarget)) openExport(false); });
-  for (const b of document.querySelectorAll("#export-menu button")) {
+  const openExport = (open) => openMenu("export", open);
+  for (const name of ["export", "copy"]) {
+    $(`${name}-btn`).onclick = () => openMenu(name);
+    $(name).addEventListener("focusout", (e) => { if (!$(name).contains(e.relatedTarget)) openMenu(name, false); });
+  }
+  for (const b of $("export-menu").querySelectorAll("button[data-format]")) {
     b.onclick = () => {
       if (!current.project) return;
       transport.downloadTokens(current.project, b.dataset.format);
       openExport(false);
     };
   }
-  // Arrow keys move between the export choices.
-  $("export-menu").addEventListener("keydown", (e) => {
-    const items = [...$("export-menu").querySelectorAll("button")];
-    const i = items.indexOf(document.activeElement);
-    if (e.key === "ArrowDown") { items[(i + 1) % items.length].focus(); e.preventDefault(); }
-    if (e.key === "ArrowUp") { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
-  });
+  for (const b of $("export-menu").querySelectorAll("button[data-node-format]")) {
+    b.onclick = () => { openExport(false); exportSelection(b.dataset.nodeFormat); };
+  }
+  for (const b of $("copy-menu").querySelectorAll("button")) {
+    b.onclick = () => { openMenu("copy", false); copySelection(b.dataset.copyFormat); };
+  }
+  // Arrow keys move between the choices of a menu.
+  for (const m of document.querySelectorAll(".menu")) {
+    m.addEventListener("keydown", (e) => {
+      const items = [...m.querySelectorAll("button")].filter((b) => b.offsetParent);
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { items[(i + 1) % items.length].focus(); e.preventDefault(); }
+      if (e.key === "ArrowUp") { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
+    });
+  }
   document.addEventListener("pointerdown", (e) => {
     if (!e.target.closest("#picker") && !e.target.closest("#picker-btn")) openPicker(false);
     if (!e.target.closest("#export")) openExport(false);
+    if (!e.target.closest("#copy")) openMenu("copy", false);
+    if (!e.target.closest("#ctx")) openCtx(false);
   });
 
   // --- drop a .fig to import it ------------------------------------------------------------
@@ -1007,7 +1160,7 @@
     const known = projects.find((p) => p.id === project);
     current = {
       project: project || null,
-      page: known && known.pages.some((pg) => pg.id === wanted) ? wanted : null,
+      page: known && (wanted === ALL_SCREENS || known.pages.some((pg) => pg.id === wanted)) ? wanted : null,
       group: (project === hp && hgroup) || store.get(`group:${project}`) || "",
     };
     await loadPage();

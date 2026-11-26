@@ -669,6 +669,10 @@ impl<'c> Emitter<'c> {
         // Outer group: transform, opacity, blend mode, layer blur.
         let mut g = format!("<g{}", mat(node_matrix(l)));
         let _ = write!(g, " data-id=\"{}\"", esc(&n.id));
+        // The viewer shows the name of a selected layer.
+        if !n.name().is_empty() {
+            let _ = write!(g, " data-name=\"{}\"", esc(n.name()));
+        }
         if let Some(o) = n.num("opacity").filter(|o| *o < 1.0) {
             let _ = write!(g, " opacity=\"{}\"", f(o.max(0.0)));
         }

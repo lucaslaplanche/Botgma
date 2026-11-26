@@ -38,4 +38,3 @@ The goal is the structure every Botgma maquette follows, with nothing removed:
 - Do not delete layers, pages or variables while reorganizing. If something looks useless
   (an empty frame, a leftover title on the Components page), list it and ask.
 - Do not rename screens or components: their names are the user's.
-- A maquette under git sync commits the result on its own (Mockups dialog › Sync with git).

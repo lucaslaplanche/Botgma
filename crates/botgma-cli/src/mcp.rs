@@ -40,29 +40,6 @@ pub fn run(store: Store, port: u16) {
             let _ = stdout.flush();
         }
     }
-    // Claude closed the session: sync what is left without waiting.
-    botgma_core::sync::run_once(&store, true);
-}
-
-/// Line describing a tool call for the git sync commit message ("add · kwitzy/Mobile"), or
-/// None for calls that only read.
-fn sync_line(store: &Store, name: &str, a: &Map<String, Value>) -> Option<String> {
-    let action = s(a, "action");
-    let reads = matches!(name, "get_tree" | "render" | "reference" | "audit" | "show" | "icons" | "skills" | "workspace")
-        || matches!(action, Some("list" | "info" | "states" | "open"));
-    if reads {
-        return None;
-    }
-    let project = s(a, "project").map(str::to_string).or_else(|| store.active_project()).unwrap_or_default();
-    let place = match s(a, "page") {
-        Some(page) => format!("{project}/{page}"),
-        None => project,
-    };
-    let what = match action {
-        Some(act) => format!("{name} {act}"),
-        None => name.to_string(),
-    };
-    Some(format!("{what} · {place}"))
 }
 
 fn handle(store: &Store, port: u16, msg: &Value) -> Option<Value> {
@@ -93,11 +70,6 @@ fn handle(store: &Store, port: u16, msg: &Value) -> Option<Value> {
                 call(store, port, name, &args)
             }))
             .unwrap_or_else(|_| Err("internal error (panic) — please report".into()));
-            if res.is_ok()
-                && let Some(line) = sync_line(store, name, &args)
-            {
-                botgma_core::sync::record(store, &line);
-            }
             match res {
                 Ok(contents) => {
                     json!({"content": contents.into_iter().map(content_json).collect::<Vec<_>>()})
@@ -226,12 +198,12 @@ fn tools() -> Value {
         },
         {
             "name": "export",
-            "description": "Export a node or a page to a PNG or SVG file on disk.",
+            "description": "Export a node or a page to a PNG, SVG or PDF file on disk.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page, "id": {"type": "string"},
-                "path": {"type": "string", "description": "Output file (.png or .svg). Default: <data>/exports/"},
-                "format": {"type": "string", "enum": ["png", "svg"]},
-                "scale": {"type": "number", "description": "PNG pixel ratio (default 2)"}
+                "path": {"type": "string", "description": "Output file (.png, .svg or .pdf). Default: <maquette>/exports/"},
+                "format": {"type": "string", "enum": ["png", "svg", "pdf"]},
+                "scale": {"type": "number", "description": "PNG / PDF pixel ratio (default 2)"}
             }}
         },
         {
@@ -1166,68 +1138,23 @@ fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .map(str::to_ascii_lowercase)
         })
         .unwrap_or_else(|| "png".into());
-    let r = match id {
-        Some(id) => render::node(store, &p, id, Mode::Raster, None)?,
-        None => {
-            let idx = page_idx(store, &p, a)?;
-            let pg = &p.pages[idx];
-            render::page(store, &p, idx, Mode::Raster, 0.0, pg.background.is_some())
-        }
+    let idx = match id {
+        Some(_) => 0,
+        None => page_idx(store, &p, a)?,
     };
+    let scale = a.get("scale").and_then(Value::as_f64).unwrap_or(2.0) as f32;
+    let (bytes, _, ext) = render::export(store, &p, id, idx, &format, scale)?;
     let path = match s(a, "path") {
         Some(path) => botgma_core::store::shellexpand(path),
-        None => store.exports_dir(&p.id).join(format!(
-            "{}.{format}",
-            id.unwrap_or("page").replace('/', "_")
-        )),
+        None => store.exports_dir(&p.id).join(format!("{}.{ext}", id.unwrap_or("page").replace('/', "_"))),
     };
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    match format.as_str() {
-        "svg" => {
-            // Standalone SVG: embed images as data URIs.
-            let svg = embed_images(&r.svg);
-            std::fs::write(&path, svg).map_err(|e| e.to_string())?;
-        }
-        _ => {
-            let scale = a.get("scale").and_then(Value::as_f64).unwrap_or(2.0) as f32;
-            std::fs::write(&path, render::png(store, &r.svg, scale)?).map_err(|e| e.to_string())?;
-        }
-    }
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
     Ok(vec![Content::Text(format!("exported {}", path.display()))])
 }
 
-fn embed_images(svg: &str) -> String {
-    let mut out = String::with_capacity(svg.len());
-    let mut rest = svg;
-    while let Some(i) = rest.find("href=\"/") {
-        out.push_str(&rest[..i + 6]);
-        let after = &rest[i + 6..];
-        let end = after.find('"').unwrap_or(after.len());
-        let path = &after[..end];
-        match std::fs::read(path) {
-            Ok(bytes) => {
-                let mime = match path.rsplit('.').next() {
-                    Some("png") => "image/png",
-                    Some("jpg") => "image/jpeg",
-                    Some("gif") => "image/gif",
-                    Some("webp") => "image/webp",
-                    Some("svg") => "image/svg+xml",
-                    _ => "application/octet-stream",
-                };
-                out.push_str(&format!(
-                    "data:{mime};base64,{}",
-                    base64::engine::general_purpose::STANDARD.encode(bytes)
-                ));
-            }
-            Err(_) => out.push_str(path),
-        }
-        rest = &after[end..];
-    }
-    out.push_str(rest);
-    out
-}
 
 fn variables_summary(p: &Project) -> String {
     if p.variables.is_empty() {

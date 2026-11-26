@@ -89,9 +89,7 @@ pub fn node(
     mode: Mode,
     background: Option<&str>,
 ) -> Result<Rendered, String> {
-    let page_idx = p
-        .page_of(node_id)
-        .ok_or_else(|| format!("node '{node_id}' not found"))?;
+    let page_idx = page_holding(p, node_id).ok_or_else(|| format!("node '{node_id}' not found"))?;
     let ctx = ctx(store, p);
     let root = layout::page_root(p, page_idx, &ctx);
     let laid = layout::layout_page(&root, &ctx);
@@ -223,7 +221,114 @@ fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value
     out
 }
 
-pub fn png(_store: &Store, svg: &str, scale: f32) -> Result<Vec<u8>, String> {
+/// Page showing a node: its own page, the page of the instance it belongs to ("n12/n3" is a
+/// layer inside instance n12), or a generated page (Design system, Icons).
+fn page_holding(p: &Project, node_id: &str) -> Option<usize> {
+    let root_id = node_id.split('/').next().unwrap_or(node_id);
+    p.page_of(node_id).or_else(|| p.page_of(root_id)).or_else(|| {
+        (0..p.pages.len()).find(|&i| {
+            layout::generated_nodes(p, i).is_some_and(|nodes| crate::store::find_in(&nodes, root_id).is_some())
+        })
+    })
+}
+
+pub fn png(store: &Store, svg: &str, scale: f32) -> Result<Vec<u8>, String> {
+    pixmap(store, svg, scale)?.encode_png().map_err(|e| e.to_string())
+}
+
+/// An export of a node (or of a whole page): file content, MIME type and extension.
+/// `format`: png | svg | pdf. PNG and PDF are rendered at `scale` (2 = retina).
+pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize, format: &str, scale: f32) -> Result<(Vec<u8>, &'static str, &'static str), String> {
+    let r = match node_id {
+        Some(id) => node(store, p, id, Mode::Raster, None)?,
+        None => page(store, p, page_idx, Mode::Raster, 0.0, p.pages[page_idx].background.is_some()),
+    };
+    Ok(match format {
+        "svg" => (standalone_svg(store, &r.svg).into_bytes(), "image/svg+xml", "svg"),
+        "pdf" => (pdf(store, &r.svg, scale)?, "application/pdf", "pdf"),
+        _ => (png(store, &r.svg, scale)?, "image/png", "png"),
+    })
+}
+
+/// SVG file that stands on its own: images are embedded as data URIs.
+pub fn standalone_svg(_store: &Store, svg: &str) -> String {
+    use base64::Engine;
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(i) = rest.find("href=\"/") {
+        out.push_str(&rest[..i + 6]);
+        let after = &rest[i + 6..];
+        let end = after.find('"').unwrap_or(after.len());
+        let path = &after[..end];
+        match std::fs::read(path) {
+            Ok(bytes) => {
+                let mime = match path.rsplit('.').next() {
+                    Some("png") => "image/png",
+                    Some("jpg") | Some("jpeg") => "image/jpeg",
+                    Some("gif") => "image/gif",
+                    Some("webp") => "image/webp",
+                    Some("svg") => "image/svg+xml",
+                    _ => "application/octet-stream",
+                };
+                out.push_str(&format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)));
+            }
+            Err(_) => out.push_str(path),
+        }
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// One-page PDF holding the rendering as an image, at the design's size (1px = 0.75pt).
+pub fn pdf(store: &Store, svg: &str, scale: f32) -> Result<Vec<u8>, String> {
+    use flate2::{Compression, write::ZlibEncoder};
+    use std::io::Write;
+    let pix = pixmap(store, svg, scale)?;
+    let (w, h) = (pix.width(), pix.height());
+    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    let mut alpha = Vec::with_capacity((w * h) as usize);
+    for px in pix.pixels() {
+        let c = px.demultiply();
+        rgb.extend([c.red(), c.green(), c.blue()]);
+        alpha.push(c.alpha());
+    }
+    let deflate = |data: &[u8]| -> Result<Vec<u8>, String> {
+        let mut e = ZlibEncoder::new(Vec::new(), Compression::default());
+        e.write_all(data).map_err(|e| e.to_string())?;
+        e.finish().map_err(|e| e.to_string())
+    };
+    let (rgb, alpha) = (deflate(&rgb)?, deflate(&alpha)?);
+    let (pw, ph) = (w as f32 / scale * 0.75, h as f32 / scale * 0.75);
+    let content = format!("q {pw:.2} 0 0 {ph:.2} 0 0 cm /Im0 Do Q");
+    let mut out: Vec<u8> = b"%PDF-1.4\n".to_vec();
+    let mut offsets = vec![];
+    let mut obj = |out: &mut Vec<u8>, head: String, stream: Option<&[u8]>| {
+        offsets.push(out.len());
+        out.extend(format!("{} 0 obj\n{head}\n", offsets.len()).as_bytes());
+        if let Some(data) = stream {
+            out.extend(b"stream\n");
+            out.extend(data);
+            out.extend(b"\nendstream\n");
+        }
+        out.extend(b"endobj\n");
+    };
+    obj(&mut out, "<< /Type /Catalog /Pages 2 0 R >>".into(), None);
+    obj(&mut out, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(), None);
+    obj(&mut out, format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {pw:.2} {ph:.2}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 6 0 R >>"), None);
+    obj(&mut out, format!("<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask 5 0 R /Length {} >>", rgb.len()), Some(&rgb));
+    obj(&mut out, format!("<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>", alpha.len()), Some(&alpha));
+    obj(&mut out, format!("<< /Length {} >>", content.len()), Some(content.as_bytes()));
+    let xref = out.len();
+    out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1).as_bytes());
+    for o in &offsets {
+        out.extend(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    out.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", offsets.len() + 1).as_bytes());
+    Ok(out)
+}
+
+fn pixmap(_store: &Store, svg: &str, scale: f32) -> Result<resvg::tiny_skia::Pixmap, String> {
     let mut opts = resvg::usvg::Options::default();
     opts.font_family = text::DEFAULT_FONT.to_string();
     opts.fontdb = text::db();
@@ -241,7 +346,7 @@ pub fn png(_store: &Store, svg: &str, scale: f32) -> Result<Vec<u8>, String> {
         resvg::tiny_skia::Transform::from_scale(scale, scale),
         &mut pix.as_mut(),
     );
-    pix.encode_png().map_err(|e| e.to_string())
+    Ok(pix)
 }
 
 // --- outline ---------------------------------------------------------------------------------

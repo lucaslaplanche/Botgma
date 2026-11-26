@@ -5,6 +5,8 @@
 // No console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clipboard;
+
 use botgma_core::store::Store;
 use botgma_core::{figma, text, viewer};
 use serde_json::{Value, json};
@@ -42,7 +44,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             import_file,
             save_tokens,
-            pick_workspace
+            pick_workspace,
+            save_export,
+            copy_export,
+            copy_text
         ])
         .menu(menu)
         .on_menu_event(on_menu)
@@ -60,7 +65,6 @@ fn main() {
                 .traffic_light_position(tauri::LogicalPosition::new(18.0, 32.0));
             window.build()?;
             watch(app.handle().clone());
-            botgma_core::sync::spawn_worker(app.state::<Store>().inner().clone());
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -164,6 +168,61 @@ fn save_tokens(
             }
         });
     Ok(())
+}
+
+/// Export the selected layer (or the page) as PNG / PDF / SVG where the user chooses.
+#[tauri::command]
+async fn save_export(
+    app: AppHandle,
+    project: String,
+    id: Option<String>,
+    page: Option<String>,
+    format: String,
+) -> Result<bool, String> {
+    let store = app.state::<Store>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (name, _, bytes) =
+            viewer::export_file(&store, &project, id.as_deref(), page.as_deref(), &format)?;
+        let Some(path) = app
+            .dialog()
+            .file()
+            .set_title("Export")
+            .set_file_name(name)
+            .blocking_save_file()
+            .and_then(|p| p.into_path().ok())
+        else {
+            return Ok(false);
+        };
+        std::fs::write(&path, bytes).map_err(|e| format!("Export failed: {e}"))?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Copy the selected layer (or the page) to the clipboard: PNG or PDF as an image, SVG as text.
+#[tauri::command]
+async fn copy_export(
+    app: AppHandle,
+    project: String,
+    id: Option<String>,
+    page: Option<String>,
+    format: String,
+) -> Result<(), String> {
+    let store = app.state::<Store>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (_, _, bytes) =
+            viewer::export_file(&store, &project, id.as_deref(), page.as_deref(), &format)?;
+        clipboard::copy(&format, &bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Copy text (a layer id) to the clipboard.
+#[tauri::command]
+fn copy_text(text: String) -> Result<(), String> {
+    clipboard::copy("text", text.as_bytes())
 }
 
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
