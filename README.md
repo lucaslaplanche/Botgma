@@ -51,8 +51,8 @@ Components.
 | Page | Content |
 | --- | --- |
 | Components | Every main component, arranged automatically into sets (dashed purple frame, one column per state); components specific to one media sit in its section (Mobile, Tablet, Desktop) |
-| Design system | Generated: variables with a column per mode, text styles, spacing, radius, shadows |
-| Icons | Generated: icon components and the Lucide icons used |
+| Design system | Generated, one card per section in balanced columns: colors (a column per mode), text styles, and the spacing, radius, shadows and other values that differ from Tailwind's defaults |
+| Icons | Generated: icon components and the Lucide icons used, as a plain grid |
 | Mobile · Tablet · Desktop | Screens only, at 390 · 768 · 1440 px wide, grouped in titled scenario sections (may stay empty) |
 
 Screens are built from component instances; `audit` reports screens without instances,
@@ -60,8 +60,9 @@ repeated structures, raw colors, unstyled texts and missing component states.
 
 ## Viewer
 
-The desktop app, or http://localhost:4747 — read-only: pick a maquette (`M`, with
-thumbnails), then a view: **Components** (with a select to show one media's components),
+The desktop app, or http://localhost:4747 — read-only. The top bar holds the Botgma wordmark,
+then three parts: the mockup (`M` opens the Mockups dialog, with thumbnails, the folder and
+its git sync), the view and the media. Views: **Components** (with a select to show one media's components),
 **Screens** (with a select for the media: Mobile, Tablet, Desktop, other pages), **Design
 system**, **Icons**. Pan and zoom on a dotted grey canvas; sections, sets and screens show
 small titles. Drop a `.fig` file on it to import it. The interface uses JetBrains Mono (SIL
@@ -91,9 +92,13 @@ The window has no title bar: the viewer's top bar holds the window buttons and m
 window.
 
 - **File › Import .fig File…** (⌘O), or drop a `.fig` on the window.
-- **File › Change Maquettes Folder…**: the default folder of the app (one sub-folder per
-  maquette). Put it under git to version and push your maquettes yourself; Claude uses it
-  from its next session.
+- **File › Change Mockups Folder…**, or **Change…** in the Mockups dialog: the default folder
+  of the app (one sub-folder per maquette); Claude uses it from its next session.
+- **Sync with git** (Mockups dialog, shown when the folder is in a git repository): after
+  Claude's edits (12 s without a new one, or when its session ends) and after imports, Botgma
+  commits the maquettes folder (not `inbox/`) with a message listing the actions, then pushes.
+  It never commits on the default branch or on main / master / prod / production / live /
+  release / staging: it switches the repository to a `botgma` branch first.
 - Export menu: saves the design tokens where you choose.
 
 The app does not connect to Claude itself. Register the MCP server once
@@ -195,6 +200,14 @@ Enterprise-only variables API, so bound variables come as `color.var-<id>`.
 Claude does the same with the `import_figma` tool (`file` or `url`). The token is read from
 `FIGMA_TOKEN` or `~/.botgma/figma-token` (mode 600) and never passes through MCP.
 
+## Tailwind defaults
+
+Spacing (`$space.<n>` = n × 4px), radius, type sizes, weights, line heights, letter spacing,
+shadows, blur, breakpoints and containers use the values of Tailwind CSS v4.3.5
+(`packages/tailwindcss/theme.css`) without being defined. A maquette defines a variable of the
+same name only to change it; the Design system page and the Tailwind v4 export list only those
+changes (`crates/botgma-core/src/tailwind.rs`).
+
 ## Environment
 
 `BOTGMA_WORKSPACE` (maquettes folder), `BOTGMA_DATA` (machine state, default `~/.botgma`),
@@ -237,6 +250,8 @@ A Cargo workspace:
 | `core/src/figma.rs` | Figma import (REST or .fig): styles, variables, components, instances |
 | `cli/src/mcp.rs`, `cli/src/reference.md` | MCP stdio server and tools |
 | `cli/src/skills.rs` | Skills folder lookup and install (`skills` MCP tool) |
+| `core/src/sync.rs` | Git sync of the maquettes folder: action journal, commit message, safe branch, push |
+| `core/src/tailwind.rs` | Tailwind CSS default theme under Botgma's variable names |
 | `core/src/viewer.rs`, `core/src/viewer.html` | Viewer (maquette picker, pan/zoom, .fig drop import) and its routes, shared by the web viewer and the desktop app: each request gives a status, a type and bytes; live update detection; inbox import |
 | `cli/src/server.rs` | Web viewer server (axum): the core routes, live updates over SSE, inbox watcher |
 | `cli/src/main.rs` | CLI commands |

@@ -27,7 +27,11 @@ fn main() {
             let store = protocol_store.clone();
             std::thread::spawn(move || responder.respond(respond(&store, request)));
         })
-        .invoke_handler(tauri::generate_handler![import_file, save_tokens])
+        .invoke_handler(tauri::generate_handler![
+            import_file,
+            save_tokens,
+            pick_workspace
+        ])
         .menu(menu)
         .on_menu_event(on_menu)
         .setup(|app| {
@@ -44,6 +48,7 @@ fn main() {
                 .traffic_light_position(tauri::LogicalPosition::new(18.0, 32.0));
             window.build()?;
             watch(app.handle().clone());
+            botgma_core::sync::spawn_worker(app.state::<Store>().inner().clone());
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -112,6 +117,10 @@ fn watch(app: AppHandle) {
 
 fn import(store: &Store, path: &Path) -> Result<Value, String> {
     let r = viewer::import_file(store, path)?;
+    botgma_core::sync::record(
+        store,
+        &format!("import {} · {}", file_name(path), r.project),
+    );
     Ok(json!({"project": r.project, "report": figma::report_text(&r)}))
 }
 
@@ -158,7 +167,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         true,
         &[
             &item("import", "Import .fig File…", Some("CmdOrCtrl+O"))?,
-            &item("workspace", "Change Maquettes Folder…", None)?,
+            &item("workspace", "Change Mockups Folder…", None)?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::close_window(app, Some("Close Window"))?,
         ],
@@ -211,7 +220,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 fn on_menu(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         "import" => pick_and_import(app),
-        "workspace" => pick_workspace(app),
+        "workspace" => change_workspace(app),
         _ => {}
     }
 }
@@ -246,31 +255,48 @@ fn pick_and_import(app: &AppHandle) {
         });
 }
 
-fn pick_workspace(app: &AppHandle) {
-    let app = app.clone();
+/// Ask for the mockups folder and make it the app's default (the viewer follows through the
+/// change events). None when the user cancels.
+fn choose_workspace(app: &AppHandle) -> Result<Option<Value>, String> {
     let store = app.state::<Store>().inner().clone();
-    app.clone()
+    let Some(path) = app
         .dialog()
         .file()
-        .set_title("Maquettes folder")
+        .set_title("Mockups folder")
         .set_directory(store.workspace())
-        .pick_folder(move |path| {
-            let Some(path) = path.and_then(|p| p.into_path().ok()) else {
-                return;
-            };
-            // Saved as the default folder; the viewer picks up the new folder's maquettes
-            // through the change events.
-            match store.set_workspace(&path) {
-                Ok(()) => info(
-                    &app,
-                    &format!(
-                        "Maquettes folder: {}\n\nEach maquette is a folder in it. Claude uses this folder from its next session.",
-                        path.display()
-                    ),
-                ),
-                Err(e) => error(&app, &format!("This folder cannot be used: {e}")),
-            }
-        });
+        .blocking_pick_folder()
+        .and_then(|p| p.into_path().ok())
+    else {
+        return Ok(None);
+    };
+    store
+        .set_workspace(&path)
+        .map_err(|e| format!("This folder cannot be used: {e}"))?;
+    Ok(Some(viewer::workspace(&store)))
+}
+
+/// From the Mockups dialog's "Change…" button.
+#[tauri::command]
+async fn pick_workspace(app: AppHandle) -> Result<Option<Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || choose_workspace(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// From the File menu.
+fn change_workspace(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || match choose_workspace(&app) {
+        Ok(Some(w)) => info(
+            &app,
+            &format!(
+                "Mockups folder: {}\n\nEach mockup is a folder in it. Claude uses this folder from its next session.",
+                w["path"].as_str().unwrap_or("")
+            ),
+        ),
+        Ok(None) => {}
+        Err(e) => error(&app, &e),
+    });
 }
 
 fn file_name(path: &Path) -> String {

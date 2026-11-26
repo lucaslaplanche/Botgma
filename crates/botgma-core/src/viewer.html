@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Botgma</title>
 <link rel="stylesheet" href="/fonts.css">
 <style>
@@ -10,23 +10,30 @@
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Medium.woff2") format("woff2"); font-weight: 500; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
+  /* Colors checked for WCAG 2.2 AA contrast (4.5:1 for text) on their backgrounds. */
   :root {
-    --chip-bg: rgba(255, 255, 255, 0.92);
+    --chip-bg: rgba(255, 255, 255, 0.94);
     --chip-fg: #1f2328;
-    --chip-muted: #6b7280;
-    --chip-border: rgba(0, 0, 0, 0.08);
+    --chip-muted: #4b5563;
+    --chip-border: rgba(0, 0, 0, 0.1);
     --hover: rgba(127, 127, 127, 0.14);
-    --label: #6b7280;
-    --label-strong: #374151;
+    --label: #4b5563;
+    --label-strong: #1f2937;
     --focus: #2563eb;
-    --accent: #9747ff;
+    --accent: #6d28d9;
+    --ink: #181611;
+    --ok: #15803d;
+    --bad: #b91c1c;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --chip-bg: rgba(32, 33, 36, 0.92);
+      --chip-bg: rgba(32, 33, 36, 0.94);
       --chip-fg: #f3f4f6;
-      --chip-muted: #a1a1aa;
-      --chip-border: rgba(255, 255, 255, 0.1);
+      --chip-muted: #c4c4cc;
+      --chip-border: rgba(255, 255, 255, 0.14);
+      --focus: #60a5fa;
+      --ok: #4ade80;
+      --bad: #f87171;
     }
   }
   * { box-sizing: border-box; }
@@ -65,20 +72,18 @@
   .label:hover { color: var(--focus); }
   .label.section { font-weight: 600; color: var(--label-strong); padding-bottom: 6px; }
   .label.set { font-weight: 600; color: var(--accent); padding-bottom: 6px; }
-  .label.variant { font-size: 10px; color: var(--accent); opacity: 0.85; }
+  .label.variant { font-size: 10px; color: var(--accent); }
   .label.small, .label.hidden { display: none; }
 
-  /* Top bar: in the desktop app it is also the window's title bar (drag to move). */
-  #bar { position: fixed; top: 0; left: 0; right: 0; height: 52px; display: none; z-index: 4; }
+  /* In the desktop app the top strip is the window's title bar (drag to move). */
+  #bar { position: fixed; top: 0; left: 0; right: 0; height: 54px; display: none; z-index: 4; }
   body.app #bar { display: block; }
-  #title {
-    position: fixed; top: 0; left: 50%; transform: translateX(-50%); height: 52px; display: none; align-items: center;
-    color: var(--chip-muted); font-weight: 600; z-index: 4; pointer-events: none;
-  }
-  body.app #title { display: flex; }
-  body.app #title.crowded { visibility: hidden; }
+  #top { position: fixed; top: 10px; left: 12px; display: flex; align-items: center; gap: 12px; z-index: 5; max-width: calc(100vw - 140px); }
+  body.app #top { left: 96px; max-width: calc(100vw - 220px); }
+  #brand { display: flex; align-items: center; height: 34px; color: var(--wordmark, var(--ink)); flex: none; }
+  #brand svg { height: 30px; width: auto; display: block; }
+  #nav { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .chip {
-    position: fixed;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -86,13 +91,13 @@
     border: 1px solid var(--chip-border);
     border-radius: 10px;
     padding: 4px 6px;
+    min-height: 34px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-    z-index: 5;
   }
-  #nav { top: 10px; left: 12px; max-width: calc(100vw - 180px); }
-  body.app #nav { left: 84px; max-width: calc(100vw - 260px); }
+  .chip[hidden] { display: none; }
+  .float { position: fixed; z-index: 5; }
   #actions { top: 10px; right: 12px; }
   #zoom { bottom: 12px; right: 12px; }
   select, button {
@@ -102,58 +107,73 @@
     border: 0;
     border-radius: 6px;
     padding: 5px 8px;
+    min-height: 24px;
+    min-width: 24px;
     cursor: pointer;
   }
   select:hover, button:hover { background: var(--hover); }
-  select:focus-visible, button:focus-visible, #stage:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  select:focus-visible, button:focus-visible, #stage:focus-visible, [role="switch"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   .chev { width: 14px; height: 14px; flex: none; }
   .with-chev { display: inline-flex; align-items: center; gap: 6px; }
   .select { position: relative; display: inline-flex; align-items: center; }
   .select select { appearance: none; -webkit-appearance: none; padding-right: 26px; max-width: 220px; text-overflow: ellipsis; }
   .select .chev { position: absolute; right: 7px; pointer-events: none; color: var(--chip-muted); }
-  .select[hidden] { display: none; }
   .sep { width: 1px; height: 16px; background: var(--chip-border); margin: 0 2px; flex: none; }
-  #live { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; margin: 0 4px; flex: none; }
-  #live.on { background: #16a34a; }
-  #views { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  #live { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; margin: 0 4px 0 6px; flex: none; }
+  #live.on { background: var(--ok); }
+  #views { gap: 2px; }
   #views button { white-space: nowrap; color: var(--chip-muted); }
-  #views button[aria-selected="true"] { color: var(--chip-fg); background: rgba(127, 127, 127, 0.16); font-weight: 600; }
+  #views button[aria-pressed="true"] { color: var(--chip-fg); background: rgba(127, 127, 127, 0.18); font-weight: 600; }
   #empty {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
-    color: #6b7280; font-size: 13px; text-align: center; padding: 16px; pointer-events: none;
+    color: #374151; font-size: 13px; text-align: center; padding: 16px; pointer-events: none;
   }
-  #picker-btn { font-weight: 600; max-width: 30vw; }
+  #picker-btn { font-weight: 600; max-width: 26vw; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Mockups dialog: as wide as the navigation, a scrolling grid of cards. */
   #picker {
-    position: fixed; top: 54px; left: 12px; width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 80px);
-    overflow: auto; display: none; padding: 12px; background: var(--chip-bg); color: var(--chip-fg);
-    border: 1px solid var(--chip-border); border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
-    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); z-index: 10;
+    position: fixed; display: none; flex-direction: column; gap: 10px; padding: 12px;
+    background: var(--chip-bg); color: var(--chip-fg); border: 1px solid var(--chip-border); border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); z-index: 10;
   }
-  body.app #picker { left: 84px; }
-  #picker.open { display: block; }
-  #picker header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 2px 4px 10px; }
+  #picker.open { display: flex; }
+  #picker header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 2px 4px 0; }
   #picker h2 { font-size: 13px; margin: 0; }
-  #picker .hint { color: var(--chip-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  #picker .hint { color: var(--chip-muted); font-size: 11px; }
+  #cards-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 2px; border-radius: 10px; }
+  .cards { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 10px; }
   .card {
     display: flex; flex-direction: column; text-align: left; padding: 0; border-radius: 10px; overflow: hidden;
     border: 1px solid var(--chip-border); background: transparent; cursor: pointer;
   }
   .card:hover { background: rgba(127, 127, 127, 0.08); }
-  .card[aria-current="true"] { outline: 2px solid var(--focus); outline-offset: -1px; }
+  .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .card[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--focus); }
   .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e8e9ea; display: block; }
   .card .meta { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
   .card .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .sub { color: var(--chip-muted); font-size: 11px; }
+  #folder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 4px 2px; border-top: 1px solid var(--chip-border); }
+  #folder .path { font-weight: 600; }
+  #folder .muted { color: var(--chip-muted); font-size: 11px; }
+  #folder .spacer { flex: 1; }
+  .outline { border: 1px solid var(--chip-border); }
+  [role="switch"] { display: inline-flex; align-items: center; gap: 8px; }
+  [role="switch"] .track { width: 30px; height: 18px; border-radius: 9px; background: #9ca3af; position: relative; flex: none; transition: background 0.15s; }
+  [role="switch"] .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+  [role="switch"][aria-checked="true"] .track { background: var(--ok); }
+  [role="switch"][aria-checked="true"] .track::after { left: 14px; }
+  #sync-status.bad { color: var(--bad); }
+  @media (prefers-reduced-motion: reduce) { [role="switch"] .track, [role="switch"] .track::after { transition: none; } }
+
   #export { position: relative; }
   #export-menu {
     position: absolute; top: calc(100% + 8px); right: 0; display: none; flex-direction: column; min-width: 240px; padding: 6px;
     background: var(--chip-bg); border: 1px solid var(--chip-border); border-radius: 10px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16); z-index: 12;
   }
   #export-menu.open { display: flex; }
-  #export-menu a { color: inherit; text-decoration: none; padding: 7px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 12px; }
-  #export-menu a:hover, #export-menu a:focus-visible { background: var(--hover); outline: none; }
+  #export-menu button { text-align: left; padding: 7px 10px; display: flex; justify-content: space-between; gap: 12px; }
   #export-menu small { color: var(--chip-muted); }
   #drop {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20;
@@ -179,51 +199,86 @@
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<h1 class="sr">Botgma</h1>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
-<div id="stage" tabindex="0" aria-label="Canvas: drag to pan, scroll or pinch to zoom">
+<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: arrow keys pan, + and − zoom, 0 fits everything">
   <div id="layer"></div>
-  <div id="labels"></div>
+  <div id="labels" aria-hidden="true"></div>
 </div>
-<div id="empty"></div>
+<div id="empty" role="status"></div>
 <div id="bar" data-tauri-drag-region></div>
-<div id="title">Botgma</div>
-<nav id="nav" class="chip" aria-label="Maquette">
-  <span id="live" title="Live updates"></span>
-  <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a maquette (M)"><span id="picker-name">Maquettes</span><svg class="chev"><use href="#chevron"/></svg></button>
-  <span class="sep"></span>
-  <div id="views" role="tablist" aria-label="Views"></div>
-  <label class="select" id="variant-wrap" hidden><span class="sr" id="variant-label">Group</span><select id="variant"></select><svg class="chev"><use href="#chevron"/></svg></label>
-</nav>
-<div id="actions" class="chip">
+<div id="top">
+  <div id="brand">
+    <!-- Wordmark: the logo's B, then "otgma" drawn in the same geometric, rounded style. -->
+    <svg viewBox="-3 -3 390 140" role="img" aria-label="Botgma">
+      <g stroke="#181611" stroke-width="5" stroke-linejoin="round">
+        <path fill="#FFB86A" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
+        <path fill="#E9D5FF" d="M0 33.2 H28 V66.8 H0 Z"/>
+        <path fill="#D8F999" d="M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z"/>
+        <path fill="#BFDBFE" d="M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z"/>
+        <path fill="#FBCFE8" d="M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z"/>
+      </g>
+      <g fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="115" cy="75" r="18"/>
+        <path d="M162 40 V84 Q162 100 178 100 M150 58 H176"/>
+        <circle cx="215" cy="75" r="18"/>
+        <path d="M233 57 V106 Q233 126 213 126 Q201 126 195 120"/>
+        <path d="M254 100 V57 M254 76 Q254 57 270 57 Q286 57 286 76 V100 M286 76 Q286 57 302 57 Q318 57 318 76 V100"/>
+        <circle cx="357" cy="75" r="18"/>
+        <path d="M375 57 V100"/>
+      </g>
+    </svg>
+  </div>
+  <nav id="nav" aria-label="Mockup">
+    <div class="chip" id="nav-mockup">
+      <span id="live" aria-hidden="true" title="Live updates"></span>
+      <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    </div>
+    <div class="chip" id="views" role="group" aria-label="View" hidden></div>
+    <div class="chip" id="nav-media" hidden>
+      <label class="select"><span class="sr" id="variant-label">Media</span><select id="variant"></select><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></label>
+    </div>
+  </nav>
+</div>
+<div id="actions" class="chip float">
   <div id="export">
-    <button id="export-btn" class="with-chev" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export<svg class="chev"><use href="#chevron"/></svg></button>
-    <div id="export-menu" role="menu">
-      <a role="menuitem" data-format="json" href="#">Variables JSON <small>W3C</small></a>
-      <a role="menuitem" data-format="tailwind" href="#">Tailwind v4 <small>theme.css</small></a>
-      <a role="menuitem" data-format="tailwind-v3" href="#">Tailwind v3 <small>config.js</small></a>
-      <a role="menuitem" data-format="css" href="#">CSS variables <small>tokens.css</small></a>
+    <button id="export-btn" class="with-chev" aria-haspopup="true" aria-expanded="false" aria-controls="export-menu">Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <div id="export-menu" aria-label="Export variables">
+      <button data-format="json">Variables JSON <small>W3C</small></button>
+      <button data-format="tailwind">Tailwind v4 <small>theme.css</small></button>
+      <button data-format="tailwind-v3">Tailwind v3 <small>config.js</small></button>
+      <button data-format="css">CSS variables <small>tokens.css</small></button>
     </div>
   </div>
 </div>
-<div id="picker" role="dialog" aria-label="Maquettes">
-  <header><h2>Maquettes</h2><span class="hint" id="picker-hint"></span></header>
-  <div class="cards" id="cards"></div>
+<div id="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+  <header><h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span></header>
+  <div id="cards-scroll"><div class="cards" id="cards"></div></div>
+  <div id="folder">
+    <span class="muted">Folder</span>
+    <span class="path" id="folder-path"></span>
+    <button id="folder-change" class="outline" hidden>Change…</button>
+    <span class="spacer"></span>
+    <span class="muted" id="git-info" hidden></span>
+    <button id="sync" role="switch" aria-checked="false" hidden><span class="track" aria-hidden="true"></span><span>Sync with git</span></button>
+    <span class="muted" id="sync-status" role="status" aria-live="polite"></span>
+  </div>
 </div>
 <div id="drop" aria-hidden="true">Drop a .fig file to import it</div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="claude" class="chip" role="status" aria-live="polite">
+<div id="claude" class="chip float" role="status" aria-live="polite">
   <span class="dot" aria-hidden="true"></span>
   <span id="claude-text"></span>
   <button id="claude-go">Show</button>
   <button id="claude-close" aria-label="Dismiss">×</button>
 </div>
-<div id="zoom" class="chip">
-  <button id="grids" aria-pressed="false" title="Layout grids (G)">#</button>
-  <span class="sep"></span>
+<div id="zoom" class="chip float">
+  <button id="grids" aria-pressed="false" aria-label="Layout grids" title="Layout grids (G)">#</button>
+  <span class="sep" aria-hidden="true"></span>
   <button id="zoomOut" aria-label="Zoom out">−</button>
-  <button id="zoomLabel" title="Fit all (0) · 100% (1)">100%</button>
+  <button id="zoomLabel" aria-label="Fit everything" title="Fit all (0) · 100% (1)">100%</button>
   <button id="zoomIn" aria-label="Zoom in">+</button>
 </div>
 <script>
@@ -333,18 +388,18 @@
 
   function fillNav() {
     const cur = currentProject();
-    $("picker-name").textContent = cur ? cur.name : "Maquettes";
+    $("picker-name").textContent = cur ? cur.name : "Mockups";
     $("actions").style.display = cur ? "" : "none";
     const views = $("views");
     views.innerHTML = "";
+    views.hidden = !cur;
     const page = currentPage();
     const view = page ? viewOf(page) : null;
     for (const v of VIEWS) {
       const pages = pagesOf(cur, v.id);
       if (!pages.length) continue;
       const b = document.createElement("button");
-      b.setAttribute("role", "tab");
-      b.setAttribute("aria-selected", String(v.id === view));
+      b.setAttribute("aria-pressed", String(v.id === view));
       b.textContent = v.label;
       b.onclick = () => {
         if (v.id === view) return;
@@ -355,22 +410,11 @@
       views.appendChild(b);
     }
     fillVariant(cur, view);
-    placeTitle();
-  }
-
-  // The window title hides when the bar's controls reach the middle.
-  function placeTitle() {
-    const title = $("title");
-    if (!app) return;
-    title.classList.remove("crowded");
-    const t = title.getBoundingClientRect();
-    const crowded = $("nav").getBoundingClientRect().right + 16 > t.left || $("actions").getBoundingClientRect().left - 16 < t.right;
-    title.classList.toggle("crowded", crowded);
   }
 
   // The select next to the views: the media of the Screens view, the groups of Components.
   function fillVariant(cur, view) {
-    const wrap = $("variant-wrap"), sel = $("variant");
+    const wrap = $("nav-media"), sel = $("variant");
     sel.innerHTML = "";
     const add = (value, text, selected) => {
       const o = document.createElement("option");
@@ -540,7 +584,7 @@
   async function loadPage({ keepCamera } = {}) {
     const empty = $("empty");
     empty.style.display = projects.length ? "none" : "flex";
-    empty.innerHTML = "No maquette yet.<br>Ask Claude to create one, or drop a .fig file here.";
+    empty.innerHTML = "No mockup yet.<br>Ask Claude to create one, or drop a .fig file here.";
     if (!current.project) { layer.innerHTML = ""; labelsEl.innerHTML = ""; data = null; svgEl = null; fillNav(); return; }
     const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "");
     const r = await fetch(url);
@@ -550,7 +594,10 @@
     current.page = data.page;
     document.body.style.background = data.background;
     stage.style.setProperty("--canvas", data.background);
-    document.documentElement.style.setProperty("--label", isDark(data.background) ? "#a1a1aa" : "#6b7280");
+    const dark = isDark(data.background);
+    document.documentElement.style.setProperty("--label", dark ? "#d4d4d8" : "#4b5563");
+    document.documentElement.style.setProperty("--label-strong", dark ? "#f4f4f5" : "#1f2937");
+    document.documentElement.style.setProperty("--wordmark", dark ? "#fcfaf6" : "#181611");
     layer.innerHTML = data.svg;
     svgEl = layer.querySelector("svg");
     labelsEl.innerHTML = "";
@@ -654,8 +701,17 @@
 
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "SELECT") return;
+    // Keep the keyboard inside the open dialog.
+    if (e.key === "Tab" && $("picker").classList.contains("open")) {
+      const items = [...$("picker").querySelectorAll("button:not([hidden])")];
+      const i = items.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { items[items.length - 1].focus(); e.preventDefault(); }
+      else if (!e.shiftKey && i === items.length - 1) { items[0].focus(); e.preventDefault(); }
+      return;
+    }
     if (e.target.closest && e.target.closest("#export-menu") && e.key !== "Escape") return;
     if (e.target.closest && e.target.closest("#picker") && e.key !== "Escape") return;
+    if (e.target.closest && e.target.closest("button") && (e.key === "Enter" || e.key === " ")) return;
     const { w, h } = viewSize();
     const step = 80 / cam.z;
     switch (e.key) {
@@ -687,7 +743,7 @@
   $("zoomOut").onclick = () => { const { w, h } = viewSize(); zoomAt(0.8, w / 2, h / 2); };
   $("zoomLabel").onclick = () => fit(visibleBounds());
 
-  // --- maquette picker ---------------------------------------------------------------------
+  // --- mockups dialog ------------------------------------------------------------------------
   function ago(ms) {
     const s = Math.max(0, (Date.now() - ms) / 1000);
     if (s < 60) return "just now";
@@ -699,7 +755,7 @@
   function renderCards() {
     const cards = $("cards");
     cards.innerHTML = "";
-    $("picker-hint").textContent = workspace ? `${plural(projects.length, "maquette")} · ${workspace}` : "";
+    $("picker-hint").textContent = plural(projects.length, "mockup");
     for (const p of projects) {
       const b = document.createElement("button");
       b.className = "card";
@@ -708,6 +764,7 @@
       img.alt = "";
       img.loading = "lazy";
       img.src = `/api/thumb?project=${encodeURIComponent(p.id)}&v=${p.updated}`;
+      img.onload = () => placePicker();
       const meta = document.createElement("span");
       meta.className = "meta";
       const name = document.createElement("span");
@@ -722,36 +779,117 @@
       cards.appendChild(b);
     }
   }
+  // As wide as the navigation; 3 or 4 cards per row; half of the next row always peeks out
+  // so it is clear the grid scrolls.
+  function placePicker() {
+    const el = $("picker");
+    const nav = $("nav-mockup").getBoundingClientRect();
+    const last = [...$("nav").children].filter((c) => !c.hidden).pop().getBoundingClientRect();
+    const width = Math.min(Math.max(last.right - nav.left, 560), window.innerWidth - nav.left - 12);
+    el.style.left = nav.left + "px";
+    el.style.top = nav.bottom + 8 + "px";
+    el.style.width = width + "px";
+    const cols = width >= 760 ? 4 : 3;
+    $("cards").style.setProperty("--cols", cols);
+    const card = $("cards").querySelector(".card");
+    const scroll = $("cards-scroll");
+    if (!card) { scroll.style.maxHeight = ""; return; }
+    const rows = Math.ceil(projects.length / cols);
+    const rowH = card.getBoundingClientRect().height + 10;
+    const room = window.innerHeight - nav.bottom - 8 - 24 - (el.offsetHeight - scroll.offsetHeight);
+    const fit = Math.max(1, Math.floor((room - rowH / 2) / rowH));
+    scroll.style.maxHeight = rows > fit ? (fit + 0.5) * rowH + "px" : "";
+  }
+  let pickerReturn = null;
   function openPicker(open) {
     const el = $("picker");
     const on = typeof open === "boolean" ? open : !el.classList.contains("open");
+    if (on === el.classList.contains("open")) return;
     el.classList.toggle("open", on);
     $("picker-btn").setAttribute("aria-expanded", String(on));
     if (on) {
+      pickerReturn = document.activeElement;
       renderCards();
-      const first = el.querySelector(".card[aria-current=true]") || el.querySelector(".card");
+      placePicker();
+      loadFolder();
+      const first = el.querySelector(".card[aria-current=true]") || el.querySelector(".card") || el.querySelector("button:not([hidden])");
       if (first) first.focus();
+    } else if (pickerReturn && pickerReturn.focus) {
+      pickerReturn.focus();
     }
   }
   $("picker-btn").onclick = () => openPicker();
+
+  // Folder of the mockups, and its git sync.
+  async function loadFolder() {
+    const r = await fetch("/api/workspace");
+    if (!r.ok) return;
+    showFolder(await r.json());
+  }
+  function showFolder(w) {
+    $("folder-path").textContent = w.label;
+    $("folder-path").title = w.path;
+    $("folder-change").hidden = !app;
+    const git = w.sync.git;
+    $("git-info").hidden = !git;
+    $("sync").hidden = !git;
+    const sync = $("sync");
+    sync.setAttribute("aria-checked", String(!!(git && w.sync.enabled)));
+    let info = "";
+    if (git) {
+      info = `Git repository · ${git.branch || "detached HEAD"}`;
+      if (git.protected) info += ` · commits go to the “${git.target}” branch`;
+      if (!git.remote) info += " · no remote";
+    }
+    $("git-info").textContent = info;
+    const last = w.sync.last;
+    const status = $("sync-status");
+    status.textContent = git && w.sync.enabled && last ? `${last.ok ? "Last sync" : "Sync failed"} ${ago(last.time)}: ${last.message}` : "";
+    status.classList.toggle("bad", !!(last && !last.ok));
+    placePicker();
+  }
+  $("sync").onclick = async () => {
+    const on = $("sync").getAttribute("aria-checked") !== "true";
+    const r = await fetch("/api/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: on }) });
+    if (r.ok) showFolder(await r.json());
+    else toast(`Sync: ${await r.text()}`, 6000);
+  };
+  $("folder-change").onclick = async () => {
+    if (!app) return;
+    const w = await app.core.invoke("pick_workspace").catch((err) => { toast(`${err}`, 6000); return null; });
+    if (!w) return;
+    showFolder(w);
+    await loadProjects();
+    renderCards();
+    placePicker();
+    if (!currentProject()) select(projects[0] ? projects[0].id : null, null);
+  };
 
   // --- export variables --------------------------------------------------------------------
   function openExport(open) {
     const m = $("export-menu");
     const on = typeof open === "boolean" ? open : !m.classList.contains("open");
+    if (on === m.classList.contains("open")) return;
     m.classList.toggle("open", on);
     $("export-btn").setAttribute("aria-expanded", String(on));
-    if (on) m.querySelector("a").focus();
+    if (on) m.querySelector("button").focus();
+    else if (m.contains(document.activeElement)) $("export-btn").focus();
   }
   $("export-btn").onclick = () => openExport();
-  for (const a of document.querySelectorAll("#export-menu a")) {
-    a.onclick = (e) => {
-      e.preventDefault();
+  for (const b of document.querySelectorAll("#export-menu button")) {
+    b.onclick = () => {
       if (!current.project) return;
-      transport.downloadTokens(current.project, a.dataset.format);
+      transport.downloadTokens(current.project, b.dataset.format);
       openExport(false);
     };
   }
+  // Arrow keys move between the export choices.
+  $("export-menu").addEventListener("keydown", (e) => {
+    const items = [...$("export-menu").querySelectorAll("button")];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { items[(i + 1) % items.length].focus(); e.preventDefault(); }
+    if (e.key === "ArrowUp") { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
+  });
   document.addEventListener("pointerdown", (e) => {
     if (!e.target.closest("#picker") && !e.target.closest("#picker-btn")) openPicker(false);
     if (!e.target.closest("#export")) openExport(false);
@@ -794,7 +932,7 @@
     const file = [...(e.dataTransfer ? e.dataTransfer.files : [])].find((f) => /\.(fig|json)$/i.test(f.name));
     await importDropped(file ? [file.name] : [], () => transport.importFile(file));
   });
-  window.addEventListener("resize", () => { apply(); commit(); placeTitle(); });
+  window.addEventListener("resize", () => { apply(); commit(); if ($("picker").classList.contains("open")) placePicker(); });
 
   // --- live updates ------------------------------------------------------------------------
   // The open view refreshes in place; it never jumps to what Claude edits. A discreet chip
