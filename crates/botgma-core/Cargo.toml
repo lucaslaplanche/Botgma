@@ -1,0 +1,19 @@
+[package]
+name = "botgma-core"
+description = "Botgma engine: maquettes store, layout, rendering, tokens export and Figma import"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+base64.workspace = true
+flate2.workspace = true
+imagesize.workspace = true
+resvg.workspace = true
+ruzstd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+skrifa.workspace = true
+svg2pdf.workspace = true
+svgtypes.workspace = true
+ureq.workspace = true
+zip.workspace = true

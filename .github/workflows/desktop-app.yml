@@ -1,0 +1,123 @@
+# Tests, then builds the Botgma desktop app installers and keeps them as downloadable
+# artifacts (Actions › run › Artifacts). A version tag (v0.2.0) also publishes a GitHub release
+# with the installers and the in-app update files (latest.json + signed archives).
+# No Apple Developer account: the macOS app is signed ad hoc only, so a downloaded copy has
+# to be allowed once (right click › Open, or `xattr -dr com.apple.quarantine Botgma.app`).
+# Secret needed for updates: TAURI_SIGNING_PRIVATE_KEY (the key made by
+# `cargo tauri signer generate`; its public half is in crates/botgma-app/tauri.conf.json).
+name: Desktop app
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# A new push to a pull request cancels its run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: jdx/mise-action@v5
+      - name: Rust tests and viewer page check
+        run: mise run test
+
+  # Runs alongside the tests: the release job waits for both.
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple silicon)
+            runner: macos-latest
+            target: aarch64-apple-darwin
+            platform: darwin-aarch64
+            bundles: app,dmg
+          - name: macOS (Intel)
+            runner: macos-latest
+            target: x86_64-apple-darwin
+            platform: darwin-x86_64
+            bundles: app,dmg
+          - name: Linux
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            platform: linux-x86_64
+            bundles: deb,appimage
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      # bun, which runs the prebuilt Tauri CLI
+      - uses: jdx/mise-action@v5
+
+      - name: Linux system libraries (WebKitGTK)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Build
+        run: mise run installers --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
+      - name: Name the update archive after its platform
+        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
+        shell: bash
+        run: |
+          mkdir -p updater
+          b=target/${{ matrix.target }}/release/bundle
+          for f in "$b"/macos/*.app.tar.gz "$b"/appimage/*.AppImage; do
+            [ -f "$f" ] || continue
+            case "$f" in *.app.tar.gz) ext="app.tar.gz" ;; *) ext="AppImage" ;; esac
+            cp "$f" "updater/Botgma_${{ matrix.platform }}.$ext"
+            cp "$f.sig" "updater/Botgma_${{ matrix.platform }}.$ext.sig"
+          done
+
+      - name: Keep the installers
+        uses: actions/upload-artifact@v7
+        with:
+          name: botgma-${{ matrix.platform }}
+          path: |
+            target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            target/${{ matrix.target }}/release/bundle/deb/*.deb
+            target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            updater/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Update manifest (latest.json)
+        run: python3 scripts/updater-manifest.py dist "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" > dist/latest.json
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*

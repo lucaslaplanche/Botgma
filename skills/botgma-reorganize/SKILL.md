@@ -1,0 +1,40 @@
+---
+name: botgma-reorganize
+description: Put an existing Botgma maquette in order without deleting anything — standard pages with English names, every main component on the Components page (grouped by media), scenario sections on the device pages, component sets arranged — then check the result. Use when the user asks to reorganize, tidy, clean up, restructure or "put in order" a maquette, or after a messy Figma import.
+---
+
+# Reorganizing a maquette
+
+The goal is the structure every Botgma maquette follows, with nothing removed:
+
+| Page | After reorganizing |
+| --- | --- |
+| Components | every main component, in sets; the ones specific to one media in its section (Mobile, Tablet, Desktop) |
+| Design system · Icons | generated from the data (never edited) |
+| Mobile · Tablet · Desktop | screens only, grouped in titled scenario sections |
+
+## Steps
+
+1. `projects` action=open on the maquette, then `pages` action=list and `render` the device
+   pages and the Components page, to know where things are before changing them.
+2. `pages` action=reorganize. In one go it:
+   - adds the missing standard pages and gives them their English names;
+   - moves the component sections, sets and main components of the device pages to the
+     Components page (one section per media);
+   - moves the main components drawn inside screens to the Components page and leaves an
+     instance in their place (same position and size);
+   - turns the row titles of the device pages (a loose text above a row of screens, as in
+     Figma files) into scenario sections named after them;
+   - arranges the component sets.
+   Nothing is deleted: titles become section names, mains become instances of themselves.
+3. Check: `render` the device pages and the Components page again, `components`
+   action=states and `audit`. Fix what looks wrong with `update` / `move` (never `delete`
+   unless the user asks for it).
+4. Tell the user what moved (the reorganize report), and that `history` action=undo reverts
+   the whole reorganization if they do not like it.
+
+## Rules
+
+- Do not delete layers, pages or variables while reorganizing. If something looks useless
+  (an empty frame, a leftover title on the Components page), list it and ask.
+- Do not rename screens or components: their names are the user's.

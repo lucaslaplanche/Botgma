@@ -1,0 +1,1136 @@
+//! On-disk storage: one JSON file per project, undo/redo snapshots, imported assets and the
+//! small shared state file (active project, "show" requests for the viewer).
+
+use crate::history;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const MAX_HISTORY: usize = 100;
+
+/// Legacy (v1) token format, migrated to variables + text styles on load.
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct TokenSet {
+    #[serde(default)]
+    pub colors: BTreeMap<String, String>,
+    #[serde(default)]
+    pub typography: BTreeMap<String, Value>,
+}
+
+/// A variable collection, like in Figma: a set of variables sharing the same modes.
+/// Each variable is `value` (same in every mode), `{"<mode>": value, ...}`, or
+/// `{"value"|"values": ..., "type": ..., "scope": ..., "description": ...}`.
+/// Values can alias other variables with "$name".
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
+pub struct Collection {
+    pub name: String,
+    pub modes: Vec<String>,
+    #[serde(default)]
+    pub vars: BTreeMap<String, Value>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
+pub struct Styles {
+    /// Text styles: {name: {font, size, weight, lineHeight, letterSpacing, ...}}.
+    #[serde(default)]
+    pub text: BTreeMap<String, Value>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Page {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    /// Variable modes for the whole page: {collection: mode}.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub modes: BTreeMap<String, String>,
+    /// Standard page role: components, design-system, icons, mobile, tablet, desktop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Screen size (w, h) of a device page; every screen of the page gets this width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<(f32, f32)>,
+    #[serde(default)]
+    pub children: Vec<Value>,
+}
+
+/// Standard pages of a maquette: (kind, name, device size).
+pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
+    ("components", "Components", None),
+    ("design-system", "Design system", None),
+    ("icons", "Icons", None),
+    ("mobile", "Mobile", Some((390.0, 844.0))),
+    ("tablet", "Tablet", Some((768.0, 1024.0))),
+    ("desktop", "Desktop", Some((1440.0, 900.0))),
+];
+
+impl Page {
+    pub fn new(id: &str, name: &str) -> Page {
+        Page {
+            id: id.into(),
+            name: name.into(),
+            background: None,
+            modes: BTreeMap::new(),
+            kind: None,
+            device: None,
+            children: vec![],
+        }
+    }
+
+    /// Pages computed from the maquette's data (variables, icons): not editable.
+    pub fn generated(&self) -> bool {
+        matches!(self.kind.as_deref(), Some("design-system") | Some("icons"))
+    }
+
+    pub fn is_device(&self) -> bool {
+        self.device.is_some()
+    }
+}
+
+/// Media label of a device kind ("mobile" → "Mobile").
+pub fn media_label(kind: &str) -> Option<&'static str> {
+    STANDARD_PAGES
+        .iter()
+        .find(|(k, _, device)| *k == kind && device.is_some())
+        .map(|(_, name, _)| *name)
+}
+
+/// A page name that only states its standard role, possibly in French or prefixed with the
+/// maquette name ("Composants", "Kwitzy · Tablette"): returns that role.
+fn plain_role_name(name: &str, project: &str) -> Option<&'static str> {
+    let n = name.trim();
+    let n = n
+        .strip_prefix(project)
+        .map(|rest| rest.trim_start_matches([' ', '·', '-', '—', '/']).trim())
+        .filter(|rest| !rest.is_empty())
+        .unwrap_or(n)
+        .to_lowercase();
+    const ROLES: &[(&str, &str)] = &[
+        ("components", "components"),
+        ("composants", "components"),
+        ("design system", "design-system"),
+        ("icons", "icons"),
+        ("icônes", "icons"),
+        ("icones", "icons"),
+        ("mobile", "mobile"),
+        ("tablet", "tablet"),
+        ("tablette", "tablet"),
+        ("desktop", "desktop"),
+        ("ordinateur", "desktop"),
+    ];
+    ROLES.iter().find(|(label, _)| *label == n).map(|(_, kind)| *kind)
+}
+
+/// Guess the role of an existing page from its name (imports, v1 maquettes).
+/// Most common width of the screens of a page (top-level frames and frames inside sections).
+fn common_screen_width(pg: &Page) -> Option<f32> {
+    let mut counts: Vec<(f32, usize)> = vec![];
+    let mut count = |v: &Value| {
+        let is_frame = v.get("children").is_some() || v.get("layout").is_some();
+        if let Some(w) = v.get("w").and_then(Value::as_f64).filter(|_| is_frame) {
+            let w = w as f32;
+            match counts.iter_mut().find(|(cw, _)| (*cw - w).abs() < 0.5) {
+                Some(c) => c.1 += 1,
+                None => counts.push((w, 1)),
+            }
+        }
+    };
+    for c in &pg.children {
+        if c.get("type").and_then(Value::as_str) == Some("section") {
+            c.get("children").and_then(Value::as_array).into_iter().flatten().for_each(&mut count);
+        } else {
+            count(c);
+        }
+    }
+    counts.into_iter().max_by_key(|c| c.1).map(|c| c.0)
+}
+
+pub fn kind_from_name(name: &str) -> Option<(&'static str, Option<(f32, f32)>)> {
+    let n = name.to_lowercase();
+    let has = |w: &str| n.contains(w);
+    if has("component") || has("composant") {
+        Some(("components", None))
+    } else if has("design system") || has("design-system") || has("tokens") {
+        Some(("design-system", None))
+    } else if has("icon") || has("icône") {
+        Some(("icons", None))
+    } else if has("tablet") || has("tablette") || has("ipad") {
+        Some(("tablet", Some((768.0, 1024.0))))
+    } else if has("desktop") || has("web") || has("ordinateur") {
+        Some(("desktop", Some((1440.0, 900.0))))
+    } else if has("mobile") || has("iphone") || has("phone") {
+        Some(("mobile", Some((390.0, 844.0))))
+    } else {
+        None
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub variables: Vec<Collection>,
+    #[serde(default)]
+    pub styles: Styles,
+    #[serde(default, skip_serializing)]
+    tokens: Option<TokenSet>,
+    pub pages: Vec<Page>,
+    #[serde(default)]
+    pub next_id: u64,
+}
+
+impl Project {
+    /// The same maquette (variables, styles…) with other pages, without copying its own.
+    pub fn with_pages(&self, pages: Vec<Page>) -> Project {
+        Project {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            variables: self.variables.clone(),
+            styles: self.styles.clone(),
+            tokens: None,
+            pages,
+            next_id: self.next_id,
+        }
+    }
+
+    pub fn new(id: &str, name: &str) -> Project {
+        Project {
+            id: id.into(),
+            name: name.into(),
+            variables: vec![],
+            styles: Styles::default(),
+            tokens: None,
+            pages: STANDARD_PAGES
+                .iter()
+                .enumerate()
+                .map(|(i, (kind, name, device))| Page { kind: Some(kind.to_string()), device: *device, ..Page::new(&format!("p{}", i + 1), name) })
+                .collect(),
+            next_id: STANDARD_PAGES.len() as u64,
+        }
+    }
+
+    /// Convert v1 tokens (colors + typography) to a variable collection and text styles.
+    pub fn migrate(&mut self) {
+        if let Some(t) = self.tokens.take() {
+            if !t.colors.is_empty() {
+                self.variables.push(Collection {
+                    name: "Tokens".into(),
+                    modes: vec!["default".into()],
+                    vars: t
+                        .colors
+                        .into_iter()
+                        .map(|(k, v)| (k, Value::String(v)))
+                        .collect(),
+                });
+            }
+            for (k, v) in t.typography {
+                self.styles.text.entry(k).or_insert(v);
+            }
+        }
+    }
+
+    /// Give roles to pages that look like standard ones, give standard pages their English
+    /// name and add the missing standard pages. Returns the changes made.
+    pub fn ensure_standard_pages(&mut self) -> Vec<String> {
+        for pg in self.pages.iter_mut().filter(|pg| pg.kind.is_none()) {
+            if let Some((kind, device)) = kind_from_name(&pg.name) {
+                pg.kind = Some(kind.to_string());
+                // Existing screens keep their width: the page adopts the most common one.
+                let device = match (device, common_screen_width(pg)) {
+                    (Some((_, h)), Some(w)) => Some((w, h)),
+                    (d, _) => d,
+                };
+                pg.device = pg.device.or(device);
+            }
+        }
+        // Standard pages named in French or after the maquette get the English name.
+        let mut added = vec![];
+        let project = self.name.clone();
+        for pg in self.pages.iter_mut() {
+            let Some(kind) = pg.kind.clone() else { continue };
+            let standard = STANDARD_PAGES.iter().find(|(k, ..)| *k == kind).map(|(_, n, _)| *n);
+            if let Some(standard) = standard
+                && pg.name != standard
+                && plain_role_name(&pg.name, &project) == Some(kind.as_str())
+            {
+                added.push(format!("renamed \"{}\" to \"{standard}\"", pg.name));
+                pg.name = standard.to_string();
+            }
+        }
+        for (kind, name, device) in STANDARD_PAGES {
+            if !self.pages.iter().any(|pg| pg.kind.as_deref() == Some(*kind)) {
+                let id = self.new_id("p");
+                let page = Page { kind: Some(kind.to_string()), device: *device, ..Page::new(&id, name) };
+                // Keep the standard order: insert after the last page of an earlier kind.
+                let order = |k: Option<&str>| STANDARD_PAGES.iter().position(|(sk, ..)| Some(*sk) == k).unwrap_or(usize::MAX);
+                let mine = order(Some(kind));
+                let at = self.pages.iter().rposition(|pg| order(pg.kind.as_deref()) < mine).map(|i| i + 1).unwrap_or(0);
+                self.pages.insert(at, page);
+                added.push(format!("added \"{name}\""));
+            }
+        }
+        added
+    }
+
+    pub fn collection_mut(&mut self, name: &str) -> Option<&mut Collection> {
+        self.variables
+            .iter_mut()
+            .find(|c| c.name.eq_ignore_ascii_case(name))
+    }
+
+    pub fn new_id(&mut self, prefix: &str) -> String {
+        self.next_id += 1;
+        format!("{prefix}{}", self.next_id)
+    }
+
+    pub fn page(&self, id_or_name: Option<&str>) -> Result<&Page, String> {
+        match id_or_name {
+            None => self
+                .pages
+                .first()
+                .ok_or_else(|| "project has no page".into()),
+            Some(k) => self
+                .pages
+                .iter()
+                .find(|p| p.id == k || p.name.eq_ignore_ascii_case(k))
+                // A standard page by its role, in English or French ("Composants", "Icônes").
+                .or_else(|| {
+                    let kind = plain_role_name(k, &self.name)?;
+                    self.pages.iter().find(|p| p.kind.as_deref() == Some(kind))
+                })
+                .ok_or_else(|| format!("page '{k}' not found")),
+        }
+    }
+
+    pub fn page_index(&self, id_or_name: Option<&str>) -> Result<usize, String> {
+        let id = self.page(id_or_name)?.id.clone();
+        Ok(self.pages.iter().position(|p| p.id == id).unwrap())
+    }
+
+    /// Page index containing the node.
+    pub fn page_of(&self, node_id: &str) -> Option<usize> {
+        self.pages
+            .iter()
+            .position(|p| find_in(&p.children, node_id).is_some())
+    }
+
+    pub fn find(&self, node_id: &str) -> Option<&Value> {
+        self.pages
+            .iter()
+            .find_map(|p| find_in(&p.children, node_id))
+    }
+
+    pub fn find_mut(&mut self, node_id: &str) -> Option<&mut Value> {
+        self.pages
+            .iter_mut()
+            .find_map(|p| find_in_mut(&mut p.children, node_id))
+    }
+
+    /// Children list of a parent: a node id, a page id/name, or None for the given page.
+    pub fn children_mut(&mut self, parent: &str) -> Result<&mut Vec<Value>, String> {
+        if let Some(i) = self
+            .pages
+            .iter()
+            .position(|p| p.id == parent || p.name.eq_ignore_ascii_case(parent))
+        {
+            return Ok(&mut self.pages[i].children);
+        }
+        let node = self
+            .find_mut(parent)
+            .ok_or_else(|| format!("parent '{parent}' not found"))?;
+        let obj = node.as_object_mut().ok_or("bad node")?;
+        if obj.contains_key("of") {
+            return Err(format!(
+                "'{parent}' is a component instance; use overrides or detach it first"
+            ));
+        }
+        let children = obj
+            .entry("children")
+            .or_insert_with(|| Value::Array(vec![]));
+        children
+            .as_array_mut()
+            .ok_or_else(|| "children is not an array".into())
+    }
+
+    /// Remove a node and return it with its former parent id (page id for top level) and index.
+    pub fn remove(&mut self, node_id: &str) -> Option<(Value, String, usize)> {
+        for p in &mut self.pages {
+            if let Some((v, parent, idx)) = remove_in(&mut p.children, node_id, &p.id) {
+                return Some((v, parent, idx));
+            }
+        }
+        None
+    }
+
+    /// Parent id (or page id) of a node.
+    pub fn parent_of(&self, node_id: &str) -> Option<String> {
+        fn walk(list: &[Value], parent: &str, id: &str) -> Option<String> {
+            for v in list {
+                if v.get("id").and_then(Value::as_str) == Some(id) {
+                    return Some(parent.to_string());
+                }
+                if let Some(Value::Array(c)) = v.get("children") {
+                    let pid = v.get("id").and_then(Value::as_str).unwrap_or("");
+                    if let Some(r) = walk(c, pid, id) {
+                        return Some(r);
+                    }
+                }
+            }
+            None
+        }
+        self.pages
+            .iter()
+            .find_map(|p| walk(&p.children, &p.id, node_id))
+    }
+
+    /// Main components grouped by name (variants share a name), plus an entry per id.
+    /// Number of main components (variants count one each), without copying them.
+    pub fn component_count(&self) -> usize {
+        fn count(list: &[Value]) -> usize {
+            list.iter()
+                .map(|v| v.get("component").is_some() as usize + v.get("children").and_then(Value::as_array).map_or(0, |c| count(c)))
+                .sum()
+        }
+        self.pages.iter().map(|p| count(&p.children)).sum()
+    }
+
+    pub fn components(&self) -> BTreeMap<String, Vec<Value>> {
+        fn walk(list: &[Value], out: &mut BTreeMap<String, Vec<Value>>) {
+            for v in list {
+                if let Some(name) = v.get("component").and_then(Value::as_str) {
+                    out.entry(name.to_string()).or_default().push(v.clone());
+                    if let Some(id) = v.get("id").and_then(Value::as_str) {
+                        out.entry(id.to_string()).or_default().push(v.clone());
+                    }
+                }
+                if let Some(Value::Array(c)) = v.get("children") {
+                    walk(c, out);
+                }
+            }
+        }
+        let mut out = BTreeMap::new();
+        for p in &self.pages {
+            walk(&p.children, &mut out);
+        }
+        out
+    }
+
+    /// Give fresh ids to a node subtree (used on insert and duplicate).
+    pub fn assign_ids(&mut self, v: &mut Value, keep_existing: bool) {
+        if let Some(o) = v.as_object_mut() {
+            let has = o
+                .get("id")
+                .and_then(Value::as_str)
+                .map(|s| !s.is_empty())
+                .unwrap_or(false);
+            if !keep_existing || !has {
+                let id = self.new_id("n");
+                o.insert("id".into(), Value::String(id));
+            }
+            if let Some(Value::Array(c)) = o.get_mut("children") {
+                let mut kids = std::mem::take(c);
+                for k in &mut kids {
+                    self.assign_ids(k, keep_existing);
+                }
+                o.insert("children".into(), Value::Array(kids));
+            }
+        }
+    }
+}
+
+pub fn find_in<'a>(list: &'a [Value], id: &str) -> Option<&'a Value> {
+    for v in list {
+        if v.get("id").and_then(Value::as_str) == Some(id) {
+            return Some(v);
+        }
+        if let Some(Value::Array(c)) = v.get("children")
+            && let Some(f) = find_in(c, id)
+        {
+            return Some(f);
+        }
+    }
+    None
+}
+
+fn find_in_mut<'a>(list: &'a mut [Value], id: &str) -> Option<&'a mut Value> {
+    for v in list.iter_mut() {
+        if v.get("id").and_then(Value::as_str) == Some(id) {
+            return Some(v);
+        }
+        if let Some(Value::Array(c)) = v.get_mut("children")
+            && let Some(f) = find_in_mut(c, id)
+        {
+            return Some(f);
+        }
+    }
+    None
+}
+
+fn remove_in(list: &mut Vec<Value>, id: &str, parent: &str) -> Option<(Value, String, usize)> {
+    if let Some(i) = list
+        .iter()
+        .position(|v| v.get("id").and_then(Value::as_str) == Some(id))
+    {
+        return Some((list.remove(i), parent.to_string(), i));
+    }
+    for v in list.iter_mut() {
+        let pid = v
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        if let Some(Value::Array(c)) = v.get_mut("children")
+            && let Some(r) = remove_in(c, id, &pid)
+        {
+            return Some(r);
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------------------------
+
+/// Storage. Maquettes live in a **workspace** folder meant to be versioned (one folder per
+/// maquette: `maquette.json`, `pages/<page>.json`, `assets/`, `exports/`, plus shared
+/// `fonts/` and an `inbox/` for files to import). Machine state stays in `root`
+/// (~/.botgma): undo history, Figma cache and token, viewer state, thumbnails.
+/// Projects are cached in memory and re-read only when their files change.
+#[derive(Clone)]
+pub struct Store {
+    pub root: PathBuf,
+    workspace: Arc<RwLock<PathBuf>>,
+    cache: Arc<Mutex<HashMap<String, (u128, Arc<Project>)>>>,
+}
+
+/// On-disk project header (pages without their nodes).
+#[derive(Serialize, Deserialize)]
+struct Meta {
+    id: String,
+    name: String,
+    #[serde(default)]
+    variables: Vec<Collection>,
+    #[serde(default)]
+    styles: Styles,
+    pages: Vec<PageMeta>,
+    #[serde(default)]
+    next_id: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PageMeta {
+    id: String,
+    name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    background: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    modes: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    device: Option<(f32, f32)>,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct PageFile {
+    #[serde(default)]
+    children: Vec<Value>,
+}
+
+const META_FILE: &str = "maquette.json";
+
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// File-safe id of a name ("My App" → "my-app"), "project" when nothing is left.
+pub fn slug(name: &str) -> String {
+    let s = crate::tokens_export::slug(name);
+    if s.is_empty() { "project".into() } else { s }
+}
+
+fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
+    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    fs::write(&tmp, data).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+pub(crate) fn mtime(path: &Path) -> u128 {
+    fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+}
+
+fn pretty(v: &impl Serialize) -> Result<Vec<u8>, String> {
+    let mut out = serde_json::to_vec_pretty(v).map_err(|e| e.to_string())?;
+    out.push(b'\n');
+    Ok(out)
+}
+
+impl Store {
+    /// `root`: machine state. The workspace comes from BOTGMA_WORKSPACE, then
+    /// <root>/config.json, then a default.
+    pub fn open(root: PathBuf) -> Store {
+        let configured = crate::env_var("WORKSPACE")
+            .map(PathBuf::from)
+            .or_else(|| {
+                fs::read(root.join("config.json"))
+                    .ok()
+                    .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                    .and_then(|v| v.get("workspace").and_then(Value::as_str).map(shellexpand))
+            });
+        let workspace = configured.unwrap_or_else(|| {
+            if crate::env_var("DATA").is_some() {
+                root.join("workspace")
+            } else {
+                shellexpand("~/Maquettes")
+            }
+        });
+        let store = Store::open_at(root, workspace);
+        store.migrate_legacy();
+        store
+    }
+
+    /// Explicit machine dir and workspace (tests, tools).
+    pub fn open_at(root: PathBuf, workspace: PathBuf) -> Store {
+        for d in ["history", "trash", "figma-cache", "thumbs"] {
+            let _ = fs::create_dir_all(root.join(d));
+        }
+        let store = Store {
+            root,
+            workspace: Arc::new(RwLock::new(workspace)),
+            cache: Arc::new(Mutex::new(HashMap::new())),
+        };
+        store.prepare_workspace();
+        store
+    }
+
+    pub fn workspace(&self) -> PathBuf {
+        self.workspace.read().unwrap().clone()
+    }
+
+    /// Machine settings (<root>/config.json): workspace, sync…
+    pub fn config(&self) -> Map<String, Value> {
+        fs::read(self.root.join("config.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default()
+    }
+
+    pub fn set_config(&self, key: &str, value: Value) -> Result<(), String> {
+        let mut cfg = self.config();
+        cfg.insert(key.into(), value);
+        write_atomic(&self.root.join("config.json"), &pretty(&Value::Object(cfg))?)
+    }
+
+    /// Switch to another workspace folder (created if needed) and remember it.
+    pub fn set_workspace(&self, path: &Path) -> Result<(), String> {
+        fs::create_dir_all(path).map_err(|e| format!("cannot create {}: {e}", path.display()))?;
+        let path = path.canonicalize().map_err(|e| e.to_string())?;
+        self.set_config("workspace", Value::String(path.to_string_lossy().into_owned()))?;
+        *self.workspace.write().unwrap() = path;
+        self.cache.lock().unwrap().clear();
+        self.prepare_workspace();
+        Ok(())
+    }
+
+    fn prepare_workspace(&self) {
+        let ws = self.workspace();
+        for d in ["fonts", "inbox"] {
+            let _ = fs::create_dir_all(ws.join(d));
+        }
+        let readme = ws.join("README.md");
+        if !readme.exists() {
+            let _ = fs::write(
+                &readme,
+                "# Maquettes\n\nMockups made with [Botgma](https://github.com/lucaslaplanche/Botgma) — one folder per maquette:\n\n- `<maquette>/maquette.json`: name, pages, variables, text styles\n- `<maquette>/pages/<page>.json`: the layers of each page\n- `<maquette>/assets/`: images used by the maquette\n- `<maquette>/exports/`: PNG / SVG / design tokens exports\n- `fonts/`: fonts used by the maquettes\n- `inbox/`: drop `.fig` files here to import them\n",
+            );
+        }
+    }
+
+    /// v1 stored projects as <data dir>/projects/<id>.json with shared assets.
+    fn migrate_legacy(&self) {
+        let legacy = self.root.join("projects");
+        let Ok(rd) = fs::read_dir(&legacy) else {
+            return;
+        };
+        for e in rd.flatten() {
+            let path = e.path();
+            if path.extension().and_then(|x| x.to_str()) != Some("json") {
+                continue;
+            }
+            let Ok(mut p) = fs::read(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|b| serde_json::from_slice::<Project>(&b).map_err(|e| e.to_string()))
+            else {
+                continue;
+            };
+            p.migrate();
+            if !self.exists(&p.id) && self.write(&p).is_ok() {
+                // Copy the images this project uses.
+                let json = serde_json::to_string(&p.pages).unwrap_or_default();
+                for part in json.split("asset:").skip(1) {
+                    let file: String = part
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '.')
+                        .collect();
+                    let from = self.root.join("assets").join(&file);
+                    if from.exists() {
+                        let _ = fs::create_dir_all(self.project_assets(&p.id));
+                        let _ = fs::copy(&from, self.project_assets(&p.id).join(&file));
+                    }
+                }
+            }
+            let done = self.root.join("legacy-projects");
+            let _ = fs::create_dir_all(&done);
+            let _ = fs::rename(&path, done.join(path.file_name().unwrap()));
+        }
+        // Fonts installed by v1 move to the workspace.
+        if let Ok(rd) = fs::read_dir(self.root.join("fonts")) {
+            for e in rd.flatten() {
+                let dest = self.workspace().join("fonts").join(e.file_name());
+                if !dest.exists() {
+                    let _ = fs::copy(e.path(), dest);
+                }
+            }
+        }
+    }
+
+    pub fn project_dir(&self, id: &str) -> PathBuf {
+        self.workspace().join(id)
+    }
+    fn meta_path(&self, id: &str) -> PathBuf {
+        self.project_dir(id).join(META_FILE)
+    }
+    pub fn project_assets(&self, id: &str) -> PathBuf {
+        self.project_dir(id).join("assets")
+    }
+    pub fn exports_dir(&self, id: &str) -> PathBuf {
+        self.project_dir(id).join("exports")
+    }
+    /// Where fonts are installed (shared by the maquettes of the workspace).
+    pub fn fonts_dir(&self) -> PathBuf {
+        self.workspace().join("fonts")
+    }
+    /// Font folders: the workspace's, then the machine's (v1 location).
+    pub fn font_dirs(&self) -> Vec<PathBuf> {
+        vec![self.fonts_dir(), self.root.join("fonts")]
+    }
+
+    pub fn inbox_dir(&self) -> PathBuf {
+        self.workspace().join("inbox")
+    }
+
+    /// Maquette ids with their last modification time (ms), most recent first.
+    pub fn ids(&self) -> Vec<(String, u64)> {
+        let mut out: Vec<(String, u64)> = fs::read_dir(self.workspace())
+            .map(|rd| {
+                rd.flatten()
+                    .filter_map(|e| {
+                        let meta = e.path().join(META_FILE);
+                        meta.exists().then(|| {
+                            (
+                                e.file_name().to_string_lossy().into_owned(),
+                                (mtime(&meta) / 1_000_000) as u64,
+                            )
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.sort_by_key(|(_, m)| std::cmp::Reverse(*m));
+        out
+    }
+
+    pub fn list(&self) -> Vec<(Arc<Project>, u64)> {
+        self.ids()
+            .into_iter()
+            .filter_map(|(id, m)| self.load_shared(&id).ok().map(|p| (p, m)))
+            .collect()
+    }
+
+    pub fn exists(&self, id: &str) -> bool {
+        self.meta_path(id).exists()
+    }
+
+    /// Read-only access without copying the project.
+    pub fn load_shared(&self, id: &str) -> Result<Arc<Project>, String> {
+        let meta_path = self.meta_path(id);
+        if !meta_path.exists() {
+            // Accept a maquette name as well as an id.
+            let by_name = self.ids().into_iter().find_map(|(pid, _)| {
+                self.load_shared(&pid)
+                    .ok()
+                    .filter(|p| p.name.eq_ignore_ascii_case(id))
+            });
+            return by_name
+                .ok_or_else(|| format!("maquette '{id}' not found (use projects action=list)"));
+        }
+        let m = mtime(&meta_path);
+        if let Some((cm, p)) = self.cache.lock().unwrap().get(id)
+            && *cm == m
+        {
+            return Ok(p.clone());
+        }
+        let bytes = fs::read(&meta_path).map_err(|e| e.to_string())?;
+        let meta: Meta = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("corrupt {}: {e}", meta_path.display()))?;
+        let mut pages = vec![];
+        for pm in meta.pages {
+            let file = self
+                .project_dir(id)
+                .join("pages")
+                .join(format!("{}.json", pm.id));
+            let content: PageFile = match fs::read(&file) {
+                Ok(b) => serde_json::from_slice(&b)
+                    .map_err(|e| format!("corrupt {}: {e}", file.display()))?,
+                Err(_) => PageFile::default(),
+            };
+            pages.push(Page {
+                id: pm.id,
+                name: pm.name,
+                background: pm.background,
+                modes: pm.modes,
+                kind: pm.kind,
+                device: pm.device,
+                children: content.children,
+            });
+        }
+        let p = Arc::new(Project {
+            id: id.to_string(),
+            name: meta.name,
+            variables: meta.variables,
+            styles: meta.styles,
+            tokens: None,
+            pages,
+            next_id: meta.next_id,
+        });
+        self.cache
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), (m, p.clone()));
+        Ok(p)
+    }
+
+    /// Editable copy of a project.
+    pub fn load(&self, id: &str) -> Result<Project, String> {
+        Ok((*self.load_shared(id)?).clone())
+    }
+
+    /// Save, recording an undo step (a patch of what changed, not a full copy).
+    pub fn save(&self, p: &Project) -> Result<(), String> {
+        if let Ok(prev) = self.load_shared(&p.id)
+            && let Some(patch) = history::diff(&prev, p)
+        {
+            self.push_history(&p.id, "undo", &patch)?;
+            self.clear_history(&p.id, "redo");
+        }
+        self.write(p)
+    }
+
+    pub fn create(&self, name: &str) -> Result<Project, String> {
+        let base = slug(name);
+        let mut id = base.clone();
+        let mut n = 2;
+        while self.project_dir(&id).exists() {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
+        let p = Project::new(&id, name);
+        self.write(&p)?;
+        Ok(p)
+    }
+
+    /// Copy a maquette (layers, variables, styles and images) under a new name.
+    pub fn duplicate(&self, id: &str, name: &str) -> Result<Project, String> {
+        let src = self.load(id)?;
+        let mut copy = self.create(name)?;
+        let new_id = copy.id.clone();
+        copy = Project {
+            id: new_id.clone(),
+            name: name.to_string(),
+            ..src
+        };
+        self.write(&copy)?;
+        if let Ok(rd) = fs::read_dir(self.project_assets(id)) {
+            let _ = fs::create_dir_all(self.project_assets(&new_id));
+            for e in rd.flatten() {
+                let _ = fs::copy(e.path(), self.project_assets(&new_id).join(e.file_name()));
+            }
+        }
+        Ok(copy)
+    }
+
+    /// Write without recording history. Only pages that changed are rewritten; the meta
+    /// file is written last and acts as the version stamp.
+    pub fn write(&self, p: &Project) -> Result<(), String> {
+        let dir = self.project_dir(&p.id);
+        let pages_dir = dir.join("pages");
+        fs::create_dir_all(&pages_dir).map_err(|e| e.to_string())?;
+        let previous = self
+            .cache
+            .lock()
+            .unwrap()
+            .get(&p.id)
+            .map(|(_, p)| p.clone());
+        for pg in &p.pages {
+            let unchanged = previous
+                .as_ref()
+                .and_then(|prev| prev.pages.iter().find(|x| x.id == pg.id))
+                .map(|x| x.children == pg.children)
+                .unwrap_or(false);
+            let file = pages_dir.join(format!("{}.json", pg.id));
+            if !unchanged || !file.exists() {
+                write_atomic(
+                    &file,
+                    &pretty(&PageFile {
+                        children: pg.children.clone(),
+                    })?,
+                )?;
+            }
+        }
+        // Remove files of deleted pages.
+        if let Ok(rd) = fs::read_dir(&pages_dir) {
+            for e in rd.flatten() {
+                let name = e
+                    .file_name()
+                    .to_string_lossy()
+                    .trim_end_matches(".json")
+                    .to_string();
+                if !p.pages.iter().any(|pg| pg.id == name) {
+                    let _ = fs::remove_file(e.path());
+                }
+            }
+        }
+        let meta = Meta {
+            id: p.id.clone(),
+            name: p.name.clone(),
+            variables: p.variables.clone(),
+            styles: p.styles.clone(),
+            pages: p
+                .pages
+                .iter()
+                .map(|pg| PageMeta {
+                    id: pg.id.clone(),
+                    name: pg.name.clone(),
+                    background: pg.background.clone(),
+                    modes: pg.modes.clone(),
+                    kind: pg.kind.clone(),
+                    device: pg.device,
+                })
+                .collect(),
+            next_id: p.next_id,
+        };
+        let meta_path = dir.join(META_FILE);
+        write_atomic(&meta_path, &pretty(&meta)?)?;
+        self.cache
+            .lock()
+            .unwrap()
+            .insert(p.id.clone(), (mtime(&meta_path), Arc::new(p.clone())));
+        Ok(())
+    }
+
+    /// Move a maquette folder to ~/.botgma/trash.
+    pub fn trash(&self, id: &str) -> Result<PathBuf, String> {
+        let dest = self.root.join("trash").join(format!("{id}-{}", now_ms()));
+        fs::rename(self.project_dir(id), &dest).map_err(|e| e.to_string())?;
+        self.cache.lock().unwrap().remove(id);
+        let _ = fs::remove_dir_all(self.root.join("history").join(id));
+        Ok(dest)
+    }
+
+    fn history_dir(&self, id: &str, kind: &str) -> PathBuf {
+        self.root.join("history").join(id).join(kind)
+    }
+
+    fn stack(&self, id: &str, kind: &str) -> Vec<PathBuf> {
+        let mut v: Vec<PathBuf> = fs::read_dir(self.history_dir(id, kind))
+            .map(|rd| rd.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        v.sort();
+        v
+    }
+
+    fn push_history(&self, id: &str, kind: &str, patch: &Value) -> Result<(), String> {
+        let dir = self.history_dir(id, kind);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let stack = self.stack(id, kind);
+        let next = stack
+            .last()
+            .and_then(|p| p.file_stem()?.to_str()?.parse::<u64>().ok())
+            .map(|n| n + 1)
+            .unwrap_or(1);
+        let data = serde_json::to_vec(patch).map_err(|e| e.to_string())?;
+        fs::write(dir.join(format!("{next:08}.json")), data).map_err(|e| e.to_string())?;
+        if stack.len() + 1 > MAX_HISTORY {
+            for old in &stack[..stack.len() + 1 - MAX_HISTORY] {
+                let _ = fs::remove_file(old);
+            }
+        }
+        Ok(())
+    }
+
+    fn clear_history(&self, id: &str, kind: &str) {
+        for p in self.stack(id, kind) {
+            let _ = fs::remove_file(p);
+        }
+    }
+
+    /// Move one step between the undo and redo stacks. Returns false when nothing to do.
+    pub fn step(&self, id: &str, undo: bool) -> Result<bool, String> {
+        let (from, to) = if undo {
+            ("undo", "redo")
+        } else {
+            ("redo", "undo")
+        };
+        let Some(file) = self.stack(id, from).pop() else {
+            return Ok(false);
+        };
+        let patch: Value = serde_json::from_slice(&fs::read(&file).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("corrupt history step: {e}"))?;
+        let current = self.load_shared(id)?;
+        // v1 history files are full project snapshots.
+        let restored = if patch.get("pages").map(Value::is_array).unwrap_or(false) {
+            let mut p: Project =
+                serde_json::from_value(patch.clone()).map_err(|e| e.to_string())?;
+            p.migrate();
+            p
+        } else {
+            history::apply(&current, &patch)
+        };
+        if let Some(inverse) = history::diff(&current, &restored) {
+            self.push_history(id, to, &inverse)?;
+        }
+        self.write(&restored)?;
+        let _ = fs::remove_file(file);
+        Ok(true)
+    }
+
+    // --- shared state (active project + viewer "show" requests) ---
+
+    fn state_path(&self) -> PathBuf {
+        self.root.join("state.json")
+    }
+
+    pub fn state(&self) -> Map<String, Value> {
+        fs::read(self.state_path())
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default()
+    }
+
+    pub fn set_state(&self, key: &str, value: Value) {
+        let mut s = self.state();
+        s.insert(key.into(), value);
+        let _ = write_atomic(
+            &self.state_path(),
+            &serde_json::to_vec_pretty(&Value::Object(s)).unwrap_or_default(),
+        );
+    }
+
+    pub fn active_project(&self) -> Option<String> {
+        self.state()
+            .get("project")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    }
+
+    pub fn set_active(&self, project: &str, page: Option<&str>) {
+        self.set_state("project", json!(project));
+        if let Some(p) = page {
+            self.set_state("page", json!(p));
+        }
+    }
+
+    // --- assets ---
+
+    /// Store image bytes in the assets dir; returns "asset:<file>".
+    pub fn import_bytes(&self, project: &str, bytes: &[u8]) -> Result<String, String> {
+        self.store_asset(project, bytes.to_vec(), "image")
+    }
+
+    /// Import an image (local path, http(s) URL or data URI) into the assets dir.
+    /// Returns the stored reference "asset:<file>". Already imported refs are returned as is.
+    pub fn import_asset(&self, project: &str, src: &str) -> Result<String, String> {
+        if src.starts_with("asset:") || src == "placeholder" {
+            return Ok(src.to_string());
+        }
+        let bytes: Vec<u8> = if src.starts_with("http://") || src.starts_with("https://") {
+            let resp = ureq::get(src)
+                .call()
+                .map_err(|e| format!("download failed: {e}"))?;
+            resp.into_body()
+                .with_config()
+                .limit(30 * 1024 * 1024)
+                .read_to_vec()
+                .map_err(|e| format!("download failed: {e}"))?
+        } else if let Some(rest) = src.strip_prefix("data:") {
+            let (_, b64) = rest
+                .split_once(";base64,")
+                .ok_or("only base64 data URIs are supported")?;
+            use base64::Engine;
+            base64::engine::general_purpose::STANDARD
+                .decode(b64.trim())
+                .map_err(|e| e.to_string())?
+        } else {
+            let path = shellexpand(src);
+            fs::read(&path).map_err(|e| format!("cannot read image '{src}': {e}"))?
+        };
+        self.store_asset(project, bytes, src)
+    }
+
+    fn store_asset(&self, project: &str, bytes: Vec<u8>, src: &str) -> Result<String, String> {
+        let ext = match imagesize::image_type(&bytes) {
+            Ok(imagesize::ImageType::Png) => "png",
+            Ok(imagesize::ImageType::Jpeg) => "jpg",
+            Ok(imagesize::ImageType::Gif) => "gif",
+            Ok(imagesize::ImageType::Webp) => "webp",
+            _ if bytes.starts_with(b"<svg") || bytes.starts_with(b"<?xml") => "svg",
+            _ => {
+                return Err(format!(
+                    "'{src}' is not a supported image (png, jpg, gif, webp, svg)"
+                ));
+            }
+        };
+        let name = format!("{:016x}.{ext}", fnv1a(&bytes));
+        let dir = self.project_assets(project);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let dest = dir.join(&name);
+        if !dest.exists() {
+            fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+        }
+        Ok(format!("asset:{name}"))
+    }
+}
+
+pub fn shellexpand(p: &str) -> PathBuf {
+    if let Some(rest) = p.strip_prefix("~/")
+        && let Some(home) = std::env::var_os("HOME")
+    {
+        return PathBuf::from(home).join(rest);
+    }
+    PathBuf::from(p)
+}
+
+fn fnv1a(data: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in data {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}

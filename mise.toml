@@ -1,0 +1,24 @@
+# Project tools and commands: `mise install`, then `mise run <task>` (`mise tasks ls` lists them).
+# Rust comes from rustup (CI adds the target to build for); bun runs the viewer check and the
+# prebuilt Tauri CLI, so the CLI is never compiled.
+[tools]
+bun = "1.4.5"
+
+[env]
+_.path = ["{{env.HOME}}/.cargo/bin"]
+
+[tasks.test]
+description = "Rust tests and viewer page check"
+run = ["cargo test --workspace --locked", "bun scripts/check-viewer.mjs"]
+
+[tasks.app]
+description = "Build Botgma.app for this Mac (--out <dir>, default target/release/bundle/macos)"
+run = "scripts/bundle-macos.sh"
+
+[tasks.install]
+description = "botgma CLI, MCP server in Claude Code, skills (--copy to copy instead of link)"
+run = "scripts/install.sh"
+
+[tasks.installers]
+description = "Installers with the Tauri bundler (--target <triple> --bundles app,dmg)"
+run = "scripts/build-installers.sh"

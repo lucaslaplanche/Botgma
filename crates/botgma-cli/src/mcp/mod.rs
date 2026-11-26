@@ -1,0 +1,420 @@
+//! MCP server over stdio (newline-delimited JSON-RPC 2.0): the protocol and the tool dispatch.
+//! `schema` describes the tools to the agent, `tools` implements them.
+
+mod schema;
+mod tools;
+
+use tools::*;
+
+use base64::Engine;
+use botgma_core::model;
+use botgma_core::render;
+use botgma_core::store::{Page, Project, Store, now_ms};
+use botgma_core::svg::Mode;
+use botgma_core::{icons, text};
+use serde_json::{Map, Value, json};
+use std::io::{BufRead, Write};
+
+pub const REFERENCE: &str = include_str!("../reference.md");
+
+enum Content {
+    Text(String),
+    Image(Vec<u8>),
+}
+
+type ToolResult = Result<Vec<Content>, String>;
+
+pub fn run(store: Store) {
+    let stdin = std::io::stdin();
+    let mut stdout = std::io::stdout();
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+            let _ = writeln!(
+                stdout,
+                "{}",
+                json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error"}})
+            );
+            let _ = stdout.flush();
+            continue;
+        };
+        if let Some(resp) = handle(&store, &msg) {
+            let _ = writeln!(stdout, "{resp}");
+            let _ = stdout.flush();
+        }
+    }
+}
+
+fn handle(store: &Store, msg: &Value) -> Option<Value> {
+    let id = msg.get("id").cloned();
+    let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
+    let params = msg.get("params").cloned().unwrap_or(json!({}));
+    let id = id?; // notifications get no response
+    let result = match method {
+        "initialize" => {
+            // Shown in the app while this agent works ("Claude Code is working").
+            let client = params
+                .pointer("/clientInfo/name")
+                .and_then(Value::as_str)
+                .unwrap_or("agent");
+            let _ = AGENT.set(agent_label(client));
+            let version = params
+                .get("protocolVersion")
+                .and_then(Value::as_str)
+                .unwrap_or("2025-06-18");
+            json!({
+                "protocolVersion": version,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "botgma", "version": env!("CARGO_PKG_VERSION")},
+                "instructions": format!("The user watches the Botgma desktop app.\n\n{REFERENCE}"),
+            })
+        }
+        "ping" => json!({}),
+        "tools/list" => json!({"tools": schema::tools()}),
+        "tools/call" => {
+            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            let args = params.get("arguments").cloned().unwrap_or(json!({}));
+            let args = args.as_object().cloned().unwrap_or_default();
+            store.set_state(
+                "agent",
+                json!({"name": AGENT.get().map(String::as_str).unwrap_or("Agent"), "tool": name, "t": now_ms()}),
+            );
+            let res =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| call(store, name, &args)))
+                    .unwrap_or_else(|_| Err("internal error (panic) — please report".into()));
+            match res {
+                Ok(contents) => {
+                    json!({"content": contents.into_iter().map(content_json).collect::<Vec<_>>()})
+                }
+                Err(e) => {
+                    json!({"content": [{"type": "text", "text": format!("Error: {e}")}], "isError": true})
+                }
+            }
+        }
+        "resources/list" => json!({"resources": []}),
+        "prompts/list" => json!({"prompts": []}),
+        _ => {
+            return Some(
+                json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":format!("unknown method {method}")}}),
+            );
+        }
+    };
+    Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
+}
+
+/// Name of the agent using this server, from the MCP client name.
+static AGENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+fn agent_label(client: &str) -> String {
+    match client.to_ascii_lowercase().as_str() {
+        "claude-code" | "claude" => "Claude Code".into(),
+        "claude-ai" => "Claude".into(),
+        c if c.contains("codex") => "Codex".into(),
+        c if c.contains("cursor") => "Cursor".into(),
+        _ => {
+            let mut words: Vec<String> = client
+                .split(['-', '_', ' '])
+                .filter(|w| !w.is_empty())
+                .map(|w| w[..1].to_uppercase() + &w[1..])
+                .collect();
+            if words.is_empty() {
+                words.push("Agent".into());
+            }
+            words.join(" ")
+        }
+    }
+}
+
+fn content_json(c: Content) -> Value {
+    match c {
+        Content::Text(t) => json!({"type": "text", "text": t}),
+        Content::Image(png) => json!({
+            "type": "image",
+            "mimeType": "image/png",
+            "data": base64::engine::general_purpose::STANDARD.encode(png),
+        }),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+
+fn s<'a>(a: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
+    a.get(k).and_then(Value::as_str).filter(|s| !s.is_empty())
+}
+
+fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
+    let id = match s(a, "project") {
+        Some(p) => p.to_string(),
+        None => store
+            .active_project()
+            .filter(|p| store.exists(p))
+            .or_else(|| store.list().first().map(|(p, _)| p.id.clone()))
+            .ok_or("no project yet: create one with projects action=create")?,
+    };
+    store.load(&id)
+}
+
+/// Page index: explicit param, else the active page of this project, else the first page.
+fn page_idx(store: &Store, p: &Project, a: &Map<String, Value>) -> Result<usize, String> {
+    if let Some(pg) = s(a, "page") {
+        return p.page_index(Some(pg));
+    }
+    let st = store.state();
+    if st.get("project").and_then(Value::as_str) == Some(p.id.as_str())
+        && let Some(pg) = st.get("page").and_then(Value::as_str)
+        && let Ok(i) = p.page_index(Some(pg))
+    {
+        return Ok(i);
+    }
+    Ok(0)
+}
+
+fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
+    match name {
+        "workspace" => workspace(store, a),
+        "projects" => projects(store, a),
+        "pages" => pages(store, a),
+        "get_tree" => {
+            let p = load_project(store, a)?;
+            let id = s(a, "id");
+            let idx = match id {
+                Some(id) => p
+                    .page_of(id)
+                    .ok_or_else(|| format!("node '{id}' not found"))?,
+                None => page_idx(store, &p, a)?,
+            };
+            let depth = a.get("depth").and_then(Value::as_u64).unwrap_or(50) as usize;
+            let props = a.get("props").and_then(Value::as_bool).unwrap_or(true);
+            let pg = &p.pages[idx];
+            let head = format!("project {} · page {} \"{}\"\n", p.id, pg.id, pg.name);
+            Ok(vec![Content::Text(
+                head + &render::outline(store, &p, idx, id, depth, props)?,
+            )])
+        }
+        "add" => add(store, a),
+        "update" => update(store, a),
+        "delete" => {
+            let mut p = load_project(store, a)?;
+            let ids = id_list(a)?;
+            let mut done = vec![];
+            for id in &ids {
+                if p.remove(id).is_some() {
+                    done.push(id.clone());
+                } else {
+                    return Err(format!("node '{id}' not found"));
+                }
+            }
+            store.save(&p)?;
+            Ok(vec![Content::Text(format!("deleted {}", done.join(", ")))])
+        }
+        "move" => move_nodes(store, a),
+        "duplicate" => duplicate(store, a),
+        "render" => render_tool(store, a),
+        "export" => export(store, a),
+        "variables" => variables(store, a),
+        // v1 tool name, kept for older prompts: colors -> "Tokens" collection, typography -> text styles.
+        "tokens" => {
+            let mut out = vec![];
+            if let Some(colors) = a.get("colors") {
+                let mut args = a.clone();
+                args.insert("action".into(), "set".into());
+                args.insert("collection".into(), "Tokens".into());
+                args.insert("vars".into(), colors.clone());
+                out.extend(variables(store, &args)?);
+            }
+            if let Some(t) = a.get("typography") {
+                let mut args = a.clone();
+                args.insert("text".into(), t.clone());
+                out.extend(styles(store, &args)?);
+            }
+            if out.is_empty() {
+                out.extend(variables(store, a)?);
+            }
+            Ok(out)
+        }
+        "styles" => styles(store, a),
+        "export_tokens" => export_tokens(store, a),
+        "components" => components(store, a),
+        "icons" => {
+            let q = s(a, "query").unwrap_or("");
+            let limit = a.get("limit").and_then(Value::as_u64).unwrap_or(40) as usize;
+            let hits = icons::search(q, limit);
+            Ok(vec![Content::Text(if hits.is_empty() {
+                format!("no icon matches '{q}' ({} icons available)", icons::count())
+            } else {
+                hits.join(", ")
+            })])
+        }
+        "fonts" => fonts(store, a),
+        "history" => {
+            let p = load_project(store, a)?;
+            let undo = s(a, "action") != Some("redo");
+            let steps = a.get("steps").and_then(Value::as_u64).unwrap_or(1).max(1);
+            let mut done = 0;
+            for _ in 0..steps {
+                if store.step(&p.id, undo)? {
+                    done += 1;
+                } else {
+                    break;
+                }
+            }
+            Ok(vec![Content::Text(format!(
+                "{} {done} step(s)",
+                if undo { "undid" } else { "redid" }
+            ))])
+        }
+        "show" => {
+            let p = load_project(store, a)?;
+            let id = s(a, "id");
+            if id.is_none() && s(a, "page").is_some_and(|pg| pg.eq_ignore_ascii_case("all")) {
+                store.set_state("show", json!({"project": p.id, "page": "screens:all", "mode": s(a, "mode"), "t": now_ms()}));
+                return Ok(vec![Content::Text(format!("suggested all the screens of {} in the user's Botgma app", p.id))]);
+            }
+            let idx = match id {
+                Some(id) => p
+                    .page_of(id)
+                    .ok_or_else(|| format!("node '{id}' not found"))?,
+                None => page_idx(store, &p, a)?,
+            };
+            let bounds = id.and_then(|id| render::bounds(store, &p, id));
+            let page_id = p.pages[idx].id.clone();
+            store.set_active(&p.id, Some(&page_id));
+            store.set_state(
+                "show",
+                json!({"project": p.id, "page": page_id, "id": id, "bounds": bounds.map(|b| [b.0, b.1, b.2, b.3]), "mode": s(a, "mode"), "t": now_ms()}),
+            );
+            Ok(vec![Content::Text(format!(
+                "suggested {} / {}{} in the user's Botgma app",
+                p.id,
+                p.pages[idx].name,
+                id.map(|i| format!(" / {i}")).unwrap_or_default()
+            ))])
+        }
+        "import_figma" => {
+            let url = s(a, "url").unwrap_or("local");
+            if s(a, "url").is_none() && s(a, "file").is_none() {
+                return Err(
+                    "give a .fig `file` (Figma > File > Save local copy) or a Figma `url`".into(),
+                );
+            }
+            let opts = botgma_core::figma::Options {
+                name: s(a, "name").map(str::to_string),
+                pages: match a.get("pages") {
+                    Some(Value::Array(p)) => p
+                        .iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect(),
+                    _ => vec![],
+                },
+                refresh: a.get("refresh").and_then(Value::as_bool).unwrap_or(false),
+                detach: a.get("detach").and_then(Value::as_bool).unwrap_or(false),
+                from_file: s(a, "file").map(botgma_core::store::shellexpand),
+            };
+            let r = botgma_core::figma::import(store, url, &opts)?;
+            Ok(vec![Content::Text(format!(
+                "{}\nopen in the Botgma app; use get_tree / render to inspect it",
+                botgma_core::figma::report_text(&r)
+            ))])
+        }
+        "audit" => {
+            let p = load_project(store, a)?;
+            Ok(vec![Content::Text(botgma_core::rules::audit(&p))])
+        }
+        "skills" => skills(a),
+        "annotations" => annotations(store, a),
+        "selection" => selection(store),
+        "reference" => Ok(vec![Content::Text(REFERENCE.to_string())]),
+        other => Err(format!("unknown tool '{other}'")),
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store(name: &str) -> (std::path::PathBuf, Store) {
+        let dir = std::env::temp_dir().join(format!("botgma-mcp-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        (dir.clone(), Store::open_at(dir.join("machine"), dir.join("workspace")))
+    }
+
+    /// Calls a tool like an agent does; returns its text and whether it failed.
+    fn tool(store: &Store, name: &str, args: Value) -> (String, bool) {
+        let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}});
+        let res = handle(store, &msg).unwrap();
+        let text = res["result"]["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|c| c["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        (text, res["result"]["isError"] == true)
+    }
+
+    #[test]
+    fn agent_names() {
+        assert_eq!(agent_label("claude-code"), "Claude Code");
+        assert_eq!(agent_label("codex-mcp-client"), "Codex");
+        assert_eq!(agent_label("my_agent"), "My Agent");
+        assert_eq!(agent_label(""), "Agent");
+    }
+
+    #[test]
+    fn every_tool_is_described_and_handled() {
+        let (dir, store) = store("tools");
+        let list = handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
+        let tools = list["result"]["tools"].as_array().unwrap();
+        let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        // What the app can do, the agent can do too.
+        for name in ["workspace", "projects", "pages", "show", "export", "export_tokens", "import_figma", "history", "annotations", "selection", "skills"] {
+            assert!(names.contains(&name), "missing tool {name}");
+        }
+        for name in names {
+            let (text, _) = tool(&store, name, json!({}));
+            assert!(!text.contains("unknown tool"), "{name} is listed but not handled");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn selection_annotations_and_undo() {
+        let (dir, store) = store("flow");
+        assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);
+        let (text, failed) = tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Home", "w": 390, "h": 844}]}));
+        assert!(!failed, "{text}");
+        let p = store.load("demo").unwrap();
+        let mobile = p.page(Some("Mobile")).unwrap();
+        let id = mobile.children[0]["id"].as_str().unwrap().to_string();
+
+        // The agent sees what the user selected in the app.
+        assert!(tool(&store, "selection", json!({})).0.contains("nothing is selected"));
+        store.set_state("selection", json!({"project": "demo", "page": mobile.id, "id": id, "name": "Home"}));
+        assert!(tool(&store, "selection", json!({})).0.contains(&format!("Home ({id})")));
+
+        // Annotations: listed for the agent, removed once fixed.
+        botgma_core::annotations::add(&store, "demo", &mobile.id, Some((id.clone(), "Home".into())), "Use the brand color", (390.0, 0.0)).unwrap();
+        let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
+        assert!(list.contains("a1") && list.contains("Use the brand color"), "{list}");
+        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": ["a1"]})).0.contains("resolved 1"));
+        assert!(botgma_core::annotations::list(&store, "demo").is_empty());
+        let (added, _) = tool(&store, "annotations", json!({"action": "add", "id": id, "text": "Which logo?"}));
+        assert!(added.contains("added annotation a1 on page Mobile"), "{added}");
+        let note = &botgma_core::annotations::list(&store, "demo")[0];
+        assert_eq!((note.node_name.as_deref(), note.x), (Some("Home"), 390.0));
+        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a1"})).0.contains("resolved 1"));
+
+        // Undo is the agent's (the app has none).
+        assert!(tool(&store, "history", json!({"project": "demo"})).0.contains("undid 1"));
+        assert!(store.load("demo").unwrap().find(&id).is_none());
+
+        // Show every screen, in dark mode.
+        assert!(!tool(&store, "show", json!({"page": "all", "mode": "dark"})).1);
+        assert_eq!(store.state()["show"]["page"], "screens:all");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

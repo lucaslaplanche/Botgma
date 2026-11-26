@@ -11,15 +11,19 @@ component updates every screen.
 
 ## 1. Variables
 
+Spacing, radius, type sizes, weights, line heights, letter spacing, shadows, blur and
+breakpoints come from Tailwind's defaults: use `$space.4`, `$radius.lg`, `$font-size.xl`,
+`$shadow.md`… without defining them. Define one only to change its value (here the radii):
+the Design system page and the Tailwind export show just those changes.
+
 Two collections, primitives then semantic tokens that alias them:
 
 ```
 variables {action: "set", collection: "Primitives", vars: {
   "gray.50": "#f9fafb", "gray.500": "#6b7280", "gray.900": "#111827", "gray.950": "#0b0b0f",
   "brand.500": "#6366f1", "brand.600": "#4f46e5", "red.600": "#dc2626",
-  "space.1": 4, "space.2": 8, "space.3": 12, "space.4": 16, "space.6": 24, "space.8": 32,
-  "radius.sm": 6, "radius.md": 10, "radius.lg": 16, "radius.full": 999,
-  "font.sans": "Inter", "shadow.card": "0 8 24 0 #0000001f", "breakpoint.md": 768}}
+  "radius.md": 10, "radius.lg": 16,
+  "font.sans": "Inter", "shadow.card": "0 8 24 0 #0000001f"}}
 
 variables {action: "set", collection: "Theme", modes: ["light", "dark"], vars: {
   "color.bg":      {"light": "$gray.50",  "dark": "$gray.950"},
@@ -49,7 +53,7 @@ styles {text: {
 
 ## 3. Components
 
-Add mains to the **Composants** page (`add {page: "Composants", nodes: [...]}`): Botgma
+Add mains to the **Components** page (`add {page: "Components", nodes: [...]}`; a component for one media only goes in that media's section of the page): Botgma
 arranges them into Figma-like sets, one column per value of the last variant property. One
 main per variant, sharing the component name; props declared on the main and used as
 `{placeholders}`:
@@ -69,9 +73,9 @@ main per variant, sharing the component name; props declared on the main and use
   that are used. `components {action: "states"}` lists missing combinations and states.
 - Compose bigger components from instances (a Card containing a Button instance); override
   nested layers with paths: `"overrides": {"Action/Label": {"color": "$color.danger"}}`.
-- `components {action: "list"}` to review; render the Composants page and check every variant.
+- `components {action: "list"}` to review; render the Components page and check every variant.
 - The **Design system** page is generated from the variables and text styles (one column per
-  mode) and **Icônes** from the icons: never add nodes there, they refresh themselves.
+  mode) and **Icons** from the icons: never add nodes there, they refresh themselves.
 - Fonts: system fonts work (`"font.sans": "system-ui"` → San Francisco on macOS,
   `ui-monospace`, `ui-rounded`, `ui-serif`); a brand font comes from Google Fonts (`fonts`).
 

@@ -21,7 +21,7 @@ while [ $# -gt 0 ]; do
 done
 
 echo "→ building and installing the Botgma binary"
-cargo install --path "$repo" --locked --quiet
+cargo install --path "$repo/crates/botgma-cli" --locked --quiet
 bin="$HOME/.cargo/bin/botgma"
 # First run: moves ~/.maquette (pre-rename machine state) to ~/.botgma.
 "$bin" workspace >/dev/null
@@ -76,4 +76,4 @@ if [ -n "$workspace" ]; then
   "$bin" workspace "$workspace"
 fi
 
-echo "done — viewer: http://localhost:4747 (starts with Claude, or run: botgma serve)"
+echo "done — open the Botgma app to see the maquettes"

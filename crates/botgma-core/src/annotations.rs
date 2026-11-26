@@ -1,0 +1,126 @@
+//! Annotations: notes the user pins on a maquette in the app, for the agent to act on. They
+//! live in `<maquette>/annotations.json`; the agent reads them with the `annotations` MCP tool
+//! and removes each one once it has made the change.
+
+use crate::store::{Store, now_ms};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Annotation {
+    pub id: String,
+    pub page: String,
+    /// The annotated layer, if the note is about one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node_name: Option<String>,
+    pub text: String,
+    /// Where the pin sits on the canvas.
+    pub x: f64,
+    pub y: f64,
+    pub created: u64,
+}
+
+fn path(store: &Store, project: &str) -> PathBuf {
+    store.project_dir(project).join("annotations.json")
+}
+
+/// Annotations of a maquette, oldest first.
+pub fn list(store: &Store, project: &str) -> Vec<Annotation> {
+    std::fs::read(path(store, project))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save(store: &Store, project: &str, list: &[Annotation]) -> Result<(), String> {
+    let file = path(store, project);
+    if list.is_empty() {
+        let _ = std::fs::remove_file(&file);
+        return Ok(());
+    }
+    let body = serde_json::to_vec_pretty(list).map_err(|e| e.to_string())?;
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, body).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &file).map_err(|e| e.to_string())
+}
+
+/// Add a note; returns it with its id.
+pub fn add(
+    store: &Store,
+    project: &str,
+    page: &str,
+    node: Option<(String, String)>,
+    text: &str,
+    at: (f64, f64),
+) -> Result<Annotation, String> {
+    if !store.exists(project) {
+        return Err(format!("maquette '{project}' not found"));
+    }
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("an annotation needs a text".into());
+    }
+    let mut all = list(store, project);
+    let n = all
+        .iter()
+        .filter_map(|a| a.id.strip_prefix('a').and_then(|n| n.parse::<u64>().ok()))
+        .max()
+        .unwrap_or(0)
+        + 1;
+    let (node, node_name) = match node {
+        Some((id, name)) => (Some(id), Some(name)),
+        None => (None, None),
+    };
+    let a = Annotation {
+        id: format!("a{n}"),
+        page: page.to_string(),
+        node,
+        node_name,
+        text: text.to_string(),
+        x: at.0,
+        y: at.1,
+        created: now_ms(),
+    };
+    all.push(a.clone());
+    save(store, project, &all)?;
+    Ok(a)
+}
+
+/// Remove notes (once fixed, or dismissed by the user). Returns how many were removed.
+pub fn remove(store: &Store, project: &str, ids: &[String]) -> Result<usize, String> {
+    let mut all = list(store, project);
+    let before = all.len();
+    all.retain(|a| !ids.contains(&a.id));
+    save(store, project, &all)?;
+    Ok(before - all.len())
+}
+
+/// Last change of a maquette's annotations (0 when it has none), to refresh the viewer.
+pub fn stamp(store: &Store, project: &str) -> u128 {
+    crate::store::mtime(&path(store, project))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn add_list_remove() {
+        let dir = std::env::temp_dir().join(format!("botgma-annotations-{}", std::process::id()));
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let p = crate::store::Project::new("demo", "Demo");
+        store.write(&p).unwrap();
+        let a = add(&store, "demo", "p4", Some(("n12".into(), "Button".into())), "Make it red", (10.0, 20.0)).unwrap();
+        let b = add(&store, "demo", "p4", None, "More spacing here", (0.0, 0.0)).unwrap();
+        assert_eq!((a.id.as_str(), b.id.as_str()), ("a1", "a2"));
+        assert!(add(&store, "demo", "p4", None, "  ", (0.0, 0.0)).is_err());
+        assert_eq!(list(&store, "demo").len(), 2);
+        assert_eq!(remove(&store, "demo", &["a1".into()]).unwrap(), 1);
+        assert_eq!(list(&store, "demo"), vec![b]);
+        assert_eq!(remove(&store, "demo", &["a2".into()]).unwrap(), 1);
+        assert!(!dir.join("workspace/demo/annotations.json").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

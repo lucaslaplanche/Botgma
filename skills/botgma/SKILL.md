@@ -6,7 +6,9 @@ description: Design app or website mockups in Botgma, the local Figma-like tool 
 # Designing with Botgma
 
 Botgma is a local design tool: you edit through the `botgma` MCP tools, the user watches
-the result live at http://localhost:4747 (read-only: pan, zoom, pick a maquette, `G` for grids).
+the result live in the Botgma desktop app (read-only: pan, zoom, pick a maquette, select,
+annotate, export, light/dark switch, `G` for grids). The app has no undo: undo is yours
+(`history`).
 Maquettes are folders in the user's maquettes workspace (`workspace` tool → path), one per
 maquette, meant to be committed to git.
 
@@ -20,19 +22,26 @@ missing ones to an older maquette):
 
 | Page | Content |
 |---|---|
-| Composants | main components only, auto-arranged in Figma-like sets (dashed purple frame, one column per state) |
+| Components | every main component, auto-arranged in Figma-like sets (dashed purple frame, one column per state); components specific to one media go in its section (Mobile / Tablet / Desktop) |
 | Design system | generated: variables per collection and mode, text styles, spacing, radius, shadows (read-only) |
-| Icônes | generated: icon components and the Lucide icons used (read-only) |
-| Mobile / Tablette / Desktop | screens at 390 / 768 / 1440 px wide, grouped by scenario |
+| Icons | generated: icon components and the Lucide icons used (read-only) |
+| Mobile / Tablet / Desktop | screens only, at 390 / 768 / 1440 px wide, grouped by scenario |
 
 Device pages may stay empty: only fill the sizes the user asked for.
+
+## What the user points at
+
+- `selection`: the layer the user selected in the app. "Change this", "make it bigger" mean it.
+- `annotations`: notes the user pinned on the maquette ("more spacing here"). Read them when
+  you start on a maquette, make each change, then `annotations` action=resolve with the ids you
+  fixed: the pins disappear in the app. `annotations` action=add pins a question for the user.
 
 ## Workflow
 
 1. **Locate**: `projects` action=list (or `workspace` action=info). Open the maquette the user
-   means (`projects` action=open shows it in their viewer), or create one.
+   means (`projects` action=open suggests it in their viewer), or create one.
 2. **Foundations first** — see the `botgma-design-system` skill: variables (colors with
-   light/dark modes, spacing, radius), text styles, then components on **Composants**.
+   light/dark modes, spacing, radius), text styles, then components on **Components**.
 3. **Components with every state**: a component that has states gets one main per state
    (`"variant": {"state": "hover"}`…): buttons default/hover/pressed/focus/disabled, inputs
    default/hover/focus/filled/error/disabled, toggles off/on/disabled. Run `components`
@@ -47,7 +56,7 @@ Device pages may stay empty: only fill the sizes the user asked for.
    Fix what is wrong with one `update` call carrying several patches. Read the warnings.
    Run `audit` before handing over: screens without instances, repeated structures that
    should be components, raw colors, texts without style, missing states.
-6. **Show**: `show` with the screen id so the user's viewer zooms on it. Tell the user what you
+6. **Show**: `show` with the screen id: the user's viewer offers a shortcut that zooms on it. Tell the user what you
    made and where (maquette name, page, scenario and screen names).
 
 ## Rules of thumb
@@ -77,6 +86,9 @@ duplicate {ids: ["<screen>"]}                    # variant of a screen to the ri
 components {action: "list"}                     # mains, variants, props
 components {action: "states"}                   # missing variants / states
 audit {}                                         # component usage, raw values, states
+selection {}                                     # what the user selected in the app
+annotations {}                                   # the user's notes; then action: "resolve", ids
+render {id: "<screen>", mode: "dark"}           # check the dark theme
 show {id: "<screen id>"}
 export {id: "<screen id>", format: "png"}        # file in <maquette>/exports/
 ```

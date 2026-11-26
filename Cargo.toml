@@ -1,20 +1,25 @@
-[package]
-name = "botgma"
+[workspace]
+members = ["crates/botgma-core", "crates/botgma-cli", "crates/botgma-app"]
+resolver = "3"
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 
-[dependencies]
-axum = "0.8"
+[workspace.dependencies]
+botgma-core = { path = "crates/botgma-core" }
 base64 = "0.23.1"
 flate2 = "1.1.11"
-futures-util = "0.3.34"
-imagesize = "0.15"
-resvg = "0.50"
+imagesize = "0.13"
+# resvg, imagesize and svgtypes follow the usvg version svg2pdf uses (0.45): one copy of each
+# (usvg, tiny-skia, fontdb, svgtypes, kurbo) is built.
+resvg = "0.45"
 ruzstd = "0.9.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 skrifa = "0.49"
-svgtypes = "0.16.2"
-tokio = { version = "1.54.1", features = ["full"] }
+svgtypes = "0.15.3"
+# Vector PDF export.
+svg2pdf = "0.13.0"
 ureq = "3.5.2"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }

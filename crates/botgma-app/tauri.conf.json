@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Botgma",
+  "identifier": "io.github.lucaslaplanche.botgma",
+  "build": {},
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.icns"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU4OUIxOTVBNjczQzIwM0EKUldRNklEeG5XaG1iV0FVdG5TVVBURXlmS1dmaWt4cTVaZzdlYUc2UDk3WVF2K1dodXZDeDc4eWcK",
+      "endpoints": [
+        "https://github.com/lucaslaplanche/Botgma/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}
