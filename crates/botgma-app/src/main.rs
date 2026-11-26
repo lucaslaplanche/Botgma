@@ -28,6 +28,7 @@ fn main() {
             // Renders can take a while: answer off the main thread.
             let store = protocol_store.clone();
             std::thread::spawn(move || {
+                botgma_core::background_priority();
                 // A panic must not leave the page waiting for an answer.
                 let response = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     respond(&store, request)
@@ -109,6 +110,7 @@ fn respond(store: &Store, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
 /// Live updates (maquette changes, `show` requests from Claude) and the inbox import.
 fn watch(app: AppHandle) {
     std::thread::spawn(move || {
+        botgma_core::background_priority();
         let store = app.state::<Store>().inner().clone();
         let mut changes = viewer::Changes::new(&store);
         let mut tick = 0u32;

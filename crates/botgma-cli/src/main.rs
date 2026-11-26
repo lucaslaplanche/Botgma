@@ -24,7 +24,11 @@ fn main() {
     let store = Store::open(data_dir());
     text::init(&store.font_dirs());
     match args.first().map(String::as_str) {
-        Some("mcp") => mcp::run(store),
+        Some("mcp") => {
+            // Claude's edits and renders never slow the computer down.
+            botgma_core::background_priority();
+            mcp::run(store)
+        }
         Some("figma-token") => {
             eprintln!(
                 "Paste your Figma personal access token (scope file_content:read), then Enter:"

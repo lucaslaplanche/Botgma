@@ -44,3 +44,18 @@ pub fn data_dir() -> PathBuf {
     }
     dir
 }
+
+/// Run the current thread at a lower priority (macOS "utility" QoS), so renders and imports
+/// triggered by Claude never make the computer or the app sluggish. No effect elsewhere.
+pub fn background_priority() {
+    #[cfg(target_os = "macos")]
+    {
+        // <pthread/qos.h>: QOS_CLASS_UTILITY = 0x11.
+        unsafe extern "C" {
+            fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
+        }
+        unsafe {
+            pthread_set_qos_class_self_np(0x11, 0);
+        }
+    }
+}

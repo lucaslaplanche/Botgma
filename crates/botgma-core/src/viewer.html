@@ -20,8 +20,6 @@
     --label: #4b5563;
     --label-strong: #1f2937;
     --focus: #2563eb;
-    /* Focus ring: a black border around the whole focused element (white on dark). */
-    --ring: #000000;
     --accent: #6d28d9;
     --select: #0b6bcb;
     --ok: #15803d;
@@ -34,7 +32,6 @@
       --chip-muted: #c4c4cc;
       --chip-border: rgba(255, 255, 255, 0.14);
       --focus: #60a5fa;
-      --ring: #ffffff;
       --ok: #4ade80;
       --bad: #f87171;
     }
@@ -117,8 +114,10 @@
     cursor: pointer;
   }
   select:hover, button:hover { background: var(--hover); }
-  select:focus-visible, button:focus-visible, .card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  #stage:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  /* No focus ring: the focused control gets the same discreet background as on hover. */
+  select, button, .card, #stage { outline: none; }
+  select:focus-visible, button:focus-visible { background: var(--hover); }
+  .card:focus-visible { background: rgba(127, 127, 127, 0.08); }
   .chev { width: 14px; height: 14px; flex: none; }
   .with-chev { display: inline-flex; align-items: center; gap: 6px; }
   .select { position: relative; display: inline-flex; align-items: center; }
@@ -154,16 +153,17 @@
     border: 1px solid var(--chip-border); background: transparent; cursor: pointer;
   }
   .card:hover { background: rgba(127, 127, 127, 0.08); }
-  .card[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--focus); }
+  .card[aria-current="true"] { border-color: var(--chip-fg); box-shadow: inset 0 0 0 1px var(--chip-fg); }
   .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e8e9ea; display: block; }
   .card .meta { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
   .card .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .sub { color: var(--chip-muted); font-size: 11px; }
-  #folder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 4px 2px; border-top: 1px solid var(--chip-border); }
-  #folder .path { font-weight: 600; }
-  #folder .muted { color: var(--chip-muted); font-size: 11px; }
-  #folder .spacer { flex: 1; }
-  .outline { border: 1px solid var(--chip-border); }
+  #folder { display: flex; align-items: center; padding: 2px 0 0; }
+  /* The folder button: [git icon] path [branch]. */
+  #folder-change { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; border: 1px solid var(--chip-border); }
+  #folder-change .git { width: 14px; height: 14px; flex: none; }
+  #folder-path { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #folder-branch { color: var(--chip-muted); white-space: nowrap; }
   /* Selected layer: a frame around it and its name above, like the titles of components. */
   #selection { position: absolute; display: none; border: 2px solid var(--select); pointer-events: none; }
   #selection.on { display: block; }
@@ -278,11 +278,12 @@
   <header><h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span></header>
   <div id="cards-scroll"><div class="cards" id="cards"></div></div>
   <div id="folder">
-    <span class="muted">Folder</span>
-    <span class="path" id="folder-path"></span>
-    <button id="folder-change" class="outline">Change…</button>
-    <span class="spacer"></span>
-    <span class="muted" id="git-info" hidden></span>
+    <!-- Click to change the mockups folder. Icons: Lucide (ISC). -->
+    <button id="folder-change" title="Change the mockups folder">
+      <svg class="git" id="folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
+      <span id="folder-path"></span>
+      <span id="folder-branch" hidden></span>
+    </button>
   </div>
 </div>
 <div id="drop" aria-hidden="true">Drop a .fig file to import it</div>
@@ -931,6 +932,8 @@
       renderCards();
       placePicker();
       loadFolder();
+      // The list may have changed since the last refresh.
+      loadProjects().then(() => { if (el.classList.contains("open")) { renderCards(); placePicker(); } });
       const first = el.querySelector(".card[aria-current=true]") || el.querySelector(".card") || el.querySelector("button:not([hidden])");
       if (first) first.focus();
     } else if (pickerReturn && pickerReturn.focus) {
@@ -947,10 +950,16 @@
   }
   function showFolder(w) {
     $("folder-path").textContent = w.label;
-    $("folder-path").title = w.path;
+    $("folder-change").title = `${w.path} — click to change the mockups folder`;
 
-    $("git-info").hidden = !w.git;
-    $("git-info").textContent = w.git ? `Git repository · ${w.git.branch || "detached HEAD"}` : "";
+    // A git repository shows the branch icon and its current branch.
+    const branch = w.git ? w.git.branch || "detached HEAD" : "";
+    $("folder-icon").innerHTML = w.git
+      ? '<path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>'
+      : '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>';
+    $("folder-branch").hidden = !w.git;
+    $("folder-branch").textContent = branch;
+    $("folder-change").setAttribute("aria-label", `Change the mockups folder (now ${w.label}${w.git ? `, git repository on ${branch}` : ""})`);
     placePicker();
   }
   $("folder-change").onclick = async () => {
@@ -1065,22 +1074,58 @@
       },
       importFailed: (d) => toast(`Import failed: ${d.error}`, 8000),
     });
-    async function onChange(d) {
-      await loadProjects();
-      // Nothing open yet, or the open maquette is gone: open one.
-      if (!currentProject()) {
-        const next = projects.find((p) => p.id === d.project) || projects[0];
-        current = { project: next ? next.id : null, page: null, group: "" };
-        return loadPage();
-      }
-      if (d.project === current.project) {
-        // Any page can depend on the edited one (components): refresh what is open.
-        if (!currentPage()) current.page = null;
-        await loadPage({ keepCamera: true });
-        if (d.page && d.page !== current.page) notifyClaude(`Claude edited ${describe(d.project, d.page)}`, { project: d.project, page: d.page });
-        return;
-      }
+  }
+
+  // Claude's edits come in bursts: refresh once they calm down (longer when Botgma is not the
+  // active app), one refresh at a time, and not at all while the window is hidden (it catches
+  // up when shown again). The app stays usable while Claude works.
+  let refreshTimer = null, refreshing = false, refreshWanted = false;
+  const pendingChanges = [];
+  function onChange(d) {
+    pendingChanges.push(d);
+    scheduleRefresh();
+  }
+  function scheduleRefresh() {
+    refreshWanted = true;
+    clearTimeout(refreshTimer);
+    if (document.hidden) return;
+    refreshTimer = setTimeout(runRefresh, document.hasFocus() ? 400 : 1500);
+  }
+  async function runRefresh() {
+    if (refreshing) return;
+    refreshing = true;
+    refreshWanted = false;
+    const changes = pendingChanges.splice(0);
+    try {
+      await applyChanges(changes);
+    } finally {
+      refreshing = false;
+    }
+    if (refreshWanted) scheduleRefresh();
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && refreshWanted) scheduleRefresh(); });
+  window.addEventListener("focus", () => { if (refreshWanted) scheduleRefresh(); });
+
+  // Refresh the view for the changes received: what is open is redrawn in place; changes
+  // elsewhere only show the "Claude edited …" chip.
+  async function applyChanges(changes) {
+    if (!changes.length) return;
+    const d = changes[changes.length - 1];
+    await loadProjects();
+    // Nothing open yet, or the open maquette is gone: open one.
+    if (!currentProject()) {
+      const next = projects.find((p) => p.id === d.project) || projects[0];
+      current = { project: next ? next.id : null, page: null, group: "" };
+      return loadPage();
+    }
+    if (changes.some((c) => c.project === current.project)) {
+      // Any page can depend on the edited one (components): refresh what is open.
+      if (!currentPage() && current.page !== ALL_SCREENS) current.page = null;
+      await loadPage({ keepCamera: true });
+    } else {
       fillNav();
+    }
+    if (d.project !== current.project || (d.page && d.page !== current.page)) {
       notifyClaude(`Claude edited ${describe(d.project, d.page)}`, { project: d.project, page: d.page });
     }
   }

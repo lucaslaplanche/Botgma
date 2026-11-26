@@ -275,8 +275,17 @@ fn all_screens(
     (q, columns)
 }
 
+/// One heavy render at a time: a burst of requests (thumbnails, refreshes while Claude works)
+/// queues up instead of taking every core.
+static RENDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn render_lock() -> std::sync::MutexGuard<'static, ()> {
+    RENDER.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn page(store: &Store, project: &str, page: Option<&str>) -> Response {
     let res = (|| -> Result<Value, String> {
+        let _render = render_lock();
         refresh_fonts(store);
         let shared = store.load_shared(project)?;
         if page == Some(ALL_SCREENS) {
@@ -354,6 +363,7 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
         if let Ok(bytes) = std::fs::read(&cache) {
             return Ok(bytes);
         }
+        let _render = render_lock();
         refresh_fonts(store);
         let p = store.load_shared(&id)?;
         let idx = p.page_index(if page.is_empty() {
