@@ -194,12 +194,15 @@
   // and commands in the app.
   const app = window.__TAURI__ || null;
   const transport = {
-    // h: { open(), error(), change(data), show(data), imported({ project, name }) }
+    // h: { open(), error(), change(data), show(data), and for the app's File › Import menu:
+    //      importing({ name }), imported({ project, name }), importFailed({ name, error }) }
     listen(h) {
       if (app) {
         app.event.listen("botgma:change", (e) => h.change(e.payload));
         app.event.listen("botgma:show", (e) => h.show(e.payload));
+        app.event.listen("botgma:importing", (e) => h.importing(e.payload));
         app.event.listen("botgma:imported", (e) => h.imported(e.payload));
+        app.event.listen("botgma:import-failed", (e) => h.importFailed(e.payload));
         h.open();
         return;
       }
@@ -615,11 +618,13 @@
       error: () => $("live").classList.remove("on"),
       change: onChange,
       show: onShow,
+      importing: (d) => toast(`Import de ${d.name}…`, 0),
       imported: async (d) => {
         await loadProjects();
         await select(d.project, null);
         toast(`${d.name} importé.`);
       },
+      importFailed: (d) => toast(`Import impossible : ${d.error}`, 8000),
     });
     async function onChange(d) {
       await loadProjects();

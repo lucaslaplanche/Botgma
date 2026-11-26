@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The viewer window: listen to events (live updates, file drops).",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

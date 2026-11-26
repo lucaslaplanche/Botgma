@@ -74,6 +74,25 @@ and zoom on a dotted grey canvas; scenario sections and screens show their title
 
 The view refreshes when Claude edits a maquette and follows the maquette Claude works on.
 
+## Desktop app
+
+`crates/botgma-app` is the same viewer in a native window (Tauri v2), without the local port:
+the page and its routes go through a `botgma://` protocol and live updates are app events.
+
+- **File › Importer un fichier .fig…** (⌘O), or drop a `.fig` on the window.
+- **File › Choisir le dossier des maquettes…**: sets the maquettes folder (Claude picks it up
+  when its MCP server restarts).
+- **File › Connecter Claude…**: registers the MCP server
+  (`claude mcp add --scope user botgma -- <botgma next to the app> mcp`, replacing an existing
+  `botgma` entry) and copies the skills into `~/.claude/skills/`.
+- Export menu: saves the design tokens where you choose.
+
+Development run (the `botgma` CLI must sit next to the app binary for « Connecter Claude »):
+
+```sh
+cargo build -p botgma && cargo run -p botgma-app
+```
+
 ## Skills
 
 `skills/` holds Claude Code skills (installed by `scripts/install.sh`):
@@ -169,6 +188,7 @@ A Cargo workspace:
 
 - `crates/botgma-core` — the engine library, with the viewer page and its routes.
 - `crates/botgma-cli` — the `botgma` binary: CLI commands, MCP server and web viewer server.
+- `crates/botgma-app` — the desktop app (Tauri v2): the viewer in a native window.
 
 | File (`crates/botgma-…`) | Role |
 | --- | --- |
@@ -190,6 +210,8 @@ A Cargo workspace:
 | `core/src/viewer.rs`, `core/src/viewer.html` | Viewer (maquette picker, pan/zoom, .fig drop import) and its routes, shared by the web viewer and the desktop app: each request gives a status, a type and bytes; live update detection; inbox import |
 | `cli/src/server.rs` | Web viewer server (axum): the core routes, live updates over SSE, inbox watcher |
 | `cli/src/main.rs` | CLI commands |
+| `app/src/main.rs` | Desktop app: `botgma://` protocol on the core routes, live update events, menus, .fig drop and import, tokens export |
+| `app/src/claude.rs` | « Connecter Claude »: MCP registration and skills install |
 
 Tests: `cargo test` (variables, components, history, token export, Figma import fixture in
 `crates/botgma-core/tests/fixtures/`).

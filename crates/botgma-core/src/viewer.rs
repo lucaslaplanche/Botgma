@@ -304,9 +304,16 @@ pub fn import_inbox(store: &Store) {
         if age < Duration::from_secs(2) {
             continue;
         }
+        // Claim the file first: when the app and a web viewer both watch the inbox, only one
+        // of them imports it.
+        let claimed = inbox.join("importing").join(path.file_name().unwrap());
+        let _ = std::fs::create_dir_all(inbox.join("importing"));
+        if std::fs::rename(&path, &claimed).is_err() {
+            continue;
+        }
         let done = inbox.join("imported");
         let _ = std::fs::create_dir_all(&done);
-        let result = import_file(store, &path);
+        let result = import_file(store, &claimed);
         let target = match &result {
             Ok(r) => done.join(format!(
                 "{}-{}",
@@ -319,7 +326,7 @@ pub fn import_inbox(store: &Store) {
             let _ = std::fs::create_dir_all(inbox.join("failed"));
             let _ = std::fs::write(target.with_extension("error.txt"), err);
         }
-        let _ = std::fs::rename(&path, &target);
+        let _ = std::fs::rename(&claimed, &target);
     }
 }
 

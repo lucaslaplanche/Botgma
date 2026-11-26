@@ -1,0 +1,14 @@
+[package]
+name = "botgma-app"
+description = "Botgma desktop app: the maquettes viewer in a native window"
+version.workspace = true
+edition.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[dependencies]
+botgma-core.workspace = true
+serde_json.workspace = true
+tauri = { version = "2.12.7", features = [] }
+tauri-plugin-dialog = "2.8.4"
