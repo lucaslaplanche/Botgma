@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Build the desktop app installers with the Tauri bundler (used by the GitHub workflow):
+# macOS .app + .dmg, Linux .deb + .AppImage. The `botgma` CLI ships inside as a sidecar
+# (the MCP server for Claude Code) and the skills as resources.
+#
+#   scripts/build-installers.sh [--target <rust target triple>] [--bundles app,dmg]
+#
+# Needs tauri-cli: cargo install tauri-cli --version "^2" --locked
+# Output: target/<target>/release/bundle/
+set -euo pipefail
+export PATH="$HOME/.cargo/bin:$PATH"
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+target="$(rustc -vV | sed -n 's/^host: //p')"
+bundles=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --target) target="$2"; shift ;;
+    --bundles) bundles="$2"; shift ;;
+    *) echo "unknown option: $1" >&2; exit 1 ;;
+  esac
+  shift
+done
+
+cd "$repo"
+echo "→ botgma CLI for $target"
+cargo build --release --locked -p botgma --target "$target"
+# Tauri looks for sidecars named <name>-<target triple>.
+mkdir -p crates/botgma-app/binaries
+ext=""
+case "$target" in *windows*) ext=".exe" ;; esac
+cp "target/$target/release/botgma$ext" "crates/botgma-app/binaries/botgma-$target$ext"
+
+echo "→ desktop app installers"
+cd crates/botgma-app
+args=(build --target "$target" --config tauri.bundle.json)
+if [ -n "$bundles" ]; then
+  args+=(--bundles "$bundles")
+fi
+cargo tauri "${args[@]}"
+echo "done — $repo/target/$target/release/bundle"

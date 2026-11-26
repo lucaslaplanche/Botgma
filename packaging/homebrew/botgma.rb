@@ -12,6 +12,8 @@ class Botgma < Formula
   homepage "https://github.com/lucaslaplanche/Botgma"
   license :cannot_represent
   head "git@github.com:lucaslaplanche/Botgma.git", branch: "main", using: :git
+  # Once a version is tagged (v0.1.0), pin it so `brew install botgma` works without --HEAD:
+  # url "git@github.com:lucaslaplanche/Botgma.git", tag: "v0.1.0", revision: "<commit sha>", using: :git
 
   depends_on "rust" => :build
   depends_on :macos

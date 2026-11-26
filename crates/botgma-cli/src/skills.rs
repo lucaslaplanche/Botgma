@@ -3,8 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-/// The skills folder: `BOTGMA_SKILLS`, the app bundle (Botgma.app/Contents/Resources/skills),
-/// a Homebrew-style share folder, or the source checkout this binary was built from.
+/// The skills folder: `BOTGMA_SKILLS`, the app bundle (Botgma.app/Contents/Resources/skills,
+/// or /usr/lib/Botgma/skills on Linux), a Homebrew-style share folder, or the source checkout
+/// this binary was built from.
 pub fn dir() -> Option<PathBuf> {
     if let Some(d) = botgma_core::env_var("SKILLS") {
         return Some(PathBuf::from(d));
@@ -14,6 +15,8 @@ pub fn dir() -> Option<PathBuf> {
     let bin = exe.parent()?;
     [
         bin.join("../Resources/skills"),
+        // Linux packages made by the Tauri bundler keep resources in /usr/lib/<app>.
+        bin.join("../lib/Botgma/skills"),
         bin.join("../share/botgma/skills"),
         PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../skills")),
     ]
