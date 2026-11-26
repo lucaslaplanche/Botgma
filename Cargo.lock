@@ -104,8 +104,6 @@ dependencies = [
  "base64",
  "botgma-core",
  "futures-util",
- "resvg",
- "serde",
  "serde_json",
  "tokio",
 ]

@@ -16,6 +16,7 @@ pub mod svg;
 pub mod text;
 pub mod tokens_export;
 pub mod vars;
+pub mod viewer;
 
 use std::path::PathBuf;
 

@@ -1,0 +1,577 @@
+//! Viewer routes shared by the web viewer (`botgma serve`, axum) and the desktop app (custom
+//! protocol): each request is answered with a status, a content type and bytes. Live updates
+//! (SSE on the web, Tauri events in the app) come from [`Changes`].
+
+use crate::render;
+use crate::store::Store;
+use crate::svg::Mode;
+use crate::text;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::{Duration, UNIX_EPOCH};
+
+pub const VIEWER_HTML: &str = include_str!("viewer.html");
+
+pub struct Request<'a> {
+    pub method: &'a str,
+    /// Path without the query string, still percent-encoded (e.g. `/assets/kwitzy/logo%201.png`).
+    pub path: &'a str,
+    /// Query string without the leading `?`.
+    pub query: &'a str,
+    /// Value of the `x-filename` header sent with `/api/import`.
+    pub filename: Option<&'a str>,
+    pub body: &'a [u8],
+}
+
+pub struct Response {
+    pub status: u16,
+    /// Empty for a response without body.
+    pub content_type: &'static str,
+    /// Extra headers (cache control, content disposition).
+    pub headers: Vec<(&'static str, String)>,
+    pub body: Vec<u8>,
+}
+
+impl Response {
+    fn new(status: u16, content_type: &'static str, body: impl Into<Vec<u8>>) -> Response {
+        Response {
+            status,
+            content_type,
+            headers: vec![],
+            body: body.into(),
+        }
+    }
+
+    fn json(v: &Value) -> Response {
+        Response::new(200, "application/json", v.to_string())
+    }
+
+    fn error(status: u16, msg: impl Into<String>) -> Response {
+        Response::new(status, "text/plain; charset=utf-8", msg.into())
+    }
+
+    fn empty(status: u16) -> Response {
+        Response::new(status, "", vec![])
+    }
+
+    fn header(mut self, name: &'static str, value: impl Into<String>) -> Response {
+        self.headers.push((name, value.into()));
+        self
+    }
+}
+
+/// Answers a viewer request. Blocking (renders, reads files): call it off the async runtime.
+pub fn handle(store: &Store, req: &Request) -> Response {
+    let segments: Vec<String> = req
+        .path
+        .trim_start_matches('/')
+        .split('/')
+        .map(percent_decode)
+        .collect();
+    let segments: Vec<&str> = segments.iter().map(String::as_str).collect();
+    let q = |key: &str| query_param(req.query, key);
+    let route = match segments.as_slice() {
+        [""] => Some((
+            "GET",
+            Response::new(200, "text/html; charset=utf-8", VIEWER_HTML),
+        )),
+        ["api", "import"] => Some(("POST", Response::empty(0))),
+        _ => None,
+    };
+    // Routes are GET-only except the import.
+    let expected = route.as_ref().map(|(m, _)| *m).unwrap_or("GET");
+    if req.method != expected {
+        return Response::empty(405);
+    }
+    match segments.as_slice() {
+        [""] => route.unwrap().1,
+        ["api", "projects"] => projects(store),
+        ["api", "page"] => match q("project") {
+            Some(project) => page(store, &project, q("page").as_deref()),
+            None => Response::error(400, "missing field `project`"),
+        },
+        ["api", "thumb"] => match q("project") {
+            Some(project) => thumb(store, &project, q("page")),
+            None => Response::error(400, "missing field `project`"),
+        },
+        ["api", "tokens"] => match q("project") {
+            Some(project) => tokens(store, &project, q("format").as_deref()),
+            None => Response::error(400, "missing field `project`"),
+        },
+        ["api", "import"] => import(store, req.filename, req.body),
+        ["assets", project, file] => match safe_name(project) {
+            Some(p) => serve_file(&store.project_assets(p), file),
+            None => Response::empty(400),
+        },
+        ["fonts", file] => {
+            let dir = store
+                .font_dirs()
+                .into_iter()
+                .find(|d| d.join(file).exists())
+                .unwrap_or_else(|| store.fonts_dir());
+            serve_file(&dir, file)
+        }
+        ["fonts.css"] => fonts_css(store),
+        _ => Response::empty(404),
+    }
+}
+
+fn projects(store: &Store) -> Response {
+    let list: Vec<Value> = store
+        .list()
+        .into_iter()
+        .map(|(p, mtime)| {
+            json!({
+                "id": p.id, "name": p.name, "updated": mtime,
+                "pages": p.pages.iter().map(|pg| json!({"id": pg.id, "name": pg.name, "kind": pg.kind, "device": pg.device, "empty": !pg.generated() && pg.children.is_empty()})).collect::<Vec<_>>(),
+                "variables": p.variables.iter().map(|c| c.vars.len()).sum::<usize>(),
+                "components": p.components().values().map(|v| v.len()).sum::<usize>() / 2,
+            })
+        })
+        .collect();
+    Response::json(
+        &json!({"projects": list, "state": store.state(), "workspace": store.workspace()}),
+    )
+}
+
+fn page(store: &Store, project: &str, page: Option<&str>) -> Response {
+    let res = (|| -> Result<Value, String> {
+        refresh_fonts(store);
+        let p = store.load(project)?;
+        let idx = p.page_index(page)?;
+        let r = render::page(store, &p, idx, Mode::Web, 0.0, false);
+        Ok(json!({
+            "project": p.id,
+            "page": p.pages[idx].id,
+            "svg": r.svg,
+            "bounds": [r.bounds.0, r.bounds.1, r.bounds.2, r.bounds.3],
+            // A generated page carries its own title: no canvas label.
+            "frames": if p.pages[idx].generated() { vec![] } else { render::frames(store, &p, idx) },
+            "background": p.pages[idx].background.clone().unwrap_or_else(|| render::CANVAS_BG.to_string()),
+            "empty": !p.pages[idx].generated() && p.pages[idx].children.is_empty(),
+            "name": p.pages[idx].name,
+        }))
+    })();
+    match res {
+        Ok(v) => Response::json(&v),
+        Err(e) => Response::error(404, e),
+    }
+}
+
+/// The maquette's variables and text styles as JSON / Tailwind / CSS, as a download.
+fn tokens(store: &Store, project: &str, format: Option<&str>) -> Response {
+    let p = match store.load_shared(project) {
+        Ok(p) => p,
+        Err(e) => return Response::error(404, e),
+    };
+    let (name, mime, body) = token_file(&p, format.unwrap_or("json"));
+    Response::new(200, mime, body).header(
+        "content-disposition",
+        format!("attachment; filename=\"{name}\""),
+    )
+}
+
+/// File name, MIME type and content of a tokens export.
+pub fn token_file(p: &crate::store::Project, format: &str) -> (String, &'static str, String) {
+    use crate::tokens_export as t;
+    match format {
+        "tailwind" | "tailwind-v4" => {
+            (format!("{}-theme.css", p.id), "text/css", t::tailwind_v4(p))
+        }
+        "tailwind-v3" => (
+            format!("{}-tailwind.config.js", p.id),
+            "text/javascript",
+            t::tailwind_v3(p),
+        ),
+        "css" => (format!("{}-tokens.css", p.id), "text/css", t::css(p)),
+        _ => (
+            format!("{}-tokens.json", p.id),
+            "application/json",
+            t::dtcg_json(p),
+        ),
+    }
+}
+
+/// Small PNG of a page for the maquette picker, cached until the maquette changes.
+fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
+    let res = (|| -> Result<Vec<u8>, String> {
+        let id = safe_name(project).ok_or("bad project")?.to_string();
+        let stamp = store
+            .ids()
+            .into_iter()
+            .find(|(p, _)| *p == id)
+            .map(|(_, m)| m)
+            .ok_or("not found")?;
+        let page = page.unwrap_or_default();
+        let cache = store.root.join("thumbs").join(format!(
+            "{id}-{}-{stamp}.png",
+            safe_name(&page).unwrap_or("")
+        ));
+        if let Ok(bytes) = std::fs::read(&cache) {
+            return Ok(bytes);
+        }
+        refresh_fonts(store);
+        let p = store.load_shared(&id)?;
+        let idx = p.page_index(if page.is_empty() {
+            None
+        } else {
+            Some(page.as_str())
+        })?;
+        let r = render::page(store, &p, idx, Mode::Raster, 40.0, true);
+        let scale = (480.0 / r.bounds.2.max(r.bounds.3 * 1.6).max(1.0)).min(1.0);
+        let png = render::png(store, &r.svg, scale)?;
+        // Drop older thumbnails of this maquette.
+        if let Ok(rd) = std::fs::read_dir(store.root.join("thumbs")) {
+            for e in rd.flatten() {
+                if e.file_name()
+                    .to_string_lossy()
+                    .starts_with(&format!("{id}-"))
+                {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
+        let _ = std::fs::write(&cache, &png);
+        Ok(png)
+    })();
+    match res {
+        Ok(png) => Response::new(200, "image/png", png).header("cache-control", "no-cache"),
+        Err(e) => Response::error(404, e),
+    }
+}
+
+/// Import a .fig (or Figma JSON) file dropped on the web viewer.
+fn import(store: &Store, filename: Option<&str>, body: &[u8]) -> Response {
+    let name = filename
+        .map(percent_decode)
+        .unwrap_or_else(|| "import.fig".into());
+    let res = (|| -> Result<Value, String> {
+        let dir = store.root.join("uploads");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = dir.join(safe_name(&name).unwrap_or("import.fig"));
+        std::fs::write(&file, body).map_err(|e| e.to_string())?;
+        let report = import_file(store, &file);
+        let _ = std::fs::remove_file(&file);
+        let r = report?;
+        Ok(json!({"project": r.project, "report": crate::figma::report_text(&r)}))
+    })();
+    match res {
+        Ok(v) => Response::json(&v),
+        Err(e) => Response::error(422, e),
+    }
+}
+
+/// Import a .fig or Figma JSON file into a new maquette named after the file.
+pub fn import_file(store: &Store, file: &Path) -> Result<crate::figma::Report, String> {
+    let name = file
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(|s| s.trim_end_matches(" (1)").to_string());
+    let opts = crate::figma::Options {
+        name,
+        pages: vec![],
+        refresh: false,
+        detach: false,
+        from_file: Some(file.to_path_buf()),
+    };
+    crate::figma::import(store, "local", &opts)
+}
+
+/// One pass over <workspace>/inbox: files are imported, then moved to inbox/imported
+/// (or inbox/failed with an .error.txt). Call it every couple of seconds.
+pub fn import_inbox(store: &Store) {
+    let inbox = store.inbox_dir();
+    let Ok(rd) = std::fs::read_dir(&inbox) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let path = e.path();
+        let ext = path
+            .extension()
+            .and_then(|x| x.to_str())
+            .map(str::to_ascii_lowercase);
+        if !matches!(ext.as_deref(), Some("fig") | Some("json")) {
+            continue;
+        }
+        // Skip files still being written.
+        let age = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .unwrap_or_default();
+        if age < Duration::from_secs(2) {
+            continue;
+        }
+        let done = inbox.join("imported");
+        let _ = std::fs::create_dir_all(&done);
+        let result = import_file(store, &path);
+        let target = match &result {
+            Ok(r) => done.join(format!(
+                "{}-{}",
+                r.project,
+                path.file_name().unwrap().to_string_lossy()
+            )),
+            Err(_) => inbox.join("failed").join(path.file_name().unwrap()),
+        };
+        if let Err(err) = &result {
+            let _ = std::fs::create_dir_all(inbox.join("failed"));
+            let _ = std::fs::write(target.with_extension("error.txt"), err);
+        }
+        let _ = std::fs::rename(&path, &target);
+    }
+}
+
+fn fonts_css(store: &Store) -> Response {
+    use resvg::usvg::fontdb::{Source, Style};
+    refresh_fonts(store);
+    let dirs = store.font_dirs();
+    let db = text::db();
+    let mut css = String::new();
+    for face in db.faces() {
+        let Source::File(path) = &face.source else {
+            continue;
+        };
+        if !dirs.iter().any(|d| path.starts_with(d)) {
+            continue;
+        }
+        let Some(file) = path.file_name().and_then(|f| f.to_str()) else {
+            continue;
+        };
+        let Some((family, _)) = face.families.first() else {
+            continue;
+        };
+        let style = if face.style == Style::Italic {
+            "italic"
+        } else {
+            "normal"
+        };
+        css += &format!(
+            "@font-face{{font-family:'{}';src:url('/fonts/{}');font-weight:{};font-style:{}}}\n",
+            family.replace('\'', ""),
+            file,
+            face.weight.0,
+            style
+        );
+    }
+    Response::new(200, "text/css", css).header("cache-control", "no-cache")
+}
+
+fn serve_file(dir: &Path, file: &str) -> Response {
+    let Some(name) = safe_name(file) else {
+        return Response::empty(400);
+    };
+    match std::fs::read(dir.join(name)) {
+        Ok(bytes) => {
+            Response::new(200, mime(name), bytes).header("cache-control", "max-age=31536000")
+        }
+        Err(_) => Response::empty(404),
+    }
+}
+
+fn safe_name(f: &str) -> Option<&str> {
+    (!f.contains('/') && !f.contains("..") && !f.starts_with('.')).then_some(f)
+}
+
+fn mime(f: &str) -> &'static str {
+    match f.rsplit('.').next().unwrap_or("") {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "woff2" => "font/woff2",
+        _ => "application/octet-stream",
+    }
+}
+
+fn mtime(path: &Path) -> u128 {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+}
+
+/// Reload the font database when fonts were installed by another process.
+fn refresh_fonts(store: &Store) {
+    use std::sync::Mutex;
+    static LAST: Mutex<u128> = Mutex::new(0);
+    let m = mtime(&store.fonts_dir());
+    let mut last = LAST.lock().unwrap();
+    if *last != 0 && *last != m {
+        text::reload();
+    }
+    *last = m;
+}
+
+/// A live update for the viewer: `change` (a maquette was modified, added or removed) or
+/// `show` (Claude asked to show a page or node).
+pub struct Event {
+    pub name: &'static str,
+    pub data: Value,
+}
+
+/// Detects maquette changes and `show` requests between two polls (every ~250 ms).
+pub struct Changes {
+    snapshot: BTreeMap<String, u64>,
+    shown: u64,
+}
+
+impl Changes {
+    pub fn new(store: &Store) -> Changes {
+        Changes {
+            snapshot: store.ids().into_iter().collect(),
+            shown: show_t(store),
+        }
+    }
+
+    /// Events since the previous poll, in the order to send them.
+    pub fn poll(&mut self, store: &Store) -> Vec<Event> {
+        let mut events = vec![];
+        let now: BTreeMap<String, u64> = store.ids().into_iter().collect();
+        let state = store.state();
+        let mut changed: Vec<String> = now
+            .iter()
+            .filter(|(k, v)| self.snapshot.get(*k) != Some(v))
+            .map(|(k, _)| k.clone())
+            .collect();
+        changed.extend(
+            self.snapshot
+                .keys()
+                .filter(|k| !now.contains_key(*k))
+                .cloned(),
+        );
+        if !changed.is_empty() {
+            let active_page = if state.get("project").and_then(Value::as_str)
+                == changed.first().map(String::as_str)
+            {
+                state.get("page").cloned()
+            } else {
+                None
+            };
+            // The most recently listed change goes last so the viewer ends up following it.
+            for c in changed.into_iter().rev() {
+                events.push(Event {
+                    name: "change",
+                    data: json!({"project": c, "page": active_page}),
+                });
+            }
+            self.snapshot = now;
+        }
+        let t = show_t(store);
+        if t != self.shown {
+            self.shown = t;
+            if let Some(show) = state.get("show") {
+                events.push(Event {
+                    name: "show",
+                    data: show.clone(),
+                });
+            }
+        }
+        events
+    }
+}
+
+fn show_t(store: &Store) -> u64 {
+    store
+        .state()
+        .get("show")
+        .and_then(|s| s.get("t"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+}
+
+/// Value of a query string parameter (`a=1&b=x%20y`), percent-decoded.
+fn query_param(query: &str, key: &str) -> Option<String> {
+    query.split('&').find_map(|pair| {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        (percent_decode(&k.replace('+', " ")) == key).then(|| percent_decode(&v.replace('+', " ")))
+    })
+}
+
+pub fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = vec![];
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(b) = u8::from_str_radix(&s[i + 1..i + 3], 16)
+        {
+            out.push(b);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn query_and_paths() {
+        assert_eq!(
+            query_param("project=a%20b&page=p1", "project").as_deref(),
+            Some("a b")
+        );
+        assert_eq!(
+            query_param("project=a+b", "project").as_deref(),
+            Some("a b")
+        );
+        assert_eq!(query_param("page=p1", "project"), None);
+        assert_eq!(safe_name("../x"), None);
+        assert_eq!(safe_name("logo.png"), Some("logo.png"));
+    }
+
+    #[test]
+    fn routes() {
+        let dir = std::env::temp_dir().join(format!("botgma-viewer-test-{}", std::process::id()));
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let get = |path: &str, query: &str| {
+            handle(
+                &store,
+                &Request {
+                    method: "GET",
+                    path,
+                    query,
+                    filename: None,
+                    body: &[],
+                },
+            )
+        };
+        let home = get("/", "");
+        assert_eq!(
+            (home.status, home.content_type),
+            (200, "text/html; charset=utf-8")
+        );
+        let list = get("/api/projects", "");
+        assert_eq!(list.status, 200);
+        let v: Value = serde_json::from_slice(&list.body).unwrap();
+        assert!(v["projects"].is_array());
+        assert_eq!(get("/api/page", "project=nope").status, 404);
+        assert_eq!(get("/api/page", "").status, 400);
+        assert_eq!(get("/assets/x/..%2Fsecret", "").status, 400);
+        assert_eq!(get("/nope", "").status, 404);
+        let post = handle(
+            &store,
+            &Request {
+                method: "POST",
+                path: "/api/projects",
+                query: "",
+                filename: None,
+                body: &[],
+            },
+        );
+        assert_eq!(post.status, 405);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

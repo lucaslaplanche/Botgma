@@ -186,6 +186,58 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
+
+  // --- transport ---------------------------------------------------------------------------
+  // Pages, thumbnails, assets and fonts are fetched from the same routes everywhere: over HTTP
+  // with `botgma serve`, through the botgma:// protocol in the desktop app. Live updates, file
+  // drops and downloads differ: Server-Sent Events and the browser in a web page, Tauri events
+  // and commands in the app.
+  const app = window.__TAURI__ || null;
+  const transport = {
+    // h: { open(), error(), change(data), show(data), imported({ project, name }) }
+    listen(h) {
+      if (app) {
+        app.event.listen("botgma:change", (e) => h.change(e.payload));
+        app.event.listen("botgma:show", (e) => h.show(e.payload));
+        app.event.listen("botgma:imported", (e) => h.imported(e.payload));
+        h.open();
+        return;
+      }
+      const es = new EventSource("/api/events");
+      es.onopen = h.open;
+      es.onerror = h.error;
+      es.addEventListener("change", (e) => h.change(JSON.parse(e.data)));
+      es.addEventListener("show", (e) => h.show(JSON.parse(e.data)));
+    },
+    // Native file drops (the app gets file paths, not file contents).
+    // h: { over(on), drop(names, importer) } where importer() resolves to { project }.
+    listenDrops(h) {
+      if (!app) return;
+      app.webview.getCurrentWebview().onDragDropEvent((e) => {
+        const { type, paths } = e.payload;
+        if (type === "enter" || type === "over") h.over(true);
+        else if (type === "leave") h.over(false);
+        else if (type === "drop") {
+          h.over(false);
+          const files = (paths || []).filter((p) => /\.(fig|json)$/i.test(p));
+          h.drop(files.map((p) => p.split(/[\\/]/).pop()), () => app.core.invoke("import_file", { path: files[0] }));
+        }
+      });
+    },
+    importFile(file) {
+      return fetch("/api/import", { method: "POST", headers: { "x-filename": encodeURIComponent(file.name) }, body: file })
+        .then(async (r) => { if (!r.ok) throw new Error(await r.text()); return r.json(); });
+    },
+    downloadTokens(project, format) {
+      if (app) return app.core.invoke("save_tokens", { project, format }).catch((err) => toast(`Export impossible : ${err}`, 8000));
+      const link = document.createElement("a");
+      link.href = `/api/tokens?project=${encodeURIComponent(project)}&format=${format}`;
+      link.download = "";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    },
+  };
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
   const tabsEl = $("tabs");
   let workspace = "";
@@ -508,12 +560,7 @@
     a.onclick = (e) => {
       e.preventDefault();
       if (!current.project) return;
-      const link = document.createElement("a");
-      link.href = `/api/tokens?project=${encodeURIComponent(current.project)}&format=${a.dataset.format}`;
-      link.download = "";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      transport.downloadTokens(current.project, a.dataset.format);
       openExport(false);
     };
   }
@@ -530,6 +577,24 @@
     clearTimeout(toast.timer);
     if (ms) toast.timer = setTimeout(() => t.classList.remove("on"), ms);
   }
+  async function importDropped(names, importer) {
+    const name = names[0];
+    if (!name) { toast("Dépose un fichier .fig (Figma › Fichier › Enregistrer une copie locale)."); return; }
+    toast(`Import de ${name}…`, 0);
+    try {
+      const j = await importer();
+      await loadProjects();
+      await select(j.project, null);
+      toast(`${name} importé.`);
+    } catch (err) {
+      toast(`Import impossible : ${err.message || err}`, 8000);
+    }
+  }
+  // In the app, Tauri takes over file drops: the window drag events below never fire.
+  transport.listenDrops({
+    over: (on) => $("drop").classList.toggle("on", on),
+    drop: importDropped,
+  });
   let dragDepth = 0;
   window.addEventListener("dragenter", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { dragDepth++; $("drop").classList.add("on"); e.preventDefault(); } });
   window.addEventListener("dragover", (e) => e.preventDefault());
@@ -539,28 +604,24 @@
     dragDepth = 0;
     $("drop").classList.remove("on");
     const file = [...(e.dataTransfer ? e.dataTransfer.files : [])].find((f) => /\.(fig|json)$/i.test(f.name));
-    if (!file) { toast("Dépose un fichier .fig (Figma › Fichier › Enregistrer une copie locale)."); return; }
-    toast(`Import de ${file.name}…`, 0);
-    try {
-      const r = await fetch("/api/import", { method: "POST", headers: { "x-filename": encodeURIComponent(file.name) }, body: file });
-      if (!r.ok) throw new Error(await r.text());
-      const j = await r.json();
-      await loadProjects();
-      await select(j.project, null);
-      toast(`${file.name} importé.`);
-    } catch (err) {
-      toast(`Import impossible : ${err.message}`, 8000);
-    }
+    await importDropped(file ? [file.name] : [], () => transport.importFile(file));
   });
   window.addEventListener("resize", () => { apply(); commit(); });
 
   // --- live updates ----------------------------------------------------------------------
   function connect() {
-    const es = new EventSource("/api/events");
-    es.onopen = () => $("live").classList.add("on");
-    es.onerror = () => $("live").classList.remove("on");
-    es.addEventListener("change", async (e) => {
-      const d = JSON.parse(e.data);
+    transport.listen({
+      open: () => $("live").classList.add("on"),
+      error: () => $("live").classList.remove("on"),
+      change: onChange,
+      show: onShow,
+      imported: async (d) => {
+        await loadProjects();
+        await select(d.project, null);
+        toast(`${d.name} importé.`);
+      },
+    });
+    async function onChange(d) {
       await loadProjects();
       if (!projects.find((p) => p.id === current.project)) {
         current = { project: projects[0] ? projects[0].id : null, page: null };
@@ -572,13 +633,12 @@
       }
       // Another project changed: follow it (Claude is working there).
       return select(d.project, d.page);
-    });
-    es.addEventListener("show", async (e) => {
-      const d = JSON.parse(e.data);
+    }
+    async function onShow(d) {
       await loadProjects();
       if (d.project !== current.project || d.page !== current.page) await select(d.project, d.page, { keepCamera: !!d.bounds });
       if (d.bounds) fit(d.bounds, 64); else if (data) fit(data.bounds);
-    });
+    }
   }
 
   (async () => {

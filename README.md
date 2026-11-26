@@ -167,8 +167,8 @@ CLI: `botgma serve`, `botgma workspace [folder]`, `botgma import <file.fig>`,
 
 A Cargo workspace:
 
-- `crates/botgma-core` — the engine library (everything except the MCP server and the web viewer).
-- `crates/botgma-cli` — the `botgma` binary: CLI commands, MCP server and web viewer.
+- `crates/botgma-core` — the engine library, with the viewer page and its routes.
+- `crates/botgma-cli` — the `botgma` binary: CLI commands, MCP server and web viewer server.
 
 | File (`crates/botgma-…`) | Role |
 | --- | --- |
@@ -187,7 +187,8 @@ A Cargo workspace:
 | `core/src/fig.rs` | `.fig` reader: ZIP, kiwi schema + message decoding, mapping to the REST node format |
 | `core/src/figma.rs` | Figma import (REST or .fig): styles, variables, components, instances |
 | `cli/src/mcp.rs`, `cli/src/reference.md` | MCP stdio server and tools |
-| `cli/src/server.rs`, `cli/src/viewer.html` | Read-only web viewer: maquette picker, live updates (SSE), .fig drop import, inbox watcher |
+| `core/src/viewer.rs`, `core/src/viewer.html` | Viewer (maquette picker, pan/zoom, .fig drop import) and its routes, shared by the web viewer and the desktop app: each request gives a status, a type and bytes; live update detection; inbox import |
+| `cli/src/server.rs` | Web viewer server (axum): the core routes, live updates over SSE, inbox watcher |
 | `cli/src/main.rs` | CLI commands |
 
 Tests: `cargo test` (variables, components, history, token export, Figma import fixture in
