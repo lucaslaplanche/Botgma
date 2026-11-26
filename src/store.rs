@@ -599,7 +599,7 @@ impl Store {
         if !readme.exists() {
             let _ = fs::write(
                 &readme,
-                "# Maquettes\n\nMockups made with [botgma](https://github.com/lucaslaplanche/botgma) — one folder per maquette:\n\n- `<maquette>/maquette.json`: name, pages, variables, text styles\n- `<maquette>/pages/<page>.json`: the layers of each page\n- `<maquette>/assets/`: images used by the maquette\n- `<maquette>/exports/`: PNG / SVG / design tokens exports\n- `fonts/`: fonts used by the maquettes\n- `inbox/`: drop `.fig` files here to import them\n",
+                "# Maquettes\n\nMockups made with [Botgma](https://github.com/lucaslaplanche/Botgma) — one folder per maquette:\n\n- `<maquette>/maquette.json`: name, pages, variables, text styles\n- `<maquette>/pages/<page>.json`: the layers of each page\n- `<maquette>/assets/`: images used by the maquette\n- `<maquette>/exports/`: PNG / SVG / design tokens exports\n- `fonts/`: fonts used by the maquettes\n- `inbox/`: drop `.fig` files here to import them\n",
             );
         }
     }

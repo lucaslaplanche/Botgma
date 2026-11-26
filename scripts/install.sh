@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install botgma for Claude Code: the binary, the MCP server and the skills.
+# Install Botgma for Claude Code: the binary, the MCP server and the skills.
 #
 #   scripts/install.sh [--copy] [--workspace <folder>]
 #
@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-echo "→ building and installing the botgma binary"
+echo "→ building and installing the Botgma binary"
 cargo install --path "$repo" --locked --quiet
 bin="$HOME/.cargo/bin/botgma"
 # First run: moves ~/.maquette (pre-rename machine state) to ~/.botgma.

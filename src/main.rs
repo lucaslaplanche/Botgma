@@ -19,7 +19,7 @@ mod vars;
 use std::path::PathBuf;
 use store::Store;
 
-const HELP: &str = "botgma — lightweight local Figma-like mockup tool for AI agents (MCP)
+const HELP: &str = "Botgma — lightweight local Figma-like mockup tool for AI agents (MCP)
 
 Usage:
   botgma mcp                 MCP server on stdio (also starts the viewer if the port is free)
@@ -78,7 +78,7 @@ fn main() {
         Some("serve") => match server::bind(port()) {
             Some(listener) => {
                 eprintln!(
-                    "botgma viewer: http://localhost:{} (maquettes: {})",
+                    "Botgma viewer: http://localhost:{} (maquettes: {})",
                     port(),
                     store.workspace().display()
                 );
