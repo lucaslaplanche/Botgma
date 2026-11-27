@@ -1120,7 +1120,8 @@ pub fn shellexpand(p: &str) -> PathBuf {
     PathBuf::from(p)
 }
 
-fn fnv1a(data: &[u8]) -> u64 {
+/// FNV-1a: a fast, stable hash (asset names, viewer part fingerprints), not for security.
+pub(crate) fn fnv1a(data: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in data {
         h ^= *b as u64;

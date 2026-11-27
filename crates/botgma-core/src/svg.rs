@@ -466,6 +466,13 @@ impl<'c> Emitter<'c> {
         }
     }
 
+    /// Ids of the clips, gradients and filters this emitter defines start with `prefix`, so
+    /// several emitters' output can share one document.
+    pub fn with_prefix(mut self, prefix: String) -> Self {
+        self.prefix = prefix;
+        self
+    }
+
     fn uid(&mut self, kind: &str) -> String {
         self.counter += 1;
         format!("{}{kind}{}", self.prefix, self.counter)
@@ -1622,6 +1629,11 @@ pub fn document(
     scale: f32,
     background: Option<&str>,
 ) -> String {
+    wrap(&e.defs, &e.out, vb, scale, background)
+}
+
+/// The SVG document of `defs` and `body`, showing `vb` at `scale`, over `background`.
+pub fn wrap(defs: &str, body: &str, vb: (f32, f32, f32, f32), scale: f32, background: Option<&str>) -> String {
     let (x, y, w, h) = vb;
     let bg = background
         .map(|c| {
@@ -1643,7 +1655,7 @@ pub fn document(
         f(y),
         f(w),
         f(h),
-        e.defs,
-        e.out
+        defs,
+        body
     )
 }
