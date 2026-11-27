@@ -14,6 +14,13 @@ the Homebrew tap and in the update manifest.
   connects. Close it with ×, **File › Connect an Agent…** shows it again.
 - Install from the `.dmg`: how to get past Gatekeeper and put `botgma` on the PATH.
 
+### Changed
+
+- Views follow the order a design is built: Design system, Icons, Components, Screens.
+- **Present** opens a separate window, like Figma's presentation view: one screen at a time at
+  its format, fitted to the window or at 100%, in scenario order, with the theme switch, full
+  screen and live updates. The main view stays where it was.
+
 ### Fixed
 
 - The first mockup an agent makes opens on the page it edited instead of an empty Components

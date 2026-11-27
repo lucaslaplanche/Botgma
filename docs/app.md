@@ -22,12 +22,14 @@ agent makes opens on the page it edited.
 
 ## Views
 
+In the order a design is built:
+
 | View | Shows |
 | --- | --- |
-| **Components** | every main component, filtered by media (All, Mobile, Tablet, Desktop) |
-| **Screens** | the Mobile, Tablet or Desktop page, or **All** side by side |
 | **Design system** | variables and text styles (generated) |
 | **Icons** | the icons the maquette uses (generated) |
+| **Components** | every main component, filtered by media (All, Mobile, Tablet, Desktop) |
+| **Screens** | the Mobile, Tablet or Desktop page, or **All** side by side |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
 
@@ -68,7 +70,22 @@ the whole maquette between them. The choice is kept per maquette.
 ## Search and presentation
 
 - ⌘K searches pages, screens, sections, components and other maquettes.
-- **Present** (`P`, Screens view) shows the screens one by one: ←/→ or space, `Esc` to leave.
+- **Present** (`P`) opens the screens in their own window, like Figma's presentation view: one
+  screen at a time at its format, fitted to the window, on a dark background. It starts on the
+  device page you are on (at the selected screen), else on the first device page with screens.
+  Screens follow the scenario sections, and the bar shows "Section › Screen".
+
+  | Key | Action |
+  | --- | --- |
+  | → / space, ← | next / previous screen (`Home` / `End`: first / last) |
+  | `0` / `1` | fit / 100% |
+  | `T` | light / dark |
+  | `F` | full screen |
+  | `Esc` | leave full screen, then close the window |
+
+  The bar fades after a moment without moving the mouse; it also picks a screen, the device
+  page and the theme. The window follows the agent's edits live, and **Present** again points
+  it at what the main window shows.
 
 ## Undo
 
@@ -87,7 +104,7 @@ MCP tool `history`.
 | `T` | light / dark |
 | `N` | annotate the selection |
 | `I` | inspect the selection |
-| `P` | present the screens |
+| `P` | present the screens (new window) |
 | ⌘K | search |
 | ⌘C | copy the selection |
 | `Esc` | close menus, clear the selection |

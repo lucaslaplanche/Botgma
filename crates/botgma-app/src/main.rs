@@ -55,7 +55,8 @@ fn main() {
             remove_annotations,
             cli_command,
             check_update,
-            install_update
+            install_update,
+            open_present
         ])
         .menu(menu)
         .on_menu_event(on_menu)
@@ -280,6 +281,46 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
     };
     update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
     app.restart()
+}
+
+/// Open the presentation window on a mockup's screens (or point the open one at them): a
+/// separate window, so the main view stays where it was. Async: building a window from a
+/// synchronous command can deadlock on Windows.
+#[tauri::command]
+async fn open_present(
+    app: AppHandle,
+    project: String,
+    page: Option<String>,
+    mode: Option<String>,
+    screen: Option<String>,
+) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("present") {
+        app.emit_to(
+            "present",
+            "botgma:present",
+            json!({"project": project, "page": page, "mode": mode, "screen": screen}),
+        )
+        .map_err(|e| e.to_string())?;
+        return window.set_focus().map_err(|e| e.to_string());
+    }
+    let mut url = viewer_url().join("present").map_err(|e| e.to_string())?;
+    {
+        let mut query = url.query_pairs_mut();
+        query.append_pair("project", &project);
+        for (key, value) in [("page", page), ("mode", mode), ("screen", screen)] {
+            if let Some(value) = value {
+                query.append_pair(key, &value);
+            }
+        }
+    }
+    WebviewWindowBuilder::new(&app, "present", WebviewUrl::CustomProtocol(url))
+        .title("Botgma · Present")
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(360.0, 360.0)
+        .background_color(tauri::window::Color(30, 30, 30, 255))
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// The MCP server command an agent runs to use Botgma (for the welcome screen); any MCP client
