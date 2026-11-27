@@ -153,7 +153,9 @@ impl Schema {
     fn decode(data: &[u8]) -> Result<Schema, String> {
         let mut bb = Bb { data, pos: 0 };
         let count = bb.var_uint()? as usize;
-        let mut defs = Vec::with_capacity(count);
+        // Counts come from the file: cap the preallocation so a corrupt file fails on its data
+        // (an error) rather than on a huge allocation (an abort).
+        let mut defs = Vec::with_capacity(count.min(1 << 16));
         for _ in 0..count {
             let name = bb.string()?;
             let kind = match bb.byte()? {
@@ -163,7 +165,7 @@ impl Schema {
                 k => return Err(format!("bad kiwi definition kind {k}")),
             };
             let n = bb.var_uint()? as usize;
-            let mut fields = Vec::with_capacity(n);
+            let mut fields = Vec::with_capacity(n.min(1 << 16));
             for _ in 0..n {
                 let fname = bb.string()?;
                 let ty = bb.var_int()?;

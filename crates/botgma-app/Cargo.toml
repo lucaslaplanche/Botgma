@@ -10,6 +10,8 @@ tauri-build = { version = "2.7.6", features = [] }
 [dependencies]
 botgma-core.workspace = true
 serde_json.workspace = true
-tauri = { version = "2.12.7", features = [] }
+# Default features minus "compression": the page is served by the botgma:// protocol, there are
+# no bundled frontend assets to compress.
+tauri = { version = "2.12.7", default-features = false, features = ["wry", "common-controls-v6", "dynamic-acl", "x11", "dbus"] }
 tauri-plugin-dialog = "2.8.4"
 tauri-plugin-updater = "2.14.1"

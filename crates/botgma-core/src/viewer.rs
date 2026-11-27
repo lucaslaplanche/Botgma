@@ -80,6 +80,24 @@ impl Response {
     }
 }
 
+/// An app page with a Content Security Policy. Maquette SVG markup goes into the page as is (it
+/// can come from an agent or from someone else's git repository): nothing is loaded from the
+/// network, and only the page's own script runs (by nonce), not event handlers or scripts in the
+/// markup. `ipc:` and `http://ipc.localhost` carry Tauri's commands and events.
+fn app_page(html: &str) -> Response {
+    use std::hash::{BuildHasher, RandomState};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let nonce = format!("{:016x}", RandomState::new().hash_one(COUNT.fetch_add(1, Ordering::Relaxed)));
+    let csp = format!(
+        "default-src 'self'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; \
+         img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; \
+         object-src 'none'; base-uri 'none'; form-action 'none'"
+    );
+    let body = html.replacen("<script>", &format!("<script nonce=\"{nonce}\">"), 1);
+    Response::new(200, "text/html; charset=utf-8", body).header("content-security-policy", csp)
+}
+
 /// Answers a viewer request. Blocking (renders, reads files): call it off the async runtime.
 pub fn handle(store: &Store, req: &Request) -> Response {
     let segments: Vec<String> = req
@@ -95,8 +113,8 @@ pub fn handle(store: &Store, req: &Request) -> Response {
         return Response::empty(405);
     }
     match segments.as_slice() {
-        [""] => Response::new(200, "text/html; charset=utf-8", VIEWER_HTML),
-        ["present"] => Response::new(200, "text/html; charset=utf-8", PRESENT_HTML),
+        [""] => app_page(VIEWER_HTML),
+        ["present"] => app_page(PRESENT_HTML),
         ["api", "projects"] => projects(store),
         ["api", "page"] => match q("project") {
             Some(project) => page(store, &project, q("page").as_deref(), q("mode").as_deref()),
@@ -791,6 +809,16 @@ mod tests {
             (200, "text/html; charset=utf-8")
         );
         assert!(std::str::from_utf8(&present.body).unwrap().contains("id=\"screens\""));
+        // Only the page's script runs: its nonce is in the policy, and nothing else is allowed.
+        for page in [&home, &present] {
+            let csp = &page.headers.iter().find(|(n, _)| *n == "content-security-policy").unwrap().1;
+            let html = std::str::from_utf8(&page.body).unwrap();
+            let nonce = csp.split("'nonce-").nth(1).unwrap().split('\'').next().unwrap();
+            assert!(html.contains(&format!("<script nonce=\"{nonce}\">")));
+            let script_src = csp.split(';').find(|d| d.trim().starts_with("script-src")).unwrap();
+            assert_eq!(script_src.trim(), format!("script-src 'nonce-{nonce}'"));
+            assert!(csp.contains("img-src 'self' data: blob:;"));
+        }
         let list = get("/api/projects", "");
         assert_eq!(list.status, 200);
         let v: Value = serde_json::from_slice(&list.body).unwrap();

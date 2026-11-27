@@ -453,6 +453,8 @@ pub(super) fn report(
     }
     // Rendering the pages surfaces warnings (unknown icons, bad colors, missing fonts...).
     let mut pages: Vec<usize> = ids.iter().filter_map(|id| p.page_of(id)).collect();
+    // Each page once, even when the ids alternate between pages.
+    pages.sort_unstable();
     pages.dedup();
     for idx in pages {
         warnings.extend(render::page(store, p, idx, Mode::Web, 0.0, false).warnings);
