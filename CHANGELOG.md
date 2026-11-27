@@ -9,6 +9,9 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
+- `botgma mcp --code-mode`: two MCP tools, `search` and `execute`, that run the agent's
+  JavaScript in a sandbox against Botgma's tools. A whole screen takes one round trip, and the
+  tools and instructions take about 2.5 kB instead of 30 kB. `botgma` is about 1 MB larger.
 - First launch: the welcome shows the mockups folder and "✓ Connected" once an agent has used
   Botgma; it also shows on a new Mac whose mockups folder already has mockups, until an agent
   connects. Close it with ×, **File › Connect an Agent…** shows it again.

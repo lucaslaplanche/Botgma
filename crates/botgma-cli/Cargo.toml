@@ -12,3 +12,6 @@ path = "src/main.rs"
 botgma-core.workspace = true
 base64.workspace = true
 serde_json.workspace = true
+# `botgma mcp --code-mode`: QuickJS runs the agent's code, without its std/os modules (no file
+# system or network). About 1 MB in the release binary, against about 7 MB for boa.
+rquickjs = "0.14.0"

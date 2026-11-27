@@ -23,6 +23,34 @@ Then ask the agent to install the Botgma skills (`skills` action=install copies 
 The full prop reference is sent as the server instructions (and by the `reference` tool):
 [`crates/botgma-cli/src/reference.md`](../crates/botgma-cli/src/reference.md).
 
+## Code mode
+
+`botgma mcp --code-mode` offers two tools instead of one per operation, after Cloudflare's
+[Code Mode](https://blog.cloudflare.com/code-mode-mcp/). Both take `code`, a JavaScript async
+arrow function:
+
+- `search` gets `api` (every tool: name, description, input schema) and `reference` (the prop
+  reference), and returns what the agent needs from them.
+- `execute` gets `botgma`, one method per tool: `await botgma.add({page: "Mobile", nodes: […]})`
+  returns the tool's text and throws on error. Images (`render`, `render:true`) are attached
+  after the text and read `[image N]` in it; `console.log` output is returned too.
+
+```json
+{ "mcpServers": { "botgma": { "command": "botgma", "args": ["mcp", "--code-mode"] } } }
+```
+
+Claude Code: `claude mcp add --scope user botgma -- botgma mcp --code-mode`.
+
+Prefer it when the agent's context is tight or a task chains many calls (build a screen, read
+its tree and render it in one round trip): tools and instructions take about 2.5 kB instead of
+30 kB. Plain `botgma mcp` stays the default: each call shows on its own, and agents that write
+little code do better with it.
+
+The code runs in QuickJS without its std/os modules: no file system, network, environment or
+timers, a fresh runtime per call, 10 s of JavaScript (time inside the tools not counted),
+64 MB and 100 kB of returned text. The tools it calls act as in plain mode (`export` still
+writes its file).
+
 ## Everything the app does, the agent can do
 
 | In the app | MCP tool |

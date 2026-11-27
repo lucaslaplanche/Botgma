@@ -1,6 +1,8 @@
 //! MCP server over stdio (newline-delimited JSON-RPC 2.0): the protocol and the tool dispatch.
-//! `schema` describes the tools to the agent, `tools` implements them.
+//! `schema` describes the tools to the agent, `tools` implements them; `code_mode` exposes them
+//! to JavaScript instead (`botgma mcp --code-mode`).
 
+mod code_mode;
 mod schema;
 mod tools;
 
@@ -24,7 +26,7 @@ enum Content {
 
 type ToolResult = Result<Vec<Content>, String>;
 
-pub fn run(store: Store) {
+pub fn run(store: Store, code_mode: bool) {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
     for line in stdin.lock().lines() {
@@ -41,14 +43,14 @@ pub fn run(store: Store) {
             let _ = stdout.flush();
             continue;
         };
-        if let Some(resp) = handle(&store, &msg) {
+        if let Some(resp) = handle(&store, &msg, code_mode) {
             let _ = writeln!(stdout, "{resp}");
             let _ = stdout.flush();
         }
     }
 }
 
-fn handle(store: &Store, msg: &Value) -> Option<Value> {
+fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
     let id = msg.get("id").cloned();
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
     let params = msg.get("params").cloned().unwrap_or(json!({}));
@@ -69,22 +71,32 @@ fn handle(store: &Store, msg: &Value) -> Option<Value> {
                 "protocolVersion": version,
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "botgma", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": format!("The user watches the Botgma desktop app.\n\n{REFERENCE}"),
+                "instructions": if code_mode {
+                    code_mode::INSTRUCTIONS.to_string()
+                } else {
+                    format!("The user watches the Botgma desktop app.\n\n{REFERENCE}")
+                },
             })
         }
         "ping" => json!({}),
+        "tools/list" if code_mode => json!({"tools": code_mode::tools()}),
         "tools/list" => json!({"tools": schema::tools()}),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             let args = args.as_object().cloned().unwrap_or_default();
-            store.set_state(
-                "agent",
-                json!({"name": AGENT.get().map(String::as_str).unwrap_or("Agent"), "tool": name, "t": now_ms()}),
-            );
-            let res =
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| call(store, name, &args)))
-                    .unwrap_or_else(|_| Err("internal error (panic) — please report".into()));
+            let res = if code_mode {
+                set_agent(store, name);
+                catch_panic(|| match name {
+                    "search" => code_mode::search(&args),
+                    "execute" => code_mode::execute(store, &args),
+                    other => Err(format!(
+                        "unknown tool '{other}' (code mode: search, execute)"
+                    )),
+                })
+            } else {
+                run_tool(store, name, &args)
+            };
             match res {
                 Ok(contents) => {
                     json!({"content": contents.into_iter().map(content_json).collect::<Vec<_>>()})
@@ -103,6 +115,25 @@ fn handle(store: &Store, msg: &Value) -> Option<Value> {
         }
     };
     Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
+}
+
+/// Runs one tool for the agent; the app shows it as working.
+fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult {
+    set_agent(store, name);
+    catch_panic(|| call(store, name, args))
+}
+
+fn set_agent(store: &Store, tool: &str) {
+    store.set_state(
+        "agent",
+        json!({"name": AGENT.get().map(String::as_str).unwrap_or("Agent"), "tool": tool, "t": now_ms()}),
+    );
+}
+
+/// A bug in a tool fails that call instead of killing the server.
+fn catch_panic(f: impl FnOnce() -> ToolResult) -> ToolResult {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+        .unwrap_or_else(|_| Err("internal error (panic) — please report".into()))
 }
 
 /// Name of the agent using this server, from the MCP client name.
@@ -345,7 +376,7 @@ mod tests {
     /// Calls a tool like an agent does; returns its text and whether it failed.
     fn tool(store: &Store, name: &str, args: Value) -> (String, bool) {
         let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}});
-        let res = handle(store, &msg).unwrap();
+        let res = handle(store, &msg, false).unwrap();
         let text = res["result"]["content"]
             .as_array()
             .unwrap()
@@ -367,7 +398,7 @@ mod tests {
     #[test]
     fn every_tool_is_described_and_handled() {
         let (dir, store) = store("tools");
-        let list = handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
+        let list = handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), false).unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         // What the app can do, the agent can do too.
