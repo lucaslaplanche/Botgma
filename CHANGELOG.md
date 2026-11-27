@@ -9,12 +9,12 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
-- Settings, next to the logo: compact buttons, thin borders, and a view with no buttons but
-  the settings one.
+- The logo's menu: compact buttons, thin and lighter borders (the default), and a view with no
+  buttons but the logo.
 
 - Botgma is always up to date: every change merged into it publishes a new version. The app
   looks for one at launch and every hour; a dot on the logo (and a badge on the app icon) shows
-  an update is ready, and a click on the logo installs it and restarts Botgma.
+  an update is ready, and the logo's menu installs it and restarts Botgma.
 - Annotate the layers inside an element: in annotate mode the outline follows the deepest layer
   under the pointer (a button in a card, a text, a layer of a component instance) and shows its
   name; hold ⌥ for the layer holding it. The `annotations` MCP tool tells the agent which

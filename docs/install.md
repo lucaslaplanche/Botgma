@@ -54,7 +54,8 @@ Each release in the tap also has a `.deb` and an `.AppImage`
 Every merge into `main` publishes a new version ([Release a version](#release-a-version)). The
 app checks for one a few seconds after launch, then every hour, and from **Botgma › Check for
 Updates…**. When one is ready, a dot shows on the logo at the top left (and a badge on the app
-icon); a click on the logo downloads it, checks its signature, installs it and restarts the app.
+icon); the logo's menu then offers to install it: the app downloads it, checks its signature,
+installs it and restarts.
 
 How it works (Tauri updater):
 

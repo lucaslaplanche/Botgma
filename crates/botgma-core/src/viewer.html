@@ -28,6 +28,8 @@
     --blue: #bfdbfe;
     --pink: #fbcfe8;
     --handle: #feef84;
+    /* Thin borders (the default) are lighter too. */
+    --line-soft: rgba(24, 22, 17, 0.38);
     --edge-w: 1.5px;
     --round: 14px;
     --bar-h: 40px;
@@ -47,14 +49,15 @@
       --ink: #f4f1ea;
       --muted: #b3ad9f;
       --line: #f4f1ea;
+      --line-soft: rgba(244, 241, 234, 0.32);
       --subtle: #2a2722;
       --focus: #60a5fa;
       --ok: #4ade80;
       --bad: #f87171;
     }
   }
-  /* Settings (the sliders button next to the logo): thinner borders, smaller buttons. */
-  body.thin { --edge-w: 1px; }
+  /* Settings (the logo's menu): thin, lighter borders (default), smaller buttons. */
+  body.thin { --edge-w: 1px; --line: var(--line-soft); }
   body.compact { --bar-h: 32px; --pad: 9px; --round: 11px; font-size: 11px; }
   body[data-view="moodboard"] { --view: var(--orange); }
   body[data-view="design-system"] { --view: var(--lavender); }
@@ -155,11 +158,11 @@
   #top { top: 12px; left: 12px; max-width: calc(100vw - 140px); }
   body.app #top { left: 96px; max-width: calc(100vw - 220px); }
   #nav { min-width: 0; }
-  #brand { width: calc(var(--bar-h) + 4px); padding: 0; }
-  #brand svg { height: calc(var(--bar-h) * 0.58); width: auto; display: block; }
+  /* The logo opens the settings (and the update, when there is one). */
   #settings { position: relative; display: flex; }
-  #settings-btn { width: var(--bar-h); padding: 0; }
-  #settings-btn svg { width: 16px; height: 16px; display: block; }
+  #settings-btn { width: calc(var(--bar-h) + 4px); padding: 0; }
+  #settings-btn svg { height: calc(var(--bar-h) * 0.58); width: auto; display: block; }
+  #update-item { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
   #settings-menu { top: calc(100% + 10px); left: calc(-1 * var(--edge-w)); min-width: 280px; }
   #settings-menu [role="menuitemcheckbox"] { align-items: center; }
   #settings-menu [role="menuitemcheckbox"]::after {
@@ -167,11 +170,11 @@
     font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
   }
   #settings-menu [aria-checked="true"]::after { content: "✓"; background: var(--lime); }
-  /* No buttons but the settings one ("Hide the buttons"): the mockup alone. */
+  /* "Hide the buttons": the mockup alone, with only the logo to bring them back. */
   body.bare #nav > :not(#settings), body.bare #actions, body.bare #corner, body.bare #activity-wrap, body.bare #media-nav { display: none; }
   body.bare #settings { border-left: 0; }
   body.bare #settings-btn { border-radius: var(--inner); }
-  /* An update waits: a handle node on the logo's corner (a click on the logo installs it). */
+  /* An update waits: a handle node on the logo's corner (the logo's menu installs it). */
   #update-dot { position: absolute; left: calc(var(--bar-h) - 6px); top: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--handle); border: 1.5px solid #181611; pointer-events: none; }
   #update-dot[hidden] { display: none; }
   #picker-btn { font-weight: 700; max-width: 26vw; }
@@ -373,7 +376,8 @@
 <div id="bar" data-tauri-drag-region></div>
 <div id="top" class="float">
   <nav id="nav" class="chip" aria-label="Mockup">
-  <button id="brand" aria-label="Botgma: check for updates" title="Check for updates">
+  <div id="settings">
+    <button id="settings-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" aria-label="Botgma: settings" title="Settings">
     <svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false">
       <g stroke="#181611" stroke-width="5" stroke-linejoin="round">
         <path fill="#FFB86A" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
@@ -391,15 +395,12 @@
         <rect x="75.6" y="67" width="10" height="10" fill="#fff"/>
       </g>
     </svg>
-  </button>
-  <div id="settings">
-    <button id="settings-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" aria-label="Settings" title="Settings: button size, borders, hide the buttons">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>
     </button>
     <div id="settings-menu" class="menu" role="menu" aria-label="Settings">
+      <button role="menuitem" id="update-item" hidden></button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
-      <button role="menuitemcheckbox" aria-checked="false" data-setting="thin">Thin borders</button>
-      <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons (this one stays)</button>
+      <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
+      <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
     </div>
   </div>
   <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
@@ -1321,10 +1322,13 @@
     if (!e.target.closest("#ctx")) openCtx(false);
   });
 
-  // --- settings: compact buttons, thin borders, no buttons but this one (kept per viewer) ----
+  // --- settings (the logo's menu): compact buttons, thin borders (default), no buttons ------
+  // Kept per viewer; a setting never changed keeps its default (aria-checked in the markup).
+  const SETTING_DEFAULTS = Object.fromEntries([...$("settings-menu").querySelectorAll("[data-setting]")].map((b) => [b.dataset.setting, b.getAttribute("aria-checked") === "true"]));
   function applySettings() {
     for (const b of $("settings-menu").querySelectorAll("[data-setting]")) {
-      const on = store.get(`ui:${b.dataset.setting}`) === true;
+      const saved = store.get(`ui:${b.dataset.setting}`);
+      const on = typeof saved === "boolean" ? saved : SETTING_DEFAULTS[b.dataset.setting];
       document.body.classList.toggle(b.dataset.setting, on);
       b.setAttribute("aria-checked", String(on));
     }
@@ -1806,20 +1810,20 @@
 
   // --- updates ---------------------------------------------------------------------------------
   // A new version is published on every merge: the app looks for one at launch and every hour.
-  // When there is one, a dot shows on the logo (and a badge on the app icon); a click on the
-  // logo installs it and restarts Botgma. Without one, the click checks again.
+  // When there is one, a dot shows on the logo (and a badge on the app icon), and the logo's
+  // menu starts with a line that installs it and restarts Botgma.
   let update = null, installing = false;
   function showUpdate(u) {
     update = u && u.version ? u : null;
     $("update-dot").hidden = !update;
-    const label = update ? `Botgma ${update.version} is available: install it and restart` : "Botgma: check for updates";
-    $("brand").setAttribute("aria-label", label);
-    $("brand").title = update ? label : "Check for updates";
+    $("update-item").hidden = !update;
+    $("update-item").textContent = update ? `Install Botgma ${update.version} and restart` : "";
+    $("settings-btn").setAttribute("aria-label", update ? `Botgma: settings, version ${update.version} available` : "Botgma: settings");
   }
   async function checkUpdate(manual) {
     try {
       showUpdate(await app.core.invoke("check_update"));
-      if (manual) toast(update ? `Botgma ${update.version} is available: click the logo to install it.` : "Botgma is up to date.", 5000);
+      if (manual) toast(update ? `Botgma ${update.version} is available: install it from the logo's menu.` : "Botgma is up to date.", 5000);
     } catch (err) {
       if (manual) toast(`Update check failed: ${err.message || err}`, 8000);
     }
@@ -1831,7 +1835,7 @@
     try { await app.core.invoke("install_update"); } catch (err) { toast(`Update failed: ${err.message || err}`, 8000); }
     installing = false;
   }
-  $("brand").onclick = () => (update ? installUpdate() : checkUpdate(true));
+  $("update-item").onclick = () => { openMenu("settings", false); installUpdate(); };
   setTimeout(() => checkUpdate(false), 5000);
   setInterval(() => checkUpdate(false), 60 * 60 * 1000);
 
