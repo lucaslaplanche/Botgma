@@ -3,6 +3,7 @@
 # public Homebrew tap lucaslaplanche/homebrew-tap: a release botgma-v0.2.0 with the installers
 # and the signed update archives, then Casks/botgma.rb and botgma/latest.json on its main branch
 # (brew install --cask lucaslaplanche/tap/botgma; the app reads latest.json for updates).
+# Versioning rules, bump and tag: docs/versioning.md.
 # No Apple Developer account: the macOS app is signed ad hoc only (the cask removes the
 # quarantine flag so Gatekeeper does not block it).
 # Secrets: TAURI_SIGNING_PRIVATE_KEY (the key made by `cargo tauri signer generate`; its public
@@ -116,14 +117,20 @@ jobs:
     env:
       TAP: lucaslaplanche/homebrew-tap
     steps:
+      # Full history: the tag must point to a commit of main.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
-      - name: The tag matches the app version
+      # Versioning rules (docs/versioning.md): the tag is v<Cargo.toml version>, on main, and
+      # the version has its CHANGELOG section, which becomes the release notes.
+      - name: The tag follows the versioning rules
         id: version
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          grep -qx "version = \"$version\"" Cargo.toml || { echo "::error::$GITHUB_REF_NAME is not the version in Cargo.toml"; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          python3 scripts/version.py check --tag "$GITHUB_REF_NAME"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main: tag main after the merge"; exit 1; }
+          python3 scripts/version.py notes > notes.md
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v8
         with:
@@ -137,7 +144,7 @@ jobs:
           find artifacts -type f -exec cp {} dist/ \;
           base="https://github.com/$TAP/releases/download"
           python3 scripts/homebrew-cask.py dist "$VERSION" "$base" > botgma.rb
-          python3 scripts/updater-manifest.py dist "$VERSION" "$base/botgma-v$VERSION" > latest.json
+          python3 scripts/updater-manifest.py dist "$VERSION" "$base/botgma-v$VERSION" notes.md > latest.json
 
       - name: Release in the tap
         uses: softprops/action-gh-release@v3
@@ -147,6 +154,7 @@ jobs:
           tag_name: botgma-v${{ steps.version.outputs.version }}
           target_commitish: main
           name: Botgma ${{ steps.version.outputs.version }}
+          body_path: notes.md
           files: dist/*
           fail_on_unmatched_files: true
 

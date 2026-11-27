@@ -14,6 +14,7 @@ Usage:
   botgma figma-token         Save a Figma personal access token (read from stdin)
   botgma import-figma <url> [--name <project name>] [--page <page name>]... [--refresh] [--detach] [--from-file <figma.json>]
   botgma tokens <project> [--format tailwind|tailwind-v3|css|json]
+  botgma --version
 
 Environment:
   BOTGMA_WORKSPACE  maquettes folder (default: the one set with `botgma workspace`, else ~/Maquettes)
@@ -21,6 +22,10 @@ Environment:
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
+        println!("botgma {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let store = Store::open(data_dir());
     text::init(&store.font_dirs());
     match args.first().map(String::as_str) {

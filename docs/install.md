@@ -49,12 +49,16 @@ How it works (Tauri updater):
 
 ## Release a version
 
-1. Bump `version` in the root `Cargo.toml` (`[workspace.package]`); the app uses it.
-2. Merge to `main`, then tag: `git tag v0.2.0 && git push origin v0.2.0`.
-3. The workflow (`.github/workflows/desktop-app.yml`) tests, builds every platform, then in
-   the tap: creates the release `botgma-v0.2.0` with the installers and update archives, and
-   pushes `Casks/botgma.rb` (made by `scripts/homebrew-cask.py`) and `botgma/latest.json`.
-   Installed apps offer the update; `brew upgrade --cask botgma` gets it too.
+The version rules, the bump and the tag are in [Versioning](versioning.md). In short:
+
+1. `mise run version -- bump minor` in a pull request, then merge it.
+2. Tag the merged `main`: `git tag -a v0.2.0 origin/main -m "Botgma 0.2.0" && git push origin v0.2.0`.
+3. The workflow (`.github/workflows/desktop-app.yml`) checks the tag (`v` + the `Cargo.toml`
+   version, on `main`, with its CHANGELOG section), tests, builds every platform, then in the
+   tap: creates the release `botgma-v0.2.0` with the installers, the update archives and the
+   CHANGELOG section as notes, and pushes `Casks/botgma.rb` (made by `scripts/homebrew-cask.py`)
+   and `botgma/latest.json`. Installed apps offer the update; `brew upgrade --cask botgma` gets
+   it too.
 
 Secrets of this repository (once):
 

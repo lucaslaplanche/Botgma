@@ -34,6 +34,7 @@ and releases: [docs/install.md](docs/install.md).
 - [Using the app](docs/app.md): views, selection, annotations, export, theme, shortcuts
 - [Botgma for agents](docs/agents.md): MCP setup, tools, what the agent can do
 - [Install, update, release](docs/install.md)
+- [Versioning](docs/versioning.md): SemVer, changelog, tags · [Changelog](CHANGELOG.md)
 - [Development](docs/development.md): crates, tests, how the app stays live
 - [MCP reference](crates/botgma-cli/src/reference.md): node types and props
 - Skills: [`skills/`](skills) (`botgma`, `botgma-design-system`, `botgma-figma`,

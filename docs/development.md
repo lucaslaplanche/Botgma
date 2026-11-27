@@ -16,6 +16,8 @@ mise install                     # bun (viewer check, prebuilt Tauri CLI)
 cargo run -p botgma-app          # the app (debug)
 mise run test                    # Rust tests (engine, viewer routes, live events, MCP tools)
                                  # + viewer.html check: script parses, ids and app commands exist
+                                 # + versioning rules (docs/versioning.md)
+mise run version                 # current version (`-- bump minor` for a release)
 mise run app -- --out /Applications   # Botgma.app for this Mac
 mise run install                 # botgma CLI, MCP server in Claude Code, skills
 mise tasks ls                    # every task
