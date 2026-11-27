@@ -18,7 +18,6 @@ JSON files you can version with git.
   fonts and inspiration images (drop images on it, or let the agent add them).
 - **Browse a maquette** by view: **Moodboard**, **Design system**, **Icons**, **Components**, **Screens**
   (Mobile, Tablet, Desktop, or **All**); ⌘K search, light / dark switch.
-- **Present** the screens one by one in their own window, at their format, like Figma.
 - **Inspect, export or copy** the selection as PNG, vector PDF or SVG.
 - **Export design tokens** to Tailwind v4 / v3, CSS variables or W3C JSON.
 - **Import Figma**: drop a `.fig` file (Figma › Save local copy) or give a Figma URL.

@@ -36,8 +36,9 @@ In the order a design is built:
 
 The view you are on refreshes when the agent edits it, without moving your camera.
 
-The content always stays in view: zoomed out, all of it stays on screen (you cannot zoom out
-past "everything fits"); zoomed in, you cannot pan past its edges.
+The view never gets lost in empty space: its center always stays on the content, so any element
+(even one at an edge) can be brought to the center when zoomed in, and you cannot zoom out past
+"everything fits".
 
 ## Selecting and sharing with the agent
 
@@ -50,16 +51,18 @@ past "everything fits"); zoomed in, you cannot pan past its edges.
 
 An annotation is a note pinned on the maquette for the agent ("more spacing here").
 
-- Click **Annotate** (or press `N`), then click a layer (outlined under the pointer) or an empty
-  spot; type the note, then **Add** (⌘↩). `Esc` leaves annotate mode. Right click › **Add
-  annotation…** works too.
+- **Annotate** (or `N`) opens the list of every annotation of the maquette (its count shows on
+  the button), page by page, with **Show** (goes to it), **Edit** and **Delete**, and turns on
+  annotate mode: click a layer, or an empty spot, then type the note and **Add** (⌘↩).
+- The layer outlined under the pointer is the deepest one, with its name: a button inside a
+  card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
+- `Esc`, × or **Annotate** again leaves annotate mode. Right click › **Add annotation…** works
+  too.
 - Numbered pins show the notes. Click a pin to read, **Edit** or **Delete** it.
-- **Notes** (`A`) lists every annotation of the maquette, page by page, with **Show** (goes to
-  it), **Edit** and **Delete**.
 - The agent lists them with the MCP tool `annotations` and removes each one once it has made
   the change, so the pins disappear as the work gets done.
-- Notes live in `<maquette>/annotations.json`. They are not available in **Screens › All**
-  (a composite view): add them on the device page.
+- Notes live in `<maquette>/annotations.json`. **Screens › All** (a composite view) lists them
+  but adds none: add them on the device page.
 
 ## Agent activity
 
@@ -68,35 +71,27 @@ the activity panel: what the agent edited or suggested, with a link to go there.
 
 ## Export and copy
 
-**Export** saves the selection as PNG, vector PDF or SVG where you choose; **Copy** (⌘C) puts
-it on the clipboard. Exports use the theme shown.
+**Export** saves the selection as PNG, vector PDF or SVG, or the variables as JSON, Tailwind or
+CSS: Botgma first asks for the folder (it opens on the last one used) and writes nothing before
+you choose it; a file of the same name is never replaced (" (2)" is added). **Copy** (⌘C) puts
+the selection on the clipboard. Exports use the theme shown.
 
 ## Theme
 
-When the maquette has light and dark variable modes, the theme button (zoom bar, `T`) switches
-the whole maquette between them. The choice is kept per maquette.
+When the maquette has light and dark variable modes, the theme button (its own button left of
+the zoom, `T`) switches the whole maquette between them; without a dark mode it does not show.
+The choice is kept per maquette.
 
-## Search and presentation
+## Updates
 
-- ⌘K searches pages, screens, sections, components and other maquettes.
-- **Present** (`P`) opens the screens in their own window, like Figma's presentation view: one
-  screen at a time at its format, fitted to the window, on a dark background. It starts on the
-  device page you are on (at the selected screen), else on the first device page with screens.
-  Screens follow the scenario sections, and the bar shows "Section › Screen".
+Every change merged into Botgma publishes a new version. The app looks for one at launch and
+every hour: when there is one, a dot shows at the top right of the logo (and a badge on the app
+icon in the Dock). Click the logo to install it; Botgma restarts on the new version. Without an
+update, a click on the logo checks again.
 
-  | Key | Action |
-  | --- | --- |
-  | → / space, ← | next / previous screen (`Home` / `End`: first / last) |
-  | `0` / `1` | fit / 100% |
-  | `T` | light / dark |
-  | `F` | full screen |
-  | `Esc` | leave full screen, then close the window |
+## Search
 
-  The bar fades after a moment without moving the mouse; it also picks a screen, the device
-  page (staying on the same screen when it exists there under the same name) and the theme.
-  Layers with a `link` are clickable, like a Figma prototype: a click opens the target
-  screen. The window follows the agent's edits live, and **Present** again points
-  it at what the main window shows.
+⌘K searches pages, screens, sections, components and other maquettes.
 
 ## Undo
 
@@ -113,10 +108,8 @@ MCP tool `history`.
 | `M` | Mockups |
 | `G` | layout grids (when the page has some: the `#` button shows then) |
 | `T` | light / dark |
-| `N` | annotate mode (then click a layer or a spot) |
-| `A` | every annotation |
+| `N` | annotate: every annotation, and a click annotates a layer or a spot |
 | `I` | inspect the selection: its id, size and props (Copy JSON) |
-| `P` | present the screens (new window) |
 | ⌘K | search |
 | ⌘C | copy the selection |
 | `Esc` | close menus, clear the selection |

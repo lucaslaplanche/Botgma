@@ -10,28 +10,42 @@
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Medium.woff2") format("woff2"); font-weight: 500; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
-  /* Colors checked for WCAG 2.2 AA contrast (4.5:1 for text) on their backgrounds. */
+  /* Neumorphism: the interface is one soft surface; controls are raised from it (light from the
+     top left) and pressed into it when active. Text colors checked for WCAG 2.2 AA (4.5:1) on
+     --surface; the focus ring stays visible on every control. */
   :root {
-    --chip-bg: rgba(255, 255, 255, 0.94);
-    --chip-fg: #1f2328;
-    --chip-muted: #4b5563;
-    --chip-border: rgba(0, 0, 0, 0.1);
-    --hover: rgba(127, 127, 127, 0.14);
+    --surface: #e8ecf2;
+    --fg: #1d2430;
+    --muted: #485263;
+    --shade: rgba(150, 162, 186, 0.6);
+    --light: rgba(255, 255, 255, 0.95);
+    --edge: rgba(255, 255, 255, 0.55);
+    --raised: 6px 6px 14px var(--shade), -6px -6px 14px var(--light);
+    --raised-sm: 3px 3px 7px var(--shade), -3px -3px 7px var(--light);
+    --floating: 12px 12px 30px var(--shade), -8px -8px 24px var(--light);
+    --pressed: inset 3px 3px 6px var(--shade), inset -3px -3px 6px var(--light);
     --label: #4b5563;
     --label-strong: #1f2937;
     --focus: #2563eb;
     --accent: #6d28d9;
+    --brand: #6d28d9;
+    --on-brand: #ffffff;
     --select: #0b6bcb;
     --ok: #15803d;
     --bad: #b91c1c;
+    --note: #f59e0b;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --chip-bg: rgba(32, 33, 36, 0.94);
-      --chip-fg: #f3f4f6;
-      --chip-muted: #c4c4cc;
-      --chip-border: rgba(255, 255, 255, 0.14);
+      --surface: #2a2f37;
+      --fg: #eef1f5;
+      --muted: #b9c0cc;
+      --shade: rgba(0, 0, 0, 0.5);
+      --light: rgba(255, 255, 255, 0.07);
+      --edge: rgba(255, 255, 255, 0.05);
       --focus: #60a5fa;
+      --brand: #a78bfa;
+      --on-brand: #1d1530;
       --ok: #4ade80;
       --bad: #f87171;
     }
@@ -39,11 +53,11 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
   body {
-    background: #e8e9ea;
+    background: var(--surface);
     font: 12px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-ligatures: contextual common-ligatures;
     font-feature-settings: "calt" 1, "liga" 1;
-    color: var(--chip-fg);
+    color: var(--fg);
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
@@ -74,221 +88,220 @@
   .label.section { font-weight: 600; color: var(--label-strong); padding-bottom: 24px; }
   .label.set { font-weight: 600; color: var(--accent); padding-bottom: 6px; }
   .label.variant { font-size: 10px; color: var(--accent); }
+  .label.media { font-weight: 700; font-size: 12px; color: var(--label-strong); padding-bottom: 46px; }
   .label.small, .label.hidden { display: none; }
 
-  /* In the desktop app the top strip is the window's title bar (drag to move). */
-  #bar { position: fixed; top: 0; left: 0; right: 0; height: 54px; display: none; z-index: 4; }
-  body.app #bar { display: block; }
-  #top { position: fixed; top: 10px; left: 12px; display: flex; align-items: center; gap: 8px; z-index: 5; max-width: calc(100vw - 140px); }
-  body.app #top { left: 96px; max-width: calc(100vw - 220px); }
-  /* The logo's B, as tall as the content of a chip and spaced like the chips. */
-  #brand { display: flex; align-items: center; justify-content: center; height: 34px; flex: none; }
-  #brand svg { height: 24px; width: auto; display: block; }
-  #nav { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .chip {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    background: var(--chip-bg);
-    border: 1px solid var(--chip-border);
-    border-radius: 10px;
-    padding: 4px 6px;
-    min-height: 34px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+  /* Surfaces: the bars, menus, panels and dialogs. */
+  .chip, .menu, .dialog, #picker, #toast {
+    background: var(--surface);
+    color: var(--fg);
+    border: 1px solid var(--edge);
   }
+  .chip { display: flex; align-items: center; gap: 4px; border-radius: 16px; padding: 5px; min-height: 40px; box-shadow: var(--raised); }
   .chip[hidden] { display: none; }
+  .menu, .dialog, #picker { box-shadow: var(--floating); }
   .float { position: fixed; z-index: 5; }
+
+  /* In the desktop app the top strip is the window's title bar (drag to move). */
+  #bar { position: fixed; top: 0; left: 0; right: 0; height: 58px; display: none; z-index: 4; }
+  body.app #bar { display: block; }
+  #top { position: fixed; top: 10px; left: 12px; display: flex; align-items: center; gap: 10px; z-index: 5; max-width: calc(100vw - 140px); }
+  body.app #top { left: 96px; max-width: calc(100vw - 220px); }
+  /* The logo's B in a raised disc; a dot at its top right when an update is ready. */
+  #brand { position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border-radius: 14px; padding: 0; background: var(--surface); border: 1px solid var(--edge); box-shadow: var(--raised); }
+  #brand svg { height: 22px; width: auto; display: block; }
+  #update-dot {
+    position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+    background: var(--bad); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; border: 2px solid var(--surface);
+    box-sizing: content-box;
+  }
+  #update-dot[hidden] { display: none; }
+  #nav { display: flex; align-items: center; gap: 10px; min-width: 0; }
   #actions { top: 10px; right: 12px; }
-  #zoom { bottom: 12px; right: 12px; }
+  /* Bottom right: the theme switch, then the zoom. */
+  #corner { bottom: 12px; right: 12px; display: flex; align-items: center; gap: 10px; }
+
   select, button {
     font: inherit;
     color: inherit;
     background: transparent;
     border: 0;
-    border-radius: 6px;
-    padding: 5px 8px;
-    min-height: 24px;
-    min-width: 24px;
+    border-radius: 11px;
+    padding: 6px 10px;
+    min-height: 28px;
+    min-width: 28px;
     cursor: pointer;
+    transition: box-shadow 0.15s ease, color 0.15s ease;
   }
-  select:hover, button:hover { background: var(--hover); }
-  /* No focus ring: the focused control gets the same discreet background as on hover. */
+  @media (prefers-reduced-motion: reduce) { select, button { transition: none; } }
+  select:hover, button:hover { box-shadow: var(--raised-sm); }
+  button:active, button[aria-pressed="true"], button[aria-expanded="true"] { box-shadow: var(--pressed); }
+  button:disabled { cursor: default; opacity: 0.45; box-shadow: none; }
+  /* Raised controls (the activity button, the logo) stay raised under the pointer. */
+  button.chip:not([aria-expanded="true"]):hover, #brand:hover { box-shadow: var(--raised); }
+  #brand:active { box-shadow: var(--pressed); }
   select, button, .card, #stage { outline: none; }
-  select:focus-visible, button:focus-visible { background: var(--hover); }
-  .card:focus-visible { background: rgba(127, 127, 127, 0.08); }
+  select:focus-visible, button:focus-visible, .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .chev { width: 14px; height: 14px; flex: none; }
   .with-chev { display: inline-flex; align-items: center; gap: 6px; }
-  .select { position: relative; display: inline-flex; align-items: center; }
-  .select select { appearance: none; -webkit-appearance: none; padding-right: 26px; max-width: 220px; text-overflow: ellipsis; }
-  .select .chev { position: absolute; right: 7px; pointer-events: none; color: var(--chip-muted); }
-  .sep { width: 1px; height: 16px; background: var(--chip-border); margin: 0 2px; flex: none; }
-  #views { gap: 2px; }
-  #views button { white-space: nowrap; color: var(--chip-muted); }
-  #views button[aria-pressed="true"] { color: var(--chip-fg); background: rgba(127, 127, 127, 0.18); font-weight: 600; }
+  .sep { width: 1px; height: 18px; background: var(--shade); margin: 0 3px; flex: none; }
+  #views, #media-nav { gap: 4px; }
+  #views button, #media-nav button { white-space: nowrap; color: var(--muted); }
+  #views button[aria-pressed="true"], #media-nav button[aria-pressed="true"] { color: var(--fg); font-weight: 600; }
   #empty {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     color: var(--label); font-size: 13px; text-align: center; padding: 16px; pointer-events: none;
   }
   #picker-btn { font-weight: 600; max-width: 26vw; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .primary { background: var(--brand); color: var(--on-brand); font-weight: 600; box-shadow: var(--raised-sm); }
+  .primary:hover { box-shadow: var(--raised); }
+  .outline { box-shadow: var(--raised-sm); align-self: flex-start; }
 
   /* Mockups dialog: as wide as the navigation, a scrolling grid of cards. */
-  #picker {
-    position: fixed; display: none; flex-direction: column; gap: 10px; padding: 12px;
-    background: var(--chip-bg); color: var(--chip-fg); border: 1px solid var(--chip-border); border-radius: 14px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); z-index: 10;
-  }
+  #picker { position: fixed; display: none; flex-direction: column; gap: 12px; padding: 14px; border-radius: 20px; z-index: 10; }
   #picker.open { display: flex; }
   #picker header { display: flex; align-items: center; gap: 10px; margin: 2px 4px 0; }
   #picker header .spacer { flex: 1; }
   #picker h2 { font-size: 13px; margin: 0; }
-  #picker .hint { color: var(--chip-muted); font-size: 11px; }
-  #cards-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 2px; border-radius: 10px; }
-  .cards { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 10px; }
+  #picker .hint { color: var(--muted); font-size: 11px; }
+  #cards-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 8px; margin: -8px; }
+  .cards { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 16px; }
   .card {
-    display: flex; flex-direction: column; text-align: left; padding: 0; border-radius: 10px; overflow: hidden;
-    border: 1px solid var(--chip-border); background: transparent; cursor: pointer;
+    display: flex; flex-direction: column; text-align: left; padding: 8px; gap: 8px; border-radius: 16px; overflow: hidden;
+    background: var(--surface); box-shadow: var(--raised-sm); cursor: pointer;
   }
-  .card:hover { background: rgba(127, 127, 127, 0.08); }
-  .card { border-width: 2px; border-color: transparent; background: rgba(127, 127, 127, 0.06); }
-  .card[aria-current="true"] { border-color: var(--chip-fg); }
-  .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e8e9ea; display: block; }
-  /* Under the thumbnail: the name only, as a centered pill. */
-  .card .name {
-    margin: 8px auto; max-width: calc(100% - 16px); padding: 4px 10px; border-radius: 6px; background: var(--hover);
-    font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
+  .card:hover { box-shadow: var(--raised); }
+  .card[aria-current="true"] { box-shadow: var(--pressed); }
+  .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e8e9ea; display: block; border-radius: 10px; }
+  /* Under the thumbnail: the name only, centered. */
+  .card .name { max-width: 100%; padding: 0 4px 2px; font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The folder button: [git icon] path [branch]. */
-  #folder-change { display: inline-flex; align-items: center; gap: 8px; max-width: 50%; border: 1px solid var(--chip-border); }
+  #folder-change { display: inline-flex; align-items: center; gap: 8px; max-width: 50%; box-shadow: var(--raised-sm); }
   #folder-change .git { width: 14px; height: 14px; flex: none; }
   #folder-path { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #folder-branch { color: var(--chip-muted); white-space: nowrap; }
-  /* Selected layer: a frame around it and its name above, like the titles of components. */
-  #selection { position: absolute; display: none; border: 2px solid var(--select); pointer-events: none; }
+  #folder-branch { color: var(--muted); white-space: nowrap; }
+
+  /* Selected layer: a frame around it and its name above, like the titles of components. The
+     layer under the pointer in annotate mode gets a dashed one. */
+  #selection, #hover { position: absolute; display: none; pointer-events: none; }
+  #selection { border: 2px solid var(--select); }
   #selection.on { display: block; }
-  #selection .tag {
+  #hover { border: 2px dashed var(--note); }
+  body.annotating #hover.on { display: block; }
+  #selection .tag, #hover .tag {
     position: absolute; bottom: 100%; left: -2px; margin-bottom: 2px; padding: 1px 6px; border-radius: 4px;
     background: var(--select); color: #fff; font-size: 11px; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
   }
+  #hover .tag { background: var(--note); color: #1f2328; }
+
   .menu {
-    position: absolute; display: none; flex-direction: column; min-width: 200px; padding: 6px;
-    background: var(--chip-bg); border: 1px solid var(--chip-border); border-radius: 10px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16); z-index: 12;
+    position: absolute; display: none; flex-direction: column; gap: 2px; min-width: 200px; padding: 8px; border-radius: 16px; z-index: 12;
   }
   .menu.open { display: flex; }
-  .menu button { text-align: left; padding: 7px 10px; display: flex; justify-content: space-between; gap: 12px; }
-  .menu small { color: var(--chip-muted); }
-  .menu .menu-title { padding: 6px 10px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--chip-muted); }
+  .menu button { text-align: left; padding: 8px 10px; display: flex; justify-content: space-between; gap: 12px; }
+  .menu small { color: var(--muted); }
+  .menu .menu-title { padding: 6px 10px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   #ctx { position: fixed; }
-  .label.media { font-weight: 700; font-size: 12px; color: var(--label-strong); padding-bottom: 46px; }
-
   #export, #copy { position: relative; }
-  #export-menu, #copy-menu { top: calc(100% + 8px); right: 0; min-width: 240px; }
+  #export-menu, #copy-menu { top: calc(100% + 12px); right: 0; min-width: 240px; }
   #copy[hidden] { display: none; }
+
   #drop {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20;
     background: rgba(37, 99, 235, 0.12); border: 3px dashed var(--focus); color: #1e3a8a; font-size: 16px; font-weight: 600;
   }
   #drop.on { display: flex; }
   #toast {
-    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); display: none; z-index: 30;
-    background: var(--chip-bg); color: var(--chip-fg); border: 1px solid var(--chip-border); border-radius: 10px;
-    padding: 8px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15); max-width: calc(100vw - 24px);
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: none; z-index: 30;
+    border-radius: 14px; padding: 10px 16px; box-shadow: var(--floating); max-width: calc(100vw - 24px);
     /* A message only: clicks go through to the canvas (e.g. in annotate mode). */
     pointer-events: none;
   }
   #toast.on { display: block; }
-  /* What Claude is working on, without moving the view. */
+  body.has-media-nav #toast { bottom: 72px; }
+
   /* Agent activity: a button at the bottom left; its panel lists what agents did. */
   #activity-wrap { bottom: 12px; left: 12px; }
-  #activity { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; }
+  #activity { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; }
   #activity .dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; flex: none; }
   #activity.working .dot { background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
   @media (prefers-reduced-motion: reduce) { #activity.working .dot { animation: none; } }
-  #activity-text { color: var(--chip-muted); white-space: nowrap; }
-  #activity.working #activity-text { color: var(--chip-fg); }
-  #activity-count { background: var(--accent); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 10px; line-height: 16px; }
-  #activity-panel { bottom: calc(100% + 8px); left: 0; width: min(420px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; }
+  #activity-text { color: var(--muted); white-space: nowrap; }
+  #activity.working #activity-text { color: var(--fg); }
+  .count { border-radius: 9px; padding: 0 6px; font-size: 10px; line-height: 16px; font-weight: 700; }
+  #activity-count { background: var(--brand); color: var(--on-brand); }
+  #notes-count { background: var(--note); color: #1f2328; margin-left: 6px; }
+  #activity-panel { bottom: calc(100% + 12px); left: 0; width: min(420px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; }
   .log-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
-  .log-row span { flex: 1; color: var(--chip-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-row span { flex: 1; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .log-row button { font-weight: 600; flex: none; }
-  .log-empty { padding: 8px 10px; color: var(--chip-muted); }
+  .log-empty { padding: 8px 10px; color: var(--muted); }
+
   /* Annotation pins on the canvas. */
   #pins { position: absolute; inset: 0; pointer-events: none; }
   .pin {
     position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 11px 11px 11px 2px;
-    background: #f59e0b; color: #1f2328; font-size: 11px; font-weight: 700; border: 2px solid #fff;
+    background: var(--note); color: #1f2328; font-size: 11px; font-weight: 700; border: 2px solid #fff;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); pointer-events: auto; padding: 0; min-width: 0; min-height: 0;
   }
-  .pin:hover, .pin:focus-visible { background: #fbbf24; }
-  #pin-pop { position: fixed; width: 260px; z-index: 13; padding: 10px; flex-direction: column; gap: 8px; }
+  .pin:hover, .pin:focus-visible { background: #fbbf24; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+  #pin-pop { position: fixed; width: 260px; z-index: 13; padding: 12px; gap: 8px; }
   #pin-pop p { margin: 0; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
-  #pin-pop small { color: var(--chip-muted); }
+  #pin-pop small { color: var(--muted); }
+  .row { display: flex; justify-content: flex-end; gap: 6px; }
   /* Annotate mode: click a layer or a spot; the layer under the pointer is outlined. */
   body.annotating #stage { cursor: crosshair; }
-  #annotate-btn[aria-pressed="true"], #notes-btn[aria-pressed="true"] { background: rgba(127, 127, 127, 0.22); }
-  #hover { position: absolute; display: none; border: 2px dashed #f59e0b; pointer-events: none; }
-  body.annotating #hover.on { display: block; }
-  #notes-count { background: #f59e0b; color: #1f2328; border-radius: 9px; padding: 0 6px; font-size: 10px; line-height: 16px; margin-left: 6px; }
-  /* Every annotation of the maquette. */
-  #notes-panel { top: 56px; right: 12px; width: 320px; max-height: calc(100vh - 130px); overflow: auto; flex-direction: column; align-items: stretch; padding: 10px; gap: 8px; }
-  #notes-panel[hidden] { display: none; }
-  #notes-panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  #notes-panel h2 { font-size: 12px; margin: 0; }
-  #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  #notes-list li { border: 1px solid var(--chip-border); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+
+  /* Side panels: the annotations (Annotate) and the inspector of the selection. */
+  .panel { top: 64px; right: 12px; max-height: calc(100vh - 140px); overflow: auto; flex-direction: column; align-items: stretch; padding: 14px; gap: 10px; border-radius: 20px; }
+  .panel[hidden] { display: none; }
+  .panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .panel h2 { font-size: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #notes-panel { width: 320px; }
+  #notes-hint { margin: 0; color: var(--muted); }
+  #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  #notes-list li { border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--pressed); }
   #notes-list p { margin: 0; white-space: pre-wrap; }
-  #notes-list small { color: var(--chip-muted); }
-  #notes-list .row { display: flex; gap: 4px; justify-content: flex-end; }
+  #notes-list small { color: var(--muted); }
+  #inspector { width: 280px; }
+  #inspector dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 11px; }
+  #inspector dt { color: var(--muted); }
+  #inspector dd { margin: 0; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+
   /* Media of the Screens view (and groups of Components): a bar at the bottom center. */
-  #media-nav { bottom: 12px; left: 50%; transform: translateX(-50%); gap: 2px; }
+  #media-nav { bottom: 12px; left: 50%; transform: translateX(-50%); }
   #media-nav[hidden] { display: none; }
-  #media-nav button { white-space: nowrap; color: var(--chip-muted); }
-  #media-nav button[aria-pressed="true"] { color: var(--chip-fg); background: rgba(127, 127, 127, 0.18); font-weight: 600; }
-  body.has-media-nav #toast { bottom: 60px; }
+
   .dialog {
     position: fixed; left: 50%; top: 18vh; transform: translateX(-50%); width: min(440px, calc(100vw - 24px)); z-index: 14;
-    display: none; flex-direction: column; gap: 10px; padding: 14px; background: var(--chip-bg); border: 1px solid var(--chip-border);
-    border-radius: 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    display: none; flex-direction: column; gap: 12px; padding: 16px; border-radius: 20px;
   }
   .dialog.open { display: flex; }
   .dialog h2 { font-size: 13px; margin: 0; }
   .dialog textarea, .dialog input {
-    font: inherit; color: inherit; background: rgba(127, 127, 127, 0.08); border: 1px solid var(--chip-border); border-radius: 8px;
-    padding: 8px 10px; resize: vertical; outline: none; user-select: text; -webkit-user-select: text;
+    font: inherit; color: inherit; background: var(--surface); border: 0; border-radius: 12px; box-shadow: var(--pressed);
+    padding: 10px 12px; resize: vertical; outline: none; user-select: text; -webkit-user-select: text;
   }
-  .dialog textarea:focus, .dialog input:focus { border-color: var(--chip-fg); }
-  .dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
-  .primary { background: var(--chip-fg); color: var(--chip-bg); font-weight: 600; }
-  .primary:hover, .primary:focus-visible { background: var(--chip-fg); opacity: 0.85; }
+  .dialog textarea:focus-visible, .dialog input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; }
-  #search-list li { padding: 7px 10px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
-  #search-list li[aria-selected="true"], #search-list li:hover { background: var(--hover); }
-  #search-list small { color: var(--chip-muted); }
-  /* Inspector of the selected layer. */
-  #inspector { top: 56px; right: 12px; width: 280px; max-height: calc(100vh - 130px); overflow: auto; flex-direction: column; align-items: stretch; padding: 10px; gap: 8px; }
-  #inspector[hidden] { display: none; }
-  #inspector header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  #inspector h2 { font-size: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #inspector dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 11px; }
-  #inspector dt { color: var(--chip-muted); }
-  #inspector dd { margin: 0; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-  /* Presentation: one screen at a time, no interface but a small counter. */
+  #search-list li { padding: 8px 10px; border-radius: 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  #search-list li[aria-selected="true"], #search-list li:hover { box-shadow: var(--pressed); }
+  #search-list small { color: var(--muted); }
+
   /* First run. */
   #welcome { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
   #welcome.on { display: flex; }
-  #welcome .card-box { pointer-events: auto; width: min(520px, calc(100vw - 24px)); padding: 20px; display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+  #welcome .card-box { pointer-events: auto; width: min(520px, calc(100vw - 24px)); padding: 22px; display: flex; flex-direction: column; gap: 12px; align-items: stretch; border-radius: 24px; box-shadow: var(--floating); }
   #welcome header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   #welcome h2 { font-size: 15px; margin: 0; }
-  #welcome-agent { display: block; margin-top: 6px; color: var(--chip-muted); }
-  #welcome ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
-  #welcome code { display: block; padding: 8px; border-radius: 8px; background: rgba(127, 127, 127, 0.1); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; margin: 6px 0; }
-  #theme svg, #present-btn svg { width: 14px; height: 14px; display: block; }
+  #welcome-agent { display: block; margin-top: 6px; color: var(--muted); }
+  #welcome ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; }
+  #welcome code { display: block; padding: 10px; border-radius: 12px; box-shadow: var(--pressed); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; margin: 8px 0; }
+  #theme svg { width: 16px; height: 16px; display: block; }
   .mq-grid { display: none; }
   body.show-grids .mq-grid { display: inline; }
-  #grids[aria-pressed="true"] { background: rgba(127, 127, 127, 0.22); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
@@ -302,7 +315,7 @@
   <div id="labels" aria-hidden="true"></div>
   <div id="pins"></div>
   <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span></div>
-  <div id="hover" aria-hidden="true"></div>
+  <div id="hover" aria-hidden="true"><span class="tag" id="hover-name"></span></div>
 </div>
 <span class="sr" id="selection-status" role="status" aria-live="polite"></span>
 <div id="ctx" class="menu" role="menu" aria-label="Layer">
@@ -313,8 +326,8 @@
 <div id="empty" role="status"></div>
 <div id="bar" data-tauri-drag-region></div>
 <div id="top">
-  <div id="brand">
-    <svg viewBox="-3 -3 92 106" role="img" aria-label="Botgma">
+  <button id="brand" aria-label="Botgma: check for updates" title="Check for updates">
+    <svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false">
       <g stroke="#181611" stroke-width="5" stroke-linejoin="round">
         <path fill="#FFB86A" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
         <path fill="#E9D5FF" d="M0 33.2 H28 V66.8 H0 Z"/>
@@ -331,7 +344,8 @@
         <rect x="75.6" y="67" width="10" height="10" fill="#fff"/>
       </g>
     </svg>
-  </div>
+    <span id="update-dot" hidden>1</span>
+  </button>
   <nav id="nav" aria-label="Mockup">
     <div class="chip" id="nav-mockup">
       <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
@@ -340,9 +354,7 @@
   </nav>
 </div>
 <div id="actions" class="chip float">
-  <button id="present-btn" hidden title="Present the screens one by one, in a new window (P)">Present</button>
-  <button id="annotate-btn" hidden aria-pressed="false" title="Annotate: click a layer or a spot, for the agent (N)">Annotate</button>
-  <button id="notes-btn" hidden aria-pressed="false" aria-controls="notes-panel" title="Every annotation of the maquette (A)">Notes<span id="notes-count" hidden></span></button>
+  <button id="annotate-btn" hidden aria-pressed="false" aria-controls="notes-panel" title="Annotate for the agent and see every annotation (N)">Annotate<span id="notes-count" class="count" hidden></span></button>
   <button id="inspect-btn" hidden aria-pressed="false" title="Inspect the selection (I)">Inspect</button>
   <div id="copy" hidden>
     <button id="copy-btn" class="with-chev" aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
@@ -385,7 +397,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="activity-wrap" class="float">
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
-    <span class="dot" aria-hidden="true"></span><span id="activity-text">No agent working</span><span id="activity-count" hidden></span>
+    <span class="dot" aria-hidden="true"></span><span id="activity-text">No agent working</span><span id="activity-count" class="count" hidden></span>
   </button>
   <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
 </div>
@@ -393,7 +405,7 @@
 <div id="pin-pop" class="menu" role="dialog" aria-label="Annotation">
   <small id="pin-on"></small>
   <p id="pin-text"></p>
-  <div class="row" style="display:flex;justify-content:flex-end;gap:4px"><button id="pin-edit">Edit</button><button id="pin-delete">Delete</button></div>
+  <div class="row"><button id="pin-edit">Edit</button><button id="pin-delete">Delete</button></div>
 </div>
 <div id="note-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="note-title">
   <h2 id="note-title">Annotation</h2>
@@ -405,12 +417,13 @@
   <input id="search-input" placeholder="Search screens, components, pages" role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
   <ul id="search-list" role="listbox" aria-label="Results"></ul>
 </div>
-<aside id="notes-panel" class="chip float" aria-labelledby="notes-title" hidden>
-  <header><h2 id="notes-title">Annotations</h2><button id="notes-close" aria-label="Close the annotations">×</button></header>
+<aside id="notes-panel" class="chip float panel" aria-labelledby="notes-title" hidden>
+  <header><h2 id="notes-title">Annotations</h2><button id="notes-close" aria-label="Stop annotating">×</button></header>
+  <p id="notes-hint"></p>
   <ul id="notes-list"></ul>
 </aside>
 <nav id="media-nav" class="chip float" aria-label="Media" hidden></nav>
-<aside id="inspector" class="chip float" aria-label="Inspector" hidden>
+<aside id="inspector" class="chip float panel" aria-label="Inspector" hidden>
   <header><h2 id="inspector-title"></h2><button id="inspector-close" aria-label="Close the inspector">×</button></header>
   <dl id="inspector-props"></dl>
   <button id="inspector-copy" class="outline">Copy JSON</button>
@@ -425,13 +438,17 @@
     </ol>
   </div>
 </div>
-<div id="zoom" class="chip float">
-  <button id="theme" hidden aria-pressed="false" aria-label="Dark theme" title="Light / dark (T)"></button>
+<div id="corner" class="float">
+<div id="theme-chip" class="chip" hidden>
+  <button id="theme" aria-pressed="false" aria-label="Dark theme" title="Light / dark (T)"></button>
+</div>
+<div id="zoom" class="chip">
   <button id="grids" hidden aria-pressed="false" aria-label="Layout grids" title="Layout grids (G)">#</button>
   <span class="sep" id="zoom-sep" aria-hidden="true"></span>
   <button id="zoomOut" aria-label="Zoom out">−</button>
   <button id="zoomLabel" title="Fit all (0) · 100% (1)"><span class="sr">Fit everything, zoom </span><span id="zoomValue">100%</span></button>
   <button id="zoomIn" aria-label="Zoom in">+</button>
+</div>
 </div>
 <script>
 (() => {
@@ -478,9 +495,6 @@
           }
         }
       });
-    },
-    saveTokens(project, format) {
-      return app.core.invoke("save_tokens", { project, format }).catch((err) => toast(`Export failed: ${err}`, 8000));
     },
   };
 
@@ -637,10 +651,11 @@
 
   function viewSize() { return { w: stage.clientWidth, h: stage.clientHeight }; }
 
-  // --- camera limits: the content always stays in view ----------------------------------------
-  // Zoomed out, all of it stays on screen; zoomed in, the view cannot leave it; and no zooming
-  // out past "everything fits". Margins in screen pixels; the top bar and the frame titles get
-  // room above. Cheap (called on every pan and zoom event): no DOM work.
+  // --- camera limits: the content never gets lost ----------------------------------------------
+  // The center of the view always stays on the content: any element, even one at an edge, can be
+  // brought to the center when zoomed in, and the view cannot drift into empty space. No zooming
+  // out past "everything fits" (margins in screen pixels; the top bar and the frame titles get
+  // room above). Cheap (called on every pan and zoom event): no DOM work.
   const EDGE = 48, ABOVE = 56 + 24;
   function contentBounds() {
     if (!data || data.empty) return null;
@@ -656,18 +671,15 @@
     const fits = Math.min((w - EDGE * 2) / b[2], (h - EDGE * 2 - ABOVE) / b[3]);
     return Math.max(Math.min(fits, 1), 0.02);
   }
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   function clampCam() {
     const b = contentBounds();
     if (!b) return;
     const { w, h } = viewSize();
-    cam.z = Math.min(Math.max(cam.z, minZoom()), 64);
-    // One axis: lo..hi is the content plus its margins (world units), view the visible length.
-    const axis = (pos, view, start, size, before, after) => {
-      const lo = start - before / cam.z, hi = start + size + after / cam.z, len = view / cam.z;
-      return hi - lo <= len ? Math.min(Math.max(pos, hi - len), lo) : Math.min(Math.max(pos, lo), hi - len);
-    };
-    cam.x = axis(cam.x, w, b[0], b[2], EDGE, EDGE);
-    cam.y = axis(cam.y, h, b[1], b[3], EDGE + ABOVE, EDGE);
+    cam.z = clamp(cam.z, minZoom(), 64);
+    const half = { x: w / 2 / cam.z, y: h / 2 / cam.z };
+    cam.x = clamp(cam.x + half.x, b[0], b[0] + b[2]) - half.x;
+    cam.y = clamp(cam.y + half.y, b[1], b[1] + b[3]) - half.y;
   }
 
   // Fast path while interacting: CSS transform relative to the committed viewBox.
@@ -750,7 +762,7 @@
   }
 
   function zoomAt(factor, sx, sy) {
-    const z = Math.min(Math.max(cam.z * factor, minZoom()), 64);
+    const z = clamp(cam.z * factor, minZoom(), 64);
     const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
     cam = { z, x: wx - sx / z, y: wy - sy / z };
     apply();
@@ -864,7 +876,7 @@
   const end = (e) => {
     // A click (no drag) selects the layer under the pointer.
     if (e.type === "pointerup" && press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4 && pointers.size === 1) {
-      if (annotating) annotateAt(e.clientX, e.clientY);
+      if (canAnnotate()) annotateAt(e.clientX, e.clientY, e.altKey);
       else selectAt(e.clientX, e.clientY, e.metaKey || e.altKey);
     }
     if (pointers.size <= 1) press = null;
@@ -1002,9 +1014,8 @@
   async function exportSelection(format) {
     if (!selected) return;
     try {
-      if (await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() })) {
-        toast(`${selected.name} exported as ${format.toUpperCase()}`, 3000);
-      }
+      const path = await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
+      if (path) toast(`Exported to ${path}`, 5000);
     } catch (err) {
       toast(`Export failed: ${err.message || err}`, 6000);
     }
@@ -1053,10 +1064,8 @@
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       case "Escape": if (annotating) { setAnnotating(false); break; } openPicker(false); openExport(false); openMenu("copy", false); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
-      case "a": case "A": if (!$("notes-btn").hidden) toggleNotes(); break;
       case "g": case "G": if (!$("grids").hidden) toggleGrids(); break;
-      case "t": case "T": if (!$("theme").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
-      case "p": case "P": if (!$("present-btn").hidden) present(); break;
+      case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
       case "i": case "I": if (selected) toggleInspector(); break;
       case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
@@ -1226,8 +1235,10 @@
   for (const b of $("export-menu").querySelectorAll("button[data-format]")) {
     b.onclick = () => {
       if (!current.project) return;
-      bridge.saveTokens(current.project, b.dataset.format);
       openExport(false);
+      app.core.invoke("save_tokens", { project: current.project, format: b.dataset.format })
+        .then((path) => path && toast(`Exported to ${path}`, 5000))
+        .catch((err) => toast(`Export failed: ${err}`, 8000));
     };
   }
   for (const b of $("export-menu").querySelectorAll("button[data-node-format]")) {
@@ -1272,19 +1283,18 @@
   function fillActions() {
     const modes = projectModes().map((m) => m.toLowerCase());
     const theme = $("theme");
-    theme.hidden = !(modes.includes("dark") && modes.includes("light"));
+    // The switch only shows when the maquette has both a light and a dark mode.
+    $("theme-chip").hidden = !(modes.includes("dark") && modes.includes("light"));
     const dark = currentMode() === "dark";
     theme.innerHTML = dark ? SUN : MOON;
     theme.setAttribute("aria-pressed", String(dark));
     theme.setAttribute("aria-label", dark ? "Light theme" : "Dark theme");
     // Layout grids are design guides some frames have (`grids`): the button only shows then.
     $("grids").hidden = !(svgEl && svgEl.querySelector(".mq-grid"));
-    $("zoom-sep").hidden = theme.hidden && $("grids").hidden;
-    const cur = currentProject();
-    $("present-btn").hidden = !cur || !cur.pages.some((pg) => MEDIA.includes(pg.kind) && !pg.empty);
-    // The all-screens view is a composite: notes are pinned on the real device pages.
-    $("annotate-btn").hidden = !current.project || current.page === ALL_SCREENS;
-    $("notes-btn").hidden = !current.project;
+    $("zoom-sep").hidden = $("grids").hidden;
+    $("annotate-btn").hidden = !current.project;
+    if (annotating && !current.project) setAnnotating(false);
+    syncAnnotating();
     $("inspect-btn").hidden = !selected;
   }
 
@@ -1377,27 +1387,43 @@
         await app.core.invoke("update_annotation", { project: current.project, id: editing.id, text });
       } else {
         await app.core.invoke("add_annotation", { project: current.project, page: current.page, node: noteAt.node || null, nodeName: noteAt.name || null, text, x: noteAt.x, y: noteAt.y });
-        toast(`Annotation added: ${agent.name || "the agent"} sees it through MCP.`, 3500);
+        toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
       }
     } catch (err) { toast(`${err}`, 6000); }
     closeNote();
     loadAnnotations();
   };
 
-  // Annotate mode (button or N): the next click on the canvas annotates the layer under the
-  // pointer, or that spot when there is no layer. Esc leaves it.
+  // Annotate (button or N) shows every annotation of the maquette and, on a device page, makes
+  // a click on the canvas annotate the layer under the pointer — the deepest one, like a button
+  // inside a card or a text; ⌥ click takes the layer holding it — or that spot when there is no
+  // layer. Esc or × leaves it.
   let annotating = false;
+  // The all-screens view is a composite: notes are pinned on the real device pages.
+  const canAnnotate = () => annotating && current.page !== ALL_SCREENS;
   function setAnnotating(on) {
-    annotating = on && !!current.project && current.page !== ALL_SCREENS;
-    document.body.classList.toggle("annotating", annotating);
+    annotating = on && !!current.project;
+    $("notes-panel").hidden = !annotating;
     $("annotate-btn").setAttribute("aria-pressed", String(annotating));
-    $("hover").classList.remove("on");
-    if (annotating) toast("Click a layer or a spot to annotate it · Esc to cancel", 0);
-    else $("toast").classList.remove("on");
+    if (annotating) toggleInspector(false);
+    syncAnnotating();
+    renderNotes();
   }
-  function annotateAt(x, y) {
-    const el = layerAt(x, y, false);
-    setAnnotating(false);
+  function syncAnnotating() {
+    document.body.classList.toggle("annotating", canAnnotate());
+    if (!canAnnotate()) $("hover").classList.remove("on");
+    $("notes-hint").textContent = current.page === ALL_SCREENS
+      ? "Open a device page (Mobile, Tablet, Desktop) to add an annotation."
+      : "Click a layer — a button in a card, a text… — or an empty spot to annotate it. ⌥ click: the layer holding it.";
+  }
+  // The deepest layer under the pointer, or the layer holding it with `parent`.
+  function annotatedAt(x, y, parent) {
+    const el = layerAt(x, y, true);
+    const up = el && parent ? el.parentElement.closest("#layer [data-id]") : null;
+    return up || el;
+  }
+  function annotateAt(x, y, parent) {
+    const el = annotatedAt(x, y, parent);
     if (el) {
       const box = boxOf(el);
       openNote({ node: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), x: box[0] + box[2], y: box[1] });
@@ -1406,33 +1432,27 @@
     }
   }
   stage.addEventListener("pointermove", (e) => {
-    if (!annotating || pointers.size) return;
-    const el = layerAt(e.clientX, e.clientY, false), hover = $("hover");
+    if (!canAnnotate() || pointers.size) return;
+    const el = annotatedAt(e.clientX, e.clientY, e.altKey), hover = $("hover");
     hover.classList.toggle("on", !!el);
     if (!el) return;
     const [x, y, w, h] = boxOf(el);
+    $("hover-name").textContent = el.getAttribute("data-name") || el.getAttribute("data-id");
     Object.assign(hover.style, { left: (x - cam.x) * cam.z - 2 + "px", top: (y - cam.y) * cam.z - 2 + "px", width: w * cam.z + 4 + "px", height: h * cam.z + 4 + "px" });
   });
   $("annotate-btn").onclick = () => setAnnotating(!annotating);
 
   // Every annotation of the maquette, by page: show, edit or delete each one.
-  function toggleNotes(on) {
-    const panel = $("notes-panel");
-    const show = typeof on === "boolean" ? on : panel.hidden;
-    panel.hidden = !show;
-    $("notes-btn").setAttribute("aria-pressed", String(show));
-    if (show) { toggleInspector(false); renderNotes(); }
-  }
   function renderNotes() {
     const count = $("notes-count");
     count.hidden = !notes.length;
     count.textContent = notes.length;
-    if ($("notes-panel").hidden) return;
+    if (!annotating) return;
     const list = $("notes-list");
     list.innerHTML = "";
     if (!notes.length) {
       const li = document.createElement("li");
-      li.textContent = "No annotation yet: click Annotate, then a layer or a spot.";
+      li.textContent = "No annotation yet.";
       list.appendChild(li);
       return;
     }
@@ -1461,8 +1481,7 @@
     await app.core.invoke("remove_annotations", { project: current.project, ids }).catch((err) => toast(`${err}`, 6000));
     loadAnnotations();
   }
-  $("notes-btn").onclick = () => toggleNotes();
-  $("notes-close").onclick = () => { toggleNotes(false); stage.focus(); };
+  $("notes-close").onclick = () => { setAnnotating(false); stage.focus(); };
   $("note-dialog").addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); closeNote(); }
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("note-save").click(); }
@@ -1476,7 +1495,7 @@
     const show = typeof on === "boolean" ? on : panel.hidden;
     panel.hidden = !show;
     $("inspect-btn").setAttribute("aria-pressed", String(show));
-    if (show) { toggleNotes(false); inspect(); }
+    if (show) { setAnnotating(false); inspect(); }
   }
   async function inspect() {
     if (!selected) return toggleInspector(false);
@@ -1561,29 +1580,6 @@
     else if (e.key === "Enter") { pick(active); e.preventDefault(); }
     else if (e.key === "Escape") { openSearch(false); e.preventDefault(); }
   });
-
-  // --- presentation: the screens one by one, in their own window (present.html) -------------
-  // From the Screens view it starts on the open device page, at the selected screen if any;
-  // from another view, on the first device page with screens.
-  // The screen holding the selected layer, if any.
-  function selectedScreen() {
-    if (!selected || !svgEl || !data) return null;
-    const screens = new Set(data.frames.filter((f) => f.kind === "screen").map((f) => f.id));
-    for (let el = svgEl.querySelector(`[data-id="${CSS.escape(selected.id)}"]`); el; el = el.parentElement && el.parentElement.closest("[data-id]")) {
-      if (screens.has(el.getAttribute("data-id"))) return el.getAttribute("data-id");
-    }
-    return null;
-  }
-  function present() {
-    const onScreens = currentView() === "screens" && current.page !== ALL_SCREENS;
-    app.core.invoke("open_present", {
-      project: current.project,
-      page: onScreens ? current.page : null,
-      mode: currentMode() || null,
-      screen: onScreens ? selectedScreen() : null,
-    }).catch((err) => toast(`The presentation cannot open: ${err}`, 6000));
-  }
-  $("present-btn").onclick = () => present();
 
   // --- first run ------------------------------------------------------------------------------
   // The welcome shows while there is no mockup, and until an agent has used Botgma on this Mac:
@@ -1734,23 +1730,36 @@
   $("activity").onclick = () => openActivity();
   renderActivity();
 
-  // --- updates --------------------------------------------------------------------------------
+  // --- updates ---------------------------------------------------------------------------------
+  // A new version is published on every merge: the app looks for one at launch and every hour.
+  // When there is one, a dot shows on the logo (and a badge on the app icon); a click on the
+  // logo installs it and restarts Botgma. Without one, the click checks again.
+  let update = null, installing = false;
+  function showUpdate(u) {
+    update = u && u.version ? u : null;
+    $("update-dot").hidden = !update;
+    const label = update ? `Botgma ${update.version} is available: install it and restart` : "Botgma: check for updates";
+    $("brand").setAttribute("aria-label", label);
+    $("brand").title = update ? label : "Check for updates";
+  }
   async function checkUpdate(manual) {
     try {
-      const u = await app.core.invoke("check_update");
-      if (u && u.version) {
-        logActivity(`Botgma ${u.version} is available`, { label: "Install", run: installUpdate });
-        if (manual) openActivity(true);
-      } else if (manual) toast("Botgma is up to date.", 4000);
+      showUpdate(await app.core.invoke("check_update"));
+      if (manual) toast(update ? `Botgma ${update.version} is available: click the logo to install it.` : "Botgma is up to date.", 5000);
     } catch (err) {
       if (manual) toast(`Update check failed: ${err.message || err}`, 8000);
     }
   }
   async function installUpdate() {
-    toast("Downloading the update… Botgma restarts when it is ready.", 0);
+    if (installing) return;
+    installing = true;
+    toast(`Downloading Botgma ${update.version}… It restarts when it is ready.`, 0);
     try { await app.core.invoke("install_update"); } catch (err) { toast(`Update failed: ${err.message || err}`, 8000); }
+    installing = false;
   }
+  $("brand").onclick = () => (update ? installUpdate() : checkUpdate(true));
   setTimeout(() => checkUpdate(false), 5000);
+  setInterval(() => checkUpdate(false), 60 * 60 * 1000);
 
   function connect() {
     bridge.listen({

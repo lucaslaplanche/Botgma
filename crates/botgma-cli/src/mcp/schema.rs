@@ -252,7 +252,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "reference",
-            "description": "Prop syntax by topic: node, layout, variables, text, style, media, components, brief, export, figma, or all. No topic lists them.",
+            "description": "Prop syntax by topic: node, layout, variables, text, style, media, components, brief, code, export, figma, or all. No topic lists them.",
             "inputSchema": {"type": "object", "properties": {
                 "topic": {"type": "string", "description": "One or more topics, comma-separated"}
             }}

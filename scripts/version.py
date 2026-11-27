@@ -1,12 +1,13 @@
 """Botgma's version: one source of truth, kept in sync and checked (rules: docs/versioning.md).
 
     python3 scripts/version.py show                          print the version
-    python3 scripts/version.py bump <major|minor|patch|X.Y.Z>   new version + its CHANGELOG section
-    python3 scripts/version.py check [--tag vX.Y.Z]          versions agree (and match the tag)
+    python3 scripts/version.py bump <major|minor|patch|auto|X.Y.Z>   new version + its CHANGELOG section
+    python3 scripts/version.py check                         versions agree
     python3 scripts/version.py notes [X.Y.Z]                 a version's CHANGELOG section
 
 The version lives only in the root Cargo.toml ([workspace.package]); the crates inherit it and
-Tauri reads it from botgma-app. `mise run version -- <command>` runs this script.
+Tauri reads it from botgma-app. `mise run version -- <command>` runs this script; the workflow
+runs `bump auto` on every merge to main.
 """
 import datetime
 import pathlib
@@ -52,7 +53,7 @@ def workspace_members():
     return [ROOT / m for m in re.findall(r'"([^"]+)"', members.group(1))] if members else []
 
 
-def check(tag):
+def check():
     version = read_version()
     parse(version)
     errors = []
@@ -77,16 +78,34 @@ def check(tag):
         errors.append(f"CHANGELOG.md section {version} is empty")
     if not re.search(rf"^\[{re.escape(version)}\]: ", changelog, re.M):
         errors.append(f"CHANGELOG.md needs the link `[{version}]: …` at the bottom")
-    if tag is not None and tag != f"v{version}":
-        errors.append(f"tag {tag} is not v{version}, the version in Cargo.toml")
     if errors:
         fail("\n  ".join(["version rules not met:", *errors]))
-    print(f"version {version}: Cargo.toml, crates, Cargo.lock and CHANGELOG.md agree" + (f", tag {tag}" if tag else ""))
+    print(f"version {version}: Cargo.toml, crates, Cargo.lock and CHANGELOG.md agree")
+
+
+# The line of a release whose pull requests changed nothing users or agents can notice.
+MAINTENANCE = "### Changed\n\n- Maintenance: internal changes only."
+
+
+def auto_level(unreleased, major):
+    """The level the Unreleased lines call for (docs/versioning.md): a removal breaks (MAJOR, or
+    MINOR before 1.0.0), a new or deprecated feature is MINOR, anything else PATCH."""
+    groups = set(re.findall(r"^### (\w+)", unreleased or "", re.M))
+    if "Removed" in groups:
+        return "major" if major >= 1 else "minor"
+    if groups & {"Added", "Deprecated"}:
+        return "minor"
+    return "patch"
 
 
 def bump(level):
     current = read_version()
     major, minor, patch = parse(current)
+    changelog = CHANGELOG.read_text()
+    unreleased = section(changelog, "Unreleased")
+    if level == "auto":
+        level = auto_level(unreleased, major)
+        unreleased = unreleased or MAINTENANCE
     new = {
         "major": f"{major + 1}.0.0",
         "minor": f"{major}.{minor + 1}.0",
@@ -94,8 +113,6 @@ def bump(level):
     }.get(level, level)
     if parse(new) <= parse(current):
         fail(f"{new} is not above the current version {current}")
-    changelog = CHANGELOG.read_text()
-    unreleased = section(changelog, "Unreleased")
     if not unreleased:
         fail("the `## [Unreleased]` section of CHANGELOG.md is empty: list the changes first")
     today = datetime.date.today().isoformat()
@@ -113,8 +130,8 @@ def bump(level):
     CARGO.write_text(WORKSPACE_VERSION.sub(lambda m: m.group(1) + new + m.group(3), CARGO.read_text(), count=1))
     # The lock file records the workspace crates' versions; refresh only those.
     subprocess.run(["cargo", "update", "--workspace", "--quiet"], cwd=ROOT, check=True)
-    check(None)
-    print(f"{current} → {new}. Commit it in a pull request; once merged, tag main with v{new}.")
+    check()
+    print(f"{current} → {new}")
 
 
 def main(args):
@@ -124,9 +141,7 @@ def main(args):
     elif command == "bump" and len(args) == 2:
         bump(args[1])
     elif command == "check" and len(args) == 1:
-        check(None)
-    elif command == "check" and len(args) == 3 and args[1] == "--tag":
-        check(args[2])
+        check()
     elif command == "notes" and len(args) <= 2:
         version = args[1] if len(args) == 2 else read_version()
         notes = section(CHANGELOG.read_text(), version)
@@ -134,7 +149,7 @@ def main(args):
             fail(f"no CHANGELOG.md section for {version}")
         print(notes)
     else:
-        fail("usage: version.py show | bump <major|minor|patch|X.Y.Z> | check [--tag vX.Y.Z] | notes [X.Y.Z]")
+        fail("usage: version.py show | bump <major|minor|patch|auto|X.Y.Z> | check | notes [X.Y.Z]")
 
 
 if __name__ == "__main__":

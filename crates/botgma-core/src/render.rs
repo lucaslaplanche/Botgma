@@ -351,14 +351,7 @@ pub fn standalone_svg(svg: &str) -> String {
         let path = &after[..end];
         match std::fs::read(path) {
             Ok(bytes) => {
-                let mime = match path.rsplit('.').next() {
-                    Some("png") => "image/png",
-                    Some("jpg") | Some("jpeg") => "image/jpeg",
-                    Some("gif") => "image/gif",
-                    Some("webp") => "image/webp",
-                    Some("svg") => "image/svg+xml",
-                    _ => "application/octet-stream",
-                };
+                let mime = crate::viewer::mime(path);
                 out.push_str(&format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)));
             }
             Err(_) => out.push_str(path),

@@ -12,7 +12,7 @@ description = "Rust tests, viewer page check and versioning rules"
 run = ["cargo test --workspace --locked", "bun scripts/check-viewer.mjs", "python3 scripts/version.py check"]
 
 [tasks.version]
-description = "Version: show | bump <major|minor|patch|X.Y.Z> | check [--tag vX.Y.Z] | notes (docs/versioning.md)"
+description = "Version: show | bump <major|minor|patch|auto|X.Y.Z> | check | notes [X.Y.Z] (docs/versioning.md)"
 run = "python3 scripts/version.py"
 
 [tasks.app]

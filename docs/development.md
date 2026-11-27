@@ -23,8 +23,9 @@ mise run install                 # botgma CLI, MCP server in Claude Code, skills
 mise tasks ls                    # every task
 ```
 
-CI (`.github/workflows/desktop-app.yml`) runs `mise run test` on every pull request and push,
-and builds the installers alongside (`mise run installers`).
+CI (`.github/workflows/desktop-app.yml`) runs `mise run test` on every pull request. On `main`,
+it then publishes a version: bump, tag, installers (`mise run installers`), Homebrew tap
+([Install, update, release](install.md#release-a-version)).
 
 Environment: `BOTGMA_WORKSPACE` (mockups folder), `BOTGMA_DATA` (machine state, default
 `~/.botgma`), `BOTGMA_SKILLS` (skills folder).

@@ -370,6 +370,18 @@ fn header(p: &Project, what: &str) -> String {
     )
 }
 
+/// File name and content of a tokens export: `tailwind` (v4, also `tailwind-v4`, `tw`),
+/// `tailwind-v3` (`tw3`), `css` or `json` (W3C design tokens, also `dtcg`).
+pub fn export(p: &Project, format: &str) -> Result<(&'static str, String), String> {
+    Ok(match format {
+        "tailwind" | "tailwind-v4" | "tw" => ("theme.css", tailwind_v4(p)),
+        "tailwind-v3" | "tw3" => ("tailwind.config.js", tailwind_v3(p)),
+        "css" => ("tokens.css", css(p)),
+        "json" | "dtcg" => ("tokens.json", dtcg_json(p)),
+        other => return Err(format!("unknown format '{other}' (tailwind, tailwind-v3, css, json)")),
+    })
+}
+
 pub fn tailwind_v4(p: &Project) -> String {
     let tokens = collect(p);
     let styles = text_styles(p);
@@ -726,5 +738,15 @@ mod tests {
             "{gray.900}"
         );
         assert_eq!(j["space"]["4"]["$value"], "16px");
+    }
+
+    #[test]
+    fn export_by_format() {
+        let p = project();
+        for (format, file) in [("tailwind", "theme.css"), ("tailwind-v3", "tailwind.config.js"), ("css", "tokens.css"), ("json", "tokens.json")] {
+            assert_eq!(export(&p, format).unwrap().0, file);
+        }
+        assert_eq!(export(&p, "css").unwrap().1, css(&p));
+        assert!(export(&p, "scss").unwrap_err().contains("unknown format 'scss'"));
     }
 }

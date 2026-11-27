@@ -2,7 +2,7 @@ mod mcp;
 mod skills;
 
 use botgma_core::store::{self, Store};
-use botgma_core::{data_dir, fig, figma, render, svg, text, tokens_export};
+use botgma_core::{data_dir, fig, figma, render, svg, text, tokens_export, viewer};
 
 const HELP: &str = "Botgma — lightweight local Figma-like mockup tool for AI agents (MCP)
 
@@ -67,13 +67,7 @@ fn main() {
                 eprintln!("usage: botgma import-figma <url> [--name <name>] [--page <page>]...");
                 std::process::exit(1);
             };
-            let mut opts = figma::Options {
-                name: None,
-                pages: vec![],
-                refresh: false,
-                detach: false,
-                from_file: None,
-            };
+            let mut opts = figma::Options::default();
             let mut i = 2;
             while i < args.len() {
                 match args[i].as_str() {
@@ -122,20 +116,7 @@ fn main() {
                 .position(|a| a == "--name")
                 .and_then(|i| args.get(i + 1))
                 .cloned();
-            let mut opts = figma::Options {
-                name,
-                pages: vec![],
-                refresh: false,
-                detach: false,
-                from_file: Some(store::shellexpand(path)),
-            };
-            if opts.name.is_none() {
-                opts.name = std::path::Path::new(path)
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .map(|s| s.trim_end_matches(" (1)").to_string());
-            }
-            match figma::import(&store, "local", &opts) {
+            match viewer::import_file(&store, &store::shellexpand(path), name) {
                 Ok(r) => println!(
                     "{}\nfolder: {}",
                     figma::report_text(&r),
@@ -180,13 +161,8 @@ fn main() {
                 .and_then(|i| args.get(i + 1))
                 .map(String::as_str)
                 .unwrap_or("tailwind");
-            match store.load(project) {
-                Ok(p) => match format {
-                    "tailwind-v3" => println!("{}", tokens_export::tailwind_v3(&p)),
-                    "css" => println!("{}", tokens_export::css(&p)),
-                    "json" => println!("{}", tokens_export::dtcg_json(&p)),
-                    _ => println!("{}", tokens_export::tailwind_v4(&p)),
-                },
+            match store.load(project).and_then(|p| tokens_export::export(&p, format)) {
+                Ok((_, body)) => println!("{body}"),
                 Err(e) => {
                     eprintln!("error: {e}");
                     std::process::exit(1);

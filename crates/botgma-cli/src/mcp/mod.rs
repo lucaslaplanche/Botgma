@@ -293,26 +293,6 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
         "render" => render_tool(store, a),
         "export" => export(store, a),
         "variables" => variables(store, a),
-        // v1 tool name, kept for older prompts: colors -> "Tokens" collection, typography -> text styles.
-        "tokens" => {
-            let mut out = vec![];
-            if let Some(colors) = a.get("colors") {
-                let mut args = a.clone();
-                args.insert("action".into(), "set".into());
-                args.insert("collection".into(), "Tokens".into());
-                args.insert("vars".into(), colors.clone());
-                out.extend(variables(store, &args)?);
-            }
-            if let Some(t) = a.get("typography") {
-                let mut args = a.clone();
-                args.insert("text".into(), t.clone());
-                out.extend(styles(store, &args)?);
-            }
-            if out.is_empty() {
-                out.extend(variables(store, a)?);
-            }
-            Ok(out)
-        }
         "styles" => styles(store, a),
         "export_tokens" => export_tokens(store, a),
         "code" => code(store, a),
@@ -597,6 +577,11 @@ mod tests {
         assert!(added.contains("added annotation a1 on page Mobile"), "{added}");
         let note = &botgma_core::annotations::list(&store, "demo")[0];
         assert_eq!((note.node_name.as_deref(), note.x), (Some("Home"), 390.0));
+        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a1"})).0.contains("resolved 1"));
+        // A layer inside a component instance, annotated in the app: the agent learns where to change it.
+        botgma_core::annotations::add(&store, "demo", &mobile.id, Some((format!("{id}/n9"), "Label".into())), "Shorter", (0.0, 0.0)).unwrap();
+        let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
+        assert!(list.contains(&format!("on Label ({id}/n9, a layer of instance {id}: override it there")), "{list}");
         assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a1"})).0.contains("resolved 1"));
 
         // Undo is the agent's (the app has none).

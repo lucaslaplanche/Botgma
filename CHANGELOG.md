@@ -7,6 +7,37 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- Botgma is always up to date: every change merged into it publishes a new version. The app
+  looks for one at launch and every hour; a dot on the logo (and a badge on the app icon) shows
+  an update is ready, and a click on the logo installs it and restarts Botgma.
+- Annotate the layers inside an element: in annotate mode the outline follows the deepest layer
+  under the pointer (a button in a card, a text, a layer of a component instance) and shows its
+  name; hold ⌥ for the layer holding it. The `annotations` MCP tool tells the agent which
+  instance holds an annotated layer.
+
+### Changed
+
+- **Annotate** (`N`) now both shows every annotation of the maquette and annotates; its count
+  shows on the button. The **Notes** button and the `A` key are gone. Annotate mode stays on
+  after a note, until `Esc`, × or **Annotate** again.
+- **Export** asks for the folder first (opening on the last one used) and writes nothing
+  before; an existing file of the same name is never replaced.
+- The light / dark switch is its own button left of the zoom, shown only when the maquette has
+  a dark mode.
+- The view keeps its center on the content instead of the whole content on screen: zoomed in,
+  any element (even at an edge) can be brought to the center.
+- New neumorphic design for the whole app: soft raised controls, pressed when active, in light
+  and dark, with a visible focus ring.
+- `botgma tokens --format` with an unknown format fails instead of writing Tailwind v4.
+
+### Removed
+
+- Presentation mode (**Present**, `P`) and its window. `link` stays: the `code` export makes it
+  an anchor.
+- The undocumented `tokens` MCP tool left from 0.1: use `variables` and `styles`.
+
 ## [0.2.0] - 2026-11-27
 
 ### Added

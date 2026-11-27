@@ -10,7 +10,7 @@ mod clipboard;
 use botgma_core::store::Store;
 use botgma_core::{figma, text, viewer};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::http::{Request, Response};
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
@@ -57,8 +57,7 @@ fn main() {
             add_references,
             cli_command,
             check_update,
-            install_update,
-            open_present
+            install_update
         ])
         .menu(menu)
         .on_menu_event(on_menu)
@@ -138,7 +137,7 @@ fn watch(app: AppHandle) {
 }
 
 fn import(store: &Store, path: &Path) -> Result<Value, String> {
-    let r = viewer::import_file(store, path)?;
+    let r = viewer::import_file(store, path, None)?;
     Ok(json!({"project": r.project, "report": figma::report_text(&r)}))
 }
 
@@ -151,32 +150,20 @@ async fn import_file(store: State<'_, Store>, path: String) -> Result<Value, Str
         .map_err(|e| e.to_string())?
 }
 
-/// Save the maquette's tokens (JSON / Tailwind / CSS) where the user chooses.
+/// Export the maquette's tokens (JSON / Tailwind / CSS) to a folder the user chooses. Returns
+/// the file written, or null when the user cancels.
 #[tauri::command]
-fn save_tokens(
-    app: AppHandle,
-    store: State<'_, Store>,
-    project: String,
-    format: String,
-) -> Result<(), String> {
-    let p = store.load_shared(&project)?;
-    let (name, _, body) = viewer::token_file(&p, &format);
-    app.dialog()
-        .file()
-        .set_title("Export variables")
-        .set_file_name(name)
-        .save_file(move |path| {
-            let Some(path) = path.and_then(|p| p.into_path().ok()) else {
-                return;
-            };
-            if let Err(e) = std::fs::write(&path, body) {
-                error(&app, &format!("Export failed: {e}"));
-            }
-        });
-    Ok(())
+async fn save_tokens(app: AppHandle, project: String, format: String) -> Result<Option<PathBuf>, String> {
+    export_to_folder(app, move |store| {
+        let p = store.load_shared(&project)?;
+        let (name, body) = viewer::token_file(&p, &format)?;
+        Ok((name, body.into_bytes()))
+    })
+    .await
 }
 
-/// Export the selected layer (or the page) as PNG / PDF / SVG where the user chooses.
+/// Export the selected layer (or the page) as PNG / PDF / SVG to a folder the user chooses.
+/// Returns the file written, or null when the user cancels.
 #[tauri::command]
 async fn save_export(
     app: AppHandle,
@@ -185,26 +172,65 @@ async fn save_export(
     page: Option<String>,
     format: String,
     mode: Option<String>,
-) -> Result<bool, String> {
-    let store = app.state::<Store>().inner().clone();
+) -> Result<Option<PathBuf>, String> {
+    export_to_folder(app, move |store| {
+        viewer::export_file(store, &project, id.as_deref(), page.as_deref(), &format, mode.as_deref())
+    })
+    .await
+}
+
+/// Nothing is written before the user picks the folder: the dialog opens on the last folder
+/// used, the file keeps its generated name and never replaces an existing file.
+async fn export_to_folder(
+    app: AppHandle,
+    file: impl FnOnce(&Store) -> Result<(String, Vec<u8>), String> + Send + 'static,
+) -> Result<Option<PathBuf>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (name, _, bytes) =
-            viewer::export_file(&store, &project, id.as_deref(), page.as_deref(), &format, mode.as_deref())?;
-        let Some(path) = app
+        let store = app.state::<Store>().inner().clone();
+        let (name, bytes) = file(&store)?;
+        let last = store
+            .state()
+            .get("export_dir")
+            .and_then(Value::as_str)
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_dir());
+        let mut dialog = app
             .dialog()
             .file()
-            .set_title("Export")
-            .set_file_name(name)
-            .blocking_save_file()
-            .and_then(|p| p.into_path().ok())
-        else {
-            return Ok(false);
+            .set_title(format!("Export “{name}” to…"))
+            .set_can_create_directories(true);
+        if let Some(dir) = last {
+            dialog = dialog.set_directory(dir);
+        }
+        if let Some(window) = app.get_webview_window("main") {
+            dialog = dialog.set_parent(&window);
+        }
+        let Some(dir) = dialog.blocking_pick_folder().and_then(|p| p.into_path().ok()) else {
+            return Ok(None);
         };
+        let path = free_path(&dir, &name);
         std::fs::write(&path, bytes).map_err(|e| format!("Export failed: {e}"))?;
-        Ok(true)
+        store.set_state("export_dir", json!(dir));
+        Ok(Some(path))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// `dir/name`, or `dir/stem (2).ext`… when a file already has that name.
+fn free_path(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
+        _ => (name, String::new()),
+    };
+    (2..)
+        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
+        .find(|path| !path.exists())
+        .expect("a free file name")
 }
 
 /// Copy the selected layer (or the page) to the clipboard: PNG or PDF as an image, SVG as text.
@@ -219,7 +245,7 @@ async fn copy_export(
 ) -> Result<(), String> {
     let store = app.state::<Store>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let (_, _, bytes) =
+        let (_, bytes) =
             viewer::export_file(&store, &project, id.as_deref(), page.as_deref(), &format, mode.as_deref())?;
         clipboard::copy(&format, &bytes)
     })
@@ -277,11 +303,21 @@ fn remove_annotations(store: State<'_, Store>, project: String, ids: Vec<String>
     botgma_core::annotations::remove(&store, &project, &ids)
 }
 
-/// Look for a newer version (latest.json in the Homebrew tap). Returns {version, notes} or null.
+/// The newer version published in the Homebrew tap (latest.json), if any.
+async fn newer_version(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())
+}
+
+/// Look for a newer version. Returns {version, notes} or null, and puts a badge on the app's
+/// Dock / taskbar icon while an update waits.
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<Value, String> {
-    use tauri_plugin_updater::UpdaterExt;
-    let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    let update = newer_version(&app).await?;
+    if let Some(window) = app.get_webview_window("main") {
+        // The badge is a hint only: Windows has no badge count, so an error is not reported.
+        let _ = window.set_badge_count(update.as_ref().map(|_| 1));
+    }
     Ok(match update {
         Some(u) => json!({"version": u.version, "notes": u.body}),
         None => Value::Null,
@@ -291,53 +327,11 @@ async fn check_update(app: AppHandle) -> Result<Value, String> {
 /// Download the new version, replace the app and restart it.
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
-    use tauri_plugin_updater::UpdaterExt;
-    let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
-    let Some(update) = update else {
+    let Some(update) = newer_version(&app).await? else {
         return Err("Botgma is up to date".into());
     };
     update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
     app.restart()
-}
-
-/// Open the presentation window on a mockup's screens (or point the open one at them): a
-/// separate window, so the main view stays where it was. Async: building a window from a
-/// synchronous command can deadlock on Windows.
-#[tauri::command]
-async fn open_present(
-    app: AppHandle,
-    project: String,
-    page: Option<String>,
-    mode: Option<String>,
-    screen: Option<String>,
-) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("present") {
-        app.emit_to(
-            "present",
-            "botgma:present",
-            json!({"project": project, "page": page, "mode": mode, "screen": screen}),
-        )
-        .map_err(|e| e.to_string())?;
-        return window.set_focus().map_err(|e| e.to_string());
-    }
-    let mut url = viewer_url().join("present").map_err(|e| e.to_string())?;
-    {
-        let mut query = url.query_pairs_mut();
-        query.append_pair("project", &project);
-        for (key, value) in [("page", page), ("mode", mode), ("screen", screen)] {
-            if let Some(value) = value {
-                query.append_pair(key, &value);
-            }
-        }
-    }
-    WebviewWindowBuilder::new(&app, "present", WebviewUrl::CustomProtocol(url))
-        .title("Botgma · Present")
-        .inner_size(1280.0, 820.0)
-        .min_inner_size(360.0, 360.0)
-        .background_color(tauri::window::Color(30, 30, 30, 255))
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
 }
 
 /// The MCP server command an agent runs to use Botgma (for the welcome screen); any MCP client
@@ -523,4 +517,22 @@ fn message(app: &AppHandle, msg: &str, kind: MessageDialogKind) {
         dialog = dialog.parent(&window);
     }
     dialog.show(|_| {});
+}
+
+#[cfg(test)]
+mod tests {
+    use super::free_path;
+
+    #[test]
+    fn exports_never_replace_a_file() {
+        let dir = std::env::temp_dir().join(format!("botgma-free-path-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(free_path(&dir, "Demo - Home.png"), dir.join("Demo - Home.png"));
+        std::fs::write(dir.join("Demo - Home.png"), b"").unwrap();
+        std::fs::write(dir.join("Demo - Home (2).png"), b"").unwrap();
+        assert_eq!(free_path(&dir, "Demo - Home.png"), dir.join("Demo - Home (3).png"));
+        std::fs::write(dir.join("README"), b"").unwrap();
+        assert_eq!(free_path(&dir, "README"), dir.join("README (2)"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

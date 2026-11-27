@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// For a layer inside a component instance ("n12/n3", annotated in the app): where to change it.
+fn inside_instance(id: &str) -> String {
+    match id.split_once('/') {
+        Some((instance, _)) => format!(", a layer of instance {instance}: override it there or change its component"),
+        None => String::new(),
+    }
+}
+
 pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = load_project(store, a)?;
     match s(a, "action").unwrap_or("list") {
@@ -15,8 +23,8 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .map(|n| {
                     let page = p.page(Some(&n.page)).map(|pg| pg.name.clone()).unwrap_or_else(|_| n.page.clone());
                     let on = match (&n.node, &n.node_name) {
-                        (Some(id), Some(name)) => format!(" on {name} ({id})"),
-                        (Some(id), None) => format!(" on {id}"),
+                        (Some(id), Some(name)) => format!(" on {name} ({id}{})", inside_instance(id)),
+                        (Some(id), None) => format!(" on {id}{}", inside_instance(id)),
                         _ => String::new(),
                     };
                     format!("{} · page {page}{on}: {}", n.id, n.text)
@@ -1179,25 +1187,11 @@ pub(super) fn code(store: &Store, a: &Map<String, Value>) -> ToolResult {
 pub(super) fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = load_project(store, a)?;
     let format = s(a, "format").unwrap_or("tailwind");
-    let files: Vec<(&str, String)> = match format {
-        "tailwind" | "tailwind-v4" | "tw" => {
-            vec![("theme.css", botgma_core::tokens_export::tailwind_v4(&p))]
-        }
-        "tailwind-v3" | "tw3" => vec![
-            (
-                "tailwind.config.js",
-                botgma_core::tokens_export::tailwind_v3(&p),
-            ),
-            ("tokens.css", botgma_core::tokens_export::css(&p)),
-        ],
-        "css" => vec![("tokens.css", botgma_core::tokens_export::css(&p))],
-        "json" | "dtcg" => vec![("tokens.json", botgma_core::tokens_export::dtcg_json(&p))],
-        other => {
-            return Err(format!(
-                "unknown format '{other}' (tailwind, tailwind-v3, css, json)"
-            ));
-        }
-    };
+    let mut files = vec![botgma_core::tokens_export::export(&p, format)?];
+    // Tailwind v3 reads the variables the config points to from a CSS file.
+    if files[0].0 == "tailwind.config.js" {
+        files.push(botgma_core::tokens_export::export(&p, "css")?);
+    }
     let target = s(a, "path").map(botgma_core::store::shellexpand);
     let mut text = String::new();
     for (name, content) in &files {
