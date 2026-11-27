@@ -99,9 +99,9 @@ impl Part {
 }
 
 /// The part of top-level layer `c` of page `root`, moved right by `dx`.
-fn part(ctx: &Ctx, mode: Mode, c: &Laid, root: &Laid, dx: f32) -> Part {
+fn part(ctx: &Ctx, c: &Laid, root: &Laid, dx: f32) -> Part {
     let prefix = format!("p{:x}_", crate::store::fnv1a(c.n.id.as_bytes()));
-    let mut e = Emitter::new(ctx, mode).with_prefix(prefix);
+    let mut e = Emitter::new(ctx, Mode::Web).with_prefix(prefix).with_text_bars();
     e.emit(c, root, 0.0, 0.0);
     // Group positions are relative to their parent: the shift is one group transform.
     let shift = if dx == 0.0 { String::new() } else { format!(" transform=\"translate({dx} 0)\"") };
@@ -109,22 +109,16 @@ fn part(ctx: &Ctx, mode: Mode, c: &Laid, root: &Laid, dx: f32) -> Part {
     Part { id: c.n.id.clone(), svg }
 }
 
-/// A whole SVG document of parts (tiles and other renders of a view built from parts).
-pub fn parts_document(parts: &[Part], vb: (f32, f32, f32, f32)) -> String {
-    let body: String = parts.iter().map(|p| p.svg.as_str()).collect();
-    svg::wrap("", &body, vb, 1.0, None)
-}
-
 /// A page split into parts (see [`Part`]), with its bounds and viewer titles, from a single
 /// layout pass: the app's view of a page.
-pub fn page_parts(store: &Store, p: &Project, page_idx: usize, mode: Mode) -> ((f32, f32, f32, f32), Vec<Value>, Vec<Part>) {
+pub fn page_parts(store: &Store, p: &Project, page_idx: usize) -> ((f32, f32, f32, f32), Vec<Value>, Vec<Part>) {
     let ctx = ctx(store, p);
     let generated = layout::generated_nodes(p, page_idx);
     let nodes = generated.as_deref().unwrap_or(&p.pages[page_idx].children);
     let root = layout::page_root_from(p, page_idx, &ctx, nodes);
     let laid = layout::layout_page(&root, &ctx);
     let frames = frames_of(&laid, nodes, &p.pages[page_idx]);
-    let parts = laid.children.iter().map(|c| part(&ctx, mode, c, &laid, 0.0)).collect();
+    let parts = laid.children.iter().map(|c| part(&ctx, c, &laid, 0.0)).collect();
     // The viewer shows no warnings: fonts found missing here must not be reported later by
     // another render.
     text::take_missing();
@@ -135,7 +129,7 @@ pub fn page_parts(store: &Store, p: &Project, page_idx: usize, mode: Mode) -> ((
 /// Several pages side by side in one view (the app's Screens › All): each page is laid out
 /// once and its layers are emitted shifted right of the previous page's — no combined page to
 /// lay out again. Empty pages take no room.
-pub fn side_by_side(store: &Store, p: &Project, pages: &[usize], gap: f32, mode: Mode) -> Columns {
+pub fn side_by_side(store: &Store, p: &Project, pages: &[usize], gap: f32) -> Columns {
     let ctx = ctx(store, p);
     let roots: Vec<layout::N> = pages.iter().map(|&i| layout::page_root(p, i, &ctx)).collect();
     let (mut frames, mut tops, mut parts) = (vec![], vec![], vec![]);
@@ -148,7 +142,7 @@ pub fn side_by_side(store: &Store, p: &Project, pages: &[usize], gap: f32, mode:
         }
         let (bx, by, bw, bh) = layout::page_bounds(&laid);
         let dx = next - bx;
-        parts.extend(laid.children.iter().map(|c| part(&ctx, mode, c, &laid, dx)));
+        parts.extend(laid.children.iter().map(|c| part(&ctx, c, &laid, dx)));
         for mut f in frames_of(&laid, &p.pages[i].children, &p.pages[i]) {
             f["x"] = json!(f["x"].as_f64().unwrap_or(0.0) + dx as f64);
             frames.push(f);
@@ -434,29 +428,6 @@ pub fn pdf(svg: &str) -> Result<Vec<u8>, String> {
     let tree = parse(svg)?;
     let page = svg2pdf::PageOptions { dpi: 96.0 };
     svg2pdf::to_pdf(&tree, svg2pdf::ConversionOptions::default(), page).map_err(|e| format!("pdf error: {e}"))
-}
-
-/// A drawing parsed once, then rasterized region by region: the viewer's tiles.
-pub struct Raster {
-    tree: resvg::usvg::Tree,
-    /// The page point at the drawing's top-left corner (its viewBox origin).
-    origin: (f32, f32),
-}
-
-impl Raster {
-    /// The SVG `svg`, whose viewBox is `bounds`.
-    pub fn new(svg: &str, bounds: (f32, f32, f32, f32)) -> Result<Raster, String> {
-        Ok(Raster { tree: parse(svg)?, origin: (bounds.0, bounds.1) })
-    }
-
-    /// PNG of the `size` × `size` pixels square whose top-left corner is page point (`x`, `y`),
-    /// at `scale` pixels per page unit; transparent where nothing is drawn.
-    pub fn tile(&self, x: f32, y: f32, scale: f32, size: u32) -> Result<Vec<u8>, String> {
-        let mut pix = resvg::tiny_skia::Pixmap::new(size, size).ok_or("cannot allocate image")?;
-        let t = resvg::tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, (self.origin.0 - x) * scale, (self.origin.1 - y) * scale);
-        resvg::render(&self.tree, t, &mut pix.as_mut());
-        pix.encode_png().map_err(|e| e.to_string())
-    }
 }
 
 /// SVG tree with the fonts already loaded for the renderer (no new font scan per export).

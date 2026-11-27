@@ -40,8 +40,9 @@ the Homebrew tap and in the update manifest.
 - When an agent edits a page, the app redraws only the top-level layers that changed (a
   section, a screen, a component set) instead of the whole page: a refresh of Kwitzy's Screens ›
   All went from 5.3 MB to 11 kB when nothing on screen changed.
-- Zoomed out below 50%, the app shows the page as images it draws itself (tiles), so big pages
-  pan and zoom smoothly; zoomed in, it shows the vector drawing again.
+- Zoomed out, the app draws a lighter view: no shadows or blurs below 40%, and texts too small
+  to read show as bars of their lines below 25% (about a third less drawing time on a page of
+  13,000 layers).
 
 ### Fixed
 

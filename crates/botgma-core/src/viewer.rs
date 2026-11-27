@@ -117,18 +117,6 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => page(store, &project, q("page").as_deref(), q("mode").as_deref(), &q("have").unwrap_or_default()),
             None => Response::error(400, "missing field `project`"),
         },
-        ["api", "tile"] => {
-            let scale = q("s").and_then(|v| v.parse::<f32>().ok()).filter(|s| (1.0 / 1024.0..=4.0).contains(s));
-            let index = |k: &str| q(k).and_then(|v| v.parse::<i64>().ok()).filter(|i| i.abs() < 1_000_000);
-            match (q("project"), scale, index("x"), index("y")) {
-                (Some(project), Some(scale), Some(x), Some(y)) => {
-                    let (page, mode, version) = (q("page"), q("mode"), q("v").unwrap_or_default());
-                    let view = View { project: &project, page: page.as_deref(), mode: mode.as_deref(), version: &version };
-                    tile(store, &view, scale, x, y)
-                }
-                _ => Response::error(400, "missing or bad `project`, `s` (1/1024 ≤ s ≤ 4), `x` or `y` (whole numbers)"),
-            }
-        }
         ["api", "thumb"] => match q("project") {
             Some(project) => thumb(store, &project, q("page")),
             None => Response::error(400, "missing field `project`"),
@@ -187,11 +175,6 @@ fn device_pages(p: &crate::store::Project) -> Vec<usize> {
         .collect()
 }
 
-/// Screens › All: every device page side by side, 600 apart.
-fn all_screens(store: &Store, p: &crate::store::Project, mode: Mode) -> render::Columns {
-    render::side_by_side(store, p, &device_pages(p), 600.0, mode)
-}
-
 /// The parts of a view for the viewer: each with its fingerprint, and its markup unless the
 /// viewer already shows it (`have`: the fingerprints it shows, comma-separated). A refresh
 /// after an agent's edit then carries only the layers that changed.
@@ -210,19 +193,10 @@ fn parts_json(parts: &[render::Part], have: &str) -> Vec<Value> {
         .collect()
 }
 
-/// The version of a drawing, which tiles are cached under: from its content (the parts'
-/// fingerprints) and the fonts it is drawn with, so any visible change gives a new version.
-fn drawing_version(store: &Store, parts: &[render::Part]) -> String {
-    let mut key: String = parts.iter().map(render::Part::hash).collect();
-    for dir in store.font_dirs() {
-        key += &crate::store::mtime(&dir).to_string();
-    }
-    format!("{:016x}", crate::store::fnv1a(key.as_bytes()))
-}
-
 fn all_screens_page(store: &Store, p: &crate::store::Project, have: &str) -> Result<Value, String> {
+    // Every device page side by side, 600 apart.
     let pages = device_pages(p);
-    let render::Columns { bounds, mut frames, tops, parts } = all_screens(store, p, Mode::Web);
+    let render::Columns { bounds, mut frames, tops, parts } = render::side_by_side(store, p, &pages, 600.0);
     // A title above each media column.
     for (&idx, ids) in pages.iter().zip(&tops) {
         let column: Vec<&Value> = frames.iter().filter(|f| f["id"].as_str().is_some_and(|id| ids.iter().any(|i| i == id))).collect();
@@ -238,7 +212,6 @@ fn all_screens_page(store: &Store, p: &crate::store::Project, have: &str) -> Res
     Ok(json!({
         "project": p.id,
         "page": ALL_SCREENS,
-        "version": drawing_version(store, &parts),
         "parts": parts_json(&parts, have),
         "bounds": [bounds.0, bounds.1, bounds.2, bounds.3],
         "frames": frames,
@@ -321,11 +294,10 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
         }
         let p = shared;
         let idx = p.page_index(page)?;
-        let (bounds, frames, parts) = render::page_parts(store, &p, idx, Mode::Web);
+        let (bounds, frames, parts) = render::page_parts(store, &p, idx);
         Ok(json!({
             "project": p.id,
             "page": p.pages[idx].id,
-            "version": drawing_version(store, &parts),
             "parts": parts_json(&parts, have),
             "bounds": [bounds.0, bounds.1, bounds.2, bounds.3],
             "frames": frames,
@@ -335,110 +307,6 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
     })();
     match res {
         Ok(v) => Response::json(&v),
-        Err(e) => Response::error(404, e),
-    }
-}
-
-/// Zoomed out, the viewer shows a page as PNG tiles of `TILE` × `TILE` pixels drawn here: WebKit
-/// then paints images instead of every layer. The SVG stays (invisible) for selection.
-const TILE: u32 = 512;
-/// Tiles kept in memory (about 30 MB at most), the most recently made last.
-const TILES_KEPT: usize = 256;
-
-/// The view a tile belongs to.
-struct View<'a> {
-    project: &'a str,
-    page: Option<&'a str>,
-    mode: Option<&'a str>,
-    /// The maquette's stamp the viewer shows (`version` of /api/page): tiles of an older
-    /// drawing are never reused.
-    version: &'a str,
-}
-
-impl View<'_> {
-    fn key(&self) -> String {
-        format!("{}\n{}\n{}\n{}", self.project, self.page.unwrap_or(""), self.mode.unwrap_or(""), self.version)
-    }
-
-    /// The drawing, parsed (raster mode: local images, the fonts of the maquettes).
-    fn raster(&self, store: &Store) -> Result<render::Raster, String> {
-        let _render = render_lock();
-        refresh_fonts(store);
-        let p = themed(store.load_shared(self.project)?, self.mode);
-        let (bounds, parts) = if self.page == Some(ALL_SCREENS) {
-            let c = all_screens(store, &p, Mode::Raster);
-            (c.bounds, c.parts)
-        } else {
-            let (bounds, _, parts) = render::page_parts(store, &p, p.page_index(self.page)?, Mode::Raster);
-            (bounds, parts)
-        };
-        render::Raster::new(&render::parts_document(&parts, bounds), bounds)
-    }
-}
-
-/// Tiles drawn at once: a zoomed-out view asks for dozens, which must not take every core
-/// while the app refreshes pages.
-fn tile_slot() -> impl Drop {
-    use std::sync::{Condvar, Mutex};
-    static BUSY: Mutex<usize> = Mutex::new(0);
-    static FREED: Condvar = Condvar::new();
-    struct Slot;
-    impl Drop for Slot {
-        fn drop(&mut self) {
-            *BUSY.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
-            FREED.notify_one();
-        }
-    }
-    let most = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1));
-    let mut busy = BUSY.lock().unwrap_or_else(|e| e.into_inner());
-    while *busy >= most {
-        busy = FREED.wait(busy).unwrap_or_else(|e| e.into_inner());
-    }
-    *busy += 1;
-    Slot
-}
-
-/// The last view asked for, parsed once for all its tiles.
-static DRAWING: std::sync::Mutex<Option<(String, std::sync::Arc<render::Raster>)>> = std::sync::Mutex::new(None);
-static TILES: std::sync::Mutex<Vec<(String, std::sync::Arc<Vec<u8>>)>> = std::sync::Mutex::new(Vec::new());
-
-/// Tile (`x`, `y`) of a view at `scale` pixels per page unit: the page square from
-/// (x, y) × TILE / scale, TILE / scale wide.
-fn tile(store: &Store, view: &View, scale: f32, x: i64, y: i64) -> Response {
-    let res = (|| -> Result<std::sync::Arc<Vec<u8>>, String> {
-        // The mockups folder too: another folder can hold a maquette of the same name.
-        let key = format!("{}\n{}", store.workspace().display(), view.key());
-        let tile_key = format!("{key}\n{scale}\n{x}\n{y}");
-        if let Some((_, png)) = TILES.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| *k == tile_key) {
-            return Ok(png.clone());
-        }
-        let raster = {
-            // Held while parsing: the other tiles of the view wait for it instead of parsing too.
-            let mut drawing = DRAWING.lock().unwrap_or_else(|e| e.into_inner());
-            match &*drawing {
-                Some((k, r)) if *k == key => r.clone(),
-                _ => {
-                    let r = std::sync::Arc::new(view.raster(store)?);
-                    *drawing = Some((key, r.clone()));
-                    r
-                }
-            }
-        };
-        let size = TILE as f32 / scale;
-        let png = {
-            let _slot = tile_slot();
-            std::sync::Arc::new(raster.tile(x as f32 * size, y as f32 * size, scale, TILE)?)
-        };
-        let mut tiles = TILES.lock().unwrap_or_else(|e| e.into_inner());
-        tiles.push((tile_key, png.clone()));
-        if tiles.len() > TILES_KEPT {
-            tiles.remove(0);
-        }
-        Ok(png)
-    })();
-    match res {
-        // The URL names the drawing's stamp: the image never changes.
-        Ok(png) => Response::new(200, "image/png", png.as_slice()).header("cache-control", "max-age=31536000"),
         Err(e) => Response::error(404, e),
     }
 }
@@ -1005,32 +873,24 @@ mod tests {
     }
 
     #[test]
-    fn tiles_draw_the_page_in_the_theme_shown() {
-        let (dir, store, _) = demo("viewer-tiles");
+    fn texts_come_with_bars_for_the_zoomed_out_view() {
+        let (dir, store, home) = demo("viewer-bars");
         crate::text::init(&store.font_dirs());
-        let mobile = store.load("demo").unwrap().page(Some("Mobile")).unwrap().id.clone();
-        let (_, page) = get(&store, "/api/page", &format!("project=demo&page={mobile}"));
-        let version = page["version"].as_str().unwrap().to_string();
-        // The 390 × 844 Home screen, at (0, 0): its pixel color in a tile.
-        let pixel = |query: &str, px: u32, py: u32| {
-            let r = handle(&store, &Request { method: "GET", path: "/api/tile", query });
-            assert_eq!((r.status, r.content_type), (200, "image/png"), "{query}");
-            let tile = resvg::tiny_skia::Pixmap::decode_png(&r.body).unwrap();
-            assert_eq!((tile.width(), tile.height()), (TILE, TILE));
-            let c = tile.pixel(px, py).unwrap();
-            (c.red(), c.green(), c.blue(), c.alpha())
-        };
-        let q = |extra: &str| format!("project=demo&page={mobile}&v={version}{extra}");
-        assert_eq!(pixel(&q("&s=1&x=0&y=0"), 100, 100), (255, 255, 255, 255));
-        assert_eq!(pixel(&q("&mode=dark&s=1&x=0&y=0"), 100, 100), (0x12, 0x34, 0x56, 255));
-        // Zoomed out 4 times, one tile holds the whole screen: x = 390 / 4 is past its edge.
-        assert_eq!(pixel(&q("&s=0.25&x=0&y=0"), 90, 100).3, 255);
-        assert_eq!(pixel(&q("&s=0.25&x=0&y=0"), 105, 100).3, 0);
-        // Tile (1, 0) at full size starts at x = 512: past the screen, nothing drawn.
-        assert_eq!(pixel(&q("&s=1&x=1&y=0"), 10, 10).3, 0);
-        assert_eq!(pixel("project=demo&page=screens:all&s=1&x=0&y=0", 100, 100), (255, 255, 255, 255));
-        for bad in ["project=demo&s=0&x=0&y=0", "project=demo&s=8&x=0&y=0", "project=demo&s=1e-300&x=0&y=0", "project=demo&s=1&x=a&y=0", "project=demo&s=1&x=1.5&y=0", "s=1&x=0&y=0"] {
-            assert_eq!(handle(&store, &Request { method: "GET", path: "/api/tile", query: bad }).status, 400, "{bad}");
+        let mut p = store.load("demo").unwrap();
+        p.find_mut(&home).unwrap()["children"] = json!([{"id": "t1", "text": "Hello\nworld, again", "size": 20, "color": "#ff0000"}]);
+        store.save(&p).unwrap();
+        let (_, page) = get(&store, "/api/page", "project=demo&page=Mobile");
+        let svg = page["parts"][0]["svg"].as_str().unwrap().to_string();
+        let bars = svg.split("class=\"mq-bars\"").nth(1).expect("bars").split("</g>").next().unwrap().to_string();
+        let widths: Vec<f32> = bars.split("width=\"").skip(1).map(|r| r.split('"').next().unwrap().parse().unwrap()).collect();
+        assert_eq!(widths.len(), 2, "one bar per line: {bars}");
+        assert!(widths[0] > 20.0 && widths[1] > widths[0], "as wide as the lines: {widths:?}");
+        assert!(bars.contains("#ff0000"), "in the text's color: {bars}");
+        // Exports, renders and code have no bars.
+        let p = store.load("demo").unwrap();
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        for mode in [Mode::Web, Mode::Raster] {
+            assert!(!render::page(&store, &p, mobile, mode, 0.0, false).svg.contains("mq-bars"));
         }
         let _ = std::fs::remove_dir_all(dir);
     }

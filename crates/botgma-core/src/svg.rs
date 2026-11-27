@@ -446,6 +446,9 @@ pub struct Emitter<'c> {
     cull: Option<(f32, f32, f32, f32)>,
     /// Ancestors of the blurred layer, never skipped: emitting stops when it is reached.
     keep: Vec<*const N>,
+    /// For the app's viewer: each text also gets its lines as bars (`.mq-bars`), which the
+    /// viewer shows instead of the text when it is too small to read.
+    text_bars: bool,
 }
 
 impl<'c> Emitter<'c> {
@@ -463,7 +466,14 @@ impl<'c> Emitter<'c> {
             turned: 0,
             cull: None,
             keep: vec![],
+            text_bars: false,
         }
+    }
+
+    /// Texts also emit their lines as bars, for the viewer's zoomed-out view.
+    pub fn with_text_bars(mut self) -> Self {
+        self.text_bars = true;
+        self
     }
 
     /// Ids of the clips, gradients and filters this emitter defines start with `prefix`, so
@@ -1434,6 +1444,34 @@ impl<'c> Emitter<'c> {
             self.out += "</tspan>";
         }
         self.out += "</text>";
+        if self.text_bars {
+            self.text_bars(tl, anchor, x, dy, paint_cache.iter().flatten().next().map_or("", String::as_str));
+        }
+    }
+
+    /// One rounded bar per line of a text, as wide as the line and about as high as its
+    /// lowercase letters, in the text's color: what a text looks like from afar.
+    fn text_bars(&mut self, tl: &TextLayout, anchor: &str, x: f32, dy: f32, fill: &str) {
+        self.out += "<g class=\"mq-bars\" opacity=\".45\">";
+        for line in tl.lines.iter().filter(|l| !l.runs.is_empty() && l.width > 0.0) {
+            let size = line.runs.iter().map(|(i, _)| tl.styles[*i].size).fold(0.0, f32::max);
+            let h = size * 0.5;
+            let left = match anchor {
+                "middle" => x - line.width / 2.0,
+                "end" => x - line.width,
+                _ => x,
+            };
+            let _ = write!(
+                self.out,
+                "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"{}\"{fill}/>",
+                f(left),
+                f(line.baseline + dy - size * 0.55),
+                f(line.width),
+                f(h),
+                f(h / 2.0)
+            );
+        }
+        self.out += "</g>";
     }
 
     fn image(&mut self, l: &Laid, shape: Option<&Shape>) {
@@ -1629,11 +1667,6 @@ pub fn document(
     scale: f32,
     background: Option<&str>,
 ) -> String {
-    wrap(&e.defs, &e.out, vb, scale, background)
-}
-
-/// The SVG document of `defs` and `body`, showing `vb` at `scale`, over `background`.
-pub fn wrap(defs: &str, body: &str, vb: (f32, f32, f32, f32), scale: f32, background: Option<&str>) -> String {
     let (x, y, w, h) = vb;
     let bg = background
         .map(|c| {
@@ -1655,7 +1688,7 @@ pub fn wrap(defs: &str, body: &str, vb: (f32, f32, f32, f32), scale: f32, backgr
         f(y),
         f(w),
         f(h),
-        defs,
-        body
+        e.defs,
+        e.out
     )
 }

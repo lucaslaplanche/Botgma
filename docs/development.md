@@ -42,8 +42,9 @@ Environment: `BOTGMA_WORKSPACE` (mockups folder), `BOTGMA_DATA` (machine state, 
 - A page reaches the viewer as parts: one self-contained SVG group per top-level layer
   (`render::Part`, ids prefixed from the layer id), each with a fingerprint. A refresh sends the
   fingerprints it shows (`/api/page?…&have=`) and gets the markup of the changed parts only.
-- Zoomed out below 50%, the viewer shows PNG tiles of 512 px (`/api/tile`, drawn with resvg
-  from the page parsed once per version, kept in memory); the SVG stays for selection.
+- Zoomed out, the viewer draws less (`#layer.lod-fx`, `#layer.lod-text`): no filters below
+  40%, and below 25% each text shows as bars of its lines (`.mq-bars`, emitted for the viewer
+  only by `Emitter::with_text_bars`).
 - Polling was kept over a file-watcher crate: it costs a few `stat` calls per maquette, needs
   no new dependency and behaves the same on every file system.
 
