@@ -33,4 +33,20 @@ showing them).
   render, 2.1 GB after 57 renders (22 renders: 1155 MB shown, 721 MB not shown). The
   renderer alone levels off at ~450 MB (`leak`).
 
+## Hybrid: Botgma's own `viewer.html` in Prism's `web_view`
+
+`cargo build --release --bin hybrid && BOTGMA_SPIKE_AUTOPLAY=1 ./target/release/hybrid`
+
+`viewer::handle` is served on 127.0.0.1 (Prism's web view has no custom protocol, and
+`file://` only reads the page's folder); `hybrid-shim.js` stands in for `window.__TAURI__`
+(commands, live events) over Prism's web messages. The whole viewer works unchanged.
+
+- Page shown 229 ms after its script starts; `/api/page` (1.6 MB) built in 60 ms.
+- Gestures (real `wheel` events, frames timed with `requestAnimationFrame`): 60 fps, p95
+  17–19 ms while panning and zooming in, 25–33 ms while zooming out; one 50–80 ms frame per
+  gesture (the sharp re-render).
+- Memory: app ~148 MB + WebContent ~159 MB, stable over 15 gestures.
+- Messages: 1.6 MB JSON app → page in 33–36 ms, page → app in 46 ms.
+- Not tested: dropping files on the web view, real trackpad input.
+
 What is missing in Prism: [prism-requests.md](prism-requests.md).

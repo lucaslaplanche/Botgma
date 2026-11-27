@@ -3,7 +3,7 @@
 Drafts of GitHub issues for [0xtlt/prismsdk](https://github.com/0xtlt/prismsdk/issues), one need
 per issue, from the Botgma viewer spike (`spikes/prism-viewer`). Checked against Prism **0.6.0**
 (crates.io sources) and the repo's 203 issues on 2026-11-27: none covers these points.
-Already filed: [#342](https://github.com/0xtlt/prismsdk/issues/342) (`svg()` drawing text,
+Related: [#62](https://github.com/0xtlt/prismsdk/issues/62) (the web view element). Already filed: [#342](https://github.com/0xtlt/prismsdk/issues/342) (`svg()` drawing text,
 gradients, clip paths, masks…).
 
 ---
@@ -92,6 +92,39 @@ to write its own updater (download, signature check, replace the `.app`, relaunc
 signed archives (Ed25519), `cx.check_for_update()` / `cx.install_update()`, ideally with
 `prism build --direct` producing the signed archive and the feed entry. On macOS, wrapping
 [Sparkle](https://sparkle-project.org) would be enough.
+
+---
+
+## 6. Web view: serve the app's own content without a local port (custom scheme)
+
+**What I'm building**: a desktop app whose main view is an HTML page made by the app (a design
+viewer: the page, its JSON API, fonts and images all come from Rust). It works in Prism's
+`web_view` today only with a local HTTP server on `127.0.0.1`, which any local process can
+query, or with `file://`, whose read access stops at the page's folder (fonts and images live
+elsewhere).
+
+**What's missing**: a way to answer the web view's requests from Rust.
+
+**What would help**: `web_view("app://main/")` plus a handler, e.g.
+`Application::web_scheme("app", |req: &WebRequest| -> WebResponse)` (method, path, query,
+headers → status, content type, headers, body), answered off the main thread.
+Natively: `WKURLSchemeHandler` (Apple), `shouldInterceptRequest` (Android),
+`WebResourceRequested` (WebView2), `webkit_web_context_register_uri_scheme` (WebKitGTK).
+
+**Measured** (macOS, 0.6.0): messages already carry a 1.6 MB JSON payload in 33–36 ms to the
+page and 46 ms back, so request/response over messages works too, but each app has to rebuild
+`fetch`, fonts and images on top of it.
+
+---
+
+## 7. Linux: a web view (WebKitGTK)
+
+**What's missing**: on Linux, `web_view` is an empty box (`capabilities().web_view` is false).
+An app whose main view is a web page can't ship there, though WebKitGTK exists (Tauri and
+wry use it).
+
+**What would help**: `web_view` on GTK 4 with WebKitGTK 6.0, same messages as the other
+platforms.
 
 ---
 

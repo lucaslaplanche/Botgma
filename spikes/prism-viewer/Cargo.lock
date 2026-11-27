@@ -150,6 +150,7 @@ dependencies = [
  "prismsdk",
  "prismsdk-build",
  "resvg",
+ "serde_json",
 ]
 
 [[package]]
