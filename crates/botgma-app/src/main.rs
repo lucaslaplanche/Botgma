@@ -52,6 +52,7 @@ fn main() {
             copy_text,
             set_selection,
             add_annotation,
+            update_annotation,
             remove_annotations,
             cli_command,
             check_update,
@@ -252,6 +253,12 @@ fn add_annotation(
 ) -> Result<Value, String> {
     let node = node.map(|id| (id.clone(), node_name.unwrap_or(id)));
     let a = botgma_core::annotations::add(&store, &project, &page, node, &text, (x, y))?;
+    serde_json::to_value(a).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn update_annotation(store: State<'_, Store>, project: String, id: String, text: String) -> Result<Value, String> {
+    let a = botgma_core::annotations::update(&store, &project, &id, &text)?;
     serde_json::to_value(a).map_err(|e| e.to_string())
 }
 

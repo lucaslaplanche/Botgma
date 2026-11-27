@@ -52,6 +52,12 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let n = botgma_core::annotations::remove(store, &p.id, &ids)?;
             Ok(vec![Content::Text(format!("resolved {n} annotation(s)"))])
         }
+        "update" => {
+            let id = id_list(a)?.into_iter().next().ok_or("'ids' needs the note to update")?;
+            let text = s(a, "text").ok_or("'text' is required")?;
+            let n = botgma_core::annotations::update(store, &p.id, &id, text)?;
+            Ok(vec![Content::Text(format!("{}: {}", n.id, n.text))])
+        }
         other => Err(format!("unknown action '{other}'")),
     }
 }

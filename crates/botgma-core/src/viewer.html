@@ -195,6 +195,8 @@
     position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); display: none; z-index: 30;
     background: var(--chip-bg); color: var(--chip-fg); border: 1px solid var(--chip-border); border-radius: 10px;
     padding: 8px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15); max-width: calc(100vw - 24px);
+    /* A message only: clicks go through to the canvas (e.g. in annotate mode). */
+    pointer-events: none;
   }
   #toast.on { display: block; }
   /* What Claude is working on, without moving the view. */
@@ -224,6 +226,28 @@
   #pin-pop { position: fixed; width: 260px; z-index: 13; padding: 10px; flex-direction: column; gap: 8px; }
   #pin-pop p { margin: 0; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
   #pin-pop small { color: var(--chip-muted); }
+  /* Annotate mode: click a layer or a spot; the layer under the pointer is outlined. */
+  body.annotating #stage { cursor: crosshair; }
+  #annotate-btn[aria-pressed="true"], #notes-btn[aria-pressed="true"] { background: rgba(127, 127, 127, 0.22); }
+  #hover { position: absolute; display: none; border: 2px dashed #f59e0b; pointer-events: none; }
+  body.annotating #hover.on { display: block; }
+  #notes-count { background: #f59e0b; color: #1f2328; border-radius: 9px; padding: 0 6px; font-size: 10px; line-height: 16px; margin-left: 6px; }
+  /* Every annotation of the maquette. */
+  #notes-panel { top: 56px; right: 12px; width: 320px; max-height: calc(100vh - 130px); overflow: auto; flex-direction: column; align-items: stretch; padding: 10px; gap: 8px; }
+  #notes-panel[hidden] { display: none; }
+  #notes-panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #notes-panel h2 { font-size: 12px; margin: 0; }
+  #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  #notes-list li { border: 1px solid var(--chip-border); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+  #notes-list p { margin: 0; white-space: pre-wrap; }
+  #notes-list small { color: var(--chip-muted); }
+  #notes-list .row { display: flex; gap: 4px; justify-content: flex-end; }
+  /* Media of the Screens view (and groups of Components): a bar at the bottom center. */
+  #media-nav { bottom: 12px; left: 50%; transform: translateX(-50%); gap: 2px; }
+  #media-nav[hidden] { display: none; }
+  #media-nav button { white-space: nowrap; color: var(--chip-muted); }
+  #media-nav button[aria-pressed="true"] { color: var(--chip-fg); background: rgba(127, 127, 127, 0.18); font-weight: 600; }
+  body.has-media-nav #toast { bottom: 60px; }
   .dialog {
     position: fixed; left: 50%; top: 18vh; transform: translateX(-50%); width: min(440px, calc(100vw - 24px)); z-index: 14;
     display: none; flex-direction: column; gap: 10px; padding: 14px; background: var(--chip-bg); border: 1px solid var(--chip-border);
@@ -278,6 +302,7 @@
   <div id="labels" aria-hidden="true"></div>
   <div id="pins"></div>
   <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span></div>
+  <div id="hover" aria-hidden="true"></div>
 </div>
 <span class="sr" id="selection-status" role="status" aria-live="polite"></span>
 <div id="ctx" class="menu" role="menu" aria-label="Layer">
@@ -312,14 +337,12 @@
       <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     </div>
     <div class="chip" id="views" role="group" aria-label="View" hidden></div>
-    <div class="chip" id="nav-media" hidden>
-      <label class="select"><span class="sr" id="variant-label">Media</span><select id="variant"></select><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></label>
-    </div>
   </nav>
 </div>
 <div id="actions" class="chip float">
   <button id="present-btn" hidden title="Present the screens one by one, in a new window (P)">Present</button>
-  <button id="annotate-btn" hidden title="Pin a note on the selection for the agent (N)">Annotate</button>
+  <button id="annotate-btn" hidden aria-pressed="false" title="Annotate: click a layer or a spot, for the agent (N)">Annotate</button>
+  <button id="notes-btn" hidden aria-pressed="false" aria-controls="notes-panel" title="Every annotation of the maquette (A)">Notes<span id="notes-count" hidden></span></button>
   <button id="inspect-btn" hidden aria-pressed="false" title="Inspect the selection (I)">Inspect</button>
   <div id="copy" hidden>
     <button id="copy-btn" class="with-chev" aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
@@ -370,7 +393,7 @@
 <div id="pin-pop" class="menu" role="dialog" aria-label="Annotation">
   <small id="pin-on"></small>
   <p id="pin-text"></p>
-  <div class="row" style="display:flex;justify-content:flex-end"><button id="pin-delete">Delete</button></div>
+  <div class="row" style="display:flex;justify-content:flex-end;gap:4px"><button id="pin-edit">Edit</button><button id="pin-delete">Delete</button></div>
 </div>
 <div id="note-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="note-title">
   <h2 id="note-title">Annotation</h2>
@@ -382,6 +405,11 @@
   <input id="search-input" placeholder="Search screens, components, pages" role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
   <ul id="search-list" role="listbox" aria-label="Results"></ul>
 </div>
+<aside id="notes-panel" class="chip float" aria-labelledby="notes-title" hidden>
+  <header><h2 id="notes-title">Annotations</h2><button id="notes-close" aria-label="Close the annotations">×</button></header>
+  <ul id="notes-list"></ul>
+</aside>
+<nav id="media-nav" class="chip float" aria-label="Media" hidden></nav>
 <aside id="inspector" class="chip float" aria-label="Inspector" hidden>
   <header><h2 id="inspector-title"></h2><button id="inspector-close" aria-label="Close the inspector">×</button></header>
   <dl id="inspector-props"></dl>
@@ -523,37 +551,35 @@
     fillVariant(cur, view);
   }
 
-  // The select next to the views: the media of the Screens view, the groups of Components.
+  // The bar at the bottom center: the media of the Screens view (All, Mobile, Tablet,
+  // Desktop), the media groups of the Components page.
   function fillVariant(cur, view) {
-    const wrap = $("nav-media"), sel = $("variant");
-    sel.innerHTML = "";
-    const add = (value, text, selected) => {
-      const o = document.createElement("option");
-      o.value = value;
-      o.textContent = text;
-      o.selected = selected;
-      sel.appendChild(o);
+    const bar = $("media-nav");
+    bar.innerHTML = "";
+    const add = (text, pressed, onclick, disabled) => {
+      const b = document.createElement("button");
+      b.textContent = text;
+      b.setAttribute("aria-pressed", String(pressed));
+      b.disabled = !!disabled;
+      b.onclick = () => { onclick(); stage.focus(); };
+      bar.appendChild(b);
     };
     if (view === "screens") {
       const pages = pagesOf(cur, "screens");
       const devices = pages.filter((pg) => MEDIA.includes(pg.kind) && !pg.empty);
-      if (devices.length > 1) add(ALL_SCREENS, "All", current.page === ALL_SCREENS);
-      for (const pg of pages) add(pg.id, pageLabel(pg) + (pg.empty ? " (empty)" : ""), pg.id === current.page);
-      $("variant-label").textContent = "Media";
-      wrap.hidden = sel.options.length < 2;
-      sel.onchange = () => select(current.project, sel.value);
+      if (devices.length > 1) add("All", current.page === ALL_SCREENS, () => select(current.project, ALL_SCREENS));
+      for (const pg of pages) add(pageLabel(pg), pg.id === current.page, () => select(current.project, pg.id), pg.empty && pg.id !== current.page);
+      bar.setAttribute("aria-label", "Media");
     } else if (view === "components" && data) {
       const groups = componentGroups();
       if (groups.media.length) {
-        add("", "All", current.group === "");
-        for (const g of groups.media) add(g.id, g.name, current.group === g.id);
+        add("All", current.group === "", () => setGroup("", true));
+        for (const g of groups.media) add(g.name, current.group === g.id, () => setGroup(g.id, true));
       }
-      $("variant-label").textContent = "Group";
-      wrap.hidden = !groups.media.length;
-      sel.onchange = () => setGroup(sel.value, true);
-    } else {
-      wrap.hidden = true;
+      bar.setAttribute("aria-label", "Group");
     }
+    bar.hidden = bar.children.length < 2;
+    document.body.classList.toggle("has-media-nav", !bar.hidden);
   }
 
   // Media sections of the Components page.
@@ -582,6 +608,7 @@
   function setGroup(group, refit) {
     current.group = group;
     store.set(`group:${current.project}`, group);
+    fillVariant(currentProject(), currentView());
     const bounds = applyGroup();
     updateHash();
     if (refit) fit(bounds);
@@ -657,8 +684,26 @@
     svgEl.setAttribute("viewBox", `${cam.x} ${cam.y} ${w / cam.z} ${h / cam.z}`);
     committed = { ...cam };
     layer.style.transform = "none";
+    cull();
     // Saved here (debounced) rather than on every pan or zoom event.
     if (current.project) store.set("cam:" + current.project + ":" + current.page, cam);
+  }
+
+  // Big pages (Screens › All): top-level layers far outside the view are not drawn, so the
+  // browser repaints what is on screen (plus a margin of one screen around) after each move.
+  function cull() {
+    if (!svgEl || !data || data.frames.length < 40 || (currentPage() && currentPage().kind === "components")) return;
+    const { w, h } = viewSize();
+    const vw = w / cam.z, vh = h / cam.z;
+    const [x0, y0, x1, y1] = [cam.x - vw, cam.y - vh, cam.x + 2 * vw, cam.y + 2 * vh];
+    const boxes = cull.boxes && cull.data === data ? cull.boxes : (cull.data = data, cull.boxes = new Map(data.frames.map((f) => [f.id, f])));
+    for (const el of svgEl.querySelectorAll("[data-id]")) {
+      if (el.parentElement.closest("[data-id]")) continue;
+      const f = boxes.get(el.getAttribute("data-id"));
+      if (!f) continue;
+      const away = f.x > x1 || f.y > y1 || f.x + f.w < x0 || f.y + Math.max(f.h, 1) < y0;
+      el.style.display = away ? "none" : "";
+    }
   }
 
   function placeLabels() {
@@ -810,7 +855,8 @@
   const end = (e) => {
     // A click (no drag) selects the layer under the pointer.
     if (e.type === "pointerup" && press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4 && pointers.size === 1) {
-      selectAt(e.clientX, e.clientY, e.metaKey || e.altKey);
+      if (annotating) annotateAt(e.clientX, e.clientY);
+      else selectAt(e.clientX, e.clientY, e.metaKey || e.altKey);
     }
     if (pointers.size <= 1) press = null;
     pointers.delete(e.pointerId);
@@ -938,7 +984,10 @@
       stage.focus();
     };
   }
-  $("ctx-note").onclick = () => { openCtx(false); openNote(ctxPoint); };
+  $("ctx-note").onclick = () => {
+    openCtx(false);
+    openNote(selected ? { node: selected.id, name: selected.name, x: selected.box[0] + selected.box[2], y: selected.box[1] } : ctxPoint);
+  };
 
   // Export / copy the selected layer as PNG, PDF or SVG.
   async function exportSelection(format) {
@@ -994,11 +1043,12 @@
     switch (e.key) {
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
-      case "Escape": openPicker(false); openExport(false); openMenu("copy", false); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
+      case "Escape": if (annotating) { setAnnotating(false); break; } openPicker(false); openExport(false); openMenu("copy", false); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
+      case "a": case "A": if (!$("notes-btn").hidden) toggleNotes(); break;
       case "g": case "G": if (!$("grids").hidden) toggleGrids(); break;
       case "t": case "T": if (!$("theme").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "p": case "P": if (!$("present-btn").hidden) present(); break;
-      case "n": case "N": if (!$("annotate-btn").hidden) openNote(); break;
+      case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
       case "i": case "I": if (selected) toggleInspector(); break;
       case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
       case "+": case "=": zoomAt(1.25, w / 2, h / 2); break;
@@ -1224,7 +1274,8 @@
     const cur = currentProject();
     $("present-btn").hidden = !cur || !cur.pages.some((pg) => MEDIA.includes(pg.kind) && !pg.empty);
     // The all-screens view is a composite: notes are pinned on the real device pages.
-    $("annotate-btn").hidden = !selected || current.page === ALL_SCREENS;
+    $("annotate-btn").hidden = !current.project || current.page === ALL_SCREENS;
+    $("notes-btn").hidden = !current.project;
     $("inspect-btn").hidden = !selected;
   }
 
@@ -1253,6 +1304,7 @@
       pins.appendChild(b);
     });
     placePins();
+    renderNotes();
   }
   function placePins() {
     for (const b of $("pins").children) {
@@ -1277,35 +1329,131 @@
   $("pin-delete").onclick = async () => {
     const id = openNoteId;
     closePin();
-    await app.core.invoke("remove_annotations", { project: current.project, ids: [id] }).catch((err) => toast(`${err}`, 6000));
-    loadAnnotations();
+    await deleteNotes([id]);
     stage.focus();
   };
-  // A note on the selection (pinned at its top right corner), or at a point of the canvas.
-  let noteAt = null;
-  function openNote(point) {
-    if (!current.project) return;
-    noteAt = selected
-      ? { x: selected.box[0] + selected.box[2], y: selected.box[1], node: selected.id, name: selected.name }
-      : { x: point ? point[0] : cam.x + viewSize().w / 2 / cam.z, y: point ? point[1] : cam.y + viewSize().h / 2 / cam.z };
+  $("pin-edit").onclick = () => {
+    const n = notes.find((x) => x.id === openNoteId);
+    closePin();
+    if (n) editNote(n);
+  };
+  // A note on a layer (pinned at its top right corner) or at a point of the canvas; or the
+  // edit of an existing note (`editing`).
+  let noteAt = null, editing = null;
+  function openNote(target) {
+    if (!current.project || current.page === ALL_SCREENS) return;
+    editing = null;
+    noteAt = target && target.node ? target : target ? { x: target[0], y: target[1] } : { x: cam.x + viewSize().w / 2 / cam.z, y: cam.y + viewSize().h / 2 / cam.z };
     $("note-title").textContent = noteAt.name ? `Annotation on ${noteAt.name}` : "Annotation";
     $("note-text").value = "";
+    $("note-save").textContent = "Add";
     $("note-dialog").classList.add("open");
     $("note-text").focus();
   }
-  function closeNote() { $("note-dialog").classList.remove("open"); stage.focus(); }
+  function editNote(n) {
+    editing = n;
+    $("note-title").textContent = n.node_name ? `Edit the annotation on ${n.node_name}` : "Edit the annotation";
+    $("note-text").value = n.text;
+    $("note-save").textContent = "Save";
+    $("note-dialog").classList.add("open");
+    $("note-text").focus();
+  }
+  function closeNote() { $("note-dialog").classList.remove("open"); editing = null; stage.focus(); }
   $("note-cancel").onclick = closeNote;
-  $("annotate-btn").onclick = () => openNote();
   $("note-save").onclick = async () => {
     const text = $("note-text").value.trim();
     if (!text) return $("note-text").focus();
     try {
-      await app.core.invoke("add_annotation", { project: current.project, page: current.page, node: noteAt.node || null, nodeName: noteAt.name || null, text, x: noteAt.x, y: noteAt.y });
-      toast(`Annotation added: ${agent.name || "the agent"} sees it through MCP.`, 3500);
+      if (editing) {
+        await app.core.invoke("update_annotation", { project: current.project, id: editing.id, text });
+      } else {
+        await app.core.invoke("add_annotation", { project: current.project, page: current.page, node: noteAt.node || null, nodeName: noteAt.name || null, text, x: noteAt.x, y: noteAt.y });
+        toast(`Annotation added: ${agent.name || "the agent"} sees it through MCP.`, 3500);
+      }
     } catch (err) { toast(`${err}`, 6000); }
     closeNote();
     loadAnnotations();
   };
+
+  // Annotate mode (button or N): the next click on the canvas annotates the layer under the
+  // pointer, or that spot when there is no layer. Esc leaves it.
+  let annotating = false;
+  function setAnnotating(on) {
+    annotating = on && !!current.project && current.page !== ALL_SCREENS;
+    document.body.classList.toggle("annotating", annotating);
+    $("annotate-btn").setAttribute("aria-pressed", String(annotating));
+    $("hover").classList.remove("on");
+    if (annotating) toast("Click a layer or a spot to annotate it · Esc to cancel", 0);
+    else $("toast").classList.remove("on");
+  }
+  function annotateAt(x, y) {
+    const el = layerAt(x, y, false);
+    setAnnotating(false);
+    if (el) {
+      const box = boxOf(el);
+      openNote({ node: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), x: box[0] + box[2], y: box[1] });
+    } else {
+      openNote([cam.x + x / cam.z, cam.y + y / cam.z]);
+    }
+  }
+  stage.addEventListener("pointermove", (e) => {
+    if (!annotating || pointers.size) return;
+    const el = layerAt(e.clientX, e.clientY, false), hover = $("hover");
+    hover.classList.toggle("on", !!el);
+    if (!el) return;
+    const [x, y, w, h] = boxOf(el);
+    Object.assign(hover.style, { left: (x - cam.x) * cam.z - 2 + "px", top: (y - cam.y) * cam.z - 2 + "px", width: w * cam.z + 4 + "px", height: h * cam.z + 4 + "px" });
+  });
+  $("annotate-btn").onclick = () => setAnnotating(!annotating);
+
+  // Every annotation of the maquette, by page: show, edit or delete each one.
+  function toggleNotes(on) {
+    const panel = $("notes-panel");
+    const show = typeof on === "boolean" ? on : panel.hidden;
+    panel.hidden = !show;
+    $("notes-btn").setAttribute("aria-pressed", String(show));
+    if (show) { toggleInspector(false); renderNotes(); }
+  }
+  function renderNotes() {
+    const count = $("notes-count");
+    count.hidden = !notes.length;
+    count.textContent = notes.length;
+    if ($("notes-panel").hidden) return;
+    const list = $("notes-list");
+    list.innerHTML = "";
+    if (!notes.length) {
+      const li = document.createElement("li");
+      li.textContent = "No annotation yet: click Annotate, then a layer or a spot.";
+      list.appendChild(li);
+      return;
+    }
+    const cur = currentProject();
+    notes.forEach((n, i) => {
+      const li = document.createElement("li");
+      const pg = cur && cur.pages.find((x) => x.id === n.page);
+      const where = document.createElement("small");
+      where.textContent = `${i + 1} · ${pg ? pageLabel(pg) : n.page}${n.node_name ? ` · on ${n.node_name}` : ""}`;
+      const text = document.createElement("p");
+      text.textContent = n.text;
+      const row = document.createElement("div");
+      row.className = "row";
+      const button = (label, run) => { const b = document.createElement("button"); b.textContent = label; b.onclick = run; row.appendChild(b); };
+      button("Show", async () => {
+        if (n.page !== current.page) await select(current.project, n.page);
+        fit([n.x - 320, n.y - 200, 640, 400]);
+      });
+      button("Edit", () => editNote(n));
+      button("Delete", () => deleteNotes([n.id]));
+      li.append(where, text, row);
+      list.appendChild(li);
+    });
+  }
+  async function deleteNotes(ids) {
+    await app.core.invoke("remove_annotations", { project: current.project, ids }).catch((err) => toast(`${err}`, 6000));
+    loadAnnotations();
+  }
+  $("notes-btn").onclick = () => toggleNotes();
+  $("notes-close").onclick = () => { toggleNotes(false); stage.focus(); };
   $("note-dialog").addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); closeNote(); }
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("note-save").click(); }
@@ -1319,7 +1467,7 @@
     const show = typeof on === "boolean" ? on : panel.hidden;
     panel.hidden = !show;
     $("inspect-btn").setAttribute("aria-pressed", String(show));
-    if (show) inspect();
+    if (show) { toggleNotes(false); inspect(); }
   }
   async function inspect() {
     if (!selected) return toggleInspector(false);

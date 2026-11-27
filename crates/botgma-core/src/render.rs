@@ -81,6 +81,44 @@ pub fn page_view(
     (rendered, frames)
 }
 
+/// Several pages side by side in one view (the app's Screens › All): each page is laid out
+/// once and its layers are emitted shifted right of the previous page's, into one SVG — no
+/// combined page to lay out again. Returns the render, the frame labels (shifted) and, per
+/// page, the ids of its top-level layers. Empty pages take no room.
+pub fn side_by_side(store: &Store, p: &Project, pages: &[usize], gap: f32) -> (Rendered, Vec<Value>, Vec<Vec<String>>) {
+    let ctx = ctx(store, p);
+    let roots: Vec<layout::N> = pages.iter().map(|&i| layout::page_root(p, i, &ctx)).collect();
+    let mut e = Emitter::new(&ctx, Mode::Web);
+    let (mut frames, mut tops) = (vec![], vec![]);
+    let (mut y0, mut y1, mut next) = (f32::MAX, f32::MIN, 0.0f32);
+    for (root, &i) in roots.iter().zip(pages) {
+        let laid = layout::layout_page(root, &ctx);
+        if laid.children.is_empty() {
+            tops.push(vec![]);
+            continue;
+        }
+        let (bx, by, bw, bh) = layout::page_bounds(&laid);
+        let dx = next - bx;
+        // Group positions are relative to their parent: shift the whole page with one group
+        // and emit it in its own coordinates.
+        let _ = write!(e.out, "<g transform=\"translate({dx} 0)\">");
+        for c in &laid.children {
+            e.emit(c, &laid, 0.0, 0.0);
+        }
+        e.out.push_str("</g>");
+        for mut f in frames_of(&laid, &p.pages[i].children, &p.pages[i]) {
+            f["x"] = json!(f["x"].as_f64().unwrap_or(0.0) + dx as f64);
+            frames.push(f);
+        }
+        tops.push(laid.children.iter().map(|c| c.n.id.clone()).collect());
+        (y0, y1) = (y0.min(by), y1.max(by + bh));
+        next += bw + gap;
+    }
+    let vb = if y0 > y1 { (0.0, 0.0, 1.0, 1.0) } else { (0.0, y0, (next - gap).max(1.0), (y1 - y0).max(1.0)) };
+    let svg = svg::document(&e, vb, 1.0, None);
+    (Rendered { svg, bounds: vb, warnings: finish_warnings(&ctx) }, frames, tops)
+}
+
 /// Render one node (and its subtree), cropped to its box.
 pub fn node(
     store: &Store,
