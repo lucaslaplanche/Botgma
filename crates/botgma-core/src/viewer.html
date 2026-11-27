@@ -17,12 +17,12 @@
      stays visible on every control. */
   :root {
     --ui: #fbfaf7;
-    --ink: var(--fixed-ink);
+    --ink: #181611;
     --muted: #5b574f;
-    --line: var(--fixed-ink);
+    --line: #181611;
     --subtle: #f0ede5;
     /* The logo's ink, in both themes: on pastels, handles and pins. */
-    --fixed-ink: var(--fixed-ink);
+    --fixed-ink: #181611;
     --on-pastel: var(--fixed-ink);
     --orange: #ffb86a;
     --lavender: #e9d5ff;
@@ -348,9 +348,9 @@
   /* First run. */
   #welcome { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
   #welcome.on { display: flex; }
-  #welcome .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); }
+  #welcome .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
   #welcome header { padding: 8px 8px 8px 18px; background: var(--lavender); }
-  #welcome h2 { font-size: 14px; }
+  #welcome h2 { font-size: 14px; white-space: normal; }
   #welcome-agent { display: block; margin-top: 6px; color: var(--muted); }
   /* The steps are segments of the block, numbered on the logo's colors. */
   #welcome ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
@@ -416,7 +416,6 @@
     <div id="settings-menu" class="menu" role="menu" aria-label="Settings" data-align="start">
       <button role="menuitem" id="update-item" hidden></button>
       <button role="menuitem" id="check-update">Check for updates</button>
-      <span class="sr" id="update-status" role="status" aria-live="polite"></span>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
       <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
@@ -476,6 +475,7 @@
   <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
 </div>
 <span class="sr" id="activity-status" role="status" aria-live="polite"></span>
+<span class="sr" id="update-status" role="status" aria-live="polite"></span>
 <div id="pin-pop" class="menu" role="dialog" aria-label="Annotation">
   <small id="pin-on"></small>
   <p id="pin-text"></p>
@@ -878,6 +878,7 @@
     // Titles and dots of the canvas follow the page (CSS: body[data-page]).
     document.body.dataset.page = dark ? "dark" : "light";
     layer.innerHTML = data.svg;
+    hovered = null; // the annotate outline is measured again on the new drawing
     svgEl = layer.querySelector("svg");
     labelsEl.innerHTML = "";
     for (const f of data.frames) {
@@ -1849,13 +1850,13 @@
   // When there is one, a dot shows on the logo (and a badge on the app icon), and the logo's
   // menu starts with a line that installs it and restarts Botgma. Checks and downloads started
   // from the menu show their progress and result on their line, which stays open.
-  let update = null, checking = false, installing = false;
+  let update = null, checking = null, installing = false; // checking: the check under way
   // A menu line's state (busy, latest, available, error, or "") and text, also read out.
   function lineState(el, state, text, detail = "") {
     el.dataset.state = state;
     el.textContent = text;
     el.title = detail;
-    $("update-status").textContent = state ? text : "";
+    $("update-status").textContent = state ? [text, detail].filter(Boolean).join(": ") : "";
   }
   function showUpdate(u) {
     update = u && u.version ? u : null;
@@ -1864,18 +1865,16 @@
     if (update && !installing) lineState($("update-item"), "", `Install Botgma ${update.version} and restart`);
     $("settings-btn").setAttribute("aria-label", update ? `Botgma: settings, version ${update.version} available` : "Botgma: settings");
   }
+  // A check asked from the menu while the hourly one runs shows that one's result.
   async function checkUpdate(manual) {
-    if (checking) return;
-    checking = true;
     const line = $("check-update");
     if (manual) lineState(line, "busy", "Checking for updates…");
+    checking = checking || app.core.invoke("check_update").finally(() => { checking = null; });
     try {
-      showUpdate(await app.core.invoke("check_update"));
+      showUpdate(await checking);
       if (manual) lineState(line, update ? "available" : "latest", update ? `Botgma ${update.version} is available` : "Botgma is up to date");
     } catch (err) {
       if (manual) lineState(line, "error", "Update check failed: retry", `${err.message || err}`);
-    } finally {
-      checking = false;
     }
   }
   async function installUpdate() {
@@ -1890,7 +1889,7 @@
   $("update-item").onclick = installUpdate;
   $("check-update").onclick = () => checkUpdate(true);
   // The last result stays until the menu opens again.
-  $("settings-btn").addEventListener("click", () => { if (!checking) lineState($("check-update"), "", "Check for updates"); });
+  $("settings-btn").addEventListener("click", () => { if ($("check-update").dataset.state !== "busy") lineState($("check-update"), "", "Check for updates"); });
   setTimeout(() => checkUpdate(false), 5000);
   setInterval(() => checkUpdate(false), 60 * 60 * 1000);
 

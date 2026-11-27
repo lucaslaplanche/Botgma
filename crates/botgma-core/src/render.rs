@@ -325,9 +325,8 @@ pub fn png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
     pixmap(svg, scale)?.encode_png().map_err(|e| e.to_string())
 }
 
-/// An export of a node (or of a whole page): file content, MIME type and extension.
+/// An export of a node (or of a whole page): file content and extension.
 /// `format`: png | svg | pdf. PNG is rendered at `scale` (2 = retina); SVG and PDF are vectors.
-/// Bytes and file extension of a node (or page) export: png | svg | pdf.
 pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize, format: &str, scale: f32) -> Result<(Vec<u8>, &'static str), String> {
     let r = match node_id {
         Some(id) => node(store, p, id, Mode::Raster, None)?,

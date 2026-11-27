@@ -161,9 +161,14 @@ fn main() {
                 .and_then(|i| args.get(i + 1))
                 .map(String::as_str)
                 .unwrap_or("tailwind");
-            // The main file (for Tailwind v3, the config).
+            // The main file (for Tailwind v3, the config); the others are named on stderr.
             match store.load(project).and_then(|p| tokens_export::files(&p, format)) {
-                Ok(files) => println!("{}", files[0].1),
+                Ok(files) => {
+                    println!("{}", files[0].1);
+                    for (name, _) in &files[1..] {
+                        eprintln!("note: {} also needs {name}: run `botgma tokens {project} --format css`", files[0].0);
+                    }
+                }
                 Err(e) => {
                     eprintln!("error: {e}");
                     std::process::exit(1);
