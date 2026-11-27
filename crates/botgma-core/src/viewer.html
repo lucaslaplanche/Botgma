@@ -30,6 +30,9 @@
     --handle: #feef84;
     /* Thin borders (the default) are lighter too. */
     --line-soft: rgba(24, 22, 17, 0.38);
+    --void: #e9e6df;
+    /* Dots of the canvas: dark on a light page, light on a dark one (set per page). */
+    --dot: rgba(0, 0, 0, 0.16);
     --edge-w: 1.5px;
     --round: 14px;
     --bar-h: 40px;
@@ -50,6 +53,8 @@
       --muted: #b3ad9f;
       --line: #f4f1ea;
       --line-soft: rgba(244, 241, 234, 0.32);
+      --void: #100f0c;
+      --dot: rgba(255, 255, 255, 0.12);
       --subtle: #2a2722;
       --focus: #60a5fa;
       --ok: #4ade80;
@@ -81,8 +86,9 @@
   }
   #stage {
     position: fixed; inset: 0; cursor: grab; outline: none;
-    background-color: var(--canvas, #e5e5e5);
-    background-image: radial-gradient(circle, rgba(0, 0, 0, 0.16) 1px, transparent 1.4px);
+    /* The page's own background once a mockup is open; the app's canvas color before. */
+    background-color: var(--canvas, var(--void));
+    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.4px);
   }
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -299,7 +305,6 @@
   .panel h2 { font-size: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #notes-panel { width: 320px; }
   #notes-panel header { background: var(--handle); }
-  #notes-hint { margin: 0; padding: 10px 14px; color: var(--muted); font-size: 11px; }
   #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   #notes-list li { padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
   #notes-list li + li { border-top: var(--edge); }
@@ -346,7 +351,17 @@
   #welcome header button { padding: 2px 8px; min-height: 0; border-radius: 6px; }
   #welcome h2 { font-size: 14px; margin: 0; }
   #welcome-agent { display: block; margin-top: 6px; color: var(--muted); }
-  #welcome ol { margin: 0; padding: 16px 18px 18px 36px; display: flex; flex-direction: column; gap: 12px; }
+  /* The steps are segments of the block, numbered on the logo's colors. */
+  #welcome ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+  #welcome li { display: flex; gap: 12px; padding: 14px 18px; counter-increment: step; }
+  #welcome li + li { border-top: var(--edge); }
+  #welcome li::before {
+    content: counter(step); flex: none; width: 22px; height: 22px; border: var(--edge); border-radius: 6px;
+    font-weight: 700; font-size: 11px; line-height: 20px; text-align: center; color: var(--on-pastel); background: var(--orange);
+  }
+  #welcome li:nth-child(2)::before { background: var(--blue); }
+  #welcome li:nth-child(3)::before { background: var(--pink); }
+  #welcome li > div { min-width: 0; flex: 1; line-height: 1.5; }
   #welcome code { display: block; padding: 8px 10px; border: var(--edge); border-radius: 10px; background: var(--subtle); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; margin: 6px 0; }
   #theme svg { width: 16px; height: 16px; display: block; }
   .mq-grid { display: none; }
@@ -379,7 +394,8 @@
   <div id="settings">
     <button id="settings-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" aria-label="Botgma: settings" title="Settings">
     <svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false">
-      <g stroke="#181611" stroke-width="5" stroke-linejoin="round">
+      <!-- Outlined in the text color: ink in light, off-white in dark, like the bars. -->
+      <g stroke="currentColor" stroke-width="5" stroke-linejoin="round">
         <path fill="#FFB86A" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
         <path fill="#E9D5FF" d="M0 33.2 H28 V66.8 H0 Z"/>
         <path fill="#D8F999" d="M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z"/>
@@ -388,7 +404,7 @@
       </g>
       <!-- The vector handle of the app icon, on the lower bowl (drawn a bit bolder: the logo is
            small here). -->
-      <g stroke="#181611" stroke-width="3">
+      <g stroke="currentColor" stroke-width="3">
         <path d="M80.6 56 V88"/>
         <circle cx="80.6" cy="56" r="4.5" fill="#FEEF84"/>
         <circle cx="80.6" cy="88" r="4.5" fill="#FEEF84"/>
@@ -398,6 +414,7 @@
     </button>
     <div id="settings-menu" class="menu" role="menu" aria-label="Settings">
       <button role="menuitem" id="update-item" hidden></button>
+      <button role="menuitem" id="check-update">Check for updates</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
       <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
@@ -409,7 +426,7 @@
   <span id="update-dot" hidden></span>
 </div>
 <div id="actions" class="chip float">
-  <button id="annotate-btn" hidden aria-pressed="false" aria-controls="notes-panel" title="Annotate for the agent and see every annotation (N)">Annotate<span id="notes-count" class="count" hidden></span></button>
+  <button id="annotate-btn" hidden aria-pressed="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it; every annotation is listed">Annotate<span id="notes-count" class="count" hidden></span></button>
   <button id="inspect-btn" hidden aria-pressed="false" title="Inspect the selection (I)">Inspect</button>
   <div id="copy" hidden>
     <button id="copy-btn" class="with-chev" aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
@@ -474,7 +491,6 @@
 </div>
 <aside id="notes-panel" class="float panel" aria-labelledby="notes-title" hidden>
   <header><h2 id="notes-title">Annotations</h2><button id="notes-close" aria-label="Stop annotating">×</button></header>
-  <p id="notes-hint"></p>
   <ul id="notes-list"></ul>
 </aside>
 <nav id="media-nav" class="chip float" aria-label="Media" hidden></nav>
@@ -487,9 +503,9 @@
   <div class="card-box" role="region" aria-labelledby="welcome-title">
     <header><h2 id="welcome-title">Welcome to Botgma</h2><button id="welcome-close" aria-label="Close the welcome">×</button></header>
     <ol>
-      <li>Your mockups are saved in this folder, one folder per mockup:<code id="welcome-folder-path"></code><button id="welcome-folder" class="outline">Change the folder…</button></li>
-      <li>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button><span id="welcome-agent" role="status" hidden></span></li>
-      <li>Ask it: “install the Botgma skills”, then “design a sign-in screen”. It shows up here.</li>
+      <li><div>Your mockups are saved in this folder, one folder per mockup:<code id="welcome-folder-path"></code><button id="welcome-folder" class="outline">Change the folder…</button></div></li>
+      <li><div>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button><span id="welcome-agent" role="status" hidden></span></div></li>
+      <li><div>Ask it: “install the Botgma skills”, then “design a sign-in screen”. It shows up here.</div></li>
     </ol>
   </div>
 </div>
@@ -859,6 +875,7 @@
     const dark = isDark(data.background);
     document.documentElement.style.setProperty("--label", dark ? "#d4d4d8" : "#4b5563");
     document.documentElement.style.setProperty("--label-strong", dark ? "#f4f4f5" : "#1f2937");
+    document.documentElement.style.setProperty("--dot", dark ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.16)");
     document.documentElement.style.setProperty("--accent", dark ? "#c4b5fd" : "#6d28d9");
     layer.innerHTML = data.svg;
     svgEl = layer.querySelector("svg");
@@ -1490,9 +1507,6 @@
   function syncAnnotating() {
     document.body.classList.toggle("annotating", canAnnotate());
     if (!canAnnotate()) $("hover").classList.remove("on");
-    $("notes-hint").textContent = current.page === ALL_SCREENS
-      ? "Open a device page (Mobile, Tablet, Desktop) to add an annotation."
-      : "Click a layer — a button in a card, a text… — or an empty spot to annotate it. ⌥ click: the layer holding it.";
   }
   // The deepest layer under the pointer, or the layer holding it with `parent`.
   function annotatedAt(x, y, parent) {
@@ -1836,6 +1850,7 @@
     installing = false;
   }
   $("update-item").onclick = () => { openMenu("settings", false); installUpdate(); };
+  $("check-update").onclick = () => { openMenu("settings", false); checkUpdate(true); };
   setTimeout(() => checkUpdate(false), 5000);
   setInterval(() => checkUpdate(false), 60 * 60 * 1000);
 

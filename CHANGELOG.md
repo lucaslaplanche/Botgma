@@ -9,8 +9,8 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
-- The logo's menu: compact buttons, thin and lighter borders (the default), and a view with no
-  buttons but the logo.
+- The logo's menu: check for updates, compact buttons, thin and lighter borders (the default),
+  and a view with no buttons but the logo.
 
 - Botgma is always up to date: every change merged into it publishes a new version. The app
   looks for one at launch and every hour; a dot on the logo (and a badge on the app icon) shows
