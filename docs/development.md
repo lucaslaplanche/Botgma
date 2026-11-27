@@ -56,7 +56,9 @@ Machine state (undo history, Figma cache, thumbnails, app state) lives in `~/.bo
 
 ## Dependencies
 
-`resvg`, `imagesize` and `svgtypes` follow the `usvg` version that `svg2pdf` uses, so one copy
-of usvg, tiny-skia, fontdb, svgtypes and kurbo is built. Update them together with `svg2pdf`.
+`resvg`, `imagesize` and `svgtypes` follow the `usvg` version that `svg2pdf` uses, and `skrifa`
+the one of its subsetter, so one copy of usvg, tiny-skia, fontdb, svgtypes and skrifa is built.
+Update them together with `svg2pdf`. (kurbo stays twice: usvg and the subsetter use different
+versions.)
 
 Icons: [Lucide](https://lucide.dev) (ISC). UI font: JetBrains Mono (OFL).

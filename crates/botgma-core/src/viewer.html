@@ -604,7 +604,6 @@
     placeLabels();
     clearTimeout(commitTimer);
     commitTimer = setTimeout(commit, 120);
-    if (current.project) store.set("cam:" + current.project + ":" + current.page, cam);
   }
 
   // Crisp re-render at the current zoom.
@@ -616,6 +615,8 @@
     svgEl.setAttribute("viewBox", `${cam.x} ${cam.y} ${w / cam.z} ${h / cam.z}`);
     committed = { ...cam };
     layer.style.transform = "none";
+    // Saved here (debounced) rather than on every pan or zoom event.
+    if (current.project) store.set("cam:" + current.project + ":" + current.page, cam);
   }
 
   function placeLabels() {
@@ -1452,13 +1453,21 @@
   const activityLog = []; // { text, target, at }
   let unseen = 0;
   const agentName = () => agent.name || "The agent";
+  // Redrawn on events, then again only while something can change on its own: "working" turns
+  // to "idle" 10 s after the agent's last call, and the open panel's "… ago" times age.
+  let activityTimer = 0;
   function renderActivity() {
+    clearTimeout(activityTimer);
     const working = agent.t && Date.now() - agent.t < 10000;
     $("activity").classList.toggle("working", !!working);
     $("activity-text").textContent = working ? `${agent.name || "An agent"} is working` : agent.name ? `${agent.name} · idle` : "No agent working";
     $("activity-count").hidden = !unseen;
     $("activity-count").textContent = unseen;
     const panel = $("activity-panel");
+    const open = panel.classList.contains("open");
+    if (working || open) activityTimer = setTimeout(renderActivity, working ? agent.t + 10000 - Date.now() + 50 : 30000);
+    // The list is built when the panel opens (openActivity redraws).
+    if (!open) return;
     panel.innerHTML = "";
     if (!activityLog.length) {
       const empty = document.createElement("div");
@@ -1506,7 +1515,6 @@
     if (on) { unseen = 0; renderActivity(); }
   }
   $("activity").onclick = () => openActivity();
-  setInterval(renderActivity, 2000);
   renderActivity();
 
   // --- updates --------------------------------------------------------------------------------

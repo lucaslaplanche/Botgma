@@ -8,7 +8,7 @@ use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, MetadataProvider};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 pub const DEFAULT_FONT: &str = "Helvetica Neue";
 const FALLBACKS: &[&str] = &["Helvetica Neue", "Helvetica", "Arial"];
@@ -35,6 +35,16 @@ fn state() -> &'static RwLock<Option<FontState>> {
     STATE.get_or_init(|| RwLock::new(None))
 }
 
+// The font state is a cache: a panic while it was locked must not make every later render
+// panic too (the MCP server would stay broken until restarted), so a poisoned lock is reused.
+fn read_state() -> RwLockReadGuard<'static, Option<FontState>> {
+    state().read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn write_state() -> RwLockWriteGuard<'static, Option<FontState>> {
+    state().write().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Load system fonts plus the fonts installed in the given folders. Call again after adding fonts.
 pub fn init(fonts_dirs: &[PathBuf]) {
     let mut db = Database::new();
@@ -57,7 +67,7 @@ pub fn init(fonts_dirs: &[PathBuf]) {
         db.remove_face(id);
     }
     db.set_sans_serif_family(DEFAULT_FONT);
-    *state().write().unwrap() = Some(FontState {
+    *write_state() = Some(FontState {
         db: Arc::new(db),
         fonts_dirs: fonts_dirs.to_vec(),
         faces: HashMap::new(),
@@ -71,9 +81,7 @@ pub fn reload_with(dirs: &[PathBuf]) {
 }
 
 pub fn reload() {
-    let dir = state()
-        .read()
-        .unwrap()
+    let dir = read_state()
         .as_ref()
         .map(|s| s.fonts_dirs.clone());
     if let Some(dirs) = dir {
@@ -82,9 +90,7 @@ pub fn reload() {
 }
 
 pub fn db() -> Arc<Database> {
-    state()
-        .read()
-        .unwrap()
+    read_state()
         .as_ref()
         .expect("fonts not initialised")
         .db
@@ -158,8 +164,22 @@ fn resolve_face(st: &mut FontState, family: &str, weight: u16, italic: bool) -> 
         }
         id = FALLBACKS.iter().find_map(|f| query(f));
     }
+    if let Some(id) = id {
+        share_face_data(&mut st.db, id);
+    }
     st.faces.insert(key, id);
     id
+}
+
+/// Map the face's font file once and keep it: the renderer reads glyph outlines through the
+/// database, and a face that is not shared reopens and maps its file for every glyph (about 70%
+/// of a PNG or PDF export). Faces are resolved here before they are rendered.
+fn share_face_data(db: &mut Arc<Database>, id: ID) {
+    // SAFETY: the font file stays memory-mapped. A font file rewritten in place while Botgma
+    // runs could be read half-written; fonts are added to the fonts folders, not rewritten, and
+    // `reload` maps them again. When the file cannot be mapped (None), the face keeps reading
+    // its file per glyph, as before.
+    unsafe { Arc::make_mut(db).make_shared_face_data(id) };
 }
 
 fn has_family_in(db: &Database, name: &str) -> bool {
@@ -172,7 +192,7 @@ fn with_metrics<T>(
     weight: u16,
     f: impl FnOnce(&mut FaceMetrics, &Database) -> T,
 ) -> Option<T> {
-    let mut guard = state().write().unwrap();
+    let mut guard = write_state();
     let st = guard.as_mut()?;
     if !st.metrics.contains_key(&(id, weight)) {
         let m = st.db.with_face_data(id, |data, index| {
@@ -224,7 +244,7 @@ struct Measurer {
 
 impl Measurer {
     fn new(s: &RunStyle) -> Self {
-        let mut guard = state().write().unwrap();
+        let mut guard = write_state();
         let st = guard.as_mut().expect("fonts not initialised");
         Measurer {
             face: resolve_face(st, &s.family, s.weight, s.italic),

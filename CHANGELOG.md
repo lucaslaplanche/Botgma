@@ -21,6 +21,17 @@ the Homebrew tap and in the update manifest.
   its format, fitted to the window or at 100%, in scenario order, with the theme switch, full
   screen and live updates. The main view stays where it was.
 
+- PNG and PDF renders, exports and thumbnails are about 20× faster (3.5 s → 0.17 s on a page
+  of 600 texts): each font file is mapped once instead of once per glyph.
+- Smaller app and `botgma` command (about a third lighter): optimized release builds, and two
+  unused or duplicated dependencies removed.
+
+### Security
+
+- A mockup can no longer run scripts or load anything from the network in the app: its pages
+  now have a Content Security Policy. Before, SVG markup in a mockup (from an agent or a shared
+  repository) could run JavaScript with access to the app's commands.
+
 ### Fixed
 
 - The first mockup an agent makes opens on the page it edited instead of an empty Components
