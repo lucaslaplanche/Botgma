@@ -28,8 +28,10 @@ the Homebrew tap and in the update manifest.
   a dark mode.
 - The view keeps its center on the content instead of the whole content on screen: zoomed in,
   any element (even at an edge) can be brought to the center.
-- New neumorphic design for the whole app: soft raised controls, pressed when active, in light
-  and dark, with a visible focus ring.
+- New design drawn from the logo: bars are blocks of segments under one ink outline, the active
+  view, tab and media take a color of the logo's B, the selection gets square handles with its
+  size, and annotation pins are the yellow nodes of its vector handle (light and dark, visible
+  focus ring).
 - `botgma tokens --format` with an unknown format fails instead of writing Tailwind v4.
 
 ### Fixed

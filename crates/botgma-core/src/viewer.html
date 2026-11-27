@@ -10,54 +10,60 @@
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Medium.woff2") format("woff2"); font-weight: 500; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
-  /* Neumorphism: the interface is one soft surface; controls are raised from it (light from the
-     top left) and pressed into it when active. Text colors checked for WCAG 2.2 AA (4.5:1) on
-     --surface; the focus ring stays visible on every control. */
+  /* "Blocs + poignées": the interface is drawn like the logo. Bars are blocks of segments under
+     one ink outline (rounded outside, square inside, like the B); the active segment takes a
+     color of the logo; the selection and the annotation pins borrow its vector handle. No
+     shadows. Text colors checked for WCAG 2.2 AA (4.5:1) on their backgrounds; the focus ring
+     stays visible on every control. */
   :root {
-    --surface: #e8ecf2;
-    --fg: #1d2430;
-    --muted: #485263;
-    --shade: rgba(150, 162, 186, 0.6);
-    --light: rgba(255, 255, 255, 0.95);
-    --edge: rgba(255, 255, 255, 0.55);
-    --raised: 6px 6px 14px var(--shade), -6px -6px 14px var(--light);
-    --raised-sm: 3px 3px 7px var(--shade), -3px -3px 7px var(--light);
-    --floating: 12px 12px 30px var(--shade), -8px -8px 24px var(--light);
-    --pressed: inset 3px 3px 6px var(--shade), inset -3px -3px 6px var(--light);
+    --ui: #fbfaf7;
+    --ink: #181611;
+    --muted: #5b574f;
+    --line: #181611;
+    --subtle: #f0ede5;
+    --on-pastel: #181611;
+    --orange: #ffb86a;
+    --lavender: #e9d5ff;
+    --lime: #d8f999;
+    --blue: #bfdbfe;
+    --pink: #fbcfe8;
+    --handle: #feef84;
+    --edge: 1.5px solid var(--line);
+    --round: 14px;
     --label: #4b5563;
     --label-strong: #1f2937;
-    --focus: #2563eb;
     --accent: #6d28d9;
-    --brand: #6d28d9;
-    --on-brand: #ffffff;
-    --select: #0b6bcb;
-    --ok: #15803d;
+    --focus: #2563eb;
+    --ok: #16a34a;
     --bad: #b91c1c;
-    --note: #f59e0b;
+    /* The active view's color, from the logo's blocks (set per view below). */
+    --view: var(--pink);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --surface: #2a2f37;
-      --fg: #eef1f5;
-      --muted: #b9c0cc;
-      --shade: rgba(0, 0, 0, 0.5);
-      --light: rgba(255, 255, 255, 0.07);
-      --edge: rgba(255, 255, 255, 0.05);
+      --ui: #1e1c18;
+      --ink: #f4f1ea;
+      --muted: #b3ad9f;
+      --line: #f4f1ea;
+      --subtle: #2a2722;
       --focus: #60a5fa;
-      --brand: #a78bfa;
-      --on-brand: #1d1530;
       --ok: #4ade80;
       --bad: #f87171;
     }
   }
+  body[data-view="moodboard"] { --view: var(--orange); }
+  body[data-view="design-system"] { --view: var(--lavender); }
+  body[data-view="icons"] { --view: var(--lime); }
+  body[data-view="components"] { --view: var(--blue); }
+  body[data-view="screens"] { --view: var(--pink); }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
   body {
-    background: var(--surface);
+    background: var(--ui);
     font: 12px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-ligatures: contextual common-ligatures;
     font-feature-settings: "calt" 1, "liga" 1;
-    color: var(--fg);
+    color: var(--ink);
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
@@ -91,214 +97,232 @@
   .label.media { font-weight: 700; font-size: 12px; color: var(--label-strong); padding-bottom: 46px; }
   .label.small, .label.hidden { display: none; }
 
-  /* Surfaces: the bars, menus, panels and dialogs. */
-  .chip, .menu, .dialog, #picker, #toast {
-    background: var(--surface);
-    color: var(--fg);
-    border: 1px solid var(--edge);
-  }
-  .chip { display: flex; align-items: center; gap: 4px; border-radius: 16px; padding: 5px; min-height: 40px; box-shadow: var(--raised); }
-  .chip[hidden] { display: none; }
-  .menu, .dialog, #picker { box-shadow: var(--floating); }
+  /* Blocks: one outline; their visible parts are segments split by the same ink line. */
+  .chip, .panel, .card-box, .menu, .dialog, #picker, #toast { background: var(--ui); color: var(--ink); border: var(--edge); border-radius: var(--round); }
+  .chip { display: flex; align-items: stretch; height: 40px; }
+  .chip[hidden], .chip [hidden] { display: none; }
+  .chip > :not([hidden]) ~ :not([hidden]), #views > button + button { border-left: var(--edge); }
   .float { position: fixed; z-index: 5; }
-
-  /* In the desktop app the top strip is the window's title bar (drag to move). */
-  #bar { position: fixed; top: 0; left: 0; right: 0; height: 58px; display: none; z-index: 4; }
-  body.app #bar { display: block; }
-  #top { position: fixed; top: 10px; left: 12px; display: flex; align-items: center; gap: 10px; z-index: 5; max-width: calc(100vw - 140px); }
-  body.app #top { left: 96px; max-width: calc(100vw - 220px); }
-  /* The logo's B in a raised disc; a dot at its top right when an update is ready. */
-  #brand { position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border-radius: 14px; padding: 0; background: var(--surface); border: 1px solid var(--edge); box-shadow: var(--raised); }
-  #brand svg { height: 22px; width: auto; display: block; }
-  #update-dot {
-    position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
-    background: var(--bad); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; border: 2px solid var(--surface);
-    box-sizing: content-box;
-  }
-  #update-dot[hidden] { display: none; }
-  #nav { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  #actions { top: 10px; right: 12px; }
-  /* Bottom right: the theme switch, then the zoom. */
-  #corner { bottom: 12px; right: 12px; display: flex; align-items: center; gap: 10px; }
 
   select, button {
     font: inherit;
     color: inherit;
     background: transparent;
     border: 0;
-    border-radius: 11px;
-    padding: 6px 10px;
+    border-radius: 0;
+    padding: 6px 12px;
     min-height: 28px;
     min-width: 28px;
     cursor: pointer;
-    transition: box-shadow 0.15s ease, color 0.15s ease;
   }
-  @media (prefers-reduced-motion: reduce) { select, button { transition: none; } }
-  select:hover, button:hover { box-shadow: var(--raised-sm); }
-  button:active, button[aria-pressed="true"], button[aria-expanded="true"] { box-shadow: var(--pressed); }
-  button:disabled { cursor: default; opacity: 0.45; box-shadow: none; }
-  /* Raised controls (the activity button, the logo) stay raised under the pointer. */
-  button.chip:not([aria-expanded="true"]):hover, #brand:hover { box-shadow: var(--raised); }
-  #brand:active { box-shadow: var(--pressed); }
+  .chip button, .chip > div > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 100%; white-space: nowrap; }
+  select:hover, button:hover { background: var(--subtle); }
+  button:disabled { cursor: default; opacity: 0.45; background: transparent; }
   select, button, .card, #stage { outline: none; }
-  select:focus-visible, button:focus-visible, .card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  select:focus-visible, button:focus-visible, .card:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
+  /* Active segments take a color of the logo, with ink text in both themes. */
+  button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
+  #annotate-btn[aria-pressed="true"] { background: var(--handle); }
+  #inspect-btn[aria-pressed="true"], #theme { background: var(--lavender); color: var(--on-pastel); }
+  #grids[aria-pressed="true"] { background: var(--lime); }
+  #picker-btn[aria-expanded="true"], #activity[aria-expanded="true"], #export-btn[aria-expanded="true"], #copy-btn[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
+  /* Corners of the segments that sit at a block's rounded ends. */
+  .chip > :first-child, .chip > :first-child > button, #views > button:last-child, .chip > :last-child, .chip > :last-child > button { border-radius: 0; }
+  .chip > :first-child, .chip > :first-child > button { border-top-left-radius: calc(var(--round) - 1.5px); border-bottom-left-radius: calc(var(--round) - 1.5px); }
+  .chip > :last-child, .chip > :last-child > button, #views > button:last-child { border-top-right-radius: calc(var(--round) - 1.5px); border-bottom-right-radius: calc(var(--round) - 1.5px); }
   .chev { width: 14px; height: 14px; flex: none; }
   .with-chev { display: inline-flex; align-items: center; gap: 6px; }
-  .sep { width: 1px; height: 18px; background: var(--shade); margin: 0 3px; flex: none; }
-  #views, #media-nav { gap: 4px; }
-  #views button, #media-nav button { white-space: nowrap; color: var(--muted); }
-  #views button[aria-pressed="true"], #media-nav button[aria-pressed="true"] { color: var(--fg); font-weight: 600; }
   #empty {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     color: var(--label); font-size: 13px; text-align: center; padding: 16px; pointer-events: none;
   }
-  #picker-btn { font-weight: 600; max-width: 26vw; }
+  .primary { background: var(--lime); color: var(--on-pastel); font-weight: 700; border: var(--edge); border-radius: 10px; }
+  .primary:hover { background: var(--lime); filter: brightness(0.96); }
+  .outline { border: var(--edge); border-radius: 10px; align-self: flex-start; }
+  .dialog .row button:not(.primary), #pin-pop .row button { border: var(--edge); border-radius: 10px; }
+
+  /* In the desktop app the top strip is the window's title bar (drag to move). */
+  #bar { position: fixed; top: 0; left: 0; right: 0; height: 58px; display: none; z-index: 4; }
+  body.app #bar { display: block; }
+  #top { top: 12px; left: 12px; max-width: calc(100vw - 140px); }
+  body.app #top { left: 96px; max-width: calc(100vw - 220px); }
+  #nav { min-width: 0; }
+  #brand { width: 44px; padding: 0; }
+  #brand svg { height: 23px; width: auto; display: block; }
+  /* An update waits: a handle node on the logo's corner (a click on the logo installs it). */
+  #update-dot { position: absolute; left: 34px; top: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--handle); border: 1.5px solid #181611; pointer-events: none; }
+  #update-dot[hidden] { display: none; }
+  #picker-btn { font-weight: 700; max-width: 26vw; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .primary { background: var(--brand); color: var(--on-brand); font-weight: 600; box-shadow: var(--raised-sm); }
-  .primary:hover { box-shadow: var(--raised); }
-  .outline { box-shadow: var(--raised-sm); align-self: flex-start; }
+  #views { display: flex; align-items: stretch; }
+  #views button { color: var(--muted); }
+  #views button[aria-pressed="true"] { color: var(--on-pastel); }
+  #actions { top: 12px; right: 12px; }
+  /* Bottom right: the theme switch, then the zoom. */
+  #corner { bottom: 12px; right: 12px; display: flex; align-items: center; gap: 10px; }
+  #theme-chip button { width: 40px; padding: 0; }
+  #zoom button { min-width: 36px; }
 
   /* Mockups dialog: as wide as the navigation, a scrolling grid of cards. */
-  #picker { position: fixed; display: none; flex-direction: column; gap: 12px; padding: 14px; border-radius: 20px; z-index: 10; }
+  #picker { position: fixed; display: none; flex-direction: column; gap: 12px; padding: 14px; z-index: 10; }
   #picker.open { display: flex; }
   #picker header { display: flex; align-items: center; gap: 10px; margin: 2px 4px 0; }
   #picker header .spacer { flex: 1; }
   #picker h2 { font-size: 13px; margin: 0; }
   #picker .hint { color: var(--muted); font-size: 11px; }
-  #cards-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 8px; margin: -8px; }
-  .cards { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 16px; }
-  .card {
-    display: flex; flex-direction: column; text-align: left; padding: 8px; gap: 8px; border-radius: 16px; overflow: hidden;
-    background: var(--surface); box-shadow: var(--raised-sm); cursor: pointer;
-  }
-  .card:hover { box-shadow: var(--raised); }
-  .card[aria-current="true"] { box-shadow: var(--pressed); }
-  .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e8e9ea; display: block; border-radius: 10px; }
-  /* Under the thumbnail: the name only, centered. */
-  .card .name { max-width: 100%; padding: 0 4px 2px; font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #cards-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+  .cards { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 12px; }
+  .card { display: flex; flex-direction: column; text-align: left; padding: 0; border: var(--edge); border-radius: 12px; overflow: hidden; background: var(--ui); cursor: pointer; }
+  .card:hover { background: var(--subtle); }
+  .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e8e9ea; display: block; border-bottom: var(--edge); }
+  .card .name { padding: 8px 10px; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card[aria-current="true"] .name { background: var(--handle); color: var(--on-pastel); }
   /* The folder button: [git icon] path [branch]. */
-  #folder-change { display: inline-flex; align-items: center; gap: 8px; max-width: 50%; box-shadow: var(--raised-sm); }
+  #folder-change { display: inline-flex; align-items: center; gap: 8px; max-width: 50%; border: var(--edge); border-radius: 10px; }
   #folder-change .git { width: 14px; height: 14px; flex: none; }
   #folder-path { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #folder-branch { color: var(--muted); white-space: nowrap; }
 
-  /* Selected layer: a frame around it and its name above, like the titles of components. The
-     layer under the pointer in annotate mode gets a dashed one. */
+  /* Selection: a thin ink frame with white square handles at its corners, like the logo's
+     vector handle; its name and size above. In annotate mode, the layer under the pointer gets
+     a dashed frame. A light halo keeps them visible on dark mockups. */
   #selection, #hover { position: absolute; display: none; pointer-events: none; }
-  #selection { border: 2px solid var(--select); }
+  #selection { border: 1px solid #181611; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
   #selection.on { display: block; }
-  #hover { border: 2px dashed var(--note); }
+  #selection .h { position: absolute; width: 8px; height: 8px; background: #fff; border: 1.5px solid #181611; }
+  #selection .tl { left: -5px; top: -5px; }
+  #selection .tr { right: -5px; top: -5px; }
+  #selection .bl { left: -5px; bottom: -5px; }
+  #selection .br { right: -5px; bottom: -5px; }
+  #hover { border: 1.5px dashed #181611; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
   body.annotating #hover.on { display: block; }
   #selection .tag, #hover .tag {
-    position: absolute; bottom: 100%; left: -2px; margin-bottom: 2px; padding: 1px 6px; border-radius: 4px;
-    background: var(--select); color: #fff; font-size: 11px; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
+    position: absolute; bottom: calc(100% + 6px); left: -2px; padding: 1px 6px; border-radius: 4px;
+    background: #181611; color: var(--handle); font-size: 10px; font-weight: 700; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
   }
-  #hover .tag { background: var(--note); color: #1f2328; }
+  #hover .tag { background: var(--handle); color: #181611; border: 1.5px solid #181611; }
 
-  .menu {
-    position: absolute; display: none; flex-direction: column; gap: 2px; min-width: 200px; padding: 8px; border-radius: 16px; z-index: 12;
-  }
+  .menu { position: absolute; display: none; flex-direction: column; min-width: 200px; padding: 0; overflow: hidden; z-index: 12; }
   .menu.open { display: flex; }
-  .menu button { text-align: left; padding: 8px 10px; display: flex; justify-content: space-between; gap: 12px; }
+  .menu > button { text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; gap: 12px; }
+  .menu > :not([hidden]) ~ :not([hidden]), .menu [role="group"] > :not([hidden]) ~ :not([hidden]) { border-top: var(--edge); }
   .menu small { color: var(--muted); }
-  .menu .menu-title { padding: 6px 10px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .menu .menu-title { padding: 8px 12px 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
   #ctx { position: fixed; }
   #export, #copy { position: relative; }
-  #export-menu, #copy-menu { top: calc(100% + 12px); right: 0; min-width: 240px; }
+  #export-menu, #copy-menu { top: calc(100% + 10px); right: -1.5px; min-width: 240px; }
   #copy[hidden] { display: none; }
 
   #drop {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20;
-    background: rgba(37, 99, 235, 0.12); border: 3px dashed var(--focus); color: #1e3a8a; font-size: 16px; font-weight: 600;
+    background: rgba(254, 239, 132, 0.25); border: 3px dashed var(--line); color: var(--ink); font-size: 16px; font-weight: 700;
   }
   #drop.on { display: flex; }
   #toast {
     position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: none; z-index: 30;
-    border-radius: 14px; padding: 10px 16px; box-shadow: var(--floating); max-width: calc(100vw - 24px);
+    padding: 10px 14px; max-width: calc(100vw - 24px);
     /* A message only: clicks go through to the canvas (e.g. in annotate mode). */
     pointer-events: none;
   }
   #toast.on { display: block; }
-  body.has-media-nav #toast { bottom: 72px; }
+  body.has-media-nav #toast { bottom: 68px; }
 
-  /* Agent activity: a button at the bottom left; its panel lists what agents did. */
+  /* Agent activity: a block at the bottom left [status | text]; its panel lists what agents did. */
   #activity-wrap { bottom: 12px; left: 12px; }
-  #activity { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; }
-  #activity .dot { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; flex: none; }
+  #activity { padding: 0; height: 36px; gap: 0; align-items: center; }
+  #activity > * { border-left: 0; }
+  #activity .status { align-self: stretch; width: 36px; display: flex; align-items: center; justify-content: center; background: var(--subtle); border-right: var(--edge); border-radius: calc(var(--round) - 1.5px) 0 0 calc(var(--round) - 1.5px); }
+  #activity .dot { width: 9px; height: 9px; border-radius: 50%; background: #9ca3af; border: 1.5px solid #181611; flex: none; }
+  #activity.working .status { background: var(--lime); }
   #activity.working .dot { background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
   @media (prefers-reduced-motion: reduce) { #activity.working .dot { animation: none; } }
-  #activity-text { color: var(--muted); white-space: nowrap; }
-  #activity.working #activity-text { color: var(--fg); }
-  .count { border-radius: 9px; padding: 0 6px; font-size: 10px; line-height: 16px; font-weight: 700; }
-  #activity-count { background: var(--brand); color: var(--on-brand); }
-  #notes-count { background: var(--note); color: #1f2328; margin-left: 6px; }
-  #activity-panel { bottom: calc(100% + 12px); left: 0; width: min(420px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; }
-  .log-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
+  #activity-text { padding: 0 12px; color: var(--muted); white-space: nowrap; }
+  #activity.working #activity-text { color: var(--ink); }
+  #activity-count { margin-right: 10px; }
+  .count { border-radius: 4px; padding: 0 5px; font-size: 10px; line-height: 15px; font-weight: 700; background: #181611; color: var(--handle); }
+  #activity-panel { bottom: calc(100% + 10px); left: 0; width: min(420px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; }
+  .log-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+  .log-row + .log-row { border-top: var(--edge); }
   .log-row span { flex: 1; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .log-row button { font-weight: 600; flex: none; }
-  .log-empty { padding: 8px 10px; color: var(--muted); }
+  .log-row button { font-weight: 700; flex: none; border: var(--edge); border-radius: 8px; padding: 3px 10px; }
+  .log-empty { padding: 10px 12px; color: var(--muted); }
 
-  /* Annotation pins on the canvas. */
+  /* Annotation pins: the handle's yellow nodes, numbered. */
   #pins { position: absolute; inset: 0; pointer-events: none; }
   .pin {
-    position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 11px 11px 11px 2px;
-    background: var(--note); color: #1f2328; font-size: 11px; font-weight: 700; border: 2px solid #fff;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); pointer-events: auto; padding: 0; min-width: 0; min-height: 0;
+    position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%;
+    background: var(--handle); color: #181611; font-size: 10px; font-weight: 700; border: 2px solid #181611;
+    pointer-events: auto; padding: 0; min-width: 0; min-height: 0;
   }
-  .pin:hover, .pin:focus-visible { background: #fbbf24; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+  .pin:hover, .pin:focus-visible { background: #fde047; }
   #pin-pop { position: fixed; width: 260px; z-index: 13; padding: 12px; gap: 8px; }
+  #pin-pop > * { border-top: 0; }
   #pin-pop p { margin: 0; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
   #pin-pop small { color: var(--muted); }
-  .row { display: flex; justify-content: flex-end; gap: 6px; }
+  .row { display: flex; justify-content: flex-end; gap: 8px; }
   /* Annotate mode: click a layer or a spot; the layer under the pointer is outlined. */
   body.annotating #stage { cursor: crosshair; }
 
-  /* Side panels: the annotations (Annotate) and the inspector of the selection. */
-  .panel { top: 64px; right: 12px; max-height: calc(100vh - 140px); overflow: auto; flex-direction: column; align-items: stretch; padding: 14px; gap: 10px; border-radius: 20px; }
+  /* Side panels: a block with a colored header, then segments. */
+  .panel { top: 64px; right: 12px; max-height: calc(100vh - 140px); overflow: auto; display: flex; flex-direction: column; align-items: stretch; padding: 0; }
   .panel[hidden] { display: none; }
-  .panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .panel > * + * { border-top: var(--edge); }
+  .panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; color: var(--on-pastel); }
+  .panel header button { padding: 2px 8px; min-height: 0; border-radius: 6px; }
+  .panel header button:hover { background: rgba(24, 22, 17, 0.1); }
   .panel h2 { font-size: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #notes-panel { width: 320px; }
-  #notes-hint { margin: 0; color: var(--muted); }
-  #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-  #notes-list li { border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--pressed); }
+  #notes-panel header { background: var(--handle); }
+  #notes-hint { margin: 0; padding: 10px 14px; color: var(--muted); font-size: 11px; }
+  #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  #notes-list li { padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
+  #notes-list li + li { border-top: var(--edge); }
   #notes-list p { margin: 0; white-space: pre-wrap; }
-  #notes-list small { color: var(--muted); }
+  #notes-list small { color: var(--muted); font-weight: 600; }
+  #notes-list .row button { padding: 2px 6px; min-height: 0; border-radius: 6px; }
   #inspector { width: 280px; }
-  #inspector dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 11px; }
+  #inspector header { background: var(--lavender); }
+  #inspector dl { margin: 0; padding: 10px 14px; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 11px; }
   #inspector dt { color: var(--muted); }
   #inspector dd { margin: 0; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  #inspector-copy { margin: 0; text-align: left; border-radius: 0 0 calc(var(--round) - 1.5px) calc(var(--round) - 1.5px); }
 
-  /* Media of the Screens view (and groups of Components): a bar at the bottom center. */
+  /* Media of the Screens view (and groups of Components): a block at the bottom center. */
   #media-nav { bottom: 12px; left: 50%; transform: translateX(-50%); }
   #media-nav[hidden] { display: none; }
+  #media-nav button { color: var(--muted); padding: 6px 14px; }
+  #media-nav button[aria-pressed="true"] { color: var(--on-pastel); }
 
   .dialog {
     position: fixed; left: 50%; top: 18vh; transform: translateX(-50%); width: min(440px, calc(100vw - 24px)); z-index: 14;
-    display: none; flex-direction: column; gap: 12px; padding: 16px; border-radius: 20px;
+    display: none; flex-direction: column; gap: 12px; padding: 16px;
   }
   .dialog.open { display: flex; }
   .dialog h2 { font-size: 13px; margin: 0; }
   .dialog textarea, .dialog input {
-    font: inherit; color: inherit; background: var(--surface); border: 0; border-radius: 12px; box-shadow: var(--pressed);
-    padding: 10px 12px; resize: vertical; outline: none; user-select: text; -webkit-user-select: text;
+    font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px;
+    padding: 9px 11px; resize: vertical; outline: none; user-select: text; -webkit-user-select: text;
   }
   .dialog textarea:focus-visible, .dialog input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; }
-  #search-list li { padding: 8px 10px; border-radius: 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
-  #search-list li[aria-selected="true"], #search-list li:hover { box-shadow: var(--pressed); }
-  #search-list small { color: var(--muted); }
+  #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; border: var(--edge); border-radius: 10px; }
+  #search-list:empty { display: none; }
+  #search-list li { padding: 8px 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  #search-list li + li { border-top: var(--edge); }
+  #search-list li[aria-selected="true"], #search-list li:hover { background: var(--view); color: var(--on-pastel); }
+  #search-list small { color: inherit; opacity: 0.75; }
 
   /* First run. */
   #welcome { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
   #welcome.on { display: flex; }
-  #welcome .card-box { pointer-events: auto; width: min(520px, calc(100vw - 24px)); padding: 22px; display: flex; flex-direction: column; gap: 12px; align-items: stretch; border-radius: 24px; box-shadow: var(--floating); }
-  #welcome header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  #welcome h2 { font-size: 15px; margin: 0; }
+  #welcome .card-box { pointer-events: auto; width: min(520px, calc(100vw - 24px)); padding: 0; display: flex; flex-direction: column; align-items: stretch; }
+  #welcome .card-box > * + * { border-top: var(--edge); }
+  #welcome header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 8px 8px 18px; background: var(--lavender); color: var(--on-pastel); border-radius: calc(var(--round) - 1.5px) calc(var(--round) - 1.5px) 0 0; }
+  #welcome header button { padding: 2px 8px; min-height: 0; border-radius: 6px; }
+  #welcome h2 { font-size: 14px; margin: 0; }
   #welcome-agent { display: block; margin-top: 6px; color: var(--muted); }
-  #welcome ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; }
-  #welcome code { display: block; padding: 10px; border-radius: 12px; box-shadow: var(--pressed); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; margin: 8px 0; }
+  #welcome ol { margin: 0; padding: 16px 18px 18px 36px; display: flex; flex-direction: column; gap: 12px; }
+  #welcome code { display: block; padding: 8px 10px; border: var(--edge); border-radius: 10px; background: var(--subtle); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; margin: 6px 0; }
   #theme svg { width: 16px; height: 16px; display: block; }
   .mq-grid { display: none; }
   body.show-grids .mq-grid { display: inline; }
@@ -314,7 +338,7 @@
   <div id="layer"></div>
   <div id="labels" aria-hidden="true"></div>
   <div id="pins"></div>
-  <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span></div>
+  <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span><i class="h tl"></i><i class="h tr"></i><i class="h bl"></i><i class="h br"></i></div>
   <div id="hover" aria-hidden="true"><span class="tag" id="hover-name"></span></div>
 </div>
 <span class="sr" id="selection-status" role="status" aria-live="polite"></span>
@@ -325,7 +349,8 @@
 </div>
 <div id="empty" role="status"></div>
 <div id="bar" data-tauri-drag-region></div>
-<div id="top">
+<div id="top" class="float">
+  <nav id="nav" class="chip" aria-label="Mockup">
   <button id="brand" aria-label="Botgma: check for updates" title="Check for updates">
     <svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false">
       <g stroke="#181611" stroke-width="5" stroke-linejoin="round">
@@ -344,14 +369,11 @@
         <rect x="75.6" y="67" width="10" height="10" fill="#fff"/>
       </g>
     </svg>
-    <span id="update-dot" hidden>1</span>
   </button>
-  <nav id="nav" aria-label="Mockup">
-    <div class="chip" id="nav-mockup">
-      <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
-    </div>
-    <div class="chip" id="views" role="group" aria-label="View" hidden></div>
+  <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+  <div id="views" role="group" aria-label="View" hidden></div>
   </nav>
+  <span id="update-dot" hidden></span>
 </div>
 <div id="actions" class="chip float">
   <button id="annotate-btn" hidden aria-pressed="false" aria-controls="notes-panel" title="Annotate for the agent and see every annotation (N)">Annotate<span id="notes-count" class="count" hidden></span></button>
@@ -397,7 +419,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="activity-wrap" class="float">
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
-    <span class="dot" aria-hidden="true"></span><span id="activity-text">No agent working</span><span id="activity-count" class="count" hidden></span>
+    <span class="status" aria-hidden="true"><span class="dot"></span></span><span id="activity-text">No agent working</span><span id="activity-count" class="count" hidden></span>
   </button>
   <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
 </div>
@@ -417,19 +439,19 @@
   <input id="search-input" placeholder="Search screens, components, pages" role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
   <ul id="search-list" role="listbox" aria-label="Results"></ul>
 </div>
-<aside id="notes-panel" class="chip float panel" aria-labelledby="notes-title" hidden>
+<aside id="notes-panel" class="float panel" aria-labelledby="notes-title" hidden>
   <header><h2 id="notes-title">Annotations</h2><button id="notes-close" aria-label="Stop annotating">×</button></header>
   <p id="notes-hint"></p>
   <ul id="notes-list"></ul>
 </aside>
 <nav id="media-nav" class="chip float" aria-label="Media" hidden></nav>
-<aside id="inspector" class="chip float panel" aria-label="Inspector" hidden>
+<aside id="inspector" class="float panel" aria-label="Inspector" hidden>
   <header><h2 id="inspector-title"></h2><button id="inspector-close" aria-label="Close the inspector">×</button></header>
   <dl id="inspector-props"></dl>
   <button id="inspector-copy" class="outline">Copy JSON</button>
 </aside>
 <div id="welcome">
-  <div class="chip card-box" role="region" aria-labelledby="welcome-title">
+  <div class="card-box" role="region" aria-labelledby="welcome-title">
     <header><h2 id="welcome-title">Welcome to Botgma</h2><button id="welcome-close" aria-label="Close the welcome">×</button></header>
     <ol>
       <li>Your mockups are saved in this folder, one folder per mockup:<code id="welcome-folder-path"></code><button id="welcome-folder" class="outline">Change the folder…</button></li>
@@ -444,7 +466,6 @@
 </div>
 <div id="zoom" class="chip">
   <button id="grids" hidden aria-pressed="false" aria-label="Layout grids" title="Layout grids (G)">#</button>
-  <span class="sep" id="zoom-sep" aria-hidden="true"></span>
   <button id="zoomOut" aria-label="Zoom out">−</button>
   <button id="zoomLabel" title="Fit all (0) · 100% (1)"><span class="sr">Fit everything, zoom </span><span id="zoomValue">100%</span></button>
   <button id="zoomIn" aria-label="Zoom in">+</button>
@@ -555,6 +576,8 @@
     views.innerHTML = "";
     views.hidden = !cur;
     const view = currentView();
+    // The active view's color (CSS --view), from the logo's blocks.
+    document.body.dataset.view = view || "";
     for (const v of VIEWS) {
       const pages = pagesOf(cur, v.id);
       if (!pages.length) continue;
@@ -935,7 +958,7 @@
   function setSelection(el) {
     selected = el ? { id: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), box: boxOf(el) } : null;
     $("selection").classList.toggle("on", !!selected);
-    $("selection-name").textContent = selected ? selected.name : "";
+    $("selection-name").textContent = selected ? `${selected.name} · ${Math.round(selected.box[2])} × ${Math.round(selected.box[3])}` : "";
     $("selection-status").textContent = selected ? `Selected ${selected.name}` : "";
     $("copy").hidden = !selected;
     $("export-selection").hidden = !selected;
@@ -1145,10 +1168,9 @@
   // so it is clear the grid scrolls.
   function placePicker() {
     const el = $("picker");
-    const nav = $("nav-mockup").getBoundingClientRect();
-    const last = [...$("nav").children].filter((c) => !c.hidden).pop().getBoundingClientRect();
+    const nav = $("nav").getBoundingClientRect();
     // Never wider or taller than the window, 12px from its edges.
-    const width = Math.min(Math.max(last.right - nav.left, 560), window.innerWidth - 24);
+    const width = Math.min(Math.max(nav.width, 560), window.innerWidth - 24);
     const left = Math.max(12, Math.min(nav.left, window.innerWidth - 12 - width));
     const top = nav.bottom + 8;
     el.style.left = left + "px";
@@ -1292,7 +1314,6 @@
     theme.setAttribute("aria-label", dark ? "Light theme" : "Dark theme");
     // Layout grids are design guides some frames have (`grids`): the button only shows then.
     $("grids").hidden = !(svgEl && svgEl.querySelector(".mq-grid"));
-    $("zoom-sep").hidden = $("grids").hidden;
     $("annotate-btn").hidden = !current.project;
     if (annotating && !current.project) setAnnotating(false);
     syncAnnotating();
