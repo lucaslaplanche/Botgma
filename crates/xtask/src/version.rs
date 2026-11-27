@@ -95,7 +95,8 @@ pub fn section<'a>(text: &'a str, version: &str) -> Option<&'a str> {
 /// The level the Unreleased lines call for (docs/versioning.md): a removal breaks (MAJOR, or
 /// MINOR before 1.0.0), a new or deprecated feature is MINOR, anything else PATCH.
 pub fn auto_level(unreleased: &str, major: u64) -> &'static str {
-    let groups: Vec<&str> = unreleased.lines().filter_map(|l| l.strip_prefix("### ")).map(str::trim).collect();
+    // The group is the heading's first word: `### Added (MCP)` is Added.
+    let groups: Vec<&str> = unreleased.lines().filter_map(|l| l.strip_prefix("### ")?.split_whitespace().next()).collect();
     if groups.contains(&"Removed") {
         if major >= 1 { "major" } else { "minor" }
     } else if groups.iter().any(|g| ["Added", "Deprecated"].contains(g)) {
@@ -302,6 +303,7 @@ mod tests {
         assert_eq!(auto_level("### Added\n\n- x\n### Fixed", 0), "minor");
         assert_eq!(auto_level("### Removed\n\n- x", 0), "minor");
         assert_eq!(auto_level("### Removed\n\n- x", 1), "major");
+        assert_eq!(auto_level("### Added (MCP)\n\n- x", 0), "minor");
     }
 
     #[test]

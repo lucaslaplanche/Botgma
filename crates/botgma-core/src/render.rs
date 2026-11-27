@@ -125,6 +125,9 @@ pub fn page_parts(store: &Store, p: &Project, page_idx: usize, mode: Mode) -> ((
     let laid = layout::layout_page(&root, &ctx);
     let frames = frames_of(&laid, nodes, &p.pages[page_idx]);
     let parts = laid.children.iter().map(|c| part(&ctx, mode, c, &laid, 0.0)).collect();
+    // The viewer shows no warnings: fonts found missing here must not be reported later by
+    // another render.
+    text::take_missing();
     let (x, y, w, h) = layout::page_bounds(&laid);
     ((x, y, w.max(1.0), h.max(1.0)), frames, parts)
 }
@@ -155,6 +158,7 @@ pub fn side_by_side(store: &Store, p: &Project, pages: &[usize], gap: f32, mode:
         next += bw + gap;
     }
     let bounds = if y0 > y1 { (0.0, 0.0, 1.0, 1.0) } else { (0.0, y0, (next - gap).max(1.0), (y1 - y0).max(1.0)) };
+    text::take_missing(); // see page_parts
     Columns { bounds, frames, tops, parts }
 }
 

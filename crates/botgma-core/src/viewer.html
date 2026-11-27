@@ -797,6 +797,11 @@
   // zoom (sharp on retina screens); new tiles replace the old ones once loaded.
   const TILE = 512, TILES_BELOW = 0.5;
   let wantedTiles = new Set(); // the tile URLs the view needs now
+  function clearTiles() {
+    wantedTiles = new Set();
+    $("tiles").replaceChildren();
+    layer.classList.remove("tiled");
+  }
   // Once every needed tile has loaded (or failed): the others go, and the SVG hides if the
   // tiles all came.
   function dropStaleTiles() {
@@ -809,15 +814,18 @@
   function placeTiles() {
     const tiles = $("tiles");
     const page = currentPage();
-    // A group of the Components page hides the other layers: the SVG shows it.
-    const on = !!data && !data.empty && cam.z < TILES_BELOW && !(page && page.kind === "components" && current.group);
-    if (!on) { wantedTiles = new Set(); tiles.replaceChildren(); layer.classList.remove("tiled"); return; }
+    // The SVG shows a group of the Components page (the other layers hidden) and the layout
+    // grids (the tiles do not draw them).
+    const grids = document.body.classList.contains("show-grids") && svgEl && svgEl.querySelector(".mq-grid");
+    const on = !!data && !data.empty && cam.z < TILES_BELOW && !(page && page.kind === "components" && current.group) && !grids;
+    if (!on) return clearTiles();
     const scale = Math.min(1, 2 ** Math.ceil(Math.log2(cam.z * (window.devicePixelRatio || 1))));
     const size = TILE / scale; // page units a tile covers
     const { w, h } = viewSize();
+    // One tile around the layers' boxes: shadows, outer strokes and overflow reach past them.
     const [bx, by, bw, bh] = data.bounds;
-    const x0 = Math.max(cam.x, bx), y0 = Math.max(cam.y, by);
-    const x1 = Math.min(cam.x + w / cam.z, bx + bw), y1 = Math.min(cam.y + h / cam.z, by + bh);
+    const x0 = Math.max(cam.x, bx - size), y0 = Math.max(cam.y, by - size);
+    const x1 = Math.min(cam.x + w / cam.z, bx + bw + size), y1 = Math.min(cam.y + h / cam.z, by + bh + size);
     const base = `/api/tile?project=${encodeURIComponent(current.project)}&page=${encodeURIComponent(current.page)}&mode=${encodeURIComponent(currentMode())}&v=${data.version}&s=${scale}`;
     wantedTiles = new Set();
     for (let j = Math.floor(y0 / size); j * size < y1; j++) {
@@ -943,7 +951,7 @@
     const empty = $("empty");
     empty.style.display = "none";
     showWelcome(welcomeNeeded());
-    if (!current.project) { if (svgEl) svgEl.remove(); labelsEl.innerHTML = ""; data = null; svgEl = null; shown = null; fillNav(); return; }
+    if (!current.project) { if (svgEl) svgEl.remove(); clearTiles(); labelsEl.innerHTML = ""; data = null; svgEl = null; shown = null; fillNav(); return; }
     const mode = currentMode();
     const same = !full && shown && shown.project === current.project && shown.page === current.page && shown.mode === mode;
     const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "") + (mode ? `&mode=${encodeURIComponent(mode)}` : "")
@@ -953,7 +961,7 @@
     const next = await r.json();
     // A slower, older answer must not replace a newer page.
     if (seq !== loadSeq) return;
-    if (!same && svgEl) { svgEl.remove(); svgEl = null; $("tiles").replaceChildren(); }
+    if (!same && svgEl) { svgEl.remove(); svgEl = null; clearTiles(); }
     if (!drawParts(next.parts)) return loadPage({ keepCamera, full: true });
     shown = { project: next.project, page: next.page, mode };
     const first = !data || data.project !== current.project || data.page !== current.page;
@@ -1264,6 +1272,7 @@
     document.body.classList.toggle("show-grids", on);
     $("grids").setAttribute("aria-pressed", String(on));
     store.set("grids", on);
+    placeTiles(); // the tiles do not draw grids: the SVG shows them
   }
   $("grids").onclick = () => toggleGrids();
   toggleGrids(store.get("grids") === true);

@@ -118,14 +118,15 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             None => Response::error(400, "missing field `project`"),
         },
         ["api", "tile"] => {
-            let num = |k: &str| q(k).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite());
-            match (q("project"), num("s"), num("x"), num("y")) {
-                (Some(project), Some(scale), Some(x), Some(y)) if scale > 0.0 && scale <= 4.0 && x.abs() < 1e6 && y.abs() < 1e6 => {
+            let scale = q("s").and_then(|v| v.parse::<f32>().ok()).filter(|s| (1.0 / 1024.0..=4.0).contains(s));
+            let index = |k: &str| q(k).and_then(|v| v.parse::<i64>().ok()).filter(|i| i.abs() < 1_000_000);
+            match (q("project"), scale, index("x"), index("y")) {
+                (Some(project), Some(scale), Some(x), Some(y)) => {
                     let (page, mode, version) = (q("page"), q("mode"), q("v").unwrap_or_default());
                     let view = View { project: &project, page: page.as_deref(), mode: mode.as_deref(), version: &version };
-                    tile(store, &view, scale as f32, x as i64, y as i64)
+                    tile(store, &view, scale, x, y)
                 }
-                _ => Response::error(400, "missing or bad `project`, `s` (0 < s ≤ 4), `x` or `y`"),
+                _ => Response::error(400, "missing or bad `project`, `s` (1/1024 ≤ s ≤ 4), `x` or `y` (whole numbers)"),
             }
         }
         ["api", "thumb"] => match q("project") {
@@ -209,9 +210,14 @@ fn parts_json(parts: &[render::Part], have: &str) -> Vec<Value> {
         .collect()
 }
 
-/// The modification stamp of a maquette: tiles are cached under it.
-fn stamp(store: &Store, project: &str) -> u64 {
-    store.ids().into_iter().find(|(id, _)| id == project).map_or(0, |(_, m)| m)
+/// The version of a drawing, which tiles are cached under: from its content (the parts'
+/// fingerprints) and the fonts it is drawn with, so any visible change gives a new version.
+fn drawing_version(store: &Store, parts: &[render::Part]) -> String {
+    let mut key: String = parts.iter().map(render::Part::hash).collect();
+    for dir in store.font_dirs() {
+        key += &crate::store::mtime(&dir).to_string();
+    }
+    format!("{:016x}", crate::store::fnv1a(key.as_bytes()))
 }
 
 fn all_screens_page(store: &Store, p: &crate::store::Project, have: &str) -> Result<Value, String> {
@@ -232,7 +238,7 @@ fn all_screens_page(store: &Store, p: &crate::store::Project, have: &str) -> Res
     Ok(json!({
         "project": p.id,
         "page": ALL_SCREENS,
-        "version": stamp(store, &p.id),
+        "version": drawing_version(store, &parts),
         "parts": parts_json(&parts, have),
         "bounds": [bounds.0, bounds.1, bounds.2, bounds.3],
         "frames": frames,
@@ -319,7 +325,7 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
         Ok(json!({
             "project": p.id,
             "page": p.pages[idx].id,
-            "version": stamp(store, &p.id),
+            "version": drawing_version(store, &parts),
             "parts": parts_json(&parts, have),
             "bounds": [bounds.0, bounds.1, bounds.2, bounds.3],
             "frames": frames,
@@ -370,6 +376,28 @@ impl View<'_> {
     }
 }
 
+/// Tiles drawn at once: a zoomed-out view asks for dozens, which must not take every core
+/// while the app refreshes pages.
+fn tile_slot() -> impl Drop {
+    use std::sync::{Condvar, Mutex};
+    static BUSY: Mutex<usize> = Mutex::new(0);
+    static FREED: Condvar = Condvar::new();
+    struct Slot;
+    impl Drop for Slot {
+        fn drop(&mut self) {
+            *BUSY.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+            FREED.notify_one();
+        }
+    }
+    let most = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1));
+    let mut busy = BUSY.lock().unwrap_or_else(|e| e.into_inner());
+    while *busy >= most {
+        busy = FREED.wait(busy).unwrap_or_else(|e| e.into_inner());
+    }
+    *busy += 1;
+    Slot
+}
+
 /// The last view asked for, parsed once for all its tiles.
 static DRAWING: std::sync::Mutex<Option<(String, std::sync::Arc<render::Raster>)>> = std::sync::Mutex::new(None);
 static TILES: std::sync::Mutex<Vec<(String, std::sync::Arc<Vec<u8>>)>> = std::sync::Mutex::new(Vec::new());
@@ -397,7 +425,10 @@ fn tile(store: &Store, view: &View, scale: f32, x: i64, y: i64) -> Response {
             }
         };
         let size = TILE as f32 / scale;
-        let png = std::sync::Arc::new(raster.tile(x as f32 * size, y as f32 * size, scale, TILE)?);
+        let png = {
+            let _slot = tile_slot();
+            std::sync::Arc::new(raster.tile(x as f32 * size, y as f32 * size, scale, TILE)?)
+        };
         let mut tiles = TILES.lock().unwrap_or_else(|e| e.into_inner());
         tiles.push((tile_key, png.clone()));
         if tiles.len() > TILES_KEPT {
@@ -979,7 +1010,7 @@ mod tests {
         crate::text::init(&store.font_dirs());
         let mobile = store.load("demo").unwrap().page(Some("Mobile")).unwrap().id.clone();
         let (_, page) = get(&store, "/api/page", &format!("project=demo&page={mobile}"));
-        let version = page["version"].as_u64().unwrap();
+        let version = page["version"].as_str().unwrap().to_string();
         // The 390 × 844 Home screen, at (0, 0): its pixel color in a tile.
         let pixel = |query: &str, px: u32, py: u32| {
             let r = handle(&store, &Request { method: "GET", path: "/api/tile", query });
@@ -998,7 +1029,7 @@ mod tests {
         // Tile (1, 0) at full size starts at x = 512: past the screen, nothing drawn.
         assert_eq!(pixel(&q("&s=1&x=1&y=0"), 10, 10).3, 0);
         assert_eq!(pixel("project=demo&page=screens:all&s=1&x=0&y=0", 100, 100), (255, 255, 255, 255));
-        for bad in ["project=demo&s=0&x=0&y=0", "project=demo&s=8&x=0&y=0", "project=demo&s=1&x=a&y=0", "s=1&x=0&y=0"] {
+        for bad in ["project=demo&s=0&x=0&y=0", "project=demo&s=8&x=0&y=0", "project=demo&s=1e-300&x=0&y=0", "project=demo&s=1&x=a&y=0", "project=demo&s=1&x=1.5&y=0", "s=1&x=0&y=0"] {
             assert_eq!(handle(&store, &Request { method: "GET", path: "/api/tile", query: bad }).status, 400, "{bad}");
         }
         let _ = std::fs::remove_dir_all(dir);
