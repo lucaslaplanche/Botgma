@@ -37,8 +37,11 @@ the Homebrew tap and in the update manifest.
   size, and annotation pins are the yellow nodes of its vector handle (light and dark, visible
   focus ring).
 - `botgma tokens --format` with an unknown format fails instead of writing Tailwind v4.
-- When an agent edits a page, the app redraws only the layers that changed (a screen, a
-  component) instead of the whole page, so big pages stay responsive while the agent works.
+- When an agent edits a page, the app redraws only the top-level layers that changed (a
+  section, a screen, a component set) instead of the whole page: a refresh of Kwitzy's Screens ›
+  All went from 5.3 MB to 11 kB when nothing on screen changed.
+- Zoomed out below 50%, the app shows the page as images it draws itself (tiles), so big pages
+  pan and zoom smoothly; zoomed in, it shows the vector drawing again.
 
 ### Fixed
 

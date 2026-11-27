@@ -96,6 +96,10 @@
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
   #layer > svg { display: block; overflow: visible; }
+  /* Zoomed out, PNG tiles drawn by the app show the page; the SVG stays for selection. */
+  #tiles { position: absolute; left: 0; top: 0; pointer-events: none; }
+  #tiles img { position: absolute; display: block; }
+  #layer.tiled > svg { opacity: 0; }
   #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .label {
     position: absolute;
@@ -377,7 +381,7 @@
   <symbol id="chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 <div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component), right click to copy its id; arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next">
-  <div id="layer"></div>
+  <div id="layer"><div id="tiles" aria-hidden="true"></div></div>
   <div id="labels" aria-hidden="true"></div>
   <div id="pins"></div>
   <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span><i class="h tl"></i><i class="h tr"></i><i class="h bl"></i><i class="h br"></i></div>
@@ -780,8 +784,61 @@
     committed = { ...cam };
     layer.style.transform = "none";
     cull();
+    placeTiles();
     // Saved here (debounced) rather than on every pan or zoom event.
     if (current.project) store.set("cam:" + current.project + ":" + current.page, cam);
+  }
+
+  // --- tiles -------------------------------------------------------------------------------
+  // Zoomed out (below 50%), the page shows as PNG tiles of 512 px the app draws in Rust
+  // (/api/tile): WebKit paints a few images instead of every layer of a big page. The SVG
+  // stays for selection and annotations, hidden once the tiles have loaded (until then, or if
+  // they fail, it shows the page). A tile has the resolution of a power of 2 at or above the
+  // zoom (sharp on retina screens); new tiles replace the old ones once loaded.
+  const TILE = 512, TILES_BELOW = 0.5;
+  let wantedTiles = new Set(); // the tile URLs the view needs now
+  // Once every needed tile has loaded (or failed): the others go, and the SVG hides if the
+  // tiles all came.
+  function dropStaleTiles() {
+    const imgs = [...$("tiles").children];
+    const needed = imgs.filter((img) => wantedTiles.has(img.dataset.src));
+    if (needed.some((img) => !img.complete)) return;
+    imgs.filter((img) => !wantedTiles.has(img.dataset.src)).forEach((img) => img.remove());
+    layer.classList.toggle("tiled", needed.length > 0 && needed.every((img) => img.naturalWidth > 0));
+  }
+  function placeTiles() {
+    const tiles = $("tiles");
+    const page = currentPage();
+    // A group of the Components page hides the other layers: the SVG shows it.
+    const on = !!data && !data.empty && cam.z < TILES_BELOW && !(page && page.kind === "components" && current.group);
+    if (!on) { wantedTiles = new Set(); tiles.replaceChildren(); layer.classList.remove("tiled"); return; }
+    const scale = Math.min(1, 2 ** Math.ceil(Math.log2(cam.z * (window.devicePixelRatio || 1))));
+    const size = TILE / scale; // page units a tile covers
+    const { w, h } = viewSize();
+    const [bx, by, bw, bh] = data.bounds;
+    const x0 = Math.max(cam.x, bx), y0 = Math.max(cam.y, by);
+    const x1 = Math.min(cam.x + w / cam.z, bx + bw), y1 = Math.min(cam.y + h / cam.z, by + bh);
+    const base = `/api/tile?project=${encodeURIComponent(current.project)}&page=${encodeURIComponent(current.page)}&mode=${encodeURIComponent(currentMode())}&v=${data.version}&s=${scale}`;
+    wantedTiles = new Set();
+    for (let j = Math.floor(y0 / size); j * size < y1; j++) {
+      for (let i = Math.floor(x0 / size); i * size < x1; i++) {
+        const src = `${base}&x=${i}&y=${j}`;
+        wantedTiles.add(src);
+        if (tiles.querySelector(`img[data-src="${CSS.escape(src)}"]`)) continue;
+        const img = new Image();
+        Object.assign(img.dataset, { src, x: i * size, y: j * size, size });
+        img.alt = "";
+        img.onload = img.onerror = dropStaleTiles;
+        img.src = src;
+        tiles.append(img); // over the stale tiles until they go
+      }
+    }
+    // Every tile, new or stale, in the coordinates of the camera just committed.
+    for (const img of tiles.children) {
+      const d = img.dataset;
+      Object.assign(img.style, { left: (d.x - committed.x) * committed.z + "px", top: (d.y - committed.y) * committed.z + "px", width: d.size * committed.z + "px", height: d.size * committed.z + "px" });
+    }
+    dropStaleTiles();
   }
 
   // Big pages (Screens › All): top-level layers far outside the view are not drawn, so the
@@ -896,7 +953,7 @@
     const next = await r.json();
     // A slower, older answer must not replace a newer page.
     if (seq !== loadSeq) return;
-    if (!same && svgEl) { svgEl.remove(); svgEl = null; }
+    if (!same && svgEl) { svgEl.remove(); svgEl = null; $("tiles").replaceChildren(); }
     if (!drawParts(next.parts)) return loadPage({ keepCamera, full: true });
     shown = { project: next.project, page: next.page, mode };
     const first = !data || data.project !== current.project || data.page !== current.page;

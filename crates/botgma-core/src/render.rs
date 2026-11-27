@@ -432,6 +432,29 @@ pub fn pdf(svg: &str) -> Result<Vec<u8>, String> {
     svg2pdf::to_pdf(&tree, svg2pdf::ConversionOptions::default(), page).map_err(|e| format!("pdf error: {e}"))
 }
 
+/// A drawing parsed once, then rasterized region by region: the viewer's tiles.
+pub struct Raster {
+    tree: resvg::usvg::Tree,
+    /// The page point at the drawing's top-left corner (its viewBox origin).
+    origin: (f32, f32),
+}
+
+impl Raster {
+    /// The SVG `svg`, whose viewBox is `bounds`.
+    pub fn new(svg: &str, bounds: (f32, f32, f32, f32)) -> Result<Raster, String> {
+        Ok(Raster { tree: parse(svg)?, origin: (bounds.0, bounds.1) })
+    }
+
+    /// PNG of the `size` × `size` pixels square whose top-left corner is page point (`x`, `y`),
+    /// at `scale` pixels per page unit; transparent where nothing is drawn.
+    pub fn tile(&self, x: f32, y: f32, scale: f32, size: u32) -> Result<Vec<u8>, String> {
+        let mut pix = resvg::tiny_skia::Pixmap::new(size, size).ok_or("cannot allocate image")?;
+        let t = resvg::tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, (self.origin.0 - x) * scale, (self.origin.1 - y) * scale);
+        resvg::render(&self.tree, t, &mut pix.as_mut());
+        pix.encode_png().map_err(|e| e.to_string())
+    }
+}
+
 /// SVG tree with the fonts already loaded for the renderer (no new font scan per export).
 fn parse(svg: &str) -> Result<resvg::usvg::Tree, String> {
     let mut opts = resvg::usvg::Options::default();

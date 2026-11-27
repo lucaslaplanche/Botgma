@@ -117,6 +117,17 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => page(store, &project, q("page").as_deref(), q("mode").as_deref(), &q("have").unwrap_or_default()),
             None => Response::error(400, "missing field `project`"),
         },
+        ["api", "tile"] => {
+            let num = |k: &str| q(k).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite());
+            match (q("project"), num("s"), num("x"), num("y")) {
+                (Some(project), Some(scale), Some(x), Some(y)) if scale > 0.0 && scale <= 4.0 && x.abs() < 1e6 && y.abs() < 1e6 => {
+                    let (page, mode, version) = (q("page"), q("mode"), q("v").unwrap_or_default());
+                    let view = View { project: &project, page: page.as_deref(), mode: mode.as_deref(), version: &version };
+                    tile(store, &view, scale as f32, x as i64, y as i64)
+                }
+                _ => Response::error(400, "missing or bad `project`, `s` (0 < s ≤ 4), `x` or `y`"),
+            }
+        }
         ["api", "thumb"] => match q("project") {
             Some(project) => thumb(store, &project, q("page")),
             None => Response::error(400, "missing field `project`"),
@@ -318,6 +329,85 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
     })();
     match res {
         Ok(v) => Response::json(&v),
+        Err(e) => Response::error(404, e),
+    }
+}
+
+/// Zoomed out, the viewer shows a page as PNG tiles of `TILE` × `TILE` pixels drawn here: WebKit
+/// then paints images instead of every layer. The SVG stays (invisible) for selection.
+const TILE: u32 = 512;
+/// Tiles kept in memory (about 30 MB at most), the most recently made last.
+const TILES_KEPT: usize = 256;
+
+/// The view a tile belongs to.
+struct View<'a> {
+    project: &'a str,
+    page: Option<&'a str>,
+    mode: Option<&'a str>,
+    /// The maquette's stamp the viewer shows (`version` of /api/page): tiles of an older
+    /// drawing are never reused.
+    version: &'a str,
+}
+
+impl View<'_> {
+    fn key(&self) -> String {
+        format!("{}\n{}\n{}\n{}", self.project, self.page.unwrap_or(""), self.mode.unwrap_or(""), self.version)
+    }
+
+    /// The drawing, parsed (raster mode: local images, the fonts of the maquettes).
+    fn raster(&self, store: &Store) -> Result<render::Raster, String> {
+        let _render = render_lock();
+        refresh_fonts(store);
+        let p = themed(store.load_shared(self.project)?, self.mode);
+        let (bounds, parts) = if self.page == Some(ALL_SCREENS) {
+            let c = all_screens(store, &p, Mode::Raster);
+            (c.bounds, c.parts)
+        } else {
+            let (bounds, _, parts) = render::page_parts(store, &p, p.page_index(self.page)?, Mode::Raster);
+            (bounds, parts)
+        };
+        render::Raster::new(&render::parts_document(&parts, bounds), bounds)
+    }
+}
+
+/// The last view asked for, parsed once for all its tiles.
+static DRAWING: std::sync::Mutex<Option<(String, std::sync::Arc<render::Raster>)>> = std::sync::Mutex::new(None);
+static TILES: std::sync::Mutex<Vec<(String, std::sync::Arc<Vec<u8>>)>> = std::sync::Mutex::new(Vec::new());
+
+/// Tile (`x`, `y`) of a view at `scale` pixels per page unit: the page square from
+/// (x, y) × TILE / scale, TILE / scale wide.
+fn tile(store: &Store, view: &View, scale: f32, x: i64, y: i64) -> Response {
+    let res = (|| -> Result<std::sync::Arc<Vec<u8>>, String> {
+        // The mockups folder too: another folder can hold a maquette of the same name.
+        let key = format!("{}\n{}", store.workspace().display(), view.key());
+        let tile_key = format!("{key}\n{scale}\n{x}\n{y}");
+        if let Some((_, png)) = TILES.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| *k == tile_key) {
+            return Ok(png.clone());
+        }
+        let raster = {
+            // Held while parsing: the other tiles of the view wait for it instead of parsing too.
+            let mut drawing = DRAWING.lock().unwrap_or_else(|e| e.into_inner());
+            match &*drawing {
+                Some((k, r)) if *k == key => r.clone(),
+                _ => {
+                    let r = std::sync::Arc::new(view.raster(store)?);
+                    *drawing = Some((key, r.clone()));
+                    r
+                }
+            }
+        };
+        let size = TILE as f32 / scale;
+        let png = std::sync::Arc::new(raster.tile(x as f32 * size, y as f32 * size, scale, TILE)?);
+        let mut tiles = TILES.lock().unwrap_or_else(|e| e.into_inner());
+        tiles.push((tile_key, png.clone()));
+        if tiles.len() > TILES_KEPT {
+            tiles.remove(0);
+        }
+        Ok(png)
+    })();
+    match res {
+        // The URL names the drawing's stamp: the image never changes.
+        Ok(png) => Response::new(200, "image/png", png.as_slice()).header("cache-control", "max-age=31536000"),
         Err(e) => Response::error(404, e),
     }
 }
@@ -880,6 +970,37 @@ mod tests {
         assert!(next[0].get("svg").is_none());
         assert_ne!(next[1]["hash"], first[1]["hash"]);
         assert!(next[1]["svg"].as_str().unwrap().contains("opacity"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn tiles_draw_the_page_in_the_theme_shown() {
+        let (dir, store, _) = demo("viewer-tiles");
+        crate::text::init(&store.font_dirs());
+        let mobile = store.load("demo").unwrap().page(Some("Mobile")).unwrap().id.clone();
+        let (_, page) = get(&store, "/api/page", &format!("project=demo&page={mobile}"));
+        let version = page["version"].as_u64().unwrap();
+        // The 390 × 844 Home screen, at (0, 0): its pixel color in a tile.
+        let pixel = |query: &str, px: u32, py: u32| {
+            let r = handle(&store, &Request { method: "GET", path: "/api/tile", query });
+            assert_eq!((r.status, r.content_type), (200, "image/png"), "{query}");
+            let tile = resvg::tiny_skia::Pixmap::decode_png(&r.body).unwrap();
+            assert_eq!((tile.width(), tile.height()), (TILE, TILE));
+            let c = tile.pixel(px, py).unwrap();
+            (c.red(), c.green(), c.blue(), c.alpha())
+        };
+        let q = |extra: &str| format!("project=demo&page={mobile}&v={version}{extra}");
+        assert_eq!(pixel(&q("&s=1&x=0&y=0"), 100, 100), (255, 255, 255, 255));
+        assert_eq!(pixel(&q("&mode=dark&s=1&x=0&y=0"), 100, 100), (0x12, 0x34, 0x56, 255));
+        // Zoomed out 4 times, one tile holds the whole screen: x = 390 / 4 is past its edge.
+        assert_eq!(pixel(&q("&s=0.25&x=0&y=0"), 90, 100).3, 255);
+        assert_eq!(pixel(&q("&s=0.25&x=0&y=0"), 105, 100).3, 0);
+        // Tile (1, 0) at full size starts at x = 512: past the screen, nothing drawn.
+        assert_eq!(pixel(&q("&s=1&x=1&y=0"), 10, 10).3, 0);
+        assert_eq!(pixel("project=demo&page=screens:all&s=1&x=0&y=0", 100, 100), (255, 255, 255, 255));
+        for bad in ["project=demo&s=0&x=0&y=0", "project=demo&s=8&x=0&y=0", "project=demo&s=1&x=a&y=0", "s=1&x=0&y=0"] {
+            assert_eq!(handle(&store, &Request { method: "GET", path: "/api/tile", query: bad }).status, 400, "{bad}");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 
