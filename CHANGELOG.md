@@ -9,6 +9,9 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
+- Settings, next to the logo: compact buttons, thin borders, and a view with no buttons but
+  the settings one.
+
 - Botgma is always up to date: every change merged into it publishes a new version. The app
   looks for one at launch and every hour; a dot on the logo (and a badge on the app icon) shows
   an update is ready, and a click on the logo installs it and restarts Botgma.
@@ -39,6 +42,7 @@ the Homebrew tap and in the update manifest.
 - The app's **Export › Tailwind v3** also writes the `tokens.css` its config points to, like the
   `export_tokens` MCP tool.
 - Exporting from a maquette whose name has a `/` no longer fails.
+- A click on an item of the Export, Copy or settings menu no longer just closes the menu.
 
 ### Removed
 

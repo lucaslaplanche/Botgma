@@ -28,8 +28,10 @@
     --blue: #bfdbfe;
     --pink: #fbcfe8;
     --handle: #feef84;
-    --edge: 1.5px solid var(--line);
+    --edge-w: 1.5px;
     --round: 14px;
+    --bar-h: 40px;
+    --pad: 12px;
     --label: #4b5563;
     --label-strong: #1f2937;
     --accent: #6d28d9;
@@ -51,6 +53,9 @@
       --bad: #f87171;
     }
   }
+  /* Settings (the sliders button next to the logo): thinner borders, smaller buttons. */
+  body.thin { --edge-w: 1px; }
+  body.compact { --bar-h: 32px; --pad: 9px; --round: 11px; font-size: 11px; }
   body[data-view="moodboard"] { --view: var(--orange); }
   body[data-view="design-system"] { --view: var(--lavender); }
   body[data-view="icons"] { --view: var(--lime); }
@@ -59,6 +64,9 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
   body {
+    /* Defined on body so the settings (classes on body) change them. */
+    --edge: var(--edge-w) solid var(--line);
+    --inner: calc(var(--round) - var(--edge-w));
     background: var(--ui);
     font: 12px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-ligatures: contextual common-ligatures;
@@ -99,7 +107,7 @@
 
   /* Blocks: one outline; their visible parts are segments split by the same ink line. */
   .chip, .panel, .card-box, .menu, .dialog, #picker, #toast { background: var(--ui); color: var(--ink); border: var(--edge); border-radius: var(--round); }
-  .chip { display: flex; align-items: stretch; height: 40px; }
+  .chip { display: flex; align-items: stretch; height: var(--bar-h); }
   .chip[hidden], .chip [hidden] { display: none; }
   .chip > :not([hidden]) ~ :not([hidden]), #views > button + button { border-left: var(--edge); }
   .float { position: fixed; z-index: 5; }
@@ -110,12 +118,12 @@
     background: transparent;
     border: 0;
     border-radius: 0;
-    padding: 6px 12px;
+    padding: 6px var(--pad);
     min-height: 28px;
     min-width: 28px;
     cursor: pointer;
   }
-  .chip button, .chip > div > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 100%; white-space: nowrap; }
+  .chip button, .chip > div > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 0; white-space: nowrap; }
   select:hover, button:hover { background: var(--subtle); }
   button:disabled { cursor: default; opacity: 0.45; background: transparent; }
   select, button, .card, #stage { outline: none; }
@@ -125,11 +133,11 @@
   #annotate-btn[aria-pressed="true"] { background: var(--handle); }
   #inspect-btn[aria-pressed="true"], #theme { background: var(--lavender); color: var(--on-pastel); }
   #grids[aria-pressed="true"] { background: var(--lime); }
-  #picker-btn[aria-expanded="true"], #activity[aria-expanded="true"], #export-btn[aria-expanded="true"], #copy-btn[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
+  #picker-btn[aria-expanded="true"], #settings-btn[aria-expanded="true"], #activity[aria-expanded="true"], #export-btn[aria-expanded="true"], #copy-btn[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
   /* Corners of the segments that sit at a block's rounded ends. */
-  .chip > :first-child, .chip > :first-child > button, #views > button:last-child, .chip > :last-child, .chip > :last-child > button { border-radius: 0; }
-  .chip > :first-child, .chip > :first-child > button { border-top-left-radius: calc(var(--round) - 1.5px); border-bottom-left-radius: calc(var(--round) - 1.5px); }
-  .chip > :last-child, .chip > :last-child > button, #views > button:last-child { border-top-right-radius: calc(var(--round) - 1.5px); border-bottom-right-radius: calc(var(--round) - 1.5px); }
+  /* Only the segments at a block's ends are rounded (a wrapper div holds one button). */
+  .chip > :first-child, #settings:first-child > button, #grids[hidden] + #zoomOut { border-top-left-radius: var(--inner); border-bottom-left-radius: var(--inner); }
+  .chip > :last-child, #views > button:last-child, #export-btn { border-top-right-radius: var(--inner); border-bottom-right-radius: var(--inner); }
   .chev { width: 14px; height: 14px; flex: none; }
   .with-chev { display: inline-flex; align-items: center; gap: 6px; }
   #empty {
@@ -147,10 +155,24 @@
   #top { top: 12px; left: 12px; max-width: calc(100vw - 140px); }
   body.app #top { left: 96px; max-width: calc(100vw - 220px); }
   #nav { min-width: 0; }
-  #brand { width: 44px; padding: 0; }
-  #brand svg { height: 23px; width: auto; display: block; }
+  #brand { width: calc(var(--bar-h) + 4px); padding: 0; }
+  #brand svg { height: calc(var(--bar-h) * 0.58); width: auto; display: block; }
+  #settings { position: relative; display: flex; }
+  #settings-btn { width: var(--bar-h); padding: 0; }
+  #settings-btn svg { width: 16px; height: 16px; display: block; }
+  #settings-menu { top: calc(100% + 10px); left: calc(-1 * var(--edge-w)); min-width: 280px; }
+  #settings-menu [role="menuitemcheckbox"] { align-items: center; }
+  #settings-menu [role="menuitemcheckbox"]::after {
+    content: ""; flex: none; width: 14px; height: 14px; border: var(--edge); border-radius: 4px;
+    font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
+  }
+  #settings-menu [aria-checked="true"]::after { content: "✓"; background: var(--lime); }
+  /* No buttons but the settings one ("Hide the buttons"): the mockup alone. */
+  body.bare #nav > :not(#settings), body.bare #actions, body.bare #corner, body.bare #activity-wrap, body.bare #media-nav { display: none; }
+  body.bare #settings { border-left: 0; }
+  body.bare #settings-btn { border-radius: var(--inner); }
   /* An update waits: a handle node on the logo's corner (a click on the logo installs it). */
-  #update-dot { position: absolute; left: 34px; top: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--handle); border: 1.5px solid #181611; pointer-events: none; }
+  #update-dot { position: absolute; left: calc(var(--bar-h) - 6px); top: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--handle); border: 1.5px solid #181611; pointer-events: none; }
   #update-dot[hidden] { display: none; }
   #picker-btn { font-weight: 700; max-width: 26vw; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -160,8 +182,8 @@
   #actions { top: 12px; right: 12px; }
   /* Bottom right: the theme switch, then the zoom. */
   #corner { bottom: 12px; right: 12px; display: flex; align-items: center; gap: 10px; }
-  #theme-chip button { width: 40px; padding: 0; }
-  #zoom button { min-width: 36px; }
+  #theme-chip button { width: var(--bar-h); padding: 0; }
+  #zoom button { min-width: calc(var(--bar-h) - 4px); }
 
   /* Mockups dialog: as wide as the navigation, a scrolling grid of cards. */
   #picker { position: fixed; display: none; flex-direction: column; gap: 12px; padding: 14px; z-index: 10; }
@@ -210,7 +232,7 @@
   .menu .menu-title { padding: 8px 12px 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
   #ctx { position: fixed; }
   #export, #copy { position: relative; }
-  #export-menu, #copy-menu { top: calc(100% + 10px); right: -1.5px; min-width: 240px; }
+  #export-menu, #copy-menu { top: calc(100% + 10px); right: calc(-1 * var(--edge-w)); min-width: 240px; }
   #copy[hidden] { display: none; }
 
   #drop {
@@ -229,9 +251,9 @@
 
   /* Agent activity: a block at the bottom left [status | text]; its panel lists what agents did. */
   #activity-wrap { bottom: 12px; left: 12px; }
-  #activity { padding: 0; height: 36px; gap: 0; align-items: center; }
+  #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: center; }
   #activity > * { border-left: 0; }
-  #activity .status { align-self: stretch; width: 36px; display: flex; align-items: center; justify-content: center; background: var(--subtle); border-right: var(--edge); border-radius: calc(var(--round) - 1.5px) 0 0 calc(var(--round) - 1.5px); }
+  #activity .status { align-self: stretch; width: calc(var(--bar-h) - 4px); display: flex; align-items: center; justify-content: center; background: var(--subtle); border-right: var(--edge); border-radius: var(--inner) 0 0 var(--inner); }
   #activity .dot { width: 9px; height: 9px; border-radius: 50%; background: #9ca3af; border: 1.5px solid #181611; flex: none; }
   #activity.working .status { background: var(--lime); }
   #activity.working .dot { background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
@@ -265,7 +287,7 @@
   body.annotating #stage { cursor: crosshair; }
 
   /* Side panels: a block with a colored header, then segments. */
-  .panel { top: 64px; right: 12px; max-height: calc(100vh - 140px); overflow: auto; display: flex; flex-direction: column; align-items: stretch; padding: 0; }
+  .panel { top: calc(var(--bar-h) + 24px); right: 12px; max-height: calc(100vh - 140px); overflow: auto; display: flex; flex-direction: column; align-items: stretch; padding: 0; }
   .panel[hidden] { display: none; }
   .panel > * + * { border-top: var(--edge); }
   .panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; color: var(--on-pastel); }
@@ -286,12 +308,12 @@
   #inspector dl { margin: 0; padding: 10px 14px; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 11px; }
   #inspector dt { color: var(--muted); }
   #inspector dd { margin: 0; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-  #inspector-copy { margin: 0; text-align: left; border-radius: 0 0 calc(var(--round) - 1.5px) calc(var(--round) - 1.5px); }
+  #inspector-copy { margin: 0; text-align: left; border-radius: 0 0 var(--inner) var(--inner); }
 
   /* Media of the Screens view (and groups of Components): a block at the bottom center. */
   #media-nav { bottom: 12px; left: 50%; transform: translateX(-50%); }
   #media-nav[hidden] { display: none; }
-  #media-nav button { color: var(--muted); padding: 6px 14px; }
+  #media-nav button { color: var(--muted); padding: 6px calc(var(--pad) + 2px); }
   #media-nav button[aria-pressed="true"] { color: var(--on-pastel); }
 
   .dialog {
@@ -317,7 +339,7 @@
   #welcome.on { display: flex; }
   #welcome .card-box { pointer-events: auto; width: min(520px, calc(100vw - 24px)); padding: 0; display: flex; flex-direction: column; align-items: stretch; }
   #welcome .card-box > * + * { border-top: var(--edge); }
-  #welcome header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 8px 8px 18px; background: var(--lavender); color: var(--on-pastel); border-radius: calc(var(--round) - 1.5px) calc(var(--round) - 1.5px) 0 0; }
+  #welcome header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 8px 8px 18px; background: var(--lavender); color: var(--on-pastel); border-radius: var(--inner) var(--inner) 0 0; }
   #welcome header button { padding: 2px 8px; min-height: 0; border-radius: 6px; }
   #welcome h2 { font-size: 14px; margin: 0; }
   #welcome-agent { display: block; margin-top: 6px; color: var(--muted); }
@@ -370,6 +392,16 @@
       </g>
     </svg>
   </button>
+  <div id="settings">
+    <button id="settings-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" aria-label="Settings" title="Settings: button size, borders, hide the buttons">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>
+    </button>
+    <div id="settings-menu" class="menu" role="menu" aria-label="Settings">
+      <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
+      <button role="menuitemcheckbox" aria-checked="false" data-setting="thin">Thin borders</button>
+      <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons (this one stays)</button>
+    </div>
+  </div>
   <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
   <div id="views" role="group" aria-label="View" hidden></div>
   </nav>
@@ -1087,7 +1119,7 @@
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
-      case "Escape": if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); openExport(false); openMenu("copy", false); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
+      case "Escape": if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); openExport(false); openMenu("copy", false); openMenu("settings", false); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
       case "g": case "G": if (!$("grids").hidden) toggleGrids(); break;
       case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
@@ -1251,9 +1283,11 @@
     else if (m.contains(document.activeElement)) btn.focus();
   }
   const openExport = (open) => openMenu("export", open);
-  for (const name of ["export", "copy"]) {
+  for (const name of ["export", "copy", "settings"]) {
     $(`${name}-btn`).onclick = () => openMenu(name);
-    $(name).addEventListener("focusout", (e) => { if (!$(name).contains(e.relatedTarget)) openMenu(name, false); });
+    // Tab out of the menu closes it. A click does not focus a button in WebKit (no related
+    // target): clicks outside are handled on pointerdown below, clicks inside keep it open.
+    $(name).addEventListener("focusout", (e) => { if (e.relatedTarget && !$(name).contains(e.relatedTarget)) openMenu(name, false); });
   }
   for (const b of $("export-menu").querySelectorAll("button[data-format]")) {
     b.onclick = () => {
@@ -1283,8 +1317,26 @@
     if (!e.target.closest("#picker") && !e.target.closest("#picker-btn")) openPicker(false);
     if (!e.target.closest("#export")) openExport(false);
     if (!e.target.closest("#copy")) openMenu("copy", false);
+    if (!e.target.closest("#settings")) openMenu("settings", false);
     if (!e.target.closest("#ctx")) openCtx(false);
   });
+
+  // --- settings: compact buttons, thin borders, no buttons but this one (kept per viewer) ----
+  function applySettings() {
+    for (const b of $("settings-menu").querySelectorAll("[data-setting]")) {
+      const on = store.get(`ui:${b.dataset.setting}`) === true;
+      document.body.classList.toggle(b.dataset.setting, on);
+      b.setAttribute("aria-checked", String(on));
+    }
+  }
+  for (const b of $("settings-menu").querySelectorAll("[data-setting]")) {
+    // The menu stays open: several settings can be changed in a row.
+    b.onclick = () => {
+      store.set(`ui:${b.dataset.setting}`, b.getAttribute("aria-checked") !== "true");
+      applySettings();
+    };
+  }
+  applySettings();
 
   // --- theme (light / dark modes of the maquette's variables) ------------------------------
   const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';

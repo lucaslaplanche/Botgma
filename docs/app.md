@@ -82,6 +82,15 @@ When the maquette has light and dark variable modes, the theme button (its own b
 the zoom, `T`) switches the whole maquette between them; without a dark mode it does not show.
 The choice is kept per maquette.
 
+## Settings
+
+The sliders button next to the logo opens the settings, kept on this Mac:
+
+- **Compact buttons**: smaller bars and buttons.
+- **Thin borders**: 1 px outlines instead of 1.5 px.
+- **Hide the buttons**: only the settings button stays, for the mockup alone; uncheck it there
+  to bring the buttons back. Keyboard shortcuts keep working.
+
 ## Updates
 
 Every change merged into Botgma publishes a new version. The app looks for one at launch and
