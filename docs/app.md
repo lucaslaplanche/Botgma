@@ -87,7 +87,9 @@ The choice is kept per maquette.
 A click on the logo opens its menu, kept on this Mac:
 
 - **Install Botgma X.Y.Z and restart**: the first line, only when an update is ready.
-- **Check for updates**: looks for a new version right away.
+- **Check for updates**: looks for a new version right away; the line shows a spinner, then ✓
+  (up to date), a yellow dot (a new version: the install line appears above) or ! (the check
+  failed, click to retry). The install line shows the download the same way.
 - **Compact buttons**: smaller bars and buttons.
 - **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to

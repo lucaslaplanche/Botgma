@@ -176,6 +176,18 @@
     font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
   }
   #settings-menu [aria-checked="true"]::after { content: "✓"; background: var(--lime); }
+  /* Update lines: a spinner while checking or downloading, then the result (no toast). */
+  #settings-menu [data-state]::after {
+    content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px;
+    font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
+  }
+  #settings-menu [data-state=""]::after { content: none; }
+  #settings-menu [data-state="busy"]::after { width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  #settings-menu [data-state="latest"]::after { content: "✓"; border: var(--edge); background: var(--lime); }
+  #settings-menu [data-state="available"]::after { width: 12px; height: 12px; border: 1.5px solid #181611; border-radius: 50%; background: var(--handle); }
+  #settings-menu [data-state="error"]::after { content: "!"; background: var(--bad); color: #fff; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #settings-menu [data-state="busy"]::after { animation: none; border-top-color: currentColor; opacity: 0.5; } }
   /* "Hide the buttons": the mockup alone, with only the logo to bring them back. */
   body.bare #nav > :not(#settings), body.bare #actions, body.bare #corner, body.bare #activity-wrap, body.bare #media-nav { display: none; }
   body.bare #settings { border-left: 0; }
@@ -415,6 +427,7 @@
     <div id="settings-menu" class="menu" role="menu" aria-label="Settings">
       <button role="menuitem" id="update-item" hidden></button>
       <button role="menuitem" id="check-update">Check for updates</button>
+      <span class="sr" id="update-status" role="status" aria-live="polite"></span>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
       <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
@@ -1825,32 +1838,50 @@
   // --- updates ---------------------------------------------------------------------------------
   // A new version is published on every merge: the app looks for one at launch and every hour.
   // When there is one, a dot shows on the logo (and a badge on the app icon), and the logo's
-  // menu starts with a line that installs it and restarts Botgma.
-  let update = null, installing = false;
+  // menu starts with a line that installs it and restarts Botgma. Checks and downloads started
+  // from the menu show their progress and result on their line, which stays open.
+  let update = null, checking = false, installing = false;
+  // A menu line's state (busy, latest, available, error, or "") and text, also read out.
+  function lineState(el, state, text, detail = "") {
+    el.dataset.state = state;
+    el.textContent = text;
+    el.title = detail;
+    $("update-status").textContent = state ? text : "";
+  }
   function showUpdate(u) {
     update = u && u.version ? u : null;
     $("update-dot").hidden = !update;
     $("update-item").hidden = !update;
-    $("update-item").textContent = update ? `Install Botgma ${update.version} and restart` : "";
+    if (update && !installing) lineState($("update-item"), "", `Install Botgma ${update.version} and restart`);
     $("settings-btn").setAttribute("aria-label", update ? `Botgma: settings, version ${update.version} available` : "Botgma: settings");
   }
   async function checkUpdate(manual) {
+    if (checking) return;
+    checking = true;
+    const line = $("check-update");
+    if (manual) lineState(line, "busy", "Checking for updates…");
     try {
       showUpdate(await app.core.invoke("check_update"));
-      if (manual) toast(update ? `Botgma ${update.version} is available: install it from the logo's menu.` : "Botgma is up to date.", 5000);
+      if (manual) lineState(line, update ? "available" : "latest", update ? `Botgma ${update.version} is available` : "Botgma is up to date");
     } catch (err) {
-      if (manual) toast(`Update check failed: ${err.message || err}`, 8000);
+      if (manual) lineState(line, "error", "Update check failed: retry", `${err.message || err}`);
+    } finally {
+      checking = false;
     }
   }
   async function installUpdate() {
-    if (installing) return;
+    if (installing || !update) return;
     installing = true;
-    toast(`Downloading Botgma ${update.version}… It restarts when it is ready.`, 0);
-    try { await app.core.invoke("install_update"); } catch (err) { toast(`Update failed: ${err.message || err}`, 8000); }
+    const line = $("update-item");
+    lineState(line, "busy", `Downloading Botgma ${update.version}…`);
+    // On success the app restarts: nothing more to show.
+    try { await app.core.invoke("install_update"); } catch (err) { lineState(line, "error", "Update failed: retry", `${err.message || err}`); }
     installing = false;
   }
-  $("update-item").onclick = () => { openMenu("settings", false); installUpdate(); };
-  $("check-update").onclick = () => { openMenu("settings", false); checkUpdate(true); };
+  $("update-item").onclick = installUpdate;
+  $("check-update").onclick = () => checkUpdate(true);
+  // The last result stays until the menu opens again.
+  $("settings-btn").addEventListener("click", () => { if (!checking) lineState($("check-update"), "", "Check for updates"); });
   setTimeout(() => checkUpdate(false), 5000);
   setInterval(() => checkUpdate(false), 60 * 60 * 1000);
 
@@ -1861,7 +1892,8 @@
       agent: (d) => { agent = d; renderActivity(); agentConnected(); },
       welcome: () => { welcomeAsked = true; showWelcome(true); },
       annotations: (d) => { if (d.project === current.project) loadAnnotations(); },
-      checkUpdate: () => checkUpdate(true),
+      // Botgma › Check for Updates…: the logo's menu shows the check.
+      checkUpdate: () => { openMenu("settings", true); checkUpdate(true); },
       importing: (d) => toast(`Importing ${d.name}…`, 0),
       imported: async (d) => {
         await loadProjects();
