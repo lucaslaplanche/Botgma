@@ -171,30 +171,22 @@ pub fn workspace(store: &Store) -> Value {
 }
 
 fn all_screens_page(store: &Store, p: &crate::store::Project) -> Result<Value, String> {
-    let (q, columns) = all_screens(store, p);
-    let idx = q.pages.len() - 1;
-    let (r, mut frames) = render::page_view(store, &q, idx, Mode::Web, 0.0, false);
+    // Every device page side by side, in media order, 600 apart.
+    let pages: Vec<usize> = ["mobile", "tablet", "desktop"]
+        .iter()
+        .filter_map(|kind| p.pages.iter().position(|pg| pg.kind.as_deref() == Some(kind)))
+        .collect();
+    let (r, mut frames, tops) = render::side_by_side(store, p, &pages, 600.0);
     // A title above each media column.
-    for (name, ids) in columns {
-        let tops: Vec<&Value> = frames
-            .iter()
-            .filter(|f| {
-                f["id"]
-                    .as_str()
-                    .is_some_and(|id| ids.iter().any(|i| i == id))
-            })
-            .collect();
+    for (&idx, ids) in pages.iter().zip(&tops) {
+        let column: Vec<&Value> = frames.iter().filter(|f| f["id"].as_str().is_some_and(|id| ids.iter().any(|i| i == id))).collect();
         let num = |f: &Value, k: &str| f[k].as_f64().unwrap_or(0.0);
-        let (Some(x0), Some(y0)) = (
-            tops.iter().map(|f| num(f, "x")).reduce(f64::min),
-            tops.iter().map(|f| num(f, "y")).reduce(f64::min),
-        ) else {
+        let (Some(x0), Some(y0)) = (column.iter().map(|f| num(f, "x")).reduce(f64::min), column.iter().map(|f| num(f, "y")).reduce(f64::min)) else {
             continue;
         };
-        let x1 = tops
-            .iter()
-            .map(|f| num(f, "x") + num(f, "w"))
-            .fold(x0, f64::max);
+        let x1 = column.iter().map(|f| num(f, "x") + num(f, "w")).fold(x0, f64::max);
+        let kind = p.pages[idx].kind.as_deref().unwrap_or("");
+        let name = crate::store::media_label(kind).unwrap_or(kind);
         frames.push(json!({"id": format!("media:{name}"), "kind": "media", "name": name, "x": x0, "y": y0, "w": x1 - x0, "h": 0}));
     }
     Ok(json!({
@@ -204,8 +196,9 @@ fn all_screens_page(store: &Store, p: &crate::store::Project) -> Result<Value, S
         "bounds": [r.bounds.0, r.bounds.1, r.bounds.2, r.bounds.3],
         "frames": frames,
         "background": render::CANVAS_BG,
-        "empty": q.pages[idx].children.is_empty(),
+        "empty": tops.iter().all(Vec::is_empty),
         "name": "All screens",
+        "links": {},
     }))
 }
 
@@ -233,66 +226,6 @@ const ALL_SCREENS: &str = "screens:all";
 
 /// A copy of the maquette with one more page: the device pages side by side (Mobile, Tablet,
 /// Desktop), each moved right of the previous one. Returns it with the media columns.
-fn all_screens(
-    store: &Store,
-    p: &crate::store::Project,
-) -> (crate::store::Project, Vec<(String, Vec<String>)>) {
-    // Device pages are not copied: their layers move to the combined page. The other pages
-    // stay, they hold the main components the screens use.
-    let mut q = p.with_pages(p.pages.iter().filter(|pg| !pg.is_device()).cloned().collect());
-    let mut children = vec![];
-    let mut columns = vec![];
-    let mut x = 0.0;
-    for kind in ["mobile", "tablet", "desktop"] {
-        let Some(pg) = p.pages.iter().find(|pg| pg.kind.as_deref() == Some(kind)) else {
-            continue;
-        };
-        if pg.children.is_empty() {
-            continue;
-        }
-        let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
-        let left = pg
-            .children
-            .iter()
-            .map(|c| num(c, "x"))
-            .fold(f64::MAX, f64::min);
-        let ids_here: Vec<String> = pg
-            .children
-            .iter()
-            .filter_map(|c| c.get("id").and_then(Value::as_str).map(str::to_string))
-            .collect();
-        // Real widths (sections hug their screens): the next media starts after the widest.
-        let sizes = render::sizes(store, p, &ids_here);
-        let mut right: f64 = x;
-        let mut ids = vec![];
-        for c in &pg.children {
-            let mut c = c.clone();
-            let cx = num(&c, "x") - left + x;
-            let w = c
-                .get("id")
-                .and_then(Value::as_str)
-                .and_then(|id| sizes.get(id))
-                .map(|s| s.0 as f64)
-                .unwrap_or(0.0);
-            right = right.max(cx + w);
-            c["x"] = json!(cx);
-            ids.extend(c.get("id").and_then(Value::as_str).map(str::to_string));
-            children.push(c);
-        }
-        columns.push((
-            crate::store::media_label(kind).unwrap_or(kind).to_string(),
-            ids,
-        ));
-        x = right + 600.0;
-    }
-    let mut page = crate::store::Page::new(ALL_SCREENS, "All screens");
-    page.kind = Some("screens".into());
-    page.device = Some((390.0, 844.0));
-    page.children = children;
-    q.pages.push(page);
-    (q, columns)
-}
-
 /// One heavy render at a time: a burst of requests (thumbnails, refreshes while Claude works)
 /// queues up instead of taking every core.
 static RENDER: std::sync::Mutex<()> = std::sync::Mutex::new(());

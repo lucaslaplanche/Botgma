@@ -88,6 +88,20 @@ pub fn add(
     Ok(a)
 }
 
+/// Change the text of a note (the user edits it in the app); returns the updated note.
+pub fn update(store: &Store, project: &str, id: &str, text: &str) -> Result<Annotation, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("an annotation needs a text".into());
+    }
+    let mut all = list(store, project);
+    let a = all.iter_mut().find(|a| a.id == id).ok_or_else(|| format!("annotation '{id}' not found"))?;
+    a.text = text.to_string();
+    let updated = a.clone();
+    save(store, project, &all)?;
+    Ok(updated)
+}
+
 /// Remove notes (once fixed, or dismissed by the user). Returns how many were removed.
 pub fn remove(store: &Store, project: &str, ids: &[String]) -> Result<usize, String> {
     let mut all = list(store, project);
@@ -117,6 +131,11 @@ mod tests {
         assert_eq!((a.id.as_str(), b.id.as_str()), ("a1", "a2"));
         assert!(add(&store, "demo", "p4", None, "  ", (0.0, 0.0)).is_err());
         assert_eq!(list(&store, "demo").len(), 2);
+        let edited = update(&store, "demo", "a2", " Even more spacing ").unwrap();
+        assert_eq!((edited.text.as_str(), edited.x), ("Even more spacing", 0.0));
+        assert!(update(&store, "demo", "a2", " ").is_err());
+        assert!(update(&store, "demo", "a9", "x").is_err());
+        let b = edited;
         assert_eq!(remove(&store, "demo", &["a1".into()]).unwrap(), 1);
         assert_eq!(list(&store, "demo"), vec![b]);
         assert_eq!(remove(&store, "demo", &["a2".into()]).unwrap(), 1);

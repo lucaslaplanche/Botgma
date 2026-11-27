@@ -206,10 +206,10 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "annotations",
-            "description": "Notes the user pinned on the maquette in the Botgma app (on a layer or a spot), for you to act on. list: every note with its page, layer id/name and text. resolve: remove notes once you have made the change (pass their `ids`) — always resolve what you fixed. add: pin a note for the user (`text`, on layer `id` or at `x`,`y` of `page`), e.g. a question about a screen.",
+            "description": "Notes the user pinned on the maquette in the Botgma app (on a layer or a spot), for you to act on. list: every note with its page, layer id/name and text. resolve: remove notes once you have made the change (pass their `ids`) — always resolve what you fixed. add: pin a note for the user (`text`, on layer `id` or at `x`,`y` of `page`), e.g. a question about a screen. update: change the `text` of note `ids[0]`.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
-                "action": {"type": "string", "enum": ["list", "resolve", "add"]},
+                "action": {"type": "string", "enum": ["list", "resolve", "add", "update"]},
                 "ids": {"type": "array", "items": {"type": "string"}},
                 "text": {"type": "string"},
                 "id": {"type": "string", "description": "add: the layer the note is about"},

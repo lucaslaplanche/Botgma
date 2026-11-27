@@ -20,6 +20,9 @@ the Homebrew tap and in the update manifest.
   `link`.
 - The presentation window follows `link`s like a Figma prototype, and keeps the same screen
   (same name) when switching device.
+- Annotations: **Annotate** (`N`) enters annotate mode, then a click on a layer or a spot adds
+  the note; notes can be edited (pin › Edit); **Notes** (`A`) lists every annotation with Show,
+  Edit and Delete. The `annotations` MCP tool gains `update`.
 - First launch: the welcome shows the mockups folder and "✓ Connected" once an agent has used
   Botgma; it also shows on a new Mac whose mockups folder already has mockups, until an agent
   connects. Close it with ×, **File › Connect an Agent…** shows it again.
@@ -27,6 +30,10 @@ the Homebrew tap and in the update manifest.
 
 ### Changed
 
+- The media of the Screens view (All, Mobile, Tablet, Desktop) and the groups of Components
+  are a bar at the bottom center instead of a menu.
+- Screens › All loads about 40% faster (each device page is laid out once) and repaints only
+  what is near the view.
 - Views follow the order a design is built: Design system, Icons, Components, Screens.
 - **Present** opens a separate window, like Figma's presentation view: one screen at a time at
   its format, fitted to the window or at 100%, in scenario order, with the theme switch, full

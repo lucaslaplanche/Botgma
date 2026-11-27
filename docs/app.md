@@ -29,7 +29,7 @@ In the order a design is built:
 | **Design system** | variables and text styles (generated) |
 | **Icons** | the icons the maquette uses (generated) |
 | **Components** | every main component, filtered by media (All, Mobile, Tablet, Desktop) |
-| **Screens** | the Mobile, Tablet or Desktop page, or **All** side by side |
+| **Screens** | the Mobile, Tablet or Desktop page, or **All** side by side (bar at the bottom) |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
 
@@ -47,9 +47,12 @@ past "everything fits"); zoomed in, you cannot pan past its edges.
 
 An annotation is a note pinned on the maquette for the agent ("more spacing here").
 
-- Select a layer and press `N` (or **Annotate**, or right click › **Add annotation…**), type the
-  note, then **Add** (⌘↩).
-- Numbered pins show the notes. Click a pin to read it or delete it.
+- Click **Annotate** (or press `N`), then click a layer (outlined under the pointer) or an empty
+  spot; type the note, then **Add** (⌘↩). `Esc` leaves annotate mode. Right click › **Add
+  annotation…** works too.
+- Numbered pins show the notes. Click a pin to read, **Edit** or **Delete** it.
+- **Notes** (`A`) lists every annotation of the maquette, page by page, with **Show** (goes to
+  it), **Edit** and **Delete**.
 - The agent lists them with the MCP tool `annotations` and removes each one once it has made
   the change, so the pins disappear as the work gets done.
 - Notes live in `<maquette>/annotations.json`. They are not available in **Screens › All**
@@ -107,8 +110,9 @@ MCP tool `history`.
 | `M` | Mockups |
 | `G` | layout grids (when the page has some: the `#` button shows then) |
 | `T` | light / dark |
-| `N` | annotate the selection |
-| `I` | inspect the selection |
+| `N` | annotate mode (then click a layer or a spot) |
+| `A` | every annotation |
+| `I` | inspect the selection: its id, size and props (Copy JSON) |
 | `P` | present the screens (new window) |
 | ⌘K | search |
 | ⌘C | copy the selection |
