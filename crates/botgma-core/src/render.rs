@@ -1,10 +1,12 @@
 //! High-level rendering: page/node -> SVG, SVG -> PNG, outlines with computed geometry.
 
-use crate::layout::{self, Ctx, Laid};
+use crate::layout::{self, Ctx, Laid, N};
+use crate::model::Dim;
 use crate::store::{Project, Store};
 use crate::svg::{self, Emitter, Mode};
 use crate::text;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::fmt::Write;
 
 pub const CANVAS_BG: &str = "#e8e9ea";
@@ -102,7 +104,7 @@ pub fn side_by_side(store: &Store, p: &Project, pages: &[usize], gap: f32) -> (R
         // Group positions are relative to their parent: shift the whole page with one group
         // and emit it in its own coordinates.
         let _ = write!(e.out, "<g transform=\"translate({dx} 0)\">");
-        for c in &laid.children {
+        for c in laid.children.iter() {
             e.emit(c, &laid, 0.0, 0.0);
         }
         e.out.push_str("</g>");
@@ -129,7 +131,11 @@ pub fn node(
 ) -> Result<Rendered, String> {
     let page_idx = page_holding(p, node_id).ok_or_else(|| format!("node '{node_id}' not found"))?;
     let ctx = ctx(store, p);
-    let root = layout::page_root(p, page_idx, &ctx);
+    let (mut root, alone) = root_for(p, page_idx, &ctx, node_id);
+    // A backdrop blur shows what is below the layer, other top-level layers included.
+    if alone && has_backdrop(&root) {
+        root = layout::page_root(p, page_idx, &ctx);
+    }
     let laid = layout::layout_page(&root, &ctx);
     let (target, ax, ay, px, py) = find_with_parent(&laid, node_id, 0.0, 0.0).ok_or_else(|| {
         format!("node '{node_id}' is not rendered (hidden or inside a hidden parent?)")
@@ -145,6 +151,45 @@ pub fn node(
         bounds: vb,
         warnings: finish_warnings(&ctx),
     })
+}
+
+/// Tree to lay out to find a node, and whether it holds only the top-level layer holding the
+/// node: alone when that layer's box does not depend on the rest of the page, else the whole
+/// page. On a page of many screens, a render, an outline or the bounds of one layer then lays
+/// out one screen, not all of them.
+fn root_for(p: &Project, page_idx: usize, ctx: &Ctx, node_id: &str) -> (N, bool) {
+    let root_id = node_id.split('/').next().unwrap_or(node_id);
+    let top = p.pages[page_idx]
+        .children
+        .iter()
+        .find(|c| crate::store::find_in(std::slice::from_ref(c), root_id).is_some());
+    if let Some(top) = top {
+        let root = layout::page_root_from(p, page_idx, ctx, std::slice::from_ref(top));
+        // Decided on the built layer: an instance takes its size and position from its main
+        // component when it sets none.
+        if root.children.first().is_some_and(placed_alone) {
+            return (root, true);
+        }
+    }
+    (layout::page_root(p, page_idx, ctx), false)
+}
+
+/// Whether a top-level layer gets the same box laid out alone. The page hugs its layers: a
+/// layer anchored to its right or bottom edge or its center, or sized as a share of it,
+/// depends on the others.
+fn placed_alone(n: &N) -> bool {
+    let plain_pos = |k: &str| n.p.get(k).is_none_or(Value::is_number);
+    let plain_size = |d: Dim| matches!(d, Dim::Fixed(_) | Dim::Hug);
+    plain_pos("x")
+        && plain_pos("y")
+        && !n.p.contains_key("right")
+        && !n.p.contains_key("bottom")
+        && plain_size(n.dim_w())
+        && plain_size(n.dim_h())
+}
+
+fn has_backdrop(n: &N) -> bool {
+    n.num("backdropBlur").is_some_and(|b| b > 0.0) || n.children.iter().any(has_backdrop)
 }
 
 /// Find a laid node: returns (node, abs x, abs y, parent abs x, parent abs y).
@@ -167,7 +212,7 @@ fn find_with_parent<'a, 'b>(
 pub fn bounds(store: &Store, p: &Project, node_id: &str) -> Option<(f32, f32, f32, f32)> {
     let page_idx = p.page_of(node_id)?;
     let ctx = ctx(store, p);
-    let root = layout::page_root(p, page_idx, &ctx);
+    let (root, _) = root_for(p, page_idx, &ctx, node_id);
     let laid = layout::layout_page(&root, &ctx);
     let (l, ax, ay, _, _) = find_with_parent(&laid, node_id, 0.0, 0.0)?;
     Some((ax, ay, l.w, l.h))
@@ -201,21 +246,27 @@ pub fn sizes(
     out
 }
 
-/// Titles for the viewer: scenarios (sections), screens, component sets and variants.
-fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value> {
-    // Raw nodes by id (sets and variants are looked up for every label).
-    fn index<'v>(nodes: &'v [Value], out: &mut std::collections::HashMap<&'v str, &'v Value>) {
+/// Authored nodes by id, the first one in tree order winning (as with `find_in`).
+fn index_by_id(nodes: &[Value]) -> HashMap<&str, &Value> {
+    fn walk<'v>(nodes: &'v [Value], out: &mut HashMap<&'v str, &'v Value>) {
         for n in nodes {
             if let Some(id) = n.get("id").and_then(Value::as_str) {
-                out.insert(id, n);
+                out.entry(id).or_insert(n);
             }
             if let Some(kids) = n.get("children").and_then(Value::as_array) {
-                index(kids, out);
+                walk(kids, out);
             }
         }
     }
-    let mut by_id = std::collections::HashMap::new();
-    index(raw, &mut by_id);
+    let mut out = HashMap::new();
+    walk(nodes, &mut out);
+    out
+}
+
+/// Titles for the viewer: scenarios (sections), screens, component sets and variants.
+fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value> {
+    // Sets and variants are looked up for every label.
+    let by_id = index_by_id(raw);
     let raw_of = |id: &str| by_id.get(id).copied();
     let label = |kind: &str, l: &Laid, x: f32, y: f32, name: String| json!({"id": l.n.id, "kind": kind, "name": name, "x": x, "y": y, "w": l.w, "h": l.h});
     let mut out = vec![];
@@ -377,11 +428,15 @@ pub fn outline(
     props: bool,
 ) -> Result<String, String> {
     let ctx = ctx(store, p);
-    let root = layout::page_root(p, page_idx, &ctx);
+    let root = match from {
+        Some(id) => root_for(p, page_idx, &ctx, id).0,
+        None => layout::page_root(p, page_idx, &ctx),
+    };
     let laid = layout::layout_page(&root, &ctx);
     let _ = text::take_missing();
     let mut out = String::new();
-    let w = Writer { p, raw: &p.pages[page_idx].children, max_depth: depth, props };
+    let raw = &p.pages[page_idx].children;
+    let w = Writer { p, raw, index: index_by_id(raw), max_depth: depth, props };
     match from {
         Some(id) => {
             let (l, ax, ay, _, _) = find_with_parent(&laid, id, 0.0, 0.0)
@@ -389,7 +444,7 @@ pub fn outline(
             w.node(&mut out, l, ax, ay, 0);
         }
         None => {
-            for c in &laid.children {
+            for c in laid.children.iter() {
                 w.node(&mut out, c, c.x, c.y, 0);
             }
             // Hidden top-level nodes are not laid out; list them too.
@@ -414,6 +469,8 @@ pub fn outline(
 struct Writer<'p> {
     p: &'p Project,
     raw: &'p [Value],
+    /// `raw` by id, built once (not a search of the page for every layer).
+    index: HashMap<&'p str, &'p Value>,
     max_depth: usize,
     props: bool,
 }
@@ -422,7 +479,7 @@ impl Writer<'_> {
     fn node(&self, out: &mut String, l: &Laid, ax: f32, ay: f32, level: usize) {
         let n = l.n;
         let indent = "  ".repeat(level);
-        let raw_node = crate::store::find_in(self.raw, &n.id);
+        let raw_node = self.index.get(n.id.as_str()).copied();
         let ty = raw_node
             .and_then(|v| v.as_object())
             .map(crate::model::node_type)
@@ -489,7 +546,7 @@ impl Writer<'_> {
         out.push('\n');
         let is_instance = of.is_some();
         if level + 1 < self.max_depth && !is_instance {
-            for c in &l.children {
+            for c in l.children.iter() {
                 self.node(out, c, ax + c.x, ay + c.y, level + 1);
             }
         } else if !l.children.is_empty() && !is_instance {
@@ -537,5 +594,115 @@ mod tests {
     #[test]
     fn compact_values() {
         assert_eq!(compact(&json!({"gap": 16.0, "x": null, "padding": [8.0, 16.5]})), json!({"gap": 16, "padding": [8, 16.5]}));
+    }
+
+    /// A maquette whose Mobile page holds `layers`.
+    fn project(layers: Vec<Value>) -> (Project, usize) {
+        let mut p = Project::new("demo", "Demo");
+        let idx = p.page_index(Some("Mobile")).unwrap();
+        for mut l in layers {
+            p.assign_ids(&mut l, false);
+            p.pages[idx].children.push(l);
+        }
+        (p, idx)
+    }
+
+    fn laid_size(p: &Project, idx: usize, id: &str) -> (f32, f32, f32, f32) {
+        let ctx = Ctx::new(p, std::env::temp_dir());
+        let root = layout::page_root(p, idx, &ctx);
+        let laid = layout::layout_page(&root, &ctx);
+        let (l, x, y, ..) = find_with_parent(&laid, id, 0.0, 0.0).unwrap();
+        (x, y, l.w, l.h)
+    }
+
+    #[test]
+    fn deep_nesting_lays_out_each_layer_once() {
+        // Each hug group measures its child then places it, each grid measures its tracks:
+        // recomputed at every level, 40 levels would take 2^40 layouts.
+        let mut group = json!({"type": "rect", "w": 10, "h": 10});
+        let mut grid = group.clone();
+        for _ in 0..40 {
+            group = json!({"type": "group", "x": 1, "y": 1, "children": [group]});
+            grid = json!({"type": "frame", "layout": "grid", "columns": ["auto", "1fr"], "children": [grid]});
+        }
+        let (p, idx) = project(vec![group, grid]);
+        let id = |i: usize| p.pages[idx].children[i]["id"].as_str().unwrap().to_string();
+        assert_eq!(laid_size(&p, idx, &id(0)), (1.0, 1.0, 49.0, 49.0));
+        assert_eq!(laid_size(&p, idx, &id(1)).2, 10.0);
+    }
+
+    #[test]
+    fn backdrop_blur_reads_only_what_is_below_it() {
+        // Every screen has a frosted bar: each bar must not copy the screens before it.
+        let screens = |frosted: bool| -> Vec<Value> {
+            (0..40)
+                .map(|i| {
+                    let mut bar = json!({"type": "frame", "w": 390, "h": 80, "fill": "#fff8"});
+                    if frosted {
+                        bar["backdropBlur"] = json!(20);
+                    }
+                    let rows: Vec<Value> = (0..30).map(|_| json!({"type": "rect", "w": "fill", "h": 20, "fill": "#abc"})).collect();
+                    json!({"type": "frame", "x": i * 490, "w": 390, "h": 844, "fill": "#fff", "layout": "column", "children": [bar, {"type": "frame", "layout": "column", "w": "fill", "children": rows}]})
+                })
+                .collect()
+        };
+        let svg_len = |frosted: bool| {
+            let (p, idx) = project(screens(frosted));
+            let ctx = Ctx::new(&p, std::env::temp_dir());
+            let root = layout::page_root(&p, idx, &ctx);
+            let laid = layout::layout_page(&root, &ctx);
+            let mut e = Emitter::new(&ctx, Mode::Web);
+            e.emit(&laid, &laid, 0.0, 0.0);
+            e.out.len() + e.defs.len()
+        };
+        let (plain, frosted) = (svg_len(false), svg_len(true));
+        assert!(frosted < plain * 3, "{frosted} bytes with backdrop blurs, {plain} without");
+    }
+
+    #[test]
+    fn backdrop_blur_never_shows_layers_above_it() {
+        // The frosted bar lies outside its clipping card: the card must still be walked to
+        // reach the bar, where the copy of what is below it stops.
+        let (p, idx) = project(vec![
+            json!({"type": "frame", "x": 0, "y": 0, "w": 100, "h": 100, "children": [
+                {"type": "frame", "x": -500, "y": 0, "w": 50, "h": 50, "backdropBlur": 10}
+            ]}),
+            json!({"type": "rect", "x": -600, "y": 0, "w": 300, "h": 300, "fill": "#f00"}),
+        ]);
+        let above = p.pages[idx].children[1]["id"].as_str().unwrap().to_string();
+        let ctx = Ctx::new(&p, std::env::temp_dir());
+        let root = layout::page_root(&p, idx, &ctx);
+        let laid = layout::layout_page(&root, &ctx);
+        let mut e = Emitter::new(&ctx, Mode::Web);
+        e.emit(&laid, &laid, 0.0, 0.0);
+        assert_eq!((e.out + &e.defs).matches(&format!("data-id=\"{above}\"")).count(), 1);
+    }
+
+    #[test]
+    fn one_layer_is_laid_out_alone_only_when_that_changes_nothing() {
+        let (mut p, idx) = project(vec![
+            json!({"type": "rect", "x": 0, "y": 0, "w": 500, "h": 50}),
+            json!({"type": "frame", "x": 40, "y": 100, "w": 100, "h": 100, "children": [{"type": "rect", "x": 10, "y": 20, "w": 5, "h": 5}]}),
+            // Pinned to the right edge of the page, which the other layers size.
+            json!({"type": "rect", "right": 0, "y": 300, "w": 100, "h": 10}),
+            // As wide as the page, from its main component.
+            json!({"of": "Banner", "x": 0, "y": 400}),
+        ]);
+        let components = p.page_index(Some("Components")).unwrap();
+        p.pages[components].children.push(json!({"id": "banner", "type": "frame", "component": "Banner", "w": "fill", "h": 40}));
+        let ctx = Ctx::new(&p, std::env::temp_dir());
+        let top = |i: usize| p.pages[idx].children[i]["id"].as_str().unwrap().to_string();
+        let inner = p.pages[idx].children[1]["children"][0]["id"].as_str().unwrap().to_string();
+        assert!(root_for(&p, idx, &ctx, &inner).1);
+        assert!(!root_for(&p, idx, &ctx, &top(2)).1);
+        assert!(!root_for(&p, idx, &ctx, &top(3)).1);
+        for id in [top(0), top(1), inner, top(2), top(3)] {
+            let (root, _) = root_for(&p, idx, &ctx, &id);
+            let laid = layout::layout_page(&root, &ctx);
+            let (l, x, y, ..) = find_with_parent(&laid, &id, 0.0, 0.0).unwrap();
+            assert_eq!((x, y, l.w, l.h), laid_size(&p, idx, &id), "{id}");
+        }
+        assert_eq!(laid_size(&p, idx, &top(2)).0, 400.0);
+        assert_eq!(laid_size(&p, idx, &top(3)).2, 500.0);
     }
 }

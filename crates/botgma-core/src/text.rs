@@ -3,7 +3,7 @@
 //! wrap text identically.
 
 use crate::model::Paint;
-use resvg::usvg::fontdb::{Database, Family, ID, Query, Style, Weight};
+use resvg::usvg::fontdb::{Database, Family, ID, Query, Source, Style, Weight};
 use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, MetadataProvider};
 use std::collections::HashMap;
@@ -65,6 +65,28 @@ pub fn init(fonts_dirs: &[PathBuf]) {
         .collect();
     for id in last_resort {
         db.remove_face(id);
+    }
+    // Map font files once. Otherwise every glyph lookup (text measurement, text turned into
+    // paths for PNG / PDF) opens and maps the file again: most of the time of a PNG of a page
+    // with a lot of text went there.
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mappable = |path: &std::path::Path| {
+        fonts_dirs.iter().any(|d| path.starts_with(d)) || home.as_ref().is_none_or(|h| !path.starts_with(h))
+    };
+    let ids: Vec<ID> = db
+        .faces()
+        .filter(|f| matches!(&f.source, Source::File(path) if mappable(path)))
+        .map(|f| f.id)
+        .collect();
+    for id in ids {
+        // SAFETY: a mapped file must not be truncated (that would crash the process on the
+        // next read). Only files nobody rewrites in place are mapped: system fonts, replaced
+        // by OS updates, and Botgma's font folders, which it writes by renaming a complete
+        // file into place (see `download_google_font`). Other fonts in the home folder (user
+        // fonts any tool may overwrite) keep being read on each use.
+        unsafe {
+            db.make_shared_face_data(id);
+        }
     }
     db.set_sans_serif_family(DEFAULT_FONT);
     *write_state() = Some(FontState {
@@ -164,22 +186,8 @@ fn resolve_face(st: &mut FontState, family: &str, weight: u16, italic: bool) -> 
         }
         id = FALLBACKS.iter().find_map(|f| query(f));
     }
-    if let Some(id) = id {
-        share_face_data(&mut st.db, id);
-    }
     st.faces.insert(key, id);
     id
-}
-
-/// Map the face's font file once and keep it: the renderer reads glyph outlines through the
-/// database, and a face that is not shared reopens and maps its file for every glyph (about 70%
-/// of a PNG or PDF export). Faces are resolved here before they are rendered.
-fn share_face_data(db: &mut Arc<Database>, id: ID) {
-    // SAFETY: the font file stays memory-mapped. A font file rewritten in place while Botgma
-    // runs could be read half-written; fonts are added to the fonts folders, not rewritten, and
-    // `reload` maps them again. When the file cannot be mapped (None), the face keeps reading
-    // its file per glyph, as before.
-    unsafe { Arc::make_mut(db).make_shared_face_data(id) };
 }
 
 fn has_family_in(db: &Database, name: &str) -> bool {
@@ -639,7 +647,11 @@ pub fn download_google_font(store: &crate::store::Store, family: &str) -> Result
             .limit(20 * 1024 * 1024)
             .read_to_vec()
             .map_err(|e| e.to_string())?;
-        std::fs::write(&dest, bytes).map_err(|e| e.to_string())?;
+        // Written aside then renamed: the file appears complete, and a font already mapped by
+        // a running app (see `init`) is never truncated.
+        let tmp = dest.with_extension(format!("tmp{}", std::process::id()));
+        std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
         count += 1;
     }
     if count == 0 {
