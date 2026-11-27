@@ -22,7 +22,7 @@ The public interface of Botgma is what users and agents depend on: the maquette 
 `botgma` commands, and the skills.
 
 The release workflow picks the number from the Unreleased lines of the CHANGELOG
-(`version.py bump auto`): **Removed** → MAJOR (MINOR before 1.0.0), **Added** or
+(`cargo xtask version bump auto`): **Removed** → MAJOR (MINOR before 1.0.0), **Added** or
 **Deprecated** → MINOR, anything else → PATCH. A breaking change that removes nothing still
 needs a **Removed** line, or a release pull request (below).
 

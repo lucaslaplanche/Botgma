@@ -5,6 +5,7 @@
 | `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, the app's viewer page (`viewer.html`) and its routes (`viewer.rs`) |
 | `crates/botgma-cli` | `botgma` binary: CLI and MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the `--code-mode` JavaScript sandbox) |
 | `crates/botgma-app` | Desktop app (Tauri v2): the viewer in a native window, `botgma://` protocol, file dialogs, clipboard, updater |
+| `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
 ## Run and test
 
@@ -12,12 +13,12 @@ Tools and commands go through [mise](https://mise.jdx.dev) (`mise.toml`); Rust c
 rustup.
 
 ```sh
-mise install                     # bun (viewer check, prebuilt Tauri CLI)
+mise install                     # bun (prebuilt Tauri CLI)
 cargo run -p botgma-app          # the app (debug)
-mise run test                    # Rust tests (engine, viewer routes, live events, MCP tools)
-                                 # + viewer.html check: script parses, ids and app commands exist
-                                 # + versioning rules (docs/versioning.md)
-mise run version                 # current version (`-- bump minor` for a release)
+mise run test                    # cargo test: engine, viewer routes, live events, MCP tools,
+                                 # viewer.html check (script parses, ids and app commands exist),
+                                 # versioning rules (docs/versioning.md)
+mise run version                 # current version (cargo xtask version; `-- bump minor` for a release)
 mise run app -- --out /Applications   # Botgma.app for this Mac
 mise run install                 # botgma CLI, MCP server in Claude Code, skills
 mise tasks ls                    # every task
