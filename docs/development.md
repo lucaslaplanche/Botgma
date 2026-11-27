@@ -46,7 +46,7 @@ Environment: `BOTGMA_WORKSPACE` (mockups folder), `BOTGMA_DATA` (machine state, 
   fonts/                 fonts used by the maquettes
   inbox/                 drop .fig files here to import them
   <maquette>/
-    maquette.json        name, pages, variables, text styles
+    maquette.json        name, pages, variables, text styles, brief (Moodboard)
     pages/<page>.json    the layers of each page
     annotations.json     the user's notes for the agent (while there are any)
     assets/  exports/

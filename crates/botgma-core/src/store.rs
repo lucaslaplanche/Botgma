@@ -1,6 +1,7 @@
 //! On-disk storage: one JSON file per project, undo/redo snapshots, imported assets and the
 //! small shared state file (active project, "show" requests for the viewer).
 
+use crate::brief::Brief;
 use crate::history;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -50,7 +51,7 @@ pub struct Page {
     /// Variable modes for the whole page: {collection: mode}.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub modes: BTreeMap<String, String>,
-    /// Standard page role: components, design-system, icons, mobile, tablet, desktop.
+    /// Standard page role: components, design-system, icons, mobile, tablet, desktop, moodboard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// Screen size (w, h) of a device page; every screen of the page gets this width.
@@ -68,6 +69,7 @@ pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
     ("mobile", "Mobile", Some((390.0, 844.0))),
     ("tablet", "Tablet", Some((768.0, 1024.0))),
     ("desktop", "Desktop", Some((1440.0, 900.0))),
+    ("moodboard", "Moodboard", None),
 ];
 
 impl Page {
@@ -83,9 +85,9 @@ impl Page {
         }
     }
 
-    /// Pages computed from the maquette's data (variables, icons): not editable.
+    /// Pages computed from the maquette's data (variables, icons, brief): not editable.
     pub fn generated(&self) -> bool {
-        matches!(self.kind.as_deref(), Some("design-system") | Some("icons"))
+        matches!(self.kind.as_deref(), Some("design-system") | Some("icons") | Some("moodboard"))
     }
 
     pub fn is_device(&self) -> bool {
@@ -179,6 +181,9 @@ pub struct Project {
     pub variables: Vec<Collection>,
     #[serde(default)]
     pub styles: Styles,
+    /// What the app is for and the design direction (Moodboard page, `brief` tool).
+    #[serde(default, skip_serializing_if = "Brief::is_empty")]
+    pub brief: Brief,
     #[serde(default, skip_serializing)]
     tokens: Option<TokenSet>,
     pub pages: Vec<Page>,
@@ -194,6 +199,7 @@ impl Project {
             name: self.name.clone(),
             variables: self.variables.clone(),
             styles: self.styles.clone(),
+            brief: self.brief.clone(),
             tokens: None,
             pages,
             next_id: self.next_id,
@@ -206,6 +212,7 @@ impl Project {
             name: name.into(),
             variables: vec![],
             styles: Styles::default(),
+            brief: Brief::default(),
             tokens: None,
             pages: STANDARD_PAGES
                 .iter()
@@ -264,19 +271,26 @@ impl Project {
                 pg.name = standard.to_string();
             }
         }
-        for (kind, name, device) in STANDARD_PAGES {
-            if !self.pages.iter().any(|pg| pg.kind.as_deref() == Some(*kind)) {
-                let id = self.new_id("p");
-                let page = Page { kind: Some(kind.to_string()), device: *device, ..Page::new(&id, name) };
-                // Keep the standard order: insert after the last page of an earlier kind.
-                let order = |k: Option<&str>| STANDARD_PAGES.iter().position(|(sk, ..)| Some(*sk) == k).unwrap_or(usize::MAX);
-                let mine = order(Some(kind));
-                let at = self.pages.iter().rposition(|pg| order(pg.kind.as_deref()) < mine).map(|i| i + 1).unwrap_or(0);
-                self.pages.insert(at, page);
-                added.push(format!("added \"{name}\""));
-            }
+        for (kind, ..) in STANDARD_PAGES {
+            added.extend(self.ensure_page(kind));
         }
         added
+    }
+
+    /// Add the standard page of `kind` if the maquette has none. Returns the change made.
+    pub fn ensure_page(&mut self, kind: &str) -> Option<String> {
+        if self.pages.iter().any(|pg| pg.kind.as_deref() == Some(kind)) {
+            return None;
+        }
+        let (_, name, device) = STANDARD_PAGES.iter().find(|(k, ..)| *k == kind)?;
+        let id = self.new_id("p");
+        let page = Page { kind: Some(kind.to_string()), device: *device, ..Page::new(&id, name) };
+        // Keep the standard order: insert after the last page of an earlier kind.
+        let order = |k: Option<&str>| STANDARD_PAGES.iter().position(|(sk, ..)| Some(*sk) == k).unwrap_or(usize::MAX);
+        let mine = order(Some(kind));
+        let at = self.pages.iter().rposition(|pg| order(pg.kind.as_deref()) < mine).map(|i| i + 1).unwrap_or(0);
+        self.pages.insert(at, page);
+        Some(format!("added \"{name}\""))
     }
 
     pub fn collection_mut(&mut self, name: &str) -> Option<&mut Collection> {
@@ -518,6 +532,8 @@ struct Meta {
     variables: Vec<Collection>,
     #[serde(default)]
     styles: Styles,
+    #[serde(default, skip_serializing_if = "Brief::is_empty")]
+    brief: Brief,
     pages: Vec<PageMeta>,
     #[serde(default)]
     next_id: u64,
@@ -814,6 +830,7 @@ impl Store {
             name: meta.name,
             variables: meta.variables,
             styles: meta.styles,
+            brief: meta.brief,
             tokens: None,
             pages,
             next_id: meta.next_id,
@@ -920,6 +937,7 @@ impl Store {
             name: p.name.clone(),
             variables: p.variables.clone(),
             styles: p.styles.clone(),
+            brief: p.brief.clone(),
             pages: p
                 .pages
                 .iter()

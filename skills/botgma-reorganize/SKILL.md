@@ -10,7 +10,7 @@ The goal is the structure every Botgma maquette follows, with nothing removed:
 | Page | After reorganizing |
 | --- | --- |
 | Components | every main component, in sets; the ones specific to one media in its section (Mobile, Tablet, Desktop) |
-| Design system · Icons | generated from the data (never edited) |
+| Moodboard · Design system · Icons | generated from the brief and the data (never edited) |
 | Mobile · Tablet · Desktop | screens only, grouped in titled scenario sections |
 
 ## Steps

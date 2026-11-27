@@ -41,10 +41,12 @@ start, not the final code.
 
 ## 3. Read the design
 
-- `get_tree {id: "<screen id>", depth: 4}`: names, computed sizes and positions, and the
+- `brief {action: "get"}` first: the app's goal, its flows and its business rules are what
+  the code must do; the screens show how it looks.
+- `get_tree {id: "<screen id>"}`: names, computed sizes and positions, and the
   authored props (layout, gap, padding, fills as `$variables`, text styles, instances with
   their variant / props / overrides).
-- `render {id: "<screen id>"}` to look at it; `components {action: "list"}` for the
+- `render {id: "<screen id>"}` to look at it; `components {action: "list", name}` for the
   component API (variants → component props, `{placeholders}` → props).
 
 ## 4. Translate what `code` left out

@@ -366,7 +366,8 @@ fn short(v: &Value, max: usize) -> String {
     }
 }
 
-/// Indented outline with computed geometry and authored props.
+/// Indented outline with computed geometry and authored props (compact: no nulls, whole
+/// numbers without decimals, instance overrides keyed by layer name).
 pub fn outline(
     store: &Store,
     p: &Project,
@@ -380,19 +381,19 @@ pub fn outline(
     let laid = layout::layout_page(&root, &ctx);
     let _ = text::take_missing();
     let mut out = String::new();
-    let raw_children = &p.pages[page_idx].children;
+    let w = Writer { p, raw: &p.pages[page_idx].children, max_depth: depth, props };
     match from {
         Some(id) => {
             let (l, ax, ay, _, _) = find_with_parent(&laid, id, 0.0, 0.0)
                 .ok_or_else(|| format!("node '{id}' not found"))?;
-            write_node(&mut out, l, ax, ay, 0, depth, props, raw_children);
+            w.node(&mut out, l, ax, ay, 0);
         }
         None => {
             for c in &laid.children {
-                write_node(&mut out, c, c.x, c.y, 0, depth, props, raw_children);
+                w.node(&mut out, c, c.x, c.y, 0);
             }
             // Hidden top-level nodes are not laid out; list them too.
-            for v in raw_children {
+            for v in w.raw {
                 if v.get("visible") == Some(&Value::Bool(false)) {
                     let _ = writeln!(
                         out,
@@ -410,82 +411,113 @@ pub fn outline(
     Ok(out)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn write_node(
-    out: &mut String,
-    l: &Laid,
-    ax: f32,
-    ay: f32,
-    level: usize,
+struct Writer<'p> {
+    p: &'p Project,
+    raw: &'p [Value],
     max_depth: usize,
     props: bool,
-    raw: &[Value],
-) {
-    let n = l.n;
-    let indent = "  ".repeat(level);
-    let raw_node = crate::store::find_in(raw, &n.id);
-    let ty = raw_node
-        .and_then(|v| v.as_object())
-        .map(crate::model::node_type)
-        .unwrap_or_else(|| n.ty.name().to_string());
-    let mut line = format!("{indent}{} {ty}", n.id);
-    if let Some(name) = n.str("name") {
-        let _ = write!(line, " \"{name}\"");
-    }
-    let _ = write!(line, " {}×{} @{},{}", r(l.w), r(l.h), r(ax), r(ay));
-    if let Some(c) = n.str("component") {
-        let _ = write!(line, " [component {c}]");
-    }
-    if let Some(of) = raw_node.and_then(|v| v.get("of")).and_then(Value::as_str) {
-        let mut extra = String::new();
-        for k in ["variant", "props"] {
-            if let Some(v) = raw_node
-                .and_then(|v| v.get(k))
-                .filter(|v| v.as_object().map(|o| !o.is_empty()).unwrap_or(false))
-            {
-                let _ = write!(extra, " {k} {v}");
-            }
-        }
-        let _ = write!(line, " [instance of {of}{extra}]");
-    }
-    if n.ty == crate::model::Ty::Text {
-        let t = match (n.p.get("text"), n.p.get("spans")) {
-            (Some(t), _) => t.clone(),
-            (None, Some(Value::Array(spans))) => Value::String(
-                spans
-                    .iter()
-                    .map(|s| {
-                        s.as_str()
-                            .or(s.get("text").and_then(Value::as_str))
-                            .unwrap_or("")
-                    })
-                    .collect(),
+}
+
+impl Writer<'_> {
+    fn node(&self, out: &mut String, l: &Laid, ax: f32, ay: f32, level: usize) {
+        let n = l.n;
+        let indent = "  ".repeat(level);
+        let raw_node = crate::store::find_in(self.raw, &n.id);
+        let ty = raw_node
+            .and_then(|v| v.as_object())
+            .map(crate::model::node_type)
+            .unwrap_or_else(|| n.ty.name().to_string());
+        let of = raw_node.and_then(|v| v.get("of")).and_then(Value::as_str);
+        let text = (n.ty == crate::model::Ty::Text).then(|| match (n.p.get("text"), n.p.get("spans")) {
+            (Some(t), _) => short(t, 60),
+            (None, Some(Value::Array(spans))) => short(
+                &Value::String(
+                    spans
+                        .iter()
+                        .map(|s| s.as_str().or(s.get("text").and_then(Value::as_str)).unwrap_or(""))
+                        .collect(),
+                ),
+                60,
             ),
-            _ => Value::String(String::new()),
-        };
-        let _ = write!(line, " \"{}\"", short(&t, 60));
-    }
-    if props && let Some(Value::Object(o)) = raw_node {
-        let mut shown = serde_json::Map::new();
-        for (k, v) in o {
-            if !["id", "type", "name", "children", "text", "component", "of"].contains(&k.as_str())
-            {
-                shown.insert(k.clone(), v.clone());
+            _ => String::new(),
+        });
+        let mut line = format!("{indent}{} {ty}", n.id);
+        // A name that only repeats the text or the component says nothing more.
+        if let Some(name) = n.str("name") {
+            let repeats = of == Some(name) || text.as_deref().is_some_and(|t| t.trim_end_matches('…') == short(&Value::String(name.into()), 60).trim_end_matches('…'));
+            if !repeats {
+                let _ = write!(line, " \"{name}\"");
             }
         }
-        if !shown.is_empty() {
-            let _ = write!(line, " {}", short(&Value::Object(shown), 400));
+        let _ = write!(line, " {}×{} @{},{}", r(l.w), r(l.h), r(ax), r(ay));
+        if let Some(c) = n.str("component") {
+            let _ = write!(line, " [component {c}]");
+        }
+        if let Some(of) = of {
+            let mut extra = String::new();
+            for k in ["variant", "props"] {
+                if let Some(v) = raw_node
+                    .and_then(|v| v.get(k))
+                    .filter(|v| v.as_object().map(|o| !o.is_empty()).unwrap_or(false))
+                {
+                    let _ = write!(extra, " {k} {}", compact(v));
+                }
+            }
+            let _ = write!(line, " [instance of {of}{extra}]");
+        }
+        if let Some(t) = &text {
+            let _ = write!(line, " \"{t}\"");
+        }
+        if self.props && let Some(Value::Object(o)) = raw_node {
+            let mut shown = serde_json::Map::new();
+            for (k, v) in o {
+                let skip = ["id", "type", "name", "children", "text", "component", "of", "variant", "props"].contains(&k.as_str())
+                    // Positions are in "@x,y"; only constraints ("center", "50%") add something.
+                    || (["x", "y"].contains(&k.as_str()) && !v.is_string())
+                    || v.is_null();
+                if skip {
+                    continue;
+                }
+                let v = if k == "overrides" { self.named_overrides(v) } else { compact(v) };
+                shown.insert(k.clone(), v);
+            }
+            if !shown.is_empty() {
+                let _ = write!(line, " {}", short(&Value::Object(shown), 400));
+            }
+        }
+        out.push_str(&line);
+        out.push('\n');
+        let is_instance = of.is_some();
+        if level + 1 < self.max_depth && !is_instance {
+            for c in &l.children {
+                self.node(out, c, ax + c.x, ay + c.y, level + 1);
+            }
+        } else if !l.children.is_empty() && !is_instance {
+            let _ = writeln!(out, "{indent}  … {} children", l.children.len());
         }
     }
-    out.push_str(&line);
-    out.push('\n');
-    let is_instance = raw_node.map(|v| v.get("of").is_some()).unwrap_or(false);
-    if level + 1 < max_depth && !is_instance {
-        for c in &l.children {
-            write_node(out, c, ax + c.x, ay + c.y, level + 1, max_depth, props, raw);
-        }
-    } else if !l.children.is_empty() && !is_instance {
-        let _ = writeln!(out, "{indent}  … {} children", l.children.len());
+
+    /// Override keys that are layer ids of the component ("n525") shown by layer name.
+    fn named_overrides(&self, v: &Value) -> Value {
+        let Some(o) = v.as_object() else { return compact(v) };
+        let named = o.iter().map(|(k, x)| {
+            let name = self.p.find(k).and_then(|n| n.get("name")).and_then(Value::as_str);
+            (name.map(str::to_string).unwrap_or_else(|| k.clone()), compact(x))
+        });
+        Value::Object(named.collect())
+    }
+}
+
+/// The value without nulls, whole numbers without decimals (16.0 → 16).
+fn compact(v: &Value) -> Value {
+    match v {
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 1e15 => json!(f as i64),
+            _ => v.clone(),
+        },
+        Value::Array(a) => Value::Array(a.iter().map(compact).collect()),
+        Value::Object(o) => Value::Object(o.iter().filter(|(_, x)| !x.is_null()).map(|(k, x)| (k.clone(), compact(x))).collect()),
+        _ => v.clone(),
     }
 }
 
@@ -495,5 +527,15 @@ fn r(v: f32) -> String {
         format!("{}", x as i64)
     } else {
         format!("{x}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compact_values() {
+        assert_eq!(compact(&json!({"gap": 16.0, "x": null, "padding": [8.0, 16.5]})), json!({"gap": 16, "padding": [8, 16.5]}));
     }
 }

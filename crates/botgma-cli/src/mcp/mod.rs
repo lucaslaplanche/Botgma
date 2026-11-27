@@ -17,7 +17,35 @@ use botgma_core::{icons, text};
 use serde_json::{Map, Value, json};
 use std::io::{BufRead, Write};
 
+/// Sent once per session: the workflow and the rules. The prop syntax stays in REFERENCE,
+/// read by topic with the `reference` tool, so a session pays only for what it uses.
+pub const INSTRUCTIONS: &str = include_str!("../instructions.md");
 pub const REFERENCE: &str = include_str!("../reference.md");
+
+/// Sections of the reference by topic ("## node — …"), or the topics list.
+fn reference(topics: &[String]) -> Result<String, String> {
+    let sections: Vec<(&str, &str)> = REFERENCE
+        .split("\n## ")
+        .skip(1)
+        .map(|s| (s.split(' ').next().unwrap_or(""), s))
+        .collect();
+    if topics.is_empty() {
+        let list: Vec<&str> = sections.iter().map(|(_, s)| s.lines().next().unwrap_or("")).collect();
+        return Ok(format!("reference topics (pass `topic`, several at once, or \"all\"):\n{}", list.join("\n")));
+    }
+    if topics.iter().any(|t| t == "all") {
+        return Ok(REFERENCE.to_string());
+    }
+    let mut out = vec![];
+    for t in topics {
+        let (_, text) = sections
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(t))
+            .ok_or_else(|| format!("unknown topic '{t}' (topics: {}, all)", sections.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ")))?;
+        out.push(format!("## {}", text.trim_end()));
+    }
+    Ok(out.join("\n\n"))
+}
 
 enum Content {
     Text(String),
@@ -74,7 +102,7 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
                 "instructions": if code_mode {
                     code_mode::INSTRUCTIONS.to_string()
                 } else {
-                    format!("The user watches the Botgma desktop app.\n\n{REFERENCE}")
+                    INSTRUCTIONS.to_string()
                 },
             })
         }
@@ -172,6 +200,23 @@ fn content_json(c: Content) -> Value {
 
 // ---------------------------------------------------------------------------------------------
 
+/// Longest tool text: beyond it the agent pays for output it cannot use well.
+const MAX_TEXT: usize = 24_000;
+
+/// Text cut at MAX_TEXT characters (on a line end), saying how to ask for less.
+fn cap(text: String, hint: &str) -> String {
+    if text.len() <= MAX_TEXT {
+        return text;
+    }
+    let mut end = MAX_TEXT;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let end = text[..end].rfind('\n').unwrap_or(end);
+    let lines = text[end..].lines().filter(|l| !l.is_empty()).count();
+    format!("{}\n… {lines} more lines cut: {hint}", &text[..end])
+}
+
 fn s<'a>(a: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
     a.get(k).and_then(Value::as_str).filter(|s| !s.is_empty())
 }
@@ -217,13 +262,15 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
                     .ok_or_else(|| format!("node '{id}' not found"))?,
                 None => page_idx(store, &p, a)?,
             };
-            let depth = a.get("depth").and_then(Value::as_u64).unwrap_or(50) as usize;
-            let props = a.get("props").and_then(Value::as_bool).unwrap_or(true);
+            // A page: its sections and screens. A node: its whole subtree with its props.
+            let depth = a.get("depth").and_then(Value::as_u64).unwrap_or(if id.is_some() { 50 } else { 2 }) as usize;
+            let props = a.get("props").and_then(Value::as_bool).unwrap_or(id.is_some());
             let pg = &p.pages[idx];
             let head = format!("project {} · page {} \"{}\"\n", p.id, pg.id, pg.name);
-            Ok(vec![Content::Text(
+            Ok(vec![Content::Text(cap(
                 head + &render::outline(store, &p, idx, id, depth, props)?,
-            )])
+                "pass the id of one screen, or a lower depth",
+            ))])
         }
         "add" => add(store, a),
         "update" => update(store, a),
@@ -357,8 +404,16 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
         }
         "skills" => skills(a),
         "annotations" => annotations(store, a),
+        "brief" => brief(store, a),
         "selection" => selection(store),
-        "reference" => Ok(vec![Content::Text(REFERENCE.to_string())]),
+        "reference" => {
+            let topics: Vec<String> = match a.get("topic") {
+                Some(Value::String(t)) => t.split([',', ' ']).filter(|t| !t.is_empty()).map(str::to_string).collect(),
+                Some(Value::Array(t)) => t.iter().filter_map(|t| t.as_str().map(str::to_string)).collect(),
+                _ => vec![],
+            };
+            Ok(vec![Content::Text(reference(&topics)?)])
+        }
         other => Err(format!("unknown tool '{other}'")),
     }
 }
@@ -369,6 +424,9 @@ mod tests {
     use super::*;
 
     fn store(name: &str) -> (std::path::PathBuf, Store) {
+        // Texts are measured with the system fonts, loaded once for all the tests.
+        static FONTS: std::sync::Once = std::sync::Once::new();
+        FONTS.call_once(|| text::init(&[]));
         let dir = std::env::temp_dir().join(format!("botgma-mcp-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         (dir.clone(), Store::open_at(dir.join("machine"), dir.join("workspace")))
@@ -410,6 +468,107 @@ mod tests {
             let (text, _) = tool(&store, name, json!({}));
             assert!(!text.contains("unknown tool"), "{name} is listed but not handled");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A 2×1 PNG, as a data URI.
+    const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHxkz4BAAAOS3D/FW93wHAAAAAElFTkSuQmCC";
+
+    #[test]
+    fn brief_and_moodboard() {
+        let (dir, store) = store("brief");
+        let (created, _) = tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        assert!(created.contains("Start with the brief"), "{created}");
+        assert!(store.load("demo").unwrap().page(Some("Moodboard")).is_ok());
+        assert!(tool(&store, "brief", json!({})).0.contains("no brief for demo yet"));
+
+        let (set, failed) = tool(&store, "brief", json!({"action": "set", "goal": "Split expenses", "flows": ["Add an expense", "Settle up"],
+            "colors": ["Terracotta #c2410c"], "fonts": ["Inter (body)"]}));
+        assert!(!failed && set.contains("set colors, flows, fonts, goal"), "{set}");
+        let (added, _) = tool(&store, "brief", json!({"action": "add", "keywords": ["warm"],
+            "references": [{"src": PNG, "note": "Soft cards", "tag": "layout"}, {"source": "https://example.com", "note": "Tone"}]}));
+        assert!(added.contains("new references r1, r2"), "{added}");
+        let p = store.load("demo").unwrap();
+        assert!(p.brief.references[0].src.starts_with("asset:"), "the image is copied into the maquette");
+
+        let (brief, _) = tool(&store, "brief", json!({"action": "get"}));
+        assert!(brief.contains("Goal: Split expenses\nFlows: 1. Add an expense 2. Settle up\nKeywords: warm"), "{brief}");
+        assert!(brief.contains("r1 [layout] Soft cards") && brief.contains("r2 (link) Tone — https://example.com"), "{brief}");
+        // Opening the maquette gives the agent its brief.
+        assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("Goal: Split expenses"));
+
+        // The Moodboard page is generated from the brief: it renders, it cannot be edited.
+        let (_, failed) = tool(&store, "render", json!({"page": "Moodboard"}));
+        assert!(!failed);
+        let (tree, _) = tool(&store, "get_tree", json!({"page": "Moodboard"}));
+        assert!(tree.contains("\"Brief\"") && tree.contains("\"References\""), "{tree}");
+        assert!(tool(&store, "add", json!({"page": "Moodboard", "nodes": [{"text": "x"}]})).1);
+
+        let (missing, failed) = tool(&store, "brief", json!({"action": "add", "references": ["/nope/shot.png"]}));
+        assert!(!failed && missing.contains("cannot read image"), "{missing}");
+        assert_eq!(store.load("demo").unwrap().brief.references.len(), 2);
+
+        assert!(tool(&store, "brief", json!({"action": "remove", "ids": ["r1"]})).0.contains("removed 1"));
+        assert!(tool(&store, "brief", json!({"action": "remove", "ids": ["r9"]})).1);
+        // Undo brings the reference back.
+        tool(&store, "history", json!({"action": "undo"}));
+        assert_eq!(store.load("demo").unwrap().brief.references.len(), 2);
+
+        // A maquette made before the Moodboard gets its page with its first brief.
+        let mut old = store.load("demo").unwrap();
+        old.pages.retain(|pg| pg.kind.as_deref() != Some("moodboard"));
+        old.brief = Default::default();
+        store.save(&old).unwrap();
+        let (set, _) = tool(&store, "brief", json!({"action": "set", "goal": "G"}));
+        assert!(set.contains("added \"Moodboard\" page"), "{set}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn outputs_stay_small() {
+        let (dir, store) = store("small");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let screen = |name: &str, icon: &str| json!({"type": "section", "name": name, "children": [
+            {"type": "frame", "name": name, "layout": "column", "gap": 16.0, "padding": 24, "children": [
+                {"name": "Title", "text": format!("{name} title")},
+                {"type": "frame", "name": "Row", "layout": "row", "children": [{"icon": icon}, {"name": "Label", "text": "Label"}]}
+            ]}
+        ]});
+        let (text, failed) = tool(&store, "add", json!({"page": "Mobile", "nodes": [screen("Home", "no-such-icon"), screen("Profile", "user")]}));
+        assert!(!failed, "{text}");
+        assert!(text.contains("unknown icon 'no-such-icon'"), "{text}");
+        let p = store.load("demo").unwrap();
+        let mobile = p.page(Some("Mobile")).unwrap();
+        let profile = mobile.children[1]["children"][0]["id"].as_str().unwrap().to_string();
+
+        // Editing one screen does not repeat the problems of another.
+        let (text, _) = tool(&store, "update", json!({"updates": [{"id": profile, "fill": "#fff"}]}));
+        assert!(!text.contains("no-such-icon"), "{text}");
+
+        // A page: sections and screens only. A node: its props, compact.
+        let (page, _) = tool(&store, "get_tree", json!({"page": "Mobile"}));
+        assert!(page.contains("… 2 children") && !page.contains("Label") && !page.contains('{'), "{page}");
+        let (node, _) = tool(&store, "get_tree", json!({"id": profile}));
+        assert!(node.contains("\"gap\":16,") && !node.contains("null"), "{node}");
+        // A name that repeats the text is not shown twice.
+        assert!(node.contains("text \"Title\""), "{node}");
+        assert!(node.lines().any(|l| l.contains(" text ") && l.matches("\"Label\"").count() == 1), "{node}");
+
+        // A page too large to read is not rendered: its screens are listed instead.
+        let wide: Vec<Value> = (0..12).map(|i| json!({"type": "frame", "name": format!("S{i}"), "w": 390, "h": 3000})).collect();
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "section", "name": "Long", "children": wide}]}));
+        let (text, _) = tool(&store, "render", json!({"page": "Mobile"}));
+        assert!(text.contains("would be unreadable") && text.contains("\"Long\""), "{text}");
+        let res = handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "render", "arguments": {"id": profile}}}), false).unwrap();
+        assert_eq!(res["result"]["content"][0]["type"], "image");
+
+        // The reference comes by topic.
+        let (topics, _) = tool(&store, "reference", json!({}));
+        assert!(topics.contains("brief — Brief and moodboard"), "{topics}");
+        let (layout, _) = tool(&store, "reference", json!({"topic": "layout, brief"}));
+        assert!(layout.starts_with("## layout") && layout.contains("## brief") && !layout.contains("## figma"), "{layout}");
+        assert!(tool(&store, "reference", json!({"topic": "nope"})).1);
+        assert!(cap("a\n".repeat(MAX_TEXT), "ask less").ends_with("cut: ask less"));
         let _ = std::fs::remove_dir_all(dir);
     }
 

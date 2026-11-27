@@ -41,7 +41,7 @@ pub fn prepare_nodes(p: &Project, parent: &str, nodes: &mut [Value], warnings: &
     let page = &p.pages[page_idx];
     if page.generated() {
         return Err(format!(
-            "page '{}' is generated from the maquette's data (variables, styles, icons) and cannot be edited; put components on the Components page and screens on Mobile / Tablet / Desktop",
+            "page '{}' is generated from the maquette's data (brief, variables, styles, icons) and cannot be edited: change the brief with `brief`, put components on the Components page and screens on Mobile / Tablet / Desktop",
             page.name
         ));
     }

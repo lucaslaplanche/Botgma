@@ -1037,6 +1037,7 @@ pub fn generated_nodes(p: &Project, page_idx: usize) -> Option<Vec<Value>> {
     match p.pages[page_idx].kind.as_deref() {
         Some("design-system") => Some(crate::docs::design_system(p)),
         Some("icons") => Some(crate::docs::icons(p)),
+        Some("moodboard") => Some(crate::docs::moodboard(p)),
         _ => None,
     }
 }
