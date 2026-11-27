@@ -27,8 +27,9 @@ brew install --cask lucaslaplanche/tap/botgma
 ```
 
 Then add Botgma's MCP server to your agent (Claude Code, Codex, Cursor or any MCP client): the
-command is `botgma mcp` (stdio), see [docs/agents.md](docs/agents.md#setup). Updates, Linux
-and releases: [docs/install.md](docs/install.md).
+command is `botgma mcp` (stdio), see [docs/agents.md](docs/agents.md#setup). For a much smaller
+context, `botgma mcp --code-mode` offers two tools that run the agent's JavaScript
+([code mode](docs/agents.md#code-mode)). Updates, Linux and releases: [docs/install.md](docs/install.md).
 
 ## Documentation
 

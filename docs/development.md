@@ -3,7 +3,7 @@
 | Crate | Role |
 | --- | --- |
 | `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, the app's viewer page (`viewer.html`) and its routes (`viewer.rs`) |
-| `crates/botgma-cli` | `botgma` binary: CLI and MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code) |
+| `crates/botgma-cli` | `botgma` binary: CLI and MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the `--code-mode` JavaScript sandbox) |
 | `crates/botgma-app` | Desktop app (Tauri v2): the viewer in a native window, `botgma://` protocol, file dialogs, clipboard, updater |
 
 ## Run and test
@@ -60,5 +60,8 @@ Machine state (undo history, Figma cache, thumbnails, app state) lives in `~/.bo
 the one of its subsetter, so one copy of usvg, tiny-skia, fontdb, svgtypes and skrifa is built.
 Update them together with `svg2pdf`. (kurbo stays twice: usvg and the subsetter use different
 versions.)
+
+Code mode runs JavaScript with `rquickjs` (QuickJS, MIT): about 1 MB in the release binary,
+against about 7 MB for boa, the pure-Rust engine.
 
 Icons: [Lucide](https://lucide.dev) (ISC). UI font: JetBrains Mono (OFL).
