@@ -59,11 +59,15 @@ needs a **Removed** line, or a release pull request (below).
 Merge a pull request into `main`: the workflow (`.github/workflows/desktop-app.yml`) runs the
 tests, then
 
-1. bumps the version (`mise run version -- bump auto`), commits `🔖 Release vX.Y.Z` on `main` and
-   tags it `vX.Y.Z` — unless the merge already set a version that has no tag yet, which is
-   released as is;
-2. builds every platform and publishes the release in the tap
-   ([Install, update, release](install.md#release-a-version)).
+1. bumps the version (`mise run version -- bump auto`) — unless the merge already set a version
+   that has no tag yet, which is released as is;
+2. builds every platform with it;
+3. once every platform has built, commits `🔖 Release vX.Y.Z` on `main`, tags it `vX.Y.Z` and
+   publishes the release in the tap ([Install, update, release](install.md#release-a-version)).
+
+Only the tested commit is released: when another merge landed meanwhile, the newer run releases
+both. A failed build pushes nothing (fix it in a pull request); a failed publish is retried with
+**Re-run failed jobs**.
 
 To choose the number yourself (e.g. 1.0.0), merge a release pull request from a branch of
 `main`: `mise run version -- bump <major|minor|patch|X.Y.Z>`, then commit `🔖 Release vX.Y.Z`.

@@ -1187,11 +1187,7 @@ pub(super) fn code(store: &Store, a: &Map<String, Value>) -> ToolResult {
 pub(super) fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = load_project(store, a)?;
     let format = s(a, "format").unwrap_or("tailwind");
-    let mut files = vec![botgma_core::tokens_export::export(&p, format)?];
-    // Tailwind v3 reads the variables the config points to from a CSS file.
-    if files[0].0 == "tailwind.config.js" {
-        files.push(botgma_core::tokens_export::export(&p, "css")?);
-    }
+    let files = botgma_core::tokens_export::files(&p, format)?;
     let target = s(a, "path").map(botgma_core::store::shellexpand);
     let mut text = String::new();
     for (name, content) in &files {

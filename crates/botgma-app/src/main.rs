@@ -151,13 +151,13 @@ async fn import_file(store: State<'_, Store>, path: String) -> Result<Value, Str
 }
 
 /// Export the maquette's tokens (JSON / Tailwind / CSS) to a folder the user chooses. Returns
-/// the file written, or null when the user cancels.
+/// the files written, or null when the user cancels.
 #[tauri::command]
-async fn save_tokens(app: AppHandle, project: String, format: String) -> Result<Option<PathBuf>, String> {
+async fn save_tokens(app: AppHandle, project: String, format: String) -> Result<Option<Vec<PathBuf>>, String> {
     export_to_folder(app, move |store| {
         let p = store.load_shared(&project)?;
-        let (name, body) = viewer::token_file(&p, &format)?;
-        Ok((name, body.into_bytes()))
+        let files = viewer::token_files(&p, &format)?;
+        Ok(files.into_iter().map(|(name, body)| (name, body.into_bytes())).collect())
     })
     .await
 }
@@ -172,22 +172,23 @@ async fn save_export(
     page: Option<String>,
     format: String,
     mode: Option<String>,
-) -> Result<Option<PathBuf>, String> {
+) -> Result<Option<Vec<PathBuf>>, String> {
     export_to_folder(app, move |store| {
-        viewer::export_file(store, &project, id.as_deref(), page.as_deref(), &format, mode.as_deref())
+        Ok(vec![viewer::export_file(store, &project, id.as_deref(), page.as_deref(), &format, mode.as_deref())?])
     })
     .await
 }
 
 /// Nothing is written before the user picks the folder: the dialog opens on the last folder
-/// used, the file keeps its generated name and never replaces an existing file.
+/// used, the files keep their generated names and never replace an existing file.
 async fn export_to_folder(
     app: AppHandle,
-    file: impl FnOnce(&Store) -> Result<(String, Vec<u8>), String> + Send + 'static,
-) -> Result<Option<PathBuf>, String> {
+    files: impl FnOnce(&Store) -> Result<Vec<(String, Vec<u8>)>, String> + Send + 'static,
+) -> Result<Option<Vec<PathBuf>>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let store = app.state::<Store>().inner().clone();
-        let (name, bytes) = file(&store)?;
+        let files = files(&store)?;
+        let name = files.first().map(|(name, _)| name.as_str()).unwrap_or("the export");
         let last = store
             .state()
             .get("export_dir")
@@ -208,29 +209,37 @@ async fn export_to_folder(
         let Some(dir) = dialog.blocking_pick_folder().and_then(|p| p.into_path().ok()) else {
             return Ok(None);
         };
-        let path = free_path(&dir, &name);
-        std::fs::write(&path, bytes).map_err(|e| format!("Export failed: {e}"))?;
-        store.set_state("export_dir", json!(dir));
-        Ok(Some(path))
+        let paths = files
+            .iter()
+            .map(|(name, bytes)| write_new(&dir, name, bytes).map_err(|e| format!("Export failed: {e}")))
+            .collect::<Result<Vec<_>, _>>()?;
+        // Remembered for the next export; a folder name that is not UTF-8 is simply not kept.
+        if let Some(dir) = dir.to_str() {
+            store.set_state("export_dir", json!(dir));
+        }
+        Ok(Some(paths))
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// `dir/name`, or `dir/stem (2).ext`… when a file already has that name.
-fn free_path(dir: &Path, name: &str) -> PathBuf {
-    let first = dir.join(name);
-    if !first.exists() {
-        return first;
-    }
+/// Write `dir/name`, or `dir/stem (2).ext`… when a file already has that name: created only if
+/// missing, so an export never replaces a file, even one created meanwhile.
+fn write_new(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    use std::io::{ErrorKind, Write};
     let (stem, ext) = match name.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
         _ => (name, String::new()),
     };
-    (2..)
-        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
-        .find(|path| !path.exists())
-        .expect("a free file name")
+    let mut n = 1;
+    loop {
+        let path = if n == 1 { dir.join(name) } else { dir.join(format!("{stem} ({n}){ext}")) };
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => return file.write_all(bytes).map(|_| path),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => n += 1,
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 /// Copy the selected layer (or the page) to the clipboard: PNG or PDF as an image, SVG as text.
@@ -521,18 +530,20 @@ fn message(app: &AppHandle, msg: &str, kind: MessageDialogKind) {
 
 #[cfg(test)]
 mod tests {
-    use super::free_path;
+    use super::write_new;
 
     #[test]
     fn exports_never_replace_a_file() {
-        let dir = std::env::temp_dir().join(format!("botgma-free-path-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("botgma-write-new-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        assert_eq!(free_path(&dir, "Demo - Home.png"), dir.join("Demo - Home.png"));
-        std::fs::write(dir.join("Demo - Home.png"), b"").unwrap();
-        std::fs::write(dir.join("Demo - Home (2).png"), b"").unwrap();
-        assert_eq!(free_path(&dir, "Demo - Home.png"), dir.join("Demo - Home (3).png"));
-        std::fs::write(dir.join("README"), b"").unwrap();
-        assert_eq!(free_path(&dir, "README"), dir.join("README (2)"));
+        assert_eq!(write_new(&dir, "Demo - Home.png", b"1").unwrap(), dir.join("Demo - Home.png"));
+        std::fs::write(dir.join("Demo - Home (2).png"), b"kept").unwrap();
+        assert_eq!(write_new(&dir, "Demo - Home.png", b"3").unwrap(), dir.join("Demo - Home (3).png"));
+        assert_eq!(std::fs::read(dir.join("Demo - Home.png")).unwrap(), b"1");
+        assert_eq!(std::fs::read(dir.join("Demo - Home (2).png")).unwrap(), b"kept");
+        write_new(&dir, "README", b"").unwrap();
+        assert_eq!(write_new(&dir, "README", b"").unwrap(), dir.join("README (2)"));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

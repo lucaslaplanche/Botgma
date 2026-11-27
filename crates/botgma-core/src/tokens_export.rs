@@ -382,6 +382,18 @@ pub fn export(p: &Project, format: &str) -> Result<(&'static str, String), Strin
     })
 }
 
+/// Files of a tokens export: the file of [`export`], plus, for Tailwind v3, the CSS variables its
+/// config points to.
+pub fn files(p: &Project, format: &str) -> Result<Vec<(&'static str, String)>, String> {
+    let file = export(p, format)?;
+    let v3 = file.0 == "tailwind.config.js";
+    let mut out = vec![file];
+    if v3 {
+        out.push(("tokens.css", css(p)));
+    }
+    Ok(out)
+}
+
 pub fn tailwind_v4(p: &Project) -> String {
     let tokens = collect(p);
     let styles = text_styles(p);
@@ -747,6 +759,9 @@ mod tests {
             assert_eq!(export(&p, format).unwrap().0, file);
         }
         assert_eq!(export(&p, "css").unwrap().1, css(&p));
+        let v3: Vec<&str> = files(&p, "tailwind-v3").unwrap().into_iter().map(|f| f.0).collect();
+        assert_eq!(v3, ["tailwind.config.js", "tokens.css"]);
+        assert_eq!(files(&p, "json").unwrap().len(), 1);
         assert!(export(&p, "scss").unwrap_err().contains("unknown format 'scss'"));
     }
 }

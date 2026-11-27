@@ -70,9 +70,9 @@ How it works (Tauri updater):
 
 Nothing to do: merging a pull request into `main` publishes a version. The workflow
 (`.github/workflows/desktop-app.yml`) tests `main`, bumps the version from the CHANGELOG's
-Unreleased lines ([Versioning](versioning.md)), commits `🔖 Release vX.Y.Z` on `main` and tags
-it, builds every platform, then in the tap: creates the release `botgma-vX.Y.Z` with the
-installers, the update archives and the CHANGELOG section as notes, and pushes
+Unreleased lines ([Versioning](versioning.md)), builds every platform, then commits
+`🔖 Release vX.Y.Z` on `main`, tags it, and in the tap: creates the release `botgma-vX.Y.Z` with
+the installers, the update archives and the CHANGELOG section as notes, and pushes
 `Casks/botgma.rb` (made by `scripts/homebrew-cask.py`) and `botgma/latest.json`. Installed apps
 show the update; `brew upgrade --cask botgma` gets it too.
 

@@ -288,10 +288,10 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>) ->
     }
 }
 
-/// File name and content of a tokens export (`tokens_export::export` formats).
-pub fn token_file(p: &crate::store::Project, format: &str) -> Result<(String, String), String> {
-    let (name, body) = crate::tokens_export::export(p, format)?;
-    Ok((format!("{}-{name}", p.id), body))
+/// File names and contents of a tokens export (`tokens_export::files`), named after the maquette.
+pub fn token_files(p: &crate::store::Project, format: &str) -> Result<Vec<(String, String)>, String> {
+    let files = crate::tokens_export::files(p, format)?;
+    Ok(files.into_iter().map(|(name, body)| (format!("{}-{name}", p.id), body)).collect())
 }
 
 /// Small PNG of a page for the maquette picker, cached until the maquette changes.
@@ -392,17 +392,12 @@ pub fn export_file(
         Some(id) => node_name(&p, id).unwrap_or_else(|| id.to_string()),
         None => p.pages[idx].name.clone(),
     };
-    let base: String = base
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == '-' || c == ' ' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    Ok((format!("{} - {}.{ext}", p.name, base.trim()), bytes))
+    // Maquette and layer names are free text: no `/` or `..` may reach the file name.
+    let safe = |name: &str| -> String {
+        let name: String = name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == ' ' { c } else { '-' }).collect();
+        name.trim().to_string()
+    };
+    Ok((format!("{} - {}.{ext}", safe(&p.name), safe(&base)), bytes))
 }
 
 /// A layer as authored (for the inspector): its props without its children, plus the
@@ -823,6 +818,12 @@ mod tests {
         }
         let (_, svg) = export_file(&store, "demo", Some(&screen), None, "svg", Some("dark")).unwrap();
         assert!(String::from_utf8(svg).unwrap().contains("#123456"));
+        // Free-text maquette names never put a folder in the file name.
+        let mut p = store.load("demo").unwrap();
+        p.name = "Web / ../x".into();
+        store.save(&p).unwrap();
+        let (name, _) = export_file(&store, "demo", Some(&screen), None, "svg", None).unwrap();
+        assert_eq!(name, "Web - ---x - Home.svg");
         let _ = std::fs::remove_dir_all(dir);
     }
 

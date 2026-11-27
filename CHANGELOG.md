@@ -32,6 +32,12 @@ the Homebrew tap and in the update manifest.
   and dark, with a visible focus ring.
 - `botgma tokens --format` with an unknown format fails instead of writing Tailwind v4.
 
+### Fixed
+
+- The app's **Export › Tailwind v3** also writes the `tokens.css` its config points to, like the
+  `export_tokens` MCP tool.
+- Exporting from a maquette whose name has a `/` no longer fails.
+
 ### Removed
 
 - Presentation mode (**Present**, `P`) and its window. `link` stays: the `code` export makes it

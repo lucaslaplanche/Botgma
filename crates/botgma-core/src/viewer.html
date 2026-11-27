@@ -1014,8 +1014,8 @@
   async function exportSelection(format) {
     if (!selected) return;
     try {
-      const path = await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
-      if (path) toast(`Exported to ${path}`, 5000);
+      const paths = await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
+      if (paths) toast(`Exported to ${paths.join(", ")}`, 5000);
     } catch (err) {
       toast(`Export failed: ${err.message || err}`, 6000);
     }
@@ -1063,7 +1063,8 @@
     switch (e.key) {
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
-      case "Escape": if (annotating) { setAnnotating(false); break; } openPicker(false); openExport(false); openMenu("copy", false); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
+      // Esc closes what is open first; annotate mode goes once nothing else is.
+      case "Escape": if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); openExport(false); openMenu("copy", false); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
       case "g": case "G": if (!$("grids").hidden) toggleGrids(); break;
       case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
@@ -1237,7 +1238,7 @@
       if (!current.project) return;
       openExport(false);
       app.core.invoke("save_tokens", { project: current.project, format: b.dataset.format })
-        .then((path) => path && toast(`Exported to ${path}`, 5000))
+        .then((paths) => paths && toast(`Exported to ${paths.join(", ")}`, 5000))
         .catch((err) => toast(`Export failed: ${err}`, 8000));
     };
   }
