@@ -12,6 +12,14 @@ the Homebrew tap and in the update manifest.
 - `botgma mcp --code-mode`: two MCP tools, `search` and `execute`, that run the agent's
   JavaScript in a sandbox against Botgma's tools. A whole screen takes one round trip, and the
   tools and instructions take about 2.5 kB instead of 30 kB. `botgma` is about 1 MB larger.
+- `code` MCP tool: JSX or HTML with Tailwind classes of a screen, a component (a React
+  function with its props and variants) or any layer, from the maquette's tokens; its header
+  lists the other device versions, the components used and what is left to do.
+- `as` (element in code: button, input, nav, h1…), `link` (prototype link to a screen or a
+  URL) and `scroll` (`fixed` / `sticky`) on layers; Figma prototype links are imported as
+  `link`.
+- The presentation window follows `link`s like a Figma prototype, and keeps the same screen
+  (same name) when switching device.
 - First launch: the welcome shows the mockups folder and "✓ Connected" once an agent has used
   Botgma; it also shows on a new Mac whose mockups folder already has mockups, until an agent
   connects. Close it with ×, **File › Connect an Agent…** shows it again.

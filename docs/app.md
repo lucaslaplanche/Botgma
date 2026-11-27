@@ -87,7 +87,9 @@ the whole maquette between them. The choice is kept per maquette.
   | `Esc` | leave full screen, then close the window |
 
   The bar fades after a moment without moving the mouse; it also picks a screen, the device
-  page and the theme. The window follows the agent's edits live, and **Present** again points
+  page (staying on the same screen when it exists there under the same name) and the theme.
+  Layers with a `link` are clickable, like a Figma prototype: a click opens the target
+  screen. The window follows the agent's edits live, and **Present** again points
   it at what the main window shows.
 
 ## Undo

@@ -355,12 +355,58 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>) ->
             "background": p.pages[idx].background.clone().unwrap_or_else(|| render::CANVAS_BG.to_string()),
             "empty": !p.pages[idx].generated() && p.pages[idx].children.is_empty(),
             "name": p.pages[idx].name,
+            "links": links(&p, idx),
         }))
     })();
     match res {
         Ok(v) => Response::json(&v),
         Err(e) => Response::error(404, e),
     }
+}
+
+/// Prototype links of a page (`link` props), for the presentation window: {node id: {screen,
+/// page} | {url}}. A screen target is an id or a screen name; by name, a screen of the same
+/// device page wins, then any device page.
+fn links(p: &crate::store::Project, idx: usize) -> Value {
+    fn walk(list: &[Value], out: &mut Vec<(String, String)>) {
+        for v in list {
+            if let (Some(id), Some(link)) = (v.get("id").and_then(Value::as_str), v.get("link").and_then(Value::as_str)) {
+                out.push((id.to_string(), link.to_string()));
+            }
+            if let Some(Value::Array(kids)) = v.get("children") {
+                walk(kids, out);
+            }
+        }
+    }
+    // Screens: frames at the top of a device page or in one of its sections.
+    let screens = |pi: usize| -> Vec<(String, String)> {
+        p.pages[pi]
+            .children
+            .iter()
+            .flat_map(|v| if v.get("type").and_then(Value::as_str) == Some("section") { v.get("children").and_then(Value::as_array).cloned().unwrap_or_default() } else { vec![v.clone()] })
+            .filter_map(|v| Some((v.get("id")?.as_str()?.to_string(), v.get("name").and_then(Value::as_str).unwrap_or("").to_string())))
+            .collect()
+    };
+    let devices: Vec<usize> = (0..p.pages.len()).filter(|&i| matches!(p.pages[i].kind.as_deref(), Some("mobile" | "tablet" | "desktop"))).collect();
+    let mut found = vec![];
+    walk(&p.pages[idx].children, &mut found);
+    let mut out = serde_json::Map::new();
+    for (id, link) in found {
+        let target = if link.contains("://") || link.starts_with("mailto:") {
+            Some(json!({"url": link}))
+        } else {
+            std::iter::once(idx).chain(devices.iter().copied().filter(|&i| i != idx)).find_map(|pi| {
+                screens(pi)
+                    .into_iter()
+                    .find(|(sid, name)| *sid == link || name.eq_ignore_ascii_case(&link))
+                    .map(|(sid, _)| json!({"screen": sid, "page": p.pages[pi].id}))
+            })
+        };
+        if let Some(t) = target {
+            out.insert(id, t);
+        }
+    }
+    Value::Object(out)
 }
 
 /// File name, MIME type and content of a tokens export.
@@ -857,6 +903,29 @@ mod tests {
         p.pages[mobile].children.push(screen);
         store.save(&p).unwrap();
         (dir, store, id)
+    }
+
+    #[test]
+    fn prototype_links() {
+        let (dir, store, screen) = demo("viewer-links");
+        let mut p = store.load("demo").unwrap();
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        let desktop = p.page_index(Some("Desktop")).unwrap();
+        p.pages[desktop].children.push(json!({"id": "d1", "name": "Checkout", "w": 1440, "h": 900}));
+        p.pages[mobile].children.push(json!({"id": "m2", "name": "Cart", "w": 390, "h": 844, "children": [
+            {"id": "go-home", "w": 10, "h": 10, "link": "home"},
+            {"id": "go-pay", "w": 10, "h": 10, "link": "Checkout"},
+            {"id": "help", "w": 10, "h": 10, "link": "https://example.com/help"},
+            {"id": "lost", "w": 10, "h": 10, "link": "Nowhere"}]}));
+        store.save(&p).unwrap();
+        let (_, page) = get(&store, "/api/page", "project=demo&page=Mobile");
+        let links = &page["links"];
+        // By name, case-insensitive, on the same page first, then on another device page.
+        assert_eq!(links["go-home"], json!({"screen": screen, "page": p.pages[mobile].id}));
+        assert_eq!(links["go-pay"], json!({"screen": "d1", "page": p.pages[desktop].id}));
+        assert_eq!(links["help"], json!({"url": "https://example.com/help"}));
+        assert!(links.get("lost").is_none());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     fn get(store: &Store, path: &str, query: &str) -> (u16, Value) {

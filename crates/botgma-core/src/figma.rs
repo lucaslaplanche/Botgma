@@ -520,6 +520,11 @@ impl Conv<'_> {
         if absolute && parent.layout.is_some() {
             o.insert("absolute".into(), true.into());
         }
+        // Prototype link (Figma's `transitionNodeID`): the target, imported in the same pass,
+        // becomes a `link` the presentation window and the code export follow.
+        if let Some(target) = n.get("transitionNodeID").and_then(Value::as_str).and_then(|t| self.ids.get(t)) {
+            o.insert("link".into(), target.clone().into());
+        }
         if rot.abs() > 0.01 && (rot.abs() - 360.0).abs() > 0.01 {
             o.insert("rotation".into(), r2(rot));
         }
@@ -2563,6 +2568,9 @@ mod tests {
         assert_eq!(submit["of"], "Button");
         assert_eq!(submit["variant"]["Size"], "lg");
         assert_eq!(submit["props"]["Label"], "Sign in");
+        // A prototype link (transitionNodeID) points at the imported target.
+        let card = &p.pages[screens].children[0]["children"][1];
+        assert_eq!(card["link"], p.pages[screens].children[0]["id"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

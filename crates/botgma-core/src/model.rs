@@ -979,7 +979,23 @@ pub const KNOWN_KEYS: &[&str] = &[
     "paragraphSpacing",
     "list",
     "set",
+    // code handoff: element, prototype link, behaviour when the screen scrolls
+    "as",
+    "link",
+    "scroll",
 ];
+
+/// Values of the code-handoff props that are not understood (`as`, `scroll`).
+pub fn bad_values(p: &Props) -> Vec<String> {
+    let mut out = vec![];
+    if let Some(v) = p.get("as").and_then(Value::as_str).filter(|v| !crate::codegen::ELEMENTS.contains(v)) {
+        out.push(format!("as \"{v}\" (one of {})", crate::codegen::ELEMENTS.join(", ")));
+    }
+    if let Some(v) = p.get("scroll").and_then(Value::as_str).filter(|v| !matches!(*v, "fixed" | "sticky")) {
+        out.push(format!("scroll \"{v}\" (fixed or sticky)"));
+    }
+    out
+}
 
 pub fn unknown_keys(p: &Props) -> Vec<String> {
     p.keys()

@@ -137,6 +137,15 @@ pub(super) fn tools() -> Value {
             }}
         },
         {
+            "name": "code",
+            "description": "Code of a screen, a component or any layer: JSX (default; a component gives a React function with its props and variants) or HTML, with Tailwind classes from the theme of export_tokens (auto-layout → flex/grid, $variables → utilities, text styles → text-<style>, `as` → element, `link` → anchor, `scroll` → fixed/sticky, vectors → inline SVG). The header lists the other device versions of a screen, the components used and what is not translated. A faithful start: then adapt it to the project (its components, routing, accessibility) and compare with render.",
+            "inputSchema": {"type": "object", "properties": {
+                "project": project,
+                "id": {"type": "string", "description": "Screen, component or layer id (from get_tree)"},
+                "format": {"type": "string", "enum": ["jsx", "html"]}
+            }, "required": ["id"]}
+        },
+        {
             "name": "components",
             "description": "list main components (variants, props, ids); create = make node `id` a main component `name` (optional `variant` {prop: value} to add it as a variant of that name, optional `props` defaults used inside as \"{prop}\" placeholders); states = missing variant combinations and interaction states (hover, pressed, focus, disabled, error…); arrange = group the Components page into Figma-like sets, one column per media section (done automatically when mains are added there); detach = turn instance `id` into regular nodes.",
             "inputSchema": {"type": "object", "properties": {

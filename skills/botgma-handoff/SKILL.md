@@ -1,6 +1,6 @@
 ---
 name: botgma-handoff
-description: Turn maquette mockups into code — export design tokens to Tailwind, read screens and components with get_tree, and implement them faithfully (HTML/React/Liquid with Tailwind). Use when the user asks to code, integrate, implement or "pass to dev" a maquette screen or component, or wants Tailwind tokens from a maquette.
+description: Turn maquette mockups into code — export design tokens to Tailwind, generate the markup of screens and components with `code`, read them with get_tree, and implement them faithfully (HTML/React/Liquid with Tailwind). Use when the user asks to code, integrate, implement or "pass to dev" a maquette screen or component, or wants Tailwind tokens from a maquette.
 ---
 
 # From Botgma to code
@@ -22,7 +22,24 @@ entry point (or import it). Variable names map to utilities:
 
 Mode-dependent colors switch with `.dark` / `[data-theme="dark"]` on an ancestor.
 
-## 2. Read the design
+## 2. Start from the generated code
+
+`code {id: "<screen or component id>", format: "jsx"}` (or `"html"`, e.g. for Liquid) gives
+markup with the Tailwind classes of these tokens: auto-layout → flex/grid, `$variables` →
+utilities, text styles → `text-<style>`, `as` → elements, `link` → anchors, `scroll` →
+`fixed`/`sticky`, vectors → inline SVG. On a component it gives a React function with its
+props and variants. Its header says what is left to do:
+
+- **Also designed for**: the same screen on other devices — get their code too and merge them
+  mobile first with `md:` / `lg:`;
+- **Components**: generate each one (`code` on its id) and reuse the project's own components
+  when they exist;
+- **Notes**: what is not translated (gradients, image fills, overrides).
+
+Then adapt it to the project (routing, data, state, existing components) — it is a faithful
+start, not the final code.
+
+## 3. Read the design
 
 - `get_tree {id: "<screen id>", depth: 4}`: names, computed sizes and positions, and the
   authored props (layout, gap, padding, fills as `$variables`, text styles, instances with
@@ -30,7 +47,7 @@ Mode-dependent colors switch with `.dark` / `[data-theme="dark"]` on an ancestor
 - `render {id: "<screen id>"}` to look at it; `components {action: "list"}` for the
   component API (variants → component props, `{placeholders}` → props).
 
-## 3. Translate
+## 4. Translate what `code` left out
 
 | Botgma | CSS / Tailwind |
 | --- | --- |
@@ -50,7 +67,7 @@ Mode-dependent colors switch with `.dark` / `[data-theme="dark"]` on an ancestor
 | `textStyle: "body"` | `text-body` |
 | instance of a component | a component in code with the same props (`variant` → prop values) |
 
-## 4. Rules
+## 5. Rules
 
 - Use tokens, never the raw hex values, unless the design itself uses a raw value.
 - Semantic HTML (buttons, links, headings, lists), labels on inputs, alt on images,

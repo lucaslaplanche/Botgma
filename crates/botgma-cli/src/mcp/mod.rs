@@ -268,6 +268,7 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
         }
         "styles" => styles(store, a),
         "export_tokens" => export_tokens(store, a),
+        "code" => code(store, a),
         "components" => components(store, a),
         "icons" => {
             let q = s(a, "query").unwrap_or("");
