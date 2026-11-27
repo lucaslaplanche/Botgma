@@ -408,6 +408,10 @@ pub(super) fn check_keys(v: &Value, warnings: &mut Vec<String>) {
                 unknown.join(", ")
             ));
         }
+        for bad in model::bad_values(o) {
+            let who = o.get("name").and_then(Value::as_str).or(o.get("id").and_then(Value::as_str)).unwrap_or("node");
+            warnings.push(format!("{who}: unsupported {bad}"));
+        }
         if let Some(Value::Array(kids)) = o.get("children") {
             for k in kids {
                 check_keys(k, warnings);
@@ -630,6 +634,9 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 "{id}: unknown props {} (ignored)",
                 unknown.join(", ")
             ));
+        }
+        for bad in model::bad_values(obj) {
+            warnings.push(format!("{id}: unsupported {bad}"));
         }
         ids.push(id);
     }
@@ -1019,6 +1026,14 @@ pub(super) fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
     Ok(vec![Content::Text(
         serde_json::to_string_pretty(&p.styles).unwrap_or_default(),
     )])
+}
+
+/// HTML or JSX + Tailwind for a screen, a component or any layer.
+pub(super) fn code(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    let p = load_project(store, a)?;
+    let id = s(a, "id").ok_or("missing `id`: a screen, a component or any layer (ids from get_tree)")?;
+    let format = botgma_core::codegen::Format::parse(s(a, "format"))?;
+    Ok(vec![Content::Text(botgma_core::codegen::generate(store, &p, id, format)?)])
 }
 
 pub(super) fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {

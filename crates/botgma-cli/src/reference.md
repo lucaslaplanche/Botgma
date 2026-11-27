@@ -61,6 +61,13 @@ Types: frame (container; clips content unless `clip:false`), section (canvas are
 - Instance: `{"of":"Button","variant":{"size":"lg"},"props":{"label":"Sign in","showIcon":false},"w":"fill","overrides":{"Badge":false,"Icon":{"color":"$color.danger"}}}`. Override keys are descendant names, "Parent/Child" paths or ids; they reach into nested instances ("Card/Action/Label", or `{"Action":{"props":{"label":"Open"},"variant":{"kind":"ghost"}}}` to change a nested instance). A string sets text (or icon / src), an object merges props (null removes), false hides. Instance props (x, y, w, fill…) override the component root.
 - Instances follow later edits of the main component. `components` action=list shows variants and props; action=create turns a node into a main (with `variant` / `props`); action=detach turns an instance into editable nodes.
 
+## Handoff to code and prototype
+- `as`: the element the layer is in code — `button`, `a`, `input`, `textarea`, `select`, `label`, `nav`, `header`, `footer`, `main`, `section`, `article`, `aside`, `form`, `ul`, `ol`, `li`, `h1`…`h6`, `p`, `span`, `img`. Give it to interactive and landmark layers (buttons, fields, nav, headings): accessibility and the `code` export rely on it. An `input` frame's first text is its placeholder.
+- `link`: where a click goes — a screen id or a screen name (`"link":"Checkout"`), or a URL. The presentation window follows it (prototype) and `code` makes an anchor.
+- `scroll`: `"fixed"` (stays on screen, e.g. a tab bar with `bottom:0`) or `"sticky"` (sticks once scrolled to, e.g. a header) — a hint for code (`fixed` / `sticky` classes) like Figma's scroll behavior.
+- The same screen on several devices: give it the same `name` on Mobile, Tablet and Desktop. `code` lists its other versions; the presentation keeps it when switching device.
+- `code` {id, format: jsx|html}: markup + Tailwind classes of a screen, a component (a React function with its props and variants) or any layer, with the tokens of `export_tokens`. Start the implementation from it, then adapt it to the project and compare with `render`.
+
 ## Export for code
 The user can also download the tokens from the viewer (Export menu). `export_tokens` format `tailwind` (v4: `@theme` with `--color-*`, `--spacing-*`, `--radius-*`, `--text-*` + `--text-*--line-height`…, mode-dependent variables through CSS variables with `.dark` / `[data-theme="dark"]` selectors and a `dark` custom variant), `tailwind-v3` (tailwind.config.js + tokens.css), `css`, `json` (W3C design tokens with modes and aliases).
 

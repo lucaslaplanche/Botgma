@@ -2,6 +2,7 @@
 //! Figma import. Shared by the `botgma` CLI (MCP server) and the desktop app.
 
 pub mod annotations;
+pub mod codegen;
 pub mod components;
 pub mod docs;
 pub mod fig;

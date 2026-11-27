@@ -62,7 +62,7 @@
   const LABEL = { mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
   const params = new URLSearchParams(location.search);
   let want = { project: params.get("project"), page: params.get("page"), mode: params.get("mode") || "", screen: params.get("screen") };
-  let project = null, page = null, slides = [], slide = 0, svg = null, actual = false;
+  let project = null, page = null, slides = [], slide = 0, svg = null, actual = false, links = {};
 
   const devicePages = () => (project ? project.pages.filter((pg) => MEDIA.includes(pg.kind) && !pg.empty) : []);
   const modes = () => (project && project.modes ? project.modes.map((m) => m.toLowerCase()) : []);
@@ -91,7 +91,14 @@
     slides = order(data.frames);
     if (!slides.length) return message("No screen on this page yet.");
     message("");
-    const keep = slides.findIndex((f) => f.id === want.screen);
+    links = data.links || {};
+    for (const id of Object.keys(links)) {
+      const el = svg.querySelector(`[data-id="${CSS.escape(id)}"]`);
+      if (el) el.style.cursor = links[id].screen ? "pointer" : "help";
+    }
+    // Same screen as before (by id, or by name when switching device page).
+    let keep = slides.findIndex((f) => f.id === want.screen);
+    if (keep < 0 && want.name) keep = slides.findIndex((f) => (f.name || "").toLowerCase() === want.name.toLowerCase());
     slide = keep >= 0 ? keep : Math.min(slide, slides.length - 1);
     fillBar();
     show();
@@ -166,7 +173,27 @@
   $("next").onclick = () => step(1);
   // After a pick, the arrows go back to stepping through the screens.
   $("screens").onchange = (e) => { slide = Number(e.target.value); e.target.blur(); show(); };
-  $("page").onchange = (e) => { want = { ...want, page: e.target.value, screen: null }; slide = 0; e.target.blur(); load(); };
+  $("page").onchange = (e) => {
+    // The same screen on the other device (same name), else the first one.
+    want = { ...want, page: e.target.value, screen: null, name: slides[slide] ? slides[slide].name : "" };
+    slide = 0;
+    e.target.blur();
+    load();
+  };
+
+  // Prototype links (`link` on a layer): a click goes to the target screen, on this device page
+  // or another one. Links to a URL only show their address (nothing is opened from here).
+  $("screen").addEventListener("click", (e) => {
+    for (let el = e.target.closest("[data-id]"); el; el = el.parentElement && el.parentElement.closest("[data-id]")) {
+      const target = links[el.getAttribute("data-id")];
+      if (!target) continue;
+      if (target.url) { el.setAttribute("title", target.url); return; }
+      const i = slides.findIndex((f) => f.id === target.screen);
+      if (i >= 0) { slide = i; show(); scrollTo(0, 0); }
+      else { want = { ...want, page: target.page, screen: target.screen, name: "" }; load(); }
+      return;
+    }
+  });
   $("mode").onclick = () => { want.mode = want.mode === "dark" ? "light" : "dark"; load(); };
   $("zoom").onclick = () => setZoom(!actual);
   $("full").onclick = () => toggleFullscreen();

@@ -142,6 +142,13 @@ pub fn category(name: &str, ty: &str, scope: Option<&str>) -> Option<&'static st
     categorize(name, ty, scope).0.map(Cat::ns)
 }
 
+/// Tailwind namespace and utility key of a variable, as the theme export names it: `space.4`
+/// gives ("spacing", "4") → `p-4`, `color.text` ("color", "text") → `text-text`.
+pub fn utility(vars: &Vars, name: &str) -> Option<(&'static str, String)> {
+    let (cat, key) = categorize(name, vars.type_of(name), vars.scope_of(name).as_deref());
+    cat.map(|c| (c.ns(), key))
+}
+
 fn categorize(name: &str, ty: &str, scope: Option<&str>) -> (Option<Cat>, String) {
     let segs: Vec<&str> = name.split(['.', '/']).collect();
     let first = segs

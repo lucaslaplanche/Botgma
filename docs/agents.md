@@ -67,6 +67,7 @@ writes its file).
 | Select a layer | `selection` reads what the user selected |
 | Annotations | `annotations` list / resolve / add |
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
+| Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens) |
 | — (no undo in the app) | `history` undo / redo |
 
 The agent also edits: `add`, `update`, `delete`, `move`, `duplicate`, `variables`, `styles`,
