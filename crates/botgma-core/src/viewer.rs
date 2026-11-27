@@ -426,6 +426,26 @@ pub fn import_file(store: &Store, file: &Path) -> Result<crate::figma::Report, S
     crate::figma::import(store, "local", &opts)
 }
 
+/// Add image files to a maquette's brief as references (images dropped on the app). Returns
+/// the Moodboard page and the new reference ids.
+pub fn add_references(store: &Store, project: &str, paths: &[String]) -> Result<Value, String> {
+    let mut p = store.load(project)?;
+    let mut refs: Vec<crate::brief::Reference> = paths
+        .iter()
+        .map(|path| crate::brief::Reference { src: path.clone(), ..Default::default() })
+        .collect();
+    let warnings = crate::brief::import_references(store, &p.id, &mut refs);
+    refs.retain(|r| !r.src.is_empty());
+    if refs.is_empty() {
+        return Err(warnings.join("; "));
+    }
+    let ids = p.brief.add_references(refs);
+    p.ensure_page("moodboard");
+    store.save(&p)?;
+    let page = p.pages.iter().find(|pg| pg.kind.as_deref() == Some("moodboard")).map(|pg| pg.id.clone());
+    Ok(json!({"page": page, "ids": ids, "warnings": warnings}))
+}
+
 /// File name, MIME type and content of a node (or page) export: png | svg | pdf.
 pub fn export_file(
     store: &Store,
@@ -905,6 +925,36 @@ mod tests {
         }
         let (_, _, svg) = export_file(&store, "demo", Some(&screen), None, "svg", Some("dark")).unwrap();
         assert!(String::from_utf8(svg).unwrap().contains("#123456"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn dropped_images_go_to_the_moodboard() {
+        let (dir, store, _) = demo("viewer-moodboard");
+        crate::text::init(&store.font_dirs());
+        // A maquette made before the Moodboard page.
+        let mut p = store.load("demo").unwrap();
+        p.pages.retain(|pg| pg.kind.as_deref() != Some("moodboard"));
+        store.save(&p).unwrap();
+        let png = dir.join("shot.png");
+        std::fs::write(&png, crate::render::png("<svg xmlns='http://www.w3.org/2000/svg' width='4' height='3'/>", 1.0).unwrap()).unwrap();
+        let files = [png.display().to_string(), dir.join("missing.png").display().to_string()];
+
+        let added = add_references(&store, "demo", &files).unwrap();
+        assert_eq!(added["ids"], json!(["r1"]));
+        assert_eq!(added["warnings"].as_array().unwrap().len(), 1, "the missing file is reported");
+        let p = store.load("demo").unwrap();
+        assert!(p.brief.references[0].src.starts_with("asset:"));
+        let page = p.page(Some("Moodboard")).unwrap();
+        assert_eq!(added["page"], page.id.as_str());
+
+        // The Moodboard view: a generated page showing the reference.
+        let (_, list) = get(&store, "/api/projects", "");
+        assert!(list["projects"][0]["pages"].as_array().unwrap().iter().any(|pg| pg["kind"] == "moodboard"));
+        let (status, view) = get(&store, "/api/page", &format!("project=demo&page={}", page.id));
+        assert_eq!((status, view["empty"].as_bool()), (200, Some(false)));
+        assert!(view["frames"].as_array().unwrap().iter().any(|f| f["name"] == "References"), "{view}");
+        assert!(add_references(&store, "demo", &files[1..]).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 

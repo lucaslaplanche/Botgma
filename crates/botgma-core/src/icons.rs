@@ -26,7 +26,8 @@ pub fn search(query: &str, limit: usize) -> Vec<&'static str> {
         .keys()
         .filter_map(|name| {
             let score = words.iter().filter(|w| name.contains(w.as_str())).count();
-            (score > 0).then_some((score * 100 - name.len().min(99), *name))
+            // `then`, not `then_some`: the score is only computed for a match (no underflow).
+            (score > 0).then(|| (score * 100 - name.len().min(99), *name))
         })
         .collect();
     hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));

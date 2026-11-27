@@ -1,6 +1,7 @@
 //! Generated pages: "Design system" (variables per mode, text styles, spacing, radius,
-//! shadows) and "Icons" (icons used by the maquette and icon components). They are built
-//! from the maquette's data at render time, so they are always up to date.
+//! shadows), "Icons" (icons used by the maquette and icon components) and "Moodboard" (the
+//! brief and its inspiration). They are built from the maquette's data at render time, so they
+//! are always up to date.
 
 use crate::store::Project;
 use crate::tokens_export::category;
@@ -298,4 +299,155 @@ pub fn icons(p: &Project) -> Vec<Value> {
         out.push(json!({"id": ids.next(), "type": "text", "name": "Icons", "x": 0, "y": 0, "text": "No icons used yet.", "size": 13, "color": MUTED}));
     }
     out
+}
+
+/// User text shown as is ("$19" is not a variable).
+fn literal(s: &str) -> String {
+    s.replace('$', "$$")
+}
+
+/// A small uppercase heading above a block of a card.
+fn label(ids: &Ids, t: &str) -> Value {
+    json!({"id": ids.next(), "type": "text", "text": t, "size": 11, "weight": 600, "color": MUTED,
+           "transform": "uppercase", "letterSpacing": "6%"})
+}
+
+/// A labelled block of a card: heading + paragraph (or list: "bullet" / "number").
+fn block(ids: &Ids, heading: &str, body: &str, list: Option<&str>) -> Value {
+    let mut text = json!({"id": ids.next(), "type": "text", "text": literal(body), "size": 15, "lineHeight": 1.5,
+                          "color": "#111827", "w": "fill"});
+    if let Some(l) = list {
+        text["list"] = json!(l);
+    }
+    json!({"id": ids.next(), "type": "frame", "layout": "column", "gap": 6, "align": "stretch", "clip": false,
+           "children": [label(ids, heading), text]})
+}
+
+/// Width of a reference tile on the Moodboard page.
+const TILE: f32 = 300.0;
+
+/// Generated "Moodboard" page: the brief (goal, audience, flows, rules), the design direction,
+/// palette and fonts, and the inspiration images in columns.
+pub fn moodboard(p: &Project) -> Vec<Value> {
+    let ids = Ids::new();
+    let b = &p.brief;
+    if b.is_empty() {
+        return vec![json!({"id": ids.next(), "type": "text", "name": "Moodboard", "x": 0, "y": 0, "w": 520, "size": 15,
+            "lineHeight": 1.5, "color": MUTED,
+            "text": "No brief yet. Ask your agent to write the brief (goal, audience, flows, rules, design direction) and to gather inspiration, or drop images here: they become references."})];
+    }
+    const SIDE: f32 = 560.0;
+    let mut brief = vec![];
+    if !b.goal.is_empty() {
+        brief.push(block(&ids, "Goal", &b.goal, None));
+    }
+    if !b.audience.is_empty() {
+        brief.push(block(&ids, "Audience", &b.audience, None));
+    }
+    if !b.flows.is_empty() {
+        brief.push(block(&ids, "Key flows", &b.flows.join("\n"), Some("number")));
+    }
+    if !b.rules.is_empty() {
+        brief.push(block(&ids, "Rules & behaviours", &b.rules.join("\n"), Some("bullet")));
+    }
+
+    let mut direction = vec![];
+    if !b.direction.is_empty() {
+        direction.push(block(&ids, "Mood", &b.direction, None));
+    }
+    if !b.keywords.is_empty() {
+        let chips: Vec<Value> = b
+            .keywords
+            .iter()
+            .map(|k| {
+                json!({"id": ids.next(), "type": "frame", "layout": "row", "padding": [6, 12], "radius": "full", "fill": "#f3f4f6",
+                       "children": [text(&ids, &literal(k), 13.0, 500, "#111827")]})
+            })
+            .collect();
+        let row = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 8, "rowGap": 8, "w": "fill", "children": chips});
+        direction.push(json!({"id": ids.next(), "type": "frame", "layout": "column", "gap": 8, "align": "stretch",
+                              "children": [label(&ids, "Keywords"), row]}));
+    }
+    if !b.avoid.is_empty() {
+        direction.push(block(&ids, "Avoid", &b.avoid.join("\n"), Some("bullet")));
+    }
+
+    let mut palette = vec![];
+    if !b.colors.is_empty() {
+        let tiles: Vec<Value> = b
+            .colors
+            .iter()
+            .map(|c| {
+                let valid = crate::model::parse_color(&c.color, &crate::model::Tokens::default()).is_ok();
+                let swatch = if valid {
+                    json!({"id": ids.next(), "type": "rect", "w": 112, "h": 88, "radius": 12, "fill": literal(&c.color), "stroke": "1 #0000001a"})
+                } else {
+                    json!({"id": ids.next(), "type": "rect", "w": 112, "h": 88, "radius": 12, "fill": "#ffffff", "stroke": "1 dashed #d1d5db"})
+                };
+                let mut kids = vec![swatch];
+                if let Some(n) = &c.name {
+                    kids.push(json!({"id": ids.next(), "type": "text", "text": literal(n), "size": 13, "weight": 600, "color": "#111827", "w": "fill", "maxLines": 1}));
+                }
+                kids.push(json!({"id": ids.next(), "type": "text", "text": literal(&c.color), "size": 12, "color": MUTED, "w": "fill", "maxLines": 1}));
+                json!({"id": ids.next(), "type": "frame", "w": 112, "layout": "column", "gap": 6, "clip": false, "children": kids})
+            })
+            .collect();
+        palette.push(json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 16, "rowGap": 20, "w": "fill", "clip": false, "children": tiles}));
+    }
+
+    let mut fonts = vec![];
+    for f in &b.fonts {
+        let mut kids = vec![];
+        if let Some(r) = &f.role {
+            kids.push(label(&ids, r));
+        }
+        kids.push(json!({"id": ids.next(), "type": "text", "text": literal(&f.family), "font": f.family, "size": 34, "lineHeight": 1.15, "color": "#111827", "w": "fill"}));
+        kids.push(json!({"id": ids.next(), "type": "text", "text": "The quick brown fox jumps over the lazy dog — 0123456789", "font": f.family,
+                         "size": 15, "lineHeight": 1.5, "color": "#374151", "w": "fill"}));
+        fonts.push(json!({"id": ids.next(), "type": "frame", "layout": "column", "gap": 6, "align": "stretch", "clip": false, "children": kids}));
+    }
+
+    // Inspiration in three columns (a masonry: images keep their ratio).
+    let mut cols: Vec<Vec<Value>> = vec![vec![], vec![], vec![]];
+    for (i, r) in b.references.iter().enumerate() {
+        let mut kids = vec![];
+        if r.src.is_empty() {
+            let link = r.source.clone().unwrap_or_else(|| "Note".into());
+            kids.push(json!({"id": ids.next(), "type": "frame", "w": "fill", "layout": "row", "gap": 8, "align": "center", "padding": 14,
+                             "radius": 8, "fill": "#f3f4f6", "children": [
+                {"id": ids.next(), "type": "icon", "icon": if r.source.is_some() { "link" } else { "sticky-note" }, "size": 16, "color": MUTED},
+                {"id": ids.next(), "type": "text", "text": literal(&link), "size": 12, "color": "#374151", "w": "fill", "maxLines": 2}
+            ]}));
+        } else {
+            kids.push(json!({"id": ids.next(), "type": "image", "src": r.src, "w": TILE - 20.0, "radius": 8}));
+        }
+        if let Some(n) = &r.note {
+            kids.push(json!({"id": ids.next(), "type": "text", "text": literal(n), "size": 13, "lineHeight": 1.45, "color": "#111827", "w": "fill"}));
+        }
+        let meta: Vec<String> = [Some(r.id.clone()), r.tag.clone(), r.source.clone().filter(|_| !r.src.is_empty())]
+            .into_iter()
+            .flatten()
+            .collect();
+        kids.push(json!({"id": ids.next(), "type": "text", "text": literal(&meta.join(" · ")), "size": 11, "color": MUTED, "w": "fill", "maxLines": 1}));
+        cols[i % 3].push(json!({"id": ids.next(), "type": "frame", "name": format!("Reference {}", r.id), "w": TILE, "layout": "column",
+            "gap": 8, "padding": 10, "radius": 14, "fill": "#ffffff", "stroke": "1 #e5e7eb", "align": "stretch", "clip": false, "children": kids}));
+    }
+    let n_cols = cols.iter().filter(|c| !c.is_empty()).count() as f32;
+    let references: Vec<Value> = if n_cols > 0.0 {
+        let columns: Vec<Value> = cols
+            .into_iter()
+            .filter(|c| !c.is_empty())
+            .map(|c| json!({"id": ids.next(), "type": "frame", "w": TILE, "layout": "column", "gap": 24, "clip": false, "children": c}))
+            .collect();
+        vec![json!({"id": ids.next(), "type": "frame", "name": "References", "w": n_cols * TILE + (n_cols - 1.0) * 24.0,
+                    "layout": "row", "gap": 24, "align": "start", "clip": false, "children": columns})]
+    } else {
+        vec![]
+    };
+
+    let cards = |name: &str, w: f32, kids: Vec<Value>| if kids.is_empty() { vec![] } else { vec![card(&ids, name, w, kids)] };
+    let mut middle = cards("Direction", 440.0, direction);
+    middle.extend(cards("Palette", 440.0, palette));
+    middle.extend(cards("Typography", 440.0, fonts));
+    columns(&ids, vec![(SIDE, cards("Brief", SIDE, brief)), (440.0, middle), (TILE * 3.0 + 48.0, references)])
 }

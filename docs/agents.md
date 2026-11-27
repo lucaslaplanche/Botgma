@@ -20,8 +20,10 @@ Claude Code, for example: `claude mcp add --scope user botgma -- botgma mcp`.
 Then ask the agent to install the Botgma skills (`skills` action=install copies them to
 `~/.claude/skills`).
 
-The full prop reference is sent as the server instructions (and by the `reference` tool):
-[`crates/botgma-cli/src/reference.md`](../crates/botgma-cli/src/reference.md).
+The server instructions are short (workflow and rules,
+[`instructions.md`](../crates/botgma-cli/src/instructions.md)); the prop syntax comes from the
+`reference` tool by topic (node, layout, variables, text, style, media, components, brief,
+export, figma, or all): [`reference.md`](../crates/botgma-cli/src/reference.md).
 
 ## Code mode
 
@@ -68,13 +70,17 @@ writes its file).
 | Annotations | `annotations` list / resolve / add |
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens) |
+| Moodboard (drop images) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references) |
 | — (no undo in the app) | `history` undo / redo |
 
-The agent also edits: `add`, `update`, `delete`, `move`, `duplicate`, `variables`, `styles`,
+The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `variables`, `styles`,
 `components`, `icons`, `fonts`, `pages` (incl. `reorganize`), `audit`, `skills`.
 
 ## Working with the user
 
+- **Brief**: `projects` action=open returns the maquette's brief (goal, audience, key flows,
+  business rules, design direction, palette, fonts, references). The agent fills it before the
+  first screen and keeps the screens in line with it; the Moodboard view shows it.
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
   change, then `annotations` action=resolve with the fixed ids: the pins go away.
@@ -85,6 +91,21 @@ The agent also edits: `add`, `update`, `delete`, `move`, `duplicate`, `variables
   QoS), one heavy render at a time, and the app refreshes only the view the user is on, less
   often when it is in the background, never when hidden. The Mac stays usable while the agent
   works.
+
+## Few tokens
+
+Every session pays for the server instructions and the tool list (about 12 k characters in
+all); the rest is paid only when used:
+
+- the prop syntax comes from `reference` by topic;
+- `get_tree` on a page lists its sections and screens; with a screen `id` it gives the layers
+  and their props, compact (no nulls, whole numbers, overrides by layer name); any tool text is
+  cut at 24 k characters with a hint;
+- `render` returns PNGs at 1× (about w × h / 750 tokens for the model), and a page too large to
+  read lists its screens instead of returning a blur;
+- `add` / `update` report only the warnings about the layers they touched;
+- `components` list gives one line per component, `export_tokens` the file paths, not their
+  content.
 
 ## Skills
 

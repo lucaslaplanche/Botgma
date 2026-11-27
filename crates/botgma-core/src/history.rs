@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 
 fn meta(p: &Project) -> Value {
-    json!({"name": p.name, "variables": p.variables, "styles": p.styles, "next_id": p.next_id})
+    json!({"name": p.name, "variables": p.variables, "styles": p.styles, "brief": p.brief, "next_id": p.next_id})
 }
 
 fn header(pg: &Page) -> Value {
@@ -78,6 +78,10 @@ pub fn apply(cur: &Project, patch: &Value) -> Project {
         }
         if let Ok(v) = serde_json::from_value(m.get("styles").cloned().unwrap_or(Value::Null)) {
             out.styles = v;
+        }
+        // Patches recorded before briefs existed have none: the brief stays as it is.
+        if let Some(Ok(v)) = m.get("brief").map(|b| serde_json::from_value(b.clone())) {
+            out.brief = v;
         }
         if let Some(n) = m.get("next_id").and_then(Value::as_u64) {
             out.next_id = n;
@@ -155,6 +159,7 @@ mod tests {
         new.pages[0].children.push(json!({"id": "n3"}));
         new.pages.push(Page::new("p9", "Two"));
         new.name = "Renamed".into();
+        new.brief.goal = "Split expenses".into();
         let patch = diff(&old, &new).unwrap();
         // Only the changed top-level node is stored.
         assert_eq!(patch["pages"]["p1"]["nodes"].as_object().unwrap().len(), 1);

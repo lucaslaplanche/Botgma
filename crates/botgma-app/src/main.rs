@@ -54,6 +54,7 @@ fn main() {
             add_annotation,
             update_annotation,
             remove_annotations,
+            add_references,
             cli_command,
             check_update,
             install_update,
@@ -254,6 +255,15 @@ fn add_annotation(
     let node = node.map(|id| (id.clone(), node_name.unwrap_or(id)));
     let a = botgma_core::annotations::add(&store, &project, &page, node, &text, (x, y))?;
     serde_json::to_value(a).map_err(|e| e.to_string())
+}
+
+/// Images dropped on a maquette: added to its brief as references (Moodboard page).
+#[tauri::command]
+async fn add_references(store: State<'_, Store>, project: String, paths: Vec<String>) -> Result<Value, String> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || viewer::add_references(&store, &project, &paths))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

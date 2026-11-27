@@ -9,6 +9,11 @@ Same model as Figma: **variables** (in collections, with modes) → **text style
 **components** (variants + props) → screens made of instances. Changing a variable or a main
 component updates every screen.
 
+Start from the brief (`brief {action: "get"}`): its `colors` and `fonts` become variables and
+text styles, its `direction`, `keywords` and `avoid` set the tone (radius, density, contrast),
+and its references (`render {page: "Moodboard"}`) show what to aim for. Syntax:
+`reference {topic: "variables, text, components"}`.
+
 ## 1. Variables
 
 Spacing, radius, type sizes, weights, line heights, letter spacing, shadows, blur and

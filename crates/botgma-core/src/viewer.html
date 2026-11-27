@@ -381,7 +381,7 @@
   </header>
   <div id="cards-scroll"><div class="cards" id="cards"></div></div>
 </div>
-<div id="drop" aria-hidden="true">Drop a .fig file to import it</div>
+<div id="drop" aria-hidden="true">Drop a .fig file to import it, or images to add them to the Moodboard</div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="activity-wrap" class="float">
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
@@ -458,9 +458,11 @@
       app.event.listen("botgma:check-update", () => h.checkUpdate());
       app.event.listen("botgma:welcome", () => h.welcome());
     },
-    // File drops (the app gets file paths). h: { over(on), drop(names, importer) } where
-    // importer() resolves to { project }.
+    // File drops (the app gets file paths). h: { over(on), drop(names, importer),
+    // dropImages(names, adder) } where importer() resolves to { project } and
+    // adder(project) to { page } (the Moodboard page the images were added to).
     listenDrops(h) {
+      const name = (p) => p.split(/[\\/]/).pop();
       app.webview.getCurrentWebview().onDragDropEvent((e) => {
         const { type, paths } = e.payload;
         if (type === "enter" || type === "over") h.over(true);
@@ -468,7 +470,12 @@
         else if (type === "drop") {
           h.over(false);
           const files = (paths || []).filter((p) => /\.(fig|json)$/i.test(p));
-          h.drop(files.map((p) => p.split(/[\\/]/).pop()), () => app.core.invoke("import_file", { path: files[0] }));
+          const images = (paths || []).filter((p) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p));
+          if (images.length && !files.length) {
+            h.dropImages(images.map(name), (project) => app.core.invoke("add_references", { project, paths: images }));
+          } else {
+            h.drop(files.map(name), () => app.core.invoke("import_file", { path: files[0] }));
+          }
         }
       });
     },
@@ -494,18 +501,20 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   };
 
-  // --- views, in the order a design is built: Design system · Icons · Components · Screens ----
+  // --- views, in the order a design is built: Moodboard · Design system · Icons · Components ·
+  // Screens ------------------------------------------------------------------------------------
   const VIEWS = [
+    { id: "moodboard", label: "Moodboard" },
     { id: "design-system", label: "Design system" },
     { id: "icons", label: "Icons" },
     { id: "components", label: "Components" },
     { id: "screens", label: "Screens" },
   ];
-  const KIND_LABEL = { components: "Components", "design-system": "Design system", icons: "Icons", mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
+  const KIND_LABEL = { moodboard: "Moodboard", components: "Components", "design-system": "Design system", icons: "Icons", mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
   const MEDIA = ["mobile", "tablet", "desktop"];
   // Page id of the Screens view showing every device page side by side.
   const ALL_SCREENS = "screens:all";
-  const viewOf = (pg) => (["components", "design-system", "icons"].includes(pg.kind) ? pg.kind : "screens");
+  const viewOf = (pg) => (["moodboard", "components", "design-system", "icons"].includes(pg.kind) ? pg.kind : "screens");
   const pageLabel = (pg) => KIND_LABEL[pg.kind] || pg.name;
   function pagesOf(project, view) {
     const pages = project ? project.pages.filter((pg) => viewOf(pg) === view) : [];
@@ -1632,9 +1641,24 @@
       toast(`Import failed: ${err.message || err}`, 8000);
     }
   }
+  // Images dropped on a maquette become references of its brief, shown on its Moodboard.
+  async function addDroppedImages(names, adder) {
+    if (!current.project) { toast("Open a mockup first, then drop images on it."); return; }
+    const project = current.project;
+    toast(`Adding ${names.length} image${names.length > 1 ? "s" : ""} to the Moodboard…`, 0);
+    try {
+      const j = await adder(project);
+      await loadProjects();
+      await select(project, j.page);
+      toast(`Added to the Moodboard: ${j.ids.join(", ")}. Tell your agent what to take from ${names.length > 1 ? "them" : "it"}.`, 6000);
+    } catch (err) {
+      toast(`Could not add the images: ${err.message || err}`, 8000);
+    }
+  }
   bridge.listenDrops({
     over: (on) => $("drop").classList.toggle("on", on),
     drop: importDropped,
+    dropImages: addDroppedImages,
   });
   window.addEventListener("resize", () => { apply(); commit(); if ($("picker").classList.contains("open")) placePicker(); });
 

@@ -23,6 +23,14 @@ the Homebrew tap and in the update manifest.
 - Annotations: **Annotate** (`N`) enters annotate mode, then a click on a layer or a spot adds
   the note; notes can be edited (pin › Edit); **Notes** (`A`) lists every annotation with Show,
   Edit and Delete. The `annotations` MCP tool gains `update`.
+- **Brief and Moodboard**: each maquette keeps a brief (what the app is for, its audience, key
+  flows, business rules and behaviours, design direction, keywords, what to avoid, palette,
+  fonts) and inspiration references (images or links, each with a note and a tag). Agents read
+  and write it with the new `brief` MCP tool, `projects` open returns it, and the skills fill it
+  before the first screen. The new **Moodboard** page and view show it; older maquettes get the
+  page with their first brief (or `pages` ensure_standard).
+- Drop images on an open maquette in the app to add them to its Moodboard.
+
 - First launch: the welcome shows the mockups folder and "✓ Connected" once an agent has used
   Botgma; it also shows on a new Mac whose mockups folder already has mockups, until an agent
   connects. Close it with ×, **File › Connect an Agent…** shows it again.
@@ -34,6 +42,16 @@ the Homebrew tap and in the update manifest.
   are a bar at the bottom center instead of a menu.
 - Screens › All loads about 40% faster (each device page is laid out once) and repaints only
   what is near the view.
+- Agents spend far fewer tokens (measured on a 2,800-layer maquette): the server instructions
+  went from 13.7 k to 1.8 k characters and the tool list from 15.4 k to 10.3 k, the prop syntax
+  now comes from `reference` by topic; `get_tree` on a page lists sections and screens (2 k
+  characters instead of 160 k) and gives props only for a node, without nulls or decimals,
+  with overrides by layer name; `render` returns screens at 1× (about 4× fewer image tokens)
+  and lists the screens of a page too large to read instead of a blurred image; `add` and
+  `update` report only the warnings about what they touched; `components` list is one line per
+  component (`name` for the details); `export_tokens` returns the file paths, not the files.
+- `reference` takes a `topic`; without one it lists the topics.
+
 - Views follow the order a design is built: Design system, Icons, Components, Screens.
 - **Present** opens a separate window, like Figma's presentation view: one screen at a time at
   its format, fitted to the window or at 100%, in scenario order, with the theme switch, full

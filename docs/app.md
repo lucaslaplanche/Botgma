@@ -19,6 +19,8 @@ agent makes opens on the page it edited.
   branch when the folder is a git repository.
 - **File › Import .fig File…** (⌘O) or drop a `.fig` file on the window to import a Figma file.
   The agent can import too (`import_figma`, or a file dropped in `<mockups folder>/inbox`).
+- Drop images (PNG, JPEG, GIF, WebP, SVG) on an open maquette: they are added to its
+  **Moodboard** as references (r1, r2…). Tell the agent what to take from each one.
 
 ## Views
 
@@ -26,6 +28,7 @@ In the order a design is built:
 
 | View | Shows |
 | --- | --- |
+| **Moodboard** | the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
 | **Design system** | variables and text styles (generated) |
 | **Icons** | the icons the maquette uses (generated) |
 | **Components** | every main component, filtered by media (All, Mobile, Tablet, Desktop) |

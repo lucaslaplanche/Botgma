@@ -62,6 +62,80 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
 }
 
+/// The brief as the agent reads it (also shown when a maquette is opened).
+pub(super) fn brief_text(p: &Project) -> String {
+    if p.brief.is_empty() {
+        return format!(
+            "no brief for {} yet: brief action=set {{goal, audience, flows, rules, direction, keywords, avoid, colors, fonts}}, inspiration with brief action=add {{references:[{{src, note, tag}}]}}",
+            p.id
+        );
+    }
+    format!("brief of {} (Moodboard page):\n{}", p.id, p.brief.summary())
+}
+
+pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    let mut p = load_project(store, a)?;
+    let action = s(a, "action").unwrap_or("get");
+    if action == "get" {
+        return Ok(vec![Content::Text(brief_text(&p))]);
+    }
+    let mut fields = a.clone();
+    for k in ["project", "action", "ids"] {
+        fields.remove(k);
+    }
+    let mut warnings = vec![];
+    // Images of new references go into the maquette's assets first.
+    if let Some(v) = fields.get("references").filter(|v| !v.is_null()) {
+        let mut refs = botgma_core::brief::references(Some(v))?;
+        warnings.extend(botgma_core::brief::import_references(store, &p.id, &mut refs));
+        // An image that could not be read leaves nothing to show: its warning says why.
+        refs.retain(|r| !r.src.is_empty() || r.source.is_some() || r.note.is_some());
+        fields.insert("references".into(), serde_json::to_value(&refs).map_err(|e| e.to_string())?);
+    }
+    let before: Vec<String> = p.brief.references.iter().map(|r| r.id.clone()).collect();
+    let mut done = vec![];
+    match action {
+        "set" | "add" => {
+            if fields.is_empty() {
+                return Err(format!("give the fields to {action}: {}", botgma_core::brief::FIELDS.join(", ")));
+            }
+            warnings.extend(if action == "set" { p.brief.set(&fields)? } else { p.brief.add(&fields)? });
+            let keys: Vec<&str> = fields.keys().map(String::as_str).collect();
+            done.push(format!("{} {}", if action == "set" { "set" } else { "added to" }, keys.join(", ")));
+        }
+        "remove" => {
+            let ids = id_list(a)?;
+            let n = p.brief.remove_references(&ids);
+            if n == 0 {
+                return Err(format!("no reference {} (brief lists them)", ids.join(", ")));
+            }
+            done.push(format!("removed {n} reference(s)"));
+        }
+        other => return Err(format!("unknown action '{other}' (get, set, add, remove)")),
+    }
+    let new_refs: Vec<&str> = p.brief.references.iter().map(|r| r.id.as_str()).filter(|id| !before.iter().any(|b| b == id)).collect();
+    if !new_refs.is_empty() {
+        done.push(format!("new references {}", new_refs.join(", ")));
+    }
+    // Older maquettes get their Moodboard page with their first brief.
+    if let Some(change) = p.ensure_page("moodboard") {
+        done.push(format!("{change} page"));
+    }
+    store.save(&p)?;
+    // Fonts of the brief that are not installed (the Moodboard shows them with a fallback).
+    if fields.contains_key("fonts")
+        && let Some(idx) = p.pages.iter().position(|pg| pg.kind.as_deref() == Some("moodboard"))
+    {
+        let r = render::page(store, &p, idx, Mode::Web, 0.0, false);
+        warnings.extend(r.warnings.into_iter().filter(|w| w.starts_with("font '")));
+    }
+    let mut text = format!("brief of {} saved: {} (shown on the Moodboard page)", p.id, done.join("; "));
+    if !warnings.is_empty() {
+        text += &format!("\nWarnings:\n- {}", warnings.join("\n- "));
+    }
+    Ok(vec![Content::Text(text)])
+}
+
 pub(super) fn selection(store: &Store) -> ToolResult {
     let state = store.state();
     let Some(sel) = state.get("selection").filter(|v| v.get("id").is_some()) else {
@@ -71,7 +145,10 @@ pub(super) fn selection(store: &Store) -> ToolResult {
     let id = sel.get("id").and_then(Value::as_str).unwrap_or("");
     let name = sel.get("name").and_then(Value::as_str).unwrap_or(id);
     let p = store.load(project)?;
-    let idx = p.page_of(id.split('/').next().unwrap_or(id)).unwrap_or(0);
+    let idx = p
+        .page_of(id.split('/').next().unwrap_or(id))
+        .or_else(|| sel.get("page").and_then(Value::as_str).and_then(|pg| p.page_index(Some(pg)).ok()))
+        .unwrap_or(0);
     let tree = render::outline(store, &p, idx, Some(id), 6, true).unwrap_or_default();
     Ok(vec![Content::Text(format!(
         "selected in the app: {name} ({id}) · project {project} · page {}\n{tree}",
@@ -158,7 +235,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} (now active) with the standard pages: {}. Put main components on Components (in the Mobile / Tablet / Desktop section when specific to one media), screens in titled sections on Mobile / Tablet / Desktop; Design system and Icons are generated.",
+                "created project {} (now active) with the standard pages: {}. Start with the brief (`brief` action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
                 p.id,
                 pages.join(", ")
             ))])
@@ -170,7 +247,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 "show",
                 json!({"project": p.id, "page": p.pages[0].id, "t": now_ms()}),
             );
-            Ok(vec![Content::Text(format!("active project: {}", p.id))])
+            Ok(vec![Content::Text(format!("active project: {}\n{}", p.id, brief_text(&p)))])
         }
         "duplicate" => {
             let p = load_project(store, a)?;
@@ -461,13 +538,15 @@ pub(super) fn report(
                 &render::outline(store, p, idx, Some(id), outline_depth, false).unwrap_or_default();
         }
     }
-    // Rendering the pages surfaces warnings (unknown icons, bad colors, missing fonts...).
+    // Rendering the pages surfaces warnings (unknown icons, bad colors, missing fonts...);
+    // only those about the edited screens are reported.
     let mut pages: Vec<usize> = ids.iter().filter_map(|id| p.page_of(id)).collect();
     // Each page once, even when the ids alternate between pages.
     pages.sort_unstable();
     pages.dedup();
+    let touched = subtree_ids(p, &top_levels(p, ids));
     for idx in pages {
-        warnings.extend(render::page(store, p, idx, Mode::Web, 0.0, false).warnings);
+        warnings.extend(warnings_for(render::page(store, p, idx, Mode::Web, 0.0, false).warnings, &touched));
     }
     if with_render {
         for top in top_levels(p, ids).into_iter().take(4) {
@@ -489,8 +568,47 @@ pub(super) fn report(
     Ok(out)
 }
 
+/// Scale of a PNG for the agent: 1× (enough to check a design, and images cost about
+/// w × h / 750 tokens), smaller when the longest side passes 1568 px, the size models see.
 pub(super) fn auto_scale(w: f32, h: f32) -> f32 {
-    (1600.0 / w.max(h).max(1.0)).clamp(0.05, 2.0)
+    (1568.0 / w.max(h).max(1.0)).clamp(0.05, 1.0)
+}
+
+/// Below this scale a page render is unreadable: the agent gets its screens to render instead.
+const MIN_PAGE_SCALE: f32 = 0.4;
+
+/// Ids of the given nodes and of every layer inside them.
+fn subtree_ids(p: &Project, ids: &[String]) -> std::collections::HashSet<String> {
+    fn walk(v: &Value, out: &mut std::collections::HashSet<String>) {
+        if let Some(id) = v.get("id").and_then(Value::as_str) {
+            out.insert(id.to_string());
+        }
+        for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
+            walk(k, out);
+        }
+    }
+    let mut out = std::collections::HashSet::new();
+    for id in ids {
+        match p.find(id) {
+            Some(v) => walk(v, &mut out),
+            None => {
+                out.insert(id.clone());
+            }
+        }
+    }
+    out
+}
+
+/// Warnings about the given layers only ("n12: …", "n12/n3: …"); warnings that name no
+/// layer (missing fonts) are kept. Problems elsewhere on the page are not repeated.
+fn warnings_for(warnings: Vec<String>, ids: &std::collections::HashSet<String>) -> Vec<String> {
+    warnings
+        .into_iter()
+        .filter(|w| {
+            let head = w.split(':').next().unwrap_or("");
+            head.contains(' ') || ids.contains(head.split('/').next().unwrap_or(head))
+        })
+        .collect()
 }
 
 pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -751,18 +869,34 @@ fn in_mode(p: Project, a: &Map<String, Value>) -> std::sync::Arc<Project> {
 
 pub(super) fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = in_mode(load_project(store, a)?, a);
+    let asked = a.get("scale").and_then(Value::as_f64).map(|v| v as f32);
     let r = match s(a, "id") {
-        Some(id) => render::node(store, &p, id, Mode::Raster, s(a, "background"))?,
+        Some(id) => {
+            let mut r = render::node(store, &p, id, Mode::Raster, s(a, "background"))?;
+            let root = id.split('/').next().unwrap_or(id).to_string();
+            r.warnings = warnings_for(r.warnings, &subtree_ids(&p, &[root]));
+            r
+        }
         None => {
             let idx = page_idx(store, &p, a)?;
-            render::page(store, &p, idx, Mode::Raster, 40.0, true)
+            let r = render::page(store, &p, idx, Mode::Raster, 40.0, true);
+            let fit = auto_scale(r.bounds.2, r.bounds.3);
+            if asked.is_none() && fit < MIN_PAGE_SCALE {
+                // A whole page that small is a blur: list what can be rendered instead.
+                let pg = &p.pages[idx];
+                return Ok(vec![Content::Text(format!(
+                    "page \"{}\" is {}×{}: a render at {:.2}× would be unreadable. Render one screen or section with `id` (or pass `scale` to force it):\n{}",
+                    pg.name,
+                    r.bounds.2.round(),
+                    r.bounds.3.round(),
+                    fit,
+                    render::outline(store, &p, idx, None, 2, false)?
+                ))]);
+            }
+            r
         }
     };
-    let scale = a
-        .get("scale")
-        .and_then(Value::as_f64)
-        .map(|v| v as f32)
-        .unwrap_or_else(|| auto_scale(r.bounds.2, r.bounds.3));
+    let scale = asked.unwrap_or_else(|| auto_scale(r.bounds.2, r.bounds.3));
     let png = render::png(&r.svg, scale)?;
     let mut text = format!(
         "{}×{} at {}x",
@@ -1030,7 +1164,7 @@ pub(super) fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
         store.save(&p)?;
     }
     Ok(vec![Content::Text(
-        serde_json::to_string_pretty(&p.styles).unwrap_or_default(),
+        serde_json::to_string(&p.styles.text).unwrap_or_default(),
     )])
 }
 
@@ -1076,16 +1210,8 @@ pub(super) fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         std::fs::write(&path, content).map_err(|e| e.to_string())?;
-        let shown: String = content.chars().take(6000).collect();
-        text += &format!(
-            "── {} ──\n{shown}{}\n",
-            path.display(),
-            if content.chars().count() > 6000 {
-                "\n… (truncated)"
-            } else {
-                ""
-            }
-        );
+        // The file is on disk: its content is not repeated here (read or copy the file).
+        text += &format!("wrote {} ({} lines)\n", path.display(), content.lines().count());
     }
     Ok(vec![Content::Text(text)])
 }
@@ -1094,45 +1220,68 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     match s(a, "action").unwrap_or("list") {
         "list" => {
+            // One line per component; `name` lists its variants one by one.
+            let only = s(a, "name");
             let mut out = String::new();
             let lib = p.components();
             let ids: Vec<String> = lib
                 .iter()
                 .filter(|(k, m)| m[0].get("component").and_then(Value::as_str) == Some(k.as_str()))
+                .filter(|(k, _)| only.is_none_or(|n| n.eq_ignore_ascii_case(k)))
                 .flat_map(|(_, m)| {
                     m.iter()
                         .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
                 })
                 .collect();
             let sizes = render::sizes(store, &p, &ids);
+            let size_of = |id: &str| sizes.get(id).map(|b| format!(" {}×{}", b.0.round(), b.1.round())).unwrap_or_default();
             for (key, mains) in lib {
                 let name = mains[0]
                     .get("component")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                if key != name {
+                if key != name || only.is_some_and(|n| !n.eq_ignore_ascii_case(name)) {
                     continue;
                 }
-                out += &format!("{name}\n");
-                for m in &mains {
-                    let id = m.get("id").and_then(Value::as_str).unwrap_or("?");
-                    let size = sizes
-                        .get(id)
-                        .map(|b| format!(" {}×{}", b.0.round(), b.1.round()))
-                        .unwrap_or_default();
-                    let variant = m
-                        .get("variant")
-                        .map(|v| format!(" variant {v}"))
-                        .unwrap_or_default();
-                    let props = m
-                        .get("props")
-                        .map(|v| format!(" props {v}"))
-                        .unwrap_or_default();
-                    out += &format!("  id {id}{size}{variant}{props}\n");
+                if only.is_some() {
+                    out += &format!("{name}\n");
+                    for m in &mains {
+                        let id = m.get("id").and_then(Value::as_str).unwrap_or("?");
+                        let variant = m.get("variant").map(|v| format!(" variant {v}")).unwrap_or_default();
+                        let props = m.get("props").map(|v| format!(" props {v}")).unwrap_or_default();
+                        out += &format!("  id {id}{}{variant}{props}\n", size_of(id));
+                    }
+                    continue;
                 }
+                // Variant values per property, in order of appearance.
+                let mut axes: Vec<(String, Vec<String>)> = vec![];
+                for m in &mains {
+                    for (k, v) in m.get("variant").and_then(Value::as_object).into_iter().flatten() {
+                        let v = v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+                        match axes.iter_mut().find(|(ak, _)| ak == k) {
+                            Some((_, vals)) if !vals.contains(&v) => vals.push(v),
+                            Some(_) => {}
+                            None => axes.push((k.clone(), vec![v])),
+                        }
+                    }
+                }
+                let first = mains[0].get("id").and_then(Value::as_str).unwrap_or("?");
+                let mut line = format!("{name} ({first}{})", size_of(first));
+                if !axes.is_empty() {
+                    let axes: Vec<String> = axes.iter().map(|(k, v)| format!("{k}={}", v.join("|"))).collect();
+                    line += &format!(" · {} variants: {}", mains.len(), axes.join(", "));
+                }
+                if let Some(props) = mains[0].get("props").filter(|v| v.as_object().is_some_and(|o| !o.is_empty())) {
+                    line += &format!(" · props {props}");
+                }
+                out += &line;
+                out.push('\n');
             }
             Ok(vec![Content::Text(if out.is_empty() {
-                "no components".into()
+                match only {
+                    Some(n) => format!("no component named '{n}'"),
+                    None => "no components".into(),
+                }
             } else {
                 out
             })])
