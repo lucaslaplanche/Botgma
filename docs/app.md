@@ -3,6 +3,15 @@
 The app shows your maquettes. It never edits them: changes come from the agent (Claude, Codex,
 Cursor… through MCP). You look, select, annotate and export.
 
+## First launch
+
+The mockups folder is `~/Maquettes` until you choose another one. A welcome card shows its
+path, the MCP command to give your agent (with a copy button) and, once an agent has used
+Botgma, "✓ Connected" with its name. It stays while there is no mockup, and until an agent
+has used Botgma on this Mac (a new Mac with an existing mockups folder still needs its agent
+connected). Close it with ×; **File › Connect an Agent…** shows it again. The first mockup an
+agent makes opens on the page it edited.
+
 ## Mockups
 
 - **Mockups** (`M`, or the maquette name in the bar) lists the maquettes of your mockups

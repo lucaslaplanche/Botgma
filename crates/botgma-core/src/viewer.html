@@ -259,7 +259,9 @@
   #welcome { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
   #welcome.on { display: flex; }
   #welcome .card-box { pointer-events: auto; width: min(520px, calc(100vw - 24px)); padding: 20px; display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+  #welcome header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   #welcome h2 { font-size: 15px; margin: 0; }
+  #welcome-agent { display: block; margin-top: 6px; color: var(--chip-muted); }
   #welcome ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
   #welcome code { display: block; padding: 8px; border-radius: 8px; background: rgba(127, 127, 127, 0.1); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; margin: 6px 0; }
   #theme svg, #present-btn svg { width: 14px; height: 14px; display: block; }
@@ -388,10 +390,10 @@
 </div>
 <div id="welcome">
   <div class="chip card-box" role="region" aria-labelledby="welcome-title">
-    <h2 id="welcome-title">Welcome to Botgma</h2>
+    <header><h2 id="welcome-title">Welcome to Botgma</h2><button id="welcome-close" aria-label="Close the welcome">×</button></header>
     <ol>
-      <li>Choose where your mockups live: <button id="welcome-folder" class="outline">Choose a folder…</button></li>
-      <li>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button></li>
+      <li>Your mockups are saved in this folder, one folder per mockup:<code id="welcome-folder-path"></code><button id="welcome-folder" class="outline">Change the folder…</button></li>
+      <li>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button><span id="welcome-agent" role="status" hidden></span></li>
       <li>Ask it: “install the Botgma skills”, then “design a sign-in screen”. It shows up here.</li>
     </ol>
   </div>
@@ -415,7 +417,8 @@
   document.body.classList.add("app");
   const bridge = {
     // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
-    //      checkUpdate(), and for the File › Import menu: importing({ name }),
+    //      checkUpdate(), welcome() for File › Connect an Agent…, and for the File › Import
+    //      menu: importing({ name }),
     //      imported({ project, name }), importFailed({ name, error }) }
     listen(h) {
       app.event.listen("botgma:change", (e) => h.change(e.payload));
@@ -426,6 +429,7 @@
       app.event.listen("botgma:agent", (e) => h.agent(e.payload));
       app.event.listen("botgma:annotations", (e) => h.annotations(e.payload));
       app.event.listen("botgma:check-update", () => h.checkUpdate());
+      app.event.listen("botgma:welcome", () => h.welcome());
     },
     // File drops (the app gets file paths). h: { over(on), drop(names, importer) } where
     // importer() resolves to { project }.
@@ -682,7 +686,7 @@
     const seq = ++loadSeq;
     const empty = $("empty");
     empty.style.display = "none";
-    showWelcome(!projects.length);
+    showWelcome(welcomeNeeded());
     if (!current.project) { layer.innerHTML = ""; labelsEl.innerHTML = ""; data = null; svgEl = null; fillNav(); return; }
     const mode = currentMode();
     const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "") + (mode ? `&mode=${encodeURIComponent(mode)}` : "");
@@ -1400,14 +1404,37 @@
   $("present-exit").onclick = () => present(false);
 
   // --- first run ------------------------------------------------------------------------------
+  // The welcome shows while there is no mockup, and until an agent has used Botgma on this Mac:
+  // a new Mac with an existing mockups folder (a git clone) still needs its agent connected.
+  // Closing it is remembered; File › Connect an Agent… shows it again.
   let commandShown = false;
+  let agentSeen = false;
+  let welcomeAsked = false;
+  function welcomeNeeded() {
+    return welcomeAsked || (!store.get("welcome:closed") && (!projects.length || !agentSeen));
+  }
   function showWelcome(on) {
     $("welcome").classList.toggle("on", on);
-    if (on && !commandShown) {
+    if (!on) return;
+    $("welcome-folder-path").textContent = workspace;
+    $("welcome-agent").hidden = !agentSeen;
+    $("welcome-agent").textContent = agentSeen ? `✓ Connected: ${agentName()}` : "";
+    if (!commandShown) {
       commandShown = true;
       app.core.invoke("cli_command").then((c) => { $("welcome-command").textContent = c; });
     }
   }
+  function agentConnected() {
+    if (agentSeen) return;
+    agentSeen = true;
+    showWelcome(welcomeNeeded());
+  }
+  $("welcome-close").onclick = () => {
+    welcomeAsked = false;
+    store.set("welcome:closed", true);
+    showWelcome(false);
+    stage.focus();
+  };
   $("welcome-copy").onclick = () => copyText($("welcome-command").textContent);
   $("welcome-folder").onclick = () => $("folder-change").click();
 
@@ -1525,7 +1552,8 @@
     bridge.listen({
       change: onChange,
       show: (d) => notifyClaude(`${agentName()} suggests ${describe(d.project, d.page)}`, d),
-      agent: (d) => { agent = d; renderActivity(); },
+      agent: (d) => { agent = d; renderActivity(); agentConnected(); },
+      welcome: () => { welcomeAsked = true; showWelcome(true); },
       annotations: (d) => { if (d.project === current.project) loadAnnotations(); },
       checkUpdate: () => checkUpdate(true),
       importing: (d) => toast(`Importing ${d.name}…`, 0),
@@ -1574,10 +1602,12 @@
     if (!changes.length) return;
     const d = changes[changes.length - 1];
     await loadProjects();
-    // Nothing open yet, or the open maquette is gone: open one.
+    // Nothing open yet (first mockup), or the open maquette is gone: open one, on the page the
+    // agent last edited (its first page is often still empty).
     if (!currentProject()) {
       const next = projects.find((p) => p.id === d.project) || projects[0];
-      current = { project: next ? next.id : null, page: null, group: "" };
+      const edited = next && [...changes].reverse().find((c) => c.project === next.id && c.page);
+      current = { project: next ? next.id : null, page: edited ? edited.page : null, group: "" };
       return loadPage();
     }
     if (changes.some((c) => c.project === current.project)) {
@@ -1594,6 +1624,8 @@
 
   (async () => {
     const state = await loadProjects();
+    // The last agent that used Botgma on this Mac (shown idle at the bottom left).
+    if (state.agent) { agent = state.agent; agentSeen = true; renderActivity(); }
     const decode = (part) => { try { return decodeURIComponent(part); } catch { return ""; } };
     const [hp, hpg, hgroup] = location.hash.slice(1).split("/").map(decode);
     const project = projects.find((p) => p.id === hp) ? hp : state.project && projects.find((p) => p.id === state.project) ? state.project : projects[0] && projects[0].id;

@@ -7,6 +7,18 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- First launch: the welcome shows the mockups folder and "✓ Connected" once an agent has used
+  Botgma; it also shows on a new Mac whose mockups folder already has mockups, until an agent
+  connects. Close it with ×, **File › Connect an Agent…** shows it again.
+- Install from the `.dmg`: how to get past Gatekeeper and put `botgma` on the PATH.
+
+### Fixed
+
+- The first mockup an agent makes opens on the page it edited instead of an empty Components
+  page.
+
 ## [0.1.0] - 2026-11-27
 
 First release.

@@ -20,6 +20,23 @@ Update: the app updates itself (below), or `brew upgrade --cask botgma`. Uninsta
 `brew uninstall --cask botgma` (`--zap` also removes `~/.botgma` and the app's caches; your
 mockups folder is never touched).
 
+### From the .dmg
+
+Download `Botgma_<version>_aarch64.dmg` (Apple silicon) or `_x64.dmg` (Intel) from the
+[releases](https://github.com/lucaslaplanche/homebrew-tap/releases), then drag Botgma to
+Applications. The app is signed ad hoc, so macOS blocks its first launch: remove the
+quarantine flag once,
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Botgma.app
+```
+
+or open it, then **System Settings › Privacy & Security › Open Anyway**. The welcome screen
+gives the MCP command with the full path of the bundled `botgma`; to type `botgma` in a
+terminal, link it:
+`sudo mkdir -p /usr/local/bin && sudo ln -sf /Applications/Botgma.app/Contents/MacOS/botgma /usr/local/bin/botgma`.
+Homebrew does both for you.
+
 ### From a clone
 
 ```sh
