@@ -7,6 +7,8 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-27
+
 ### Added
 
 - `botgma mcp --code-mode`: two MCP tools, `search` and `execute`, that run the agent's
@@ -108,5 +110,6 @@ First release.
   signed with the release key.
 - `botgma --version`.
 
-[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/lucaslaplanche/Botgma/tree/v0.1.0
