@@ -57,8 +57,6 @@ the Homebrew tap and in the update manifest.
   its format, fitted to the window or at 100%, in scenario order, with the theme switch, full
   screen and live updates. The main view stays where it was.
 
-- PNG and PDF renders, exports and thumbnails are about 20× faster (3.5 s → 0.17 s on a page
-  of 600 texts): each font file is mapped once instead of once per glyph.
 - Smaller app and `botgma` command (about a third lighter): optimized release builds, and two
   unused or duplicated dependencies removed.
 
@@ -77,6 +75,17 @@ the Homebrew tap and in the update manifest.
 
 - The first mockup an agent makes opens on the page it edited instead of an empty Components
   page.
+- Large maquettes render much faster: nested groups and grids no longer cost twice per level
+  (a 14-level nest went from 13 ms to 0.01 ms), a page of 50 screens lays out in 15 ms instead
+  of 90 ms, and layers with `backdropBlur` no longer copy every screen painted before them
+  (a page of 20 frosted screens: 1.4 MB of SVG instead of 97 MB).
+- PNG / PDF exports, `render` and the app's thumbnails with a lot of text: system fonts and
+  the fonts of the maquettes folder are mapped once instead of reopened for every glyph
+  (thumbnail of a 50-screen page: 0.5 s instead of 10 s; a page of 600 texts: 3.5 s →
+  0.17 s). Downloaded fonts are written aside then moved into place.
+- Rendering, outlining or measuring one layer lays out only its top-level layer when the rest
+  of the page cannot change it; `get_tree` of a whole page no longer searches the page for
+  every layer.
 
 ## [0.1.0] - 2026-11-27
 

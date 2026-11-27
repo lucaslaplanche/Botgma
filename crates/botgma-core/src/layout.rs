@@ -8,8 +8,9 @@ use crate::text::{self, LineHeight, RunStyle, TextLayout};
 use crate::vars::{Modes, Vars};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 pub struct Ctx {
     /// Maquette id (images are served from its folder).
@@ -266,14 +267,16 @@ fn apply_text_style(p: &mut Props, ctx: &Ctx, id: &str) {
 // ---------------------------------------------------------------------------------------------
 // Layout: N -> Laid
 
+/// Cheap to clone: children and text are shared (see [`Pass`]).
+#[derive(Clone)]
 pub struct Laid<'a> {
     pub n: &'a N,
     pub x: f32,
     pub y: f32,
     pub w: f32,
     pub h: f32,
-    pub children: Vec<Laid<'a>>,
-    pub text: Option<TextLayout>,
+    pub children: Rc<[Laid<'a>]>,
+    pub text: Option<Rc<TextLayout>>,
     /// Start/end points for lines, relative to the box.
     pub line: Option<(f32, f32, f32, f32)>,
 }
@@ -302,7 +305,30 @@ fn clamp_dim(n: &N, v: f32, horizontal: bool) -> f32 {
     v
 }
 
-pub fn compute<'a>(n: &'a N, iw: Option<f32>, ih: Option<f32>, ctx: &Ctx) -> Laid<'a> {
+/// One layout pass over a tree: the context and every box computed so far. A box depends
+/// only on its node and the size imposed on it, and parents lay a child out more than once
+/// (a hug group measures its children then places them, a grid measures its tracks): without
+/// reuse, nested groups and grids cost 2^depth.
+struct Pass<'a, 'c> {
+    ctx: &'c Ctx,
+    done: RefCell<HashMap<BoxKey, Laid<'a>>>,
+}
+
+/// A node and the width and height imposed on it (f32 bits).
+type BoxKey = (*const N, Option<u32>, Option<u32>);
+
+fn compute<'a>(n: &'a N, iw: Option<f32>, ih: Option<f32>, pass: &Pass<'a, '_>) -> Laid<'a> {
+    let key = (std::ptr::from_ref(n), iw.map(f32::to_bits), ih.map(f32::to_bits));
+    if let Some(l) = pass.done.borrow().get(&key) {
+        return l.clone();
+    }
+    let l = compute_new(n, iw, ih, pass);
+    pass.done.borrow_mut().insert(key, l.clone());
+    l
+}
+
+fn compute_new<'a>(n: &'a N, iw: Option<f32>, ih: Option<f32>, pass: &Pass<'a, '_>) -> Laid<'a> {
+    let ctx = pass.ctx;
     let w0 = iw
         .or_else(|| fixed(n.dim_w(), None))
         .map(|v| clamp_dim(n, v, true));
@@ -315,7 +341,7 @@ pub fn compute<'a>(n: &'a N, iw: Option<f32>, ih: Option<f32>, ctx: &Ctx) -> Lai
         y: 0.0,
         w: 0.0,
         h: 0.0,
-        children: vec![],
+        children: Rc::from([]),
         text: None,
         line: None,
     };
@@ -324,15 +350,15 @@ pub fn compute<'a>(n: &'a N, iw: Option<f32>, ih: Option<f32>, ctx: &Ctx) -> Lai
             let tl = text_layout(n, w0, ctx);
             laid.w = w0.unwrap_or(tl.width);
             laid.h = h0.unwrap_or(tl.height);
-            laid.text = Some(tl);
+            laid.text = Some(Rc::new(tl));
         }
         Ty::Frame if n.layout_kind().is_some() => {
             let grid = n.layout_kind() == Some("grid");
             let run = |w: Option<f32>, h: Option<f32>| {
                 if grid {
-                    grid_layout(n, w, h, ctx)
+                    grid_layout(n, w, h, pass)
                 } else {
-                    flex_layout(n, w, h, ctx)
+                    flex_layout(n, w, h, pass)
                 }
             };
             let (mut kids, cw, ch) = run(w0, h0);
@@ -345,22 +371,22 @@ pub fn compute<'a>(n: &'a N, iw: Option<f32>, ih: Option<f32>, ctx: &Ctx) -> Lai
             if grown_w || grown_h {
                 kids = run(Some(laid.w), Some(laid.h)).0;
             }
-            laid.children = kids;
             // Absolute children inside an auto-layout frame.
-            for c in n
-                .children
-                .iter()
-                .filter(|c| c.visible() && c.bool("absolute"))
-            {
-                laid.children.push(place_abs(c, laid.w, laid.h, ctx));
-            }
+            let (w, h) = (laid.w, laid.h);
+            kids.extend(
+                n.children
+                    .iter()
+                    .filter(|c| c.visible() && c.bool("absolute"))
+                    .map(|c| place_abs(c, w, h, pass)),
+            );
             // Keep the authored z-order.
-            let order: Vec<&str> = n.children.iter().map(|c| c.id.as_str()).collect();
-            laid.children
-                .sort_by_key(|l| order.iter().position(|id| *id == l.n.id).unwrap_or(0));
+            let order: HashMap<*const N, usize> =
+                n.children.iter().enumerate().map(|(i, c)| (std::ptr::from_ref(c), i)).collect();
+            kids.sort_by_key(|l| order.get(&std::ptr::from_ref(l.n)).copied().unwrap_or(0));
+            laid.children = kids.into();
         }
         Ty::Frame | Ty::Group | Ty::Boolean | Ty::Page => {
-            let (kids, cw, ch) = abs_layout(n, w0, h0, ctx);
+            let (kids, cw, ch) = abs_layout(n, w0, h0, pass);
             let empty_default = if n.children.is_empty() && n.ty == Ty::Frame {
                 100.0
             } else {
@@ -368,7 +394,7 @@ pub fn compute<'a>(n: &'a N, iw: Option<f32>, ih: Option<f32>, ctx: &Ctx) -> Lai
             };
             laid.w = w0.unwrap_or(if kids.is_empty() { empty_default } else { cw });
             laid.h = h0.unwrap_or(if kids.is_empty() { empty_default } else { ch });
-            laid.children = kids;
+            laid.children = kids.into();
         }
         _ => {
             let (nw, nh) = natural_size(n, ctx);
@@ -510,14 +536,14 @@ fn abs_layout<'a>(
     n: &'a N,
     w0: Option<f32>,
     h0: Option<f32>,
-    ctx: &Ctx,
+    pass: &Pass<'a, '_>,
 ) -> (Vec<Laid<'a>>, f32, f32) {
     let kids: Vec<&N> = n.children.iter().filter(|c| c.visible()).collect();
     // Hug size comes from children that are not anchored to the right/bottom/center.
     let (mut cw, mut ch): (f32, f32) = (0.0, 0.0);
     if w0.is_none() || h0.is_none() {
         for c in &kids {
-            let l = place_abs(c, w0.unwrap_or(0.0), h0.unwrap_or(0.0), ctx);
+            let l = place_abs(c, w0.unwrap_or(0.0), h0.unwrap_or(0.0), pass);
             if c.p
                 .get("x")
                 .map(|v| v.is_number())
@@ -536,11 +562,11 @@ fn abs_layout<'a>(
     }
     let pw = w0.unwrap_or(cw);
     let ph = h0.unwrap_or(ch);
-    let laid = kids.iter().map(|c| place_abs(c, pw, ph, ctx)).collect();
+    let laid = kids.iter().map(|c| place_abs(c, pw, ph, pass)).collect();
     (laid, cw, ch)
 }
 
-fn place_abs<'a>(c: &'a N, pw: f32, ph: f32, ctx: &Ctx) -> Laid<'a> {
+fn place_abs<'a>(c: &'a N, pw: f32, ph: f32, pass: &Pass<'a, '_>) -> Laid<'a> {
     let left = c
         .num("x")
         .filter(|_| c.p.get("x").map(|v| v.is_number()).unwrap_or(false));
@@ -557,7 +583,7 @@ fn place_abs<'a>(c: &'a N, pw: f32, ph: f32, ctx: &Ctx) -> Laid<'a> {
         Dim::Fill(_) => Some((ph - top.unwrap_or(0.0) - bottom.unwrap_or(0.0)).max(0.0)),
         d => fixed(d, Some(ph)),
     };
-    let mut l = compute(c, iw, ih, ctx);
+    let mut l = compute(c, iw, ih, pass);
     l.x = anchor(c.p.get("x"), right, pw, l.w);
     l.y = anchor(c.p.get("y"), bottom, ph, l.h);
     if c.ty == Ty::Line && (c.p.contains_key("x2") || c.p.contains_key("y2")) {
@@ -612,7 +638,7 @@ fn flex_layout<'a>(
     n: &'a N,
     w0: Option<f32>,
     h0: Option<f32>,
-    ctx: &Ctx,
+    pass: &Pass<'a, '_>,
 ) -> (Vec<Laid<'a>>, f32, f32) {
     let row = n.layout_kind() == Some("row");
     let pad = parse_box(n.p.get("padding"));
@@ -675,7 +701,7 @@ fn flex_layout<'a>(
         if grows[i].is_none() {
             let main_imp = fixed(main_dim(c), inner_main);
             let (w, h) = to_wh(main_imp, cross_imposed(c));
-            laid[i] = Some(compute(c, w, h, ctx));
+            laid[i] = Some(compute(c, w, h, pass));
         }
     }
     let used: f32 =
@@ -686,7 +712,7 @@ fn flex_layout<'a>(
         for (i, c) in items.iter().enumerate() {
             if let Some(g) = grows[i] {
                 let (w, h) = to_wh(Some(remaining * g / total_grow), cross_imposed(c));
-                laid[i] = Some(compute(c, w, h, ctx));
+                laid[i] = Some(compute(c, w, h, pass));
             }
         }
     }
@@ -725,7 +751,7 @@ fn flex_layout<'a>(
                 || (matches!(cross_dim(c), Dim::Hug) && item_align(c) == Align::Stretch);
             if stretch && (cross_of(&laid[i]) - line_cross).abs() > 0.01 {
                 let (w, h) = to_wh(Some(main_of(&laid[i])), Some(line_cross));
-                laid[i] = compute(c, w, h, ctx);
+                laid[i] = compute(c, w, h, pass);
             }
         }
         let k = line.len() as f32;
@@ -777,7 +803,7 @@ fn grid_layout<'a>(
     n: &'a N,
     w0: Option<f32>,
     h0: Option<f32>,
-    ctx: &Ctx,
+    pass: &Pass<'a, '_>,
 ) -> (Vec<Laid<'a>>, f32, f32) {
     let pad = parse_box(n.p.get("padding"));
     let col_gap = n.num("colGap").or(n.num("gap")).unwrap_or(0.0);
@@ -826,7 +852,7 @@ fn grid_layout<'a>(
     // Track widths.
     let inner_w = w0.map(|w| (w - pad[1] - pad[3]).max(0.0));
     let mut widths = vec![0.0f32; ncols];
-    let hug_w = |i: usize| compute(items[i], fixed(items[i].dim_w(), None), None, ctx).w;
+    let hug_w = |i: usize| compute(items[i], fixed(items[i].dim_w(), None), None, pass).w;
     for (ci, t) in tracks.iter().enumerate() {
         widths[ci] = match t {
             Track::Px(p) => *p,
@@ -878,7 +904,7 @@ fn grid_layout<'a>(
             _ => cell_w,
         };
         let h = fixed(child.dim_h(), None);
-        let l = compute(child, Some(w), h, ctx);
+        let l = compute(child, Some(w), h, pass);
         row_h[r] = row_h[r].max(l.h);
         laid[i] = Some(l);
     }
@@ -889,7 +915,7 @@ fn grid_layout<'a>(
     for &(i, r, c, _) in &cells {
         let mut l = laid[i].take().unwrap();
         if matches!(items[i].dim_h(), Dim::Fill(_)) && (l.h - row_h[r]).abs() > 0.01 {
-            l = compute(items[i], Some(l.w), Some(row_h[r]), ctx);
+            l = compute(items[i], Some(l.w), Some(row_h[r]), pass);
         }
         l.x = pad[3] + col_x[c];
         l.y = pad[0] + row_y[r];
@@ -1071,10 +1097,11 @@ pub fn page_root_from(p: &Project, page_idx: usize, ctx: &Ctx, nodes: &[Value]) 
 }
 
 pub fn layout_page<'a>(root: &'a N, ctx: &Ctx) -> Laid<'a> {
-    let mut l = compute(root, None, None, ctx);
+    let pass = Pass { ctx, done: RefCell::new(HashMap::new()) };
+    let mut l = compute(root, None, None, &pass);
     // A page has no size of its own: report the union of its children.
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for c in &l.children {
+    for c in l.children.iter() {
         x0 = x0.min(c.x);
         y0 = y0.min(c.y);
         x1 = x1.max(c.x + c.w);
@@ -1095,7 +1122,7 @@ pub fn layout_page<'a>(root: &'a N, ctx: &Ctx) -> Laid<'a> {
 /// Union of the children boxes of a page (can start at negative coordinates).
 pub fn page_bounds(l: &Laid) -> (f32, f32, f32, f32) {
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for c in &l.children {
+    for c in l.children.iter() {
         x0 = x0.min(c.x);
         y0 = y0.min(c.y);
         x1 = x1.max(c.x + c.w);

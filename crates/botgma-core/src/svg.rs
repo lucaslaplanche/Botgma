@@ -417,6 +417,18 @@ pub fn shape_of(l: &Laid) -> Option<Shape> {
 
 // --- emitter ---------------------------------------------------------------------------------
 
+/// Adds the nodes above `target` in `from` to `out`; false when `target` is not in it.
+fn ancestors(from: &Laid, target: &N, out: &mut Vec<*const N>) -> bool {
+    if std::ptr::eq(from.n, target) {
+        return true;
+    }
+    let found = from.children.iter().any(|c| ancestors(c, target, out));
+    if found {
+        out.push(std::ptr::from_ref(from.n));
+    }
+    found
+}
+
 pub struct Emitter<'c> {
     ctx: &'c Ctx,
     mode: Mode,
@@ -427,6 +439,13 @@ pub struct Emitter<'c> {
     stop_at: Option<String>,
     stopped: bool,
     depth: u8,
+    /// Rotated or flipped nodes being emitted: below one, positions are not page positions.
+    turned: u32,
+    /// Area a backdrop blur reads (x0, y0, x1, y1, page coordinates): the content of clipping
+    /// frames outside it is skipped, or each blurred layer would copy the whole page.
+    cull: Option<(f32, f32, f32, f32)>,
+    /// Ancestors of the blurred layer, never skipped: emitting stops when it is reached.
+    keep: Vec<*const N>,
 }
 
 impl<'c> Emitter<'c> {
@@ -441,6 +460,9 @@ impl<'c> Emitter<'c> {
             stop_at: None,
             stopped: false,
             depth: 0,
+            turned: 0,
+            cull: None,
+            keep: vec![],
         }
     }
 
@@ -634,13 +656,23 @@ impl<'c> Emitter<'c> {
             return;
         }
         if n.ty == crate::model::Ty::Page {
-            for c in &l.children {
+            for c in l.children.iter() {
                 self.emit(c, root, 0.0, 0.0);
             }
             return;
         }
         let (nx, ny) = (ax + l.x, ay + l.y);
         let (w, h) = (l.w, l.h);
+        let turned = n.num("rotation").is_some_and(|r| r != 0.0) || n.bool("flipX") || n.bool("flipY");
+        // A clipping frame drawing nothing past its box (no shadow, stroke or filter) is left
+        // out entirely when outside the area a backdrop blur reads.
+        if !turned
+            && self.outside_cull(l, nx, ny)
+            && !["shadow", "stroke", "blur", "filter"].iter().any(|k| n.p.contains_key(*k))
+        {
+            return;
+        }
+        self.turned += turned as u32;
         let t = &self.ctx.tokens;
         let shadows = match n.p.get("shadow") {
             Some(v) => parse_shadows(v, t).unwrap_or_else(|e| {
@@ -782,6 +814,7 @@ impl<'c> Emitter<'c> {
             self.out += "</g>";
         }
         self.out += "</g>";
+        self.turned -= turned as u32;
     }
 
     /// CSS-like filter chain: blur() brightness() contrast() saturate() grayscale()
@@ -1171,16 +1204,34 @@ impl<'c> Emitter<'c> {
         }
     }
 
+    /// Whether a clipping frame at (nx, ny) is outside the area a backdrop blur reads: none of
+    /// its content shows there (and a layer it hides entirely needs no backdrop).
+    fn outside_cull(&self, l: &Laid, nx: f32, ny: f32) -> bool {
+        let clips = l.n.ty == crate::model::Ty::Frame
+            && l.n.p.get("clip").and_then(Value::as_bool).unwrap_or(true);
+        match self.cull {
+            Some((x0, y0, x1, y1))
+                if clips && self.turned == 0 && !self.keep.contains(&std::ptr::from_ref(l.n)) =>
+            {
+                nx > x1 || ny > y1 || nx + l.w < x0 || ny + l.h < y0
+            }
+            _ => false,
+        }
+    }
+
     fn children(&mut self, l: &Laid, root: &Laid, nx: f32, ny: f32, shape: Option<&Shape>) {
         let clip = l.n.ty == crate::model::Ty::Frame
             && l.n.p.get("clip").and_then(Value::as_bool).unwrap_or(true);
+        if self.outside_cull(l, nx, ny) {
+            return;
+        }
         let mut closes = 0;
         if let (true, Some(s)) = (clip, shape) {
             let cid = self.clip(s);
             let _ = write!(self.out, "<g clip-path=\"url(#{cid})\">");
             closes += 1;
         }
-        for c in &l.children {
+        for c in l.children.iter() {
             if c.n.bool("mask") && c.n.visible() {
                 // A mask node hides itself and masks the following siblings (by alpha).
                 let saved = std::mem::take(&mut self.out);
@@ -1267,11 +1318,15 @@ impl<'c> Emitter<'c> {
         self.counter += 1;
         sub.stop_at = Some(l.n.id.clone());
         sub.depth = self.depth + 1;
+        let std = amount / 2.0;
+        // The blur reads up to 3 deviations around the layer (its filter region below).
+        let reach = std * 3.0;
+        sub.cull = (self.turned == 0).then_some((nx - reach, ny - reach, nx + l.w + reach, ny + l.h + reach));
+        ancestors(root, l.n, &mut sub.keep);
         sub.emit(root, root, 0.0, 0.0);
         self.defs += &sub.defs;
         let cid = self.clip(s);
         let fid = self.uid("f");
-        let std = amount / 2.0;
         let _ = write!(
             self.defs,
             "<filter id=\"{fid}\" filterUnits=\"userSpaceOnUse\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"><feGaussianBlur stdDeviation=\"{}\" edgeMode=\"duplicate\"/></filter>",

@@ -565,7 +565,8 @@ fn fonts_css(store: &Store) -> Response {
     let db = text::db();
     let mut css = String::new();
     for face in db.faces() {
-        let Source::File(path) = &face.source else {
+        // Font files are mapped once loaded (`text::init`).
+        let (Source::File(path) | Source::SharedFile(path, _)) = &face.source else {
             continue;
         };
         if !dirs.iter().any(|d| path.starts_with(d)) {
