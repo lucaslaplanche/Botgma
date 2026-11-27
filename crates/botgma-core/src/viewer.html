@@ -289,13 +289,21 @@
 <div id="bar" data-tauri-drag-region></div>
 <div id="top">
   <div id="brand">
-    <svg viewBox="-3 -3 85.6 106" role="img" aria-label="Botgma">
+    <svg viewBox="-3 -3 92 106" role="img" aria-label="Botgma">
       <g stroke="#181611" stroke-width="5" stroke-linejoin="round">
         <path fill="#FFB86A" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
         <path fill="#E9D5FF" d="M0 33.2 H28 V66.8 H0 Z"/>
         <path fill="#D8F999" d="M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z"/>
         <path fill="#BFDBFE" d="M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z"/>
         <path fill="#FBCFE8" d="M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z"/>
+      </g>
+      <!-- The vector handle of the app icon, on the lower bowl (drawn a bit bolder: the logo is
+           small here). -->
+      <g stroke="#181611" stroke-width="3">
+        <path d="M80.6 56 V88"/>
+        <circle cx="80.6" cy="56" r="4.5" fill="#FEEF84"/>
+        <circle cx="80.6" cy="88" r="4.5" fill="#FEEF84"/>
+        <rect x="75.6" y="67" width="10" height="10" fill="#fff"/>
       </g>
     </svg>
   </div>
@@ -391,8 +399,8 @@
 </div>
 <div id="zoom" class="chip float">
   <button id="theme" hidden aria-pressed="false" aria-label="Dark theme" title="Light / dark (T)"></button>
-  <button id="grids" aria-pressed="false" aria-label="Layout grids" title="Layout grids (G)">#</button>
-  <span class="sep" aria-hidden="true"></span>
+  <button id="grids" hidden aria-pressed="false" aria-label="Layout grids" title="Layout grids (G)">#</button>
+  <span class="sep" id="zoom-sep" aria-hidden="true"></span>
   <button id="zoomOut" aria-label="Zoom out">−</button>
   <button id="zoomLabel" title="Fit all (0) · 100% (1)"><span class="sr">Fit everything, zoom </span><span id="zoomValue">100%</span></button>
   <button id="zoomIn" aria-label="Zoom in">+</button>
@@ -593,9 +601,43 @@
 
   function viewSize() { return { w: stage.clientWidth, h: stage.clientHeight }; }
 
+  // --- camera limits: the content always stays in view ----------------------------------------
+  // Zoomed out, all of it stays on screen; zoomed in, the view cannot leave it; and no zooming
+  // out past "everything fits". Margins in screen pixels; the top bar and the frame titles get
+  // room above. Cheap (called on every pan and zoom event): no DOM work.
+  const EDGE = 48, ABOVE = 56 + 24;
+  function contentBounds() {
+    if (!data || data.empty) return null;
+    const page = currentPage();
+    const section = page && page.kind === "components" && current.group && data.frames.find((f) => f.kind === "section" && f.id === current.group);
+    const b = section ? [section.x, section.y, section.w, section.h] : data.bounds;
+    return b && b[2] > 0 && b[3] > 0 ? b : null;
+  }
+  function minZoom() {
+    const b = contentBounds();
+    if (!b) return 0.02;
+    const { w, h } = viewSize();
+    const fits = Math.min((w - EDGE * 2) / b[2], (h - EDGE * 2 - ABOVE) / b[3]);
+    return Math.max(Math.min(fits, 1), 0.02);
+  }
+  function clampCam() {
+    const b = contentBounds();
+    if (!b) return;
+    const { w, h } = viewSize();
+    cam.z = Math.min(Math.max(cam.z, minZoom()), 64);
+    // One axis: lo..hi is the content plus its margins (world units), view the visible length.
+    const axis = (pos, view, start, size, before, after) => {
+      const lo = start - before / cam.z, hi = start + size + after / cam.z, len = view / cam.z;
+      return hi - lo <= len ? Math.min(Math.max(pos, hi - len), lo) : Math.min(Math.max(pos, lo), hi - len);
+    };
+    cam.x = axis(cam.x, w, b[0], b[2], EDGE, EDGE);
+    cam.y = axis(cam.y, h, b[1], b[3], EDGE + ABOVE, EDGE);
+  }
+
   // Fast path while interacting: CSS transform relative to the committed viewBox.
   function apply() {
     if (!svgEl) return;
+    clampCam();
     const k = cam.z / committed.z;
     const tx = (committed.x - cam.x) * cam.z;
     const ty = (committed.y - cam.y) * cam.z;
@@ -654,7 +696,7 @@
   }
 
   function zoomAt(factor, sx, sy) {
-    const z = Math.min(Math.max(cam.z * factor, 0.02), 64);
+    const z = Math.min(Math.max(cam.z * factor, minZoom()), 64);
     const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
     cam = { z, x: wx - sx / z, y: wy - sy / z };
     apply();
@@ -953,7 +995,7 @@
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       case "Escape": openPicker(false); openExport(false); openMenu("copy", false); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
-      case "g": case "G": toggleGrids(); break;
+      case "g": case "G": if (!$("grids").hidden) toggleGrids(); break;
       case "t": case "T": if (!$("theme").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "p": case "P": if (!$("present-btn").hidden) present(); break;
       case "n": case "N": if (!$("annotate-btn").hidden) openNote(); break;
@@ -1176,6 +1218,9 @@
     theme.innerHTML = dark ? SUN : MOON;
     theme.setAttribute("aria-pressed", String(dark));
     theme.setAttribute("aria-label", dark ? "Light theme" : "Dark theme");
+    // Layout grids are design guides some frames have (`grids`): the button only shows then.
+    $("grids").hidden = !(svgEl && svgEl.querySelector(".mq-grid"));
+    $("zoom-sep").hidden = theme.hidden && $("grids").hidden;
     const cur = currentProject();
     $("present-btn").hidden = !cur || !cur.pages.some((pg) => MEDIA.includes(pg.kind) && !pg.empty);
     // The all-screens view is a composite: notes are pinned on the real device pages.

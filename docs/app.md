@@ -33,6 +33,9 @@ In the order a design is built:
 
 The view you are on refreshes when the agent edits it, without moving your camera.
 
+The content always stays in view: zoomed out, all of it stays on screen (you cannot zoom out
+past "everything fits"); zoomed in, you cannot pan past its edges.
+
 ## Selecting and sharing with the agent
 
 - Click a layer to select it (⌘ click goes inside a component instance). The agent sees the
@@ -100,7 +103,7 @@ MCP tool `history`.
 | `+` / `-`, `0`, `1` | zoom in / out, fit, 100% |
 | `[` / `]` | previous / next frame |
 | `M` | Mockups |
-| `G` | layout grids |
+| `G` | layout grids (when the page has some: the `#` button shows then) |
 | `T` | light / dark |
 | `N` | annotate the selection |
 | `I` | inspect the selection |
