@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Botgma · Present</title>
+<link rel="stylesheet" href="/fonts.css">
+<style>
+  @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; }
+  @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; }
+  /* Dark room around the screen, like Figma's presentation view. Text colors meet WCAG 2.2 AA
+     (4.5:1) on the bar background. */
+  :root { --room: #1e1e1e; --bar: rgba(44, 44, 44, 0.96); --fg: #f3f4f6; --muted: #c4c4cc; --border: rgba(255, 255, 255, 0.14); --hover: rgba(255, 255, 255, 0.12); --focus: #60a5fa; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--room); color: var(--fg); font: 12px/1.4 "JetBrains Mono", ui-monospace, monospace; }
+  body { overflow: hidden; }
+  body.actual { overflow: auto; }
+  #room { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 32px 32px 76px; }
+  body.actual #room { min-width: max-content; }
+  #screen { flex: none; box-shadow: 0 8px 40px rgba(0, 0, 0, 0.45); line-height: 0; }
+  #screen svg { display: block; }
+  #message { color: var(--muted); font-size: 13px; }
+  #bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--bar); transition: opacity 0.2s; max-width: calc(100vw - 24px); }
+  body.idle #bar:not(:focus-within) { opacity: 0; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { #bar { transition: none; } }
+  button, select { white-space: nowrap; font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  button:hover { background: var(--hover); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  button[hidden], label[hidden] { display: none; }
+  /* Native popup, custom chevron so the selects read as menus. */
+  select { appearance: none; max-width: 32ch; text-overflow: ellipsis; padding-right: 24px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23c4c4cc' stroke-width='1.5'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 8px center; }
+  select:hover { background-color: var(--hover); }
+  option { background: #2c2c2c; }
+  #count { color: var(--muted); padding: 0 8px; white-space: nowrap; }
+  .sep { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--border); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main id="room" aria-live="polite"><div id="screen" role="img"></div><p id="message" hidden></p></main>
+<div id="bar" role="toolbar" aria-label="Presentation">
+  <button id="prev" aria-label="Previous screen" title="Previous (←)">←</button>
+  <label><span class="sr">Screen</span><select id="screens"></select></label>
+  <span id="count"></span>
+  <button id="next" aria-label="Next screen" title="Next (→ or space)">→</button>
+  <span class="sep"></span>
+  <label id="page-wrap"><span class="sr">Media</span><select id="page"></select></label>
+  <button id="mode" hidden title="Light / dark (T)"></button>
+  <button id="zoom" title="Fit / 100% (0 / 1)"></button>
+  <button id="full" title="Full screen (F)">Full screen</button>
+  <button id="close" title="Close (Esc)">Close</button>
+</div>
+<script>
+(() => {
+  // The presentation window of the Botgma app: the screens of a device page one by one, at
+  // their own format, fitted to the window (or at 100%). The page SVG is fetched once per page
+  // and theme; each screen is shown by cropping it with the SVG viewBox.
+  const $ = (id) => document.getElementById(id);
+  const tauri = window.__TAURI__;
+  const win = tauri.window.getCurrentWindow();
+  const MEDIA = ["mobile", "tablet", "desktop"];
+  const LABEL = { mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
+  const params = new URLSearchParams(location.search);
+  let want = { project: params.get("project"), page: params.get("page"), mode: params.get("mode") || "", screen: params.get("screen") };
+  let project = null, page = null, slides = [], slide = 0, svg = null, actual = false;
+
+  const devicePages = () => (project ? project.pages.filter((pg) => MEDIA.includes(pg.kind) && !pg.empty) : []);
+  const modes = () => (project && project.modes ? project.modes.map((m) => m.toLowerCase()) : []);
+
+  function message(text) {
+    $("screen").hidden = !!text;
+    $("message").hidden = !text;
+    $("message").textContent = text || "";
+  }
+
+  async function load() {
+    const r = await fetch("/api/projects");
+    const j = await r.json();
+    project = (j.projects || []).find((p) => p.id === want.project) || null;
+    if (!project) return message("This mockup no longer exists.");
+    const pages = devicePages();
+    if (!pages.length) return message("No screen to present yet: screens live on the Mobile, Tablet and Desktop pages.");
+    page = pages.find((pg) => pg.id === want.page) || pages[0];
+    if (!modes().includes(want.mode)) want.mode = "";
+    const url = `/api/page?project=${encodeURIComponent(project.id)}&page=${encodeURIComponent(page.id)}` + (want.mode ? `&mode=${encodeURIComponent(want.mode)}` : "");
+    const pr = await fetch(url);
+    if (!pr.ok) return message(`This page cannot be shown: ${await pr.text()}`);
+    const data = await pr.json();
+    $("screen").innerHTML = data.svg;
+    svg = $("screen").querySelector("svg");
+    slides = order(data.frames);
+    if (!slides.length) return message("No screen on this page yet.");
+    message("");
+    const keep = slides.findIndex((f) => f.id === want.screen);
+    slide = keep >= 0 ? keep : Math.min(slide, slides.length - 1);
+    fillBar();
+    show();
+  }
+
+  // Screens in reading order: by scenario section (top to bottom, left to right), then by
+  // position inside it. The section name prefixes the screen name.
+  function order(frames) {
+    const sections = frames.filter((f) => f.kind === "section").sort((a, b) => a.y - b.y || a.x - b.x);
+    const sectionOf = (f) => sections.findIndex((s) => f.x >= s.x && f.y >= s.y && f.x + f.w <= s.x + s.w + 0.5 && f.y + f.h <= s.y + s.h + 0.5);
+    return frames
+      .filter((f) => f.kind === "screen")
+      .map((f) => ({ ...f, section: sectionOf(f) }))
+      .sort((a, b) => a.section - b.section || a.y - b.y || a.x - b.x)
+      .map((f) => ({ ...f, title: f.section >= 0 && sections[f.section].name ? `${sections[f.section].name} › ${f.name || "Screen"}` : f.name || "Screen" }));
+  }
+
+  function fillBar() {
+    const screens = $("screens");
+    screens.innerHTML = "";
+    slides.forEach((f, i) => screens.add(new Option(f.title, String(i))));
+    const pages = $("page");
+    pages.innerHTML = "";
+    for (const pg of devicePages()) pages.add(new Option(LABEL[pg.kind] || pg.name, pg.id, false, pg.id === page.id));
+    $("page-wrap").hidden = pages.options.length < 2;
+    const m = modes();
+    $("mode").hidden = !(m.includes("light") && m.includes("dark"));
+    $("mode").textContent = want.mode === "dark" ? "Light" : "Dark";
+  }
+
+  function show() {
+    const f = slides[slide];
+    want.screen = f.id;
+    svg.setAttribute("viewBox", `${f.x} ${f.y} ${f.w} ${f.h}`);
+    size();
+    $("screens").value = String(slide);
+    $("count").textContent = `${slide + 1} / ${slides.length}`;
+    $("screen").setAttribute("aria-label", f.title);
+    $("prev").disabled = slide === 0;
+    $("next").disabled = slide === slides.length - 1;
+    win.setTitle(`${project.name} · ${f.title}`).catch(() => {});
+  }
+
+  // Fit: the whole screen in the window, never upscaled past 2×. 100%: one CSS pixel per
+  // design pixel, scrolling when larger than the window.
+  function size() {
+    if (!svg || !slides.length) return;
+    const f = slides[slide];
+    const room = $("room");
+    const cs = getComputedStyle(room);
+    const w = innerWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const h = innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const scale = actual ? 1 : Math.min(w / f.w, h / f.h, 2);
+    svg.setAttribute("width", String(Math.round(f.w * scale)));
+    svg.setAttribute("height", String(Math.round(f.h * scale)));
+    document.body.classList.toggle("actual", actual);
+    $("zoom").textContent = actual ? "Fit" : "100%";
+  }
+
+  function step(d) {
+    if (!slides.length) return;
+    slide = Math.max(0, Math.min(slides.length - 1, slide + d));
+    show();
+    scrollTo(0, 0);
+  }
+  function setZoom(on) { actual = on; size(); }
+  async function toggleFullscreen() { await win.setFullscreen(!(await win.isFullscreen())); }
+  // Esc leaves full screen first, then closes the window.
+  async function leave() { if (await win.isFullscreen()) await win.setFullscreen(false); else await win.close(); }
+
+  $("prev").onclick = () => step(-1);
+  $("next").onclick = () => step(1);
+  // After a pick, the arrows go back to stepping through the screens.
+  $("screens").onchange = (e) => { slide = Number(e.target.value); e.target.blur(); show(); };
+  $("page").onchange = (e) => { want = { ...want, page: e.target.value, screen: null }; slide = 0; e.target.blur(); load(); };
+  $("mode").onclick = () => { want.mode = want.mode === "dark" ? "light" : "dark"; load(); };
+  $("zoom").onclick = () => setZoom(!actual);
+  $("full").onclick = () => toggleFullscreen();
+  $("close").onclick = () => win.close();
+  addEventListener("resize", size);
+
+  addEventListener("keydown", (e) => {
+    if (e.target.tagName === "SELECT" && e.key !== "Escape") return;
+    switch (e.key) {
+      case "ArrowRight": case "ArrowDown": case " ": case "PageDown": step(1); break;
+      case "ArrowLeft": case "ArrowUp": case "PageUp": step(-1); break;
+      case "Home": step(-slides.length); break;
+      case "End": step(slides.length); break;
+      case "0": setZoom(false); break;
+      case "1": setZoom(true); break;
+      case "f": case "F": toggleFullscreen(); break;
+      case "t": case "T": if (!$("mode").hidden) $("mode").click(); break;
+      case "Escape": leave(); break;
+      default: return;
+    }
+    e.preventDefault();
+  });
+
+  // The bar fades out after a moment without moving the mouse, so only the screen shows.
+  let idleTimer = 0;
+  function wake() {
+    document.body.classList.remove("idle");
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => document.body.classList.add("idle"), 2500);
+  }
+  addEventListener("mousemove", wake);
+  addEventListener("keydown", wake);
+  wake();
+
+  // Live: the open page is redrawn when an agent edits the mockup (keeping the screen shown);
+  // the main window's Present button sends what to show when this window is already open.
+  let reloadTimer = 0;
+  tauri.event.listen("botgma:change", (e) => {
+    if (!project || e.payload.project !== project.id) return;
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(load, 400);
+  });
+  tauri.event.listen("botgma:present", (e) => {
+    want = { project: e.payload.project, page: e.payload.page, mode: e.payload.mode || "", screen: e.payload.screen };
+    slide = 0;
+    load();
+  });
+
+  load().catch((err) => message(`The presentation cannot load: ${err.message || err}`));
+})();
+</script>
+</body>
+</html>

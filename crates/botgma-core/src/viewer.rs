@@ -12,6 +12,8 @@ use std::path::Path;
 use std::time::Duration;
 
 pub const VIEWER_HTML: &str = include_str!("viewer.html");
+/// The presentation window (desktop app): the screens one by one, at their format.
+pub const PRESENT_HTML: &str = include_str!("present.html");
 
 /// The viewer's own font (JetBrains Mono, SIL OFL 1.1), separate from the maquettes' fonts.
 const UI_FONTS: &[(&str, &[u8])] = &[
@@ -94,6 +96,7 @@ pub fn handle(store: &Store, req: &Request) -> Response {
     }
     match segments.as_slice() {
         [""] => Response::new(200, "text/html; charset=utf-8", VIEWER_HTML),
+        ["present"] => Response::new(200, "text/html; charset=utf-8", PRESENT_HTML),
         ["api", "projects"] => projects(store),
         ["api", "page"] => match q("project") {
             Some(project) => page(store, &project, q("page").as_deref(), q("mode").as_deref()),
@@ -782,6 +785,12 @@ mod tests {
             (home.status, home.content_type),
             (200, "text/html; charset=utf-8")
         );
+        let present = get("/present", "project=x&page=p4");
+        assert_eq!(
+            (present.status, present.content_type),
+            (200, "text/html; charset=utf-8")
+        );
+        assert!(std::str::from_utf8(&present.body).unwrap().contains("id=\"screens\""));
         let list = get("/api/projects", "");
         assert_eq!(list.status, 200);
         let v: Value = serde_json::from_slice(&list.body).unwrap();
