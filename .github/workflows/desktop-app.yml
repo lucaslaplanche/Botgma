@@ -1,10 +1,14 @@
 # Tests, then builds the Botgma desktop app installers and keeps them as downloadable
-# artifacts (Actions › run › Artifacts). A version tag (v0.2.0) also publishes a GitHub release
-# with the installers and the in-app update files (latest.json + signed archives).
-# No Apple Developer account: the macOS app is signed ad hoc only, so a downloaded copy has
-# to be allowed once (right click › Open, or `xattr -dr com.apple.quarantine Botgma.app`).
-# Secret needed for updates: TAURI_SIGNING_PRIVATE_KEY (the key made by
-# `cargo tauri signer generate`; its public half is in crates/botgma-app/tauri.conf.json).
+# artifacts (Actions › run › Artifacts). A version tag (v0.2.0) also publishes Botgma in the
+# public Homebrew tap lucaslaplanche/homebrew-tap: a release botgma-v0.2.0 with the installers
+# and the signed update archives, then Casks/botgma.rb and botgma/latest.json on its main branch
+# (brew install --cask lucaslaplanche/tap/botgma; the app reads latest.json for updates).
+# Versioning rules, bump and tag: docs/versioning.md.
+# No Apple Developer account: the macOS app is signed ad hoc only (the cask removes the
+# quarantine flag so Gatekeeper does not block it).
+# Secrets: TAURI_SIGNING_PRIVATE_KEY (the key made by `cargo tauri signer generate`; its public
+# half is in crates/botgma-app/tauri.conf.json) and TAP_TOKEN (fine-grained token with
+# Contents: read and write on lucaslaplanche/homebrew-tap only).
 name: Desktop app
 
 on:
@@ -15,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # A new push to a pull request cancels its run still in progress.
 concurrency:
@@ -110,14 +114,66 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [test, build]
     runs-on: ubuntu-24.04
+    env:
+      TAP: lucaslaplanche/homebrew-tap
     steps:
+      # Full history: the tag must point to a commit of main.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Versioning rules (docs/versioning.md): the tag is v<Cargo.toml version>, on main, and
+      # the version has its CHANGELOG section, which becomes the release notes.
+      - name: The tag follows the versioning rules
+        id: version
+        run: |
+          python3 scripts/version.py check --tag "$GITHUB_REF_NAME"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main: tag main after the merge"; exit 1; }
+          python3 scripts/version.py notes > notes.md
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
       - uses: actions/download-artifact@v8
         with:
-          path: dist
-          merge-multiple: true
-      - name: Update manifest (latest.json)
-        run: python3 scripts/updater-manifest.py dist "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" > dist/latest.json
-      - uses: softprops/action-gh-release@v3
+          path: artifacts
+
+      - name: Cask and update manifest
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir dist
+          find artifacts -type f -exec cp {} dist/ \;
+          base="https://github.com/$TAP/releases/download"
+          python3 scripts/homebrew-cask.py dist "$VERSION" "$base" > botgma.rb
+          python3 scripts/updater-manifest.py dist "$VERSION" "$base/botgma-v$VERSION" notes.md > latest.json
+
+      - name: Release in the tap
+        uses: softprops/action-gh-release@v3
         with:
+          repository: ${{ env.TAP }}
+          token: ${{ secrets.TAP_TOKEN }}
+          tag_name: botgma-v${{ steps.version.outputs.version }}
+          target_commitish: main
+          name: Botgma ${{ steps.version.outputs.version }}
+          body_path: notes.md
           files: dist/*
+          fail_on_unmatched_files: true
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.TAP }}
+          token: ${{ secrets.TAP_TOKEN }}
+          path: tap
+
+      - name: Cask and update manifest in the tap
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p tap/Casks tap/botgma
+          cp botgma.rb tap/Casks/botgma.rb
+          cp latest.json tap/botgma/latest.json
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/botgma.rb botgma/latest.json
+          git commit -m "Botgma $VERSION"
+          git push

@@ -8,8 +8,12 @@ bun = "1.4.5"
 _.path = ["{{env.HOME}}/.cargo/bin"]
 
 [tasks.test]
-description = "Rust tests and viewer page check"
-run = ["cargo test --workspace --locked", "bun scripts/check-viewer.mjs"]
+description = "Rust tests, viewer page check and versioning rules"
+run = ["cargo test --workspace --locked", "bun scripts/check-viewer.mjs", "python3 scripts/version.py check"]
+
+[tasks.version]
+description = "Version: show | bump <major|minor|patch|X.Y.Z> | check [--tag vX.Y.Z] | notes (docs/versioning.md)"
+run = "python3 scripts/version.py"
 
 [tasks.app]
 description = "Build Botgma.app for this Mac (--out <dir>, default target/release/bundle/macos)"
