@@ -305,6 +305,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         &[
             &item("import", "Import .fig File…", Some("CmdOrCtrl+O"))?,
             &item("workspace", "Change Mockups Folder…", None)?,
+            &item("connect", "Connect an Agent…", None)?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::close_window(app, Some("Close Window"))?,
         ],
@@ -361,6 +362,9 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         "workspace" => change_workspace(app),
         "update" => {
             let _ = app.emit("botgma:check-update", ());
+        }
+        "connect" => {
+            let _ = app.emit("botgma:welcome", ());
         }
         _ => {}
     }
