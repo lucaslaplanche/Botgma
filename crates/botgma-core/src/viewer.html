@@ -167,7 +167,7 @@
   #settings { display: flex; }
   #settings-btn { width: calc(var(--bar-h) + 4px); padding: 0; }
   #settings-btn svg { height: calc(var(--bar-h) * 0.58); width: auto; display: block; }
-  #update-item { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
+  #update-line[data-state="available"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
   #settings-menu { min-width: 280px; }
   /* A box at the end of a line: checkbox of a setting; state of an update line (a spinner while
      checking or downloading, then the result: no toast). */
@@ -180,7 +180,8 @@
   #settings-menu [aria-checked="true"]::after { content: "✓"; background: var(--lime); }
   #settings-menu [data-state=""]::after { content: none; }
   #settings-menu [data-state="busy"]::after { width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
-  #settings-menu [data-state="latest"]::after { content: "✓"; border: var(--edge); background: var(--lime); }
+  /* Up to date: a double check without a box, unlike the settings' checkboxes. */
+  #settings-menu [data-state="latest"]::after { content: "✓✓"; width: auto; height: auto; letter-spacing: -4px; padding-right: 4px; font-size: 15px; line-height: 1; color: var(--ok); }
   /* A handle node: an update is waiting. */
   #update-dot, #settings-menu [data-state="available"]::after { width: 12px; height: 12px; border: 1.5px solid var(--fixed-ink); border-radius: 50%; background: var(--handle); }
   #settings-menu [data-state="error"]::after { content: "!"; background: var(--bad); color: #fff; }
@@ -414,8 +415,7 @@
     </svg>
     </button>
     <div id="settings-menu" class="menu" role="menu" aria-label="Settings" data-align="start">
-      <button role="menuitem" id="update-item" hidden></button>
-      <button role="menuitem" id="check-update">Check for updates</button>
+      <button role="menuitem" id="update-line">Check for updates</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
       <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
@@ -1846,52 +1846,55 @@
   renderActivity();
 
   // --- updates ---------------------------------------------------------------------------------
-  // A new version is published on every merge: the app looks for one at launch and every hour.
-  // When there is one, a dot shows on the logo (and a badge on the app icon), and the logo's
-  // menu starts with a line that installs it and restarts Botgma. Checks and downloads started
-  // from the menu show their progress and result on their line, which stays open.
-  let update = null, checking = null, installing = false; // checking: the check under way
-  // A menu line's state (busy, latest, available, error, or "") and text, also read out.
-  function lineState(el, state, text, detail = "") {
-    el.dataset.state = state;
-    el.textContent = text;
-    el.title = detail;
-    $("update-status").textContent = state ? [text, detail].filter(Boolean).join(": ") : "";
-  }
-  function showUpdate(u) {
-    update = u && u.version ? u : null;
+  // A new version is published on every merge: the app looks for one at launch, then every
+  // hour. One line of the logo's menu tells where things stand: "Check for updates" with ✓✓
+  // (up to date) or ! (the check failed, reason on hover), a spinner while checking or
+  // downloading, or "Install Botgma X.Y.Z and restart" (a dot on the logo and a badge on the app
+  // icon then). A click checks again, or installs.
+  let update = null, failure = "", checking = null, installing = false; // checking: the check under way
+  function renderUpdate() {
+    const line = $("update-line");
+    const [state, text, detail] = installing ? ["busy", `Downloading Botgma ${update.version}…`, ""]
+      : checking ? ["busy", "Checking for updates…", ""]
+      : update ? ["available", `Install Botgma ${update.version} and restart`, ""]
+      : failure ? ["error", "Check for updates", `Update failed: ${failure}`]
+      : ["latest", "Check for updates", "Botgma is up to date"];
+    const said = [state === "latest" ? detail : text, state === "error" ? detail : ""].filter(Boolean).join(": ");
+    if (line.dataset.state !== state || line.textContent !== text) $("update-status").textContent = said;
+    line.dataset.state = state;
+    line.textContent = text;
+    line.title = detail;
     $("update-dot").hidden = !update;
-    $("update-item").hidden = !update;
-    if (update && !installing) lineState($("update-item"), "", `Install Botgma ${update.version} and restart`);
     $("settings-btn").setAttribute("aria-label", update ? `Botgma: settings, version ${update.version} available` : "Botgma: settings");
   }
-  // A check asked from the menu while the hourly one runs shows that one's result.
-  async function checkUpdate(manual) {
-    const line = $("check-update");
-    if (manual) lineState(line, "busy", "Checking for updates…");
-    checking = checking || app.core.invoke("check_update").finally(() => { checking = null; });
-    try {
-      showUpdate(await checking);
-      if (manual) lineState(line, update ? "available" : "latest", update ? `Botgma ${update.version} is available` : "Botgma is up to date");
-    } catch (err) {
-      if (manual) lineState(line, "error", "Update check failed: retry", `${err.message || err}`);
+  // One check at a time: a click while the hourly check runs shows that one's result.
+  async function checkUpdate() {
+    if (!checking) {
+      checking = app.core.invoke("check_update");
+      renderUpdate();
+      try {
+        const u = await checking;
+        update = u && u.version ? u : null;
+        failure = "";
+      } catch (err) {
+        failure = `${err.message || err}`;
+      }
+      checking = null;
+      renderUpdate();
     }
+    return checking;
   }
   async function installUpdate() {
-    if (installing || !update) return;
     installing = true;
-    const line = $("update-item");
-    lineState(line, "busy", `Downloading Botgma ${update.version}…`);
+    renderUpdate();
     // On success the app restarts: nothing more to show.
-    try { await app.core.invoke("install_update"); } catch (err) { lineState(line, "error", "Update failed: retry", `${err.message || err}`); }
+    try { await app.core.invoke("install_update"); } catch (err) { failure = `${err.message || err}`; update = null; }
     installing = false;
+    renderUpdate();
   }
-  $("update-item").onclick = installUpdate;
-  $("check-update").onclick = () => checkUpdate(true);
-  // The last result stays until the menu opens again.
-  $("settings-btn").addEventListener("click", () => { if ($("check-update").dataset.state !== "busy") lineState($("check-update"), "", "Check for updates"); });
-  setTimeout(() => checkUpdate(false), 5000);
-  setInterval(() => checkUpdate(false), 60 * 60 * 1000);
+  $("update-line").onclick = () => (installing || checking ? null : update ? installUpdate() : checkUpdate());
+  checkUpdate();
+  setInterval(checkUpdate, 60 * 60 * 1000);
 
   function connect() {
     bridge.listen({
@@ -1901,7 +1904,7 @@
       welcome: () => { welcomeAsked = true; showWelcome(true); },
       annotations: (d) => { if (d.project === current.project) loadAnnotations(); },
       // Botgma › Check for Updates…: the logo's menu shows the check.
-      checkUpdate: () => { openMenu("settings", true); checkUpdate(true); },
+      checkUpdate: () => { openMenu("settings", true); checkUpdate(); },
       importing: (d) => toast(`Importing ${d.name}…`, 0),
       imported: async (d) => {
         await loadProjects();

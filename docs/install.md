@@ -86,5 +86,5 @@ Secrets of this repository (once):
   **Contents: read and write**, so the workflow can publish there.
   `gh secret set TAP_TOKEN -R lucaslaplanche/Botgma` (paste the token when asked).
 
-Pull requests only run the tests: the installers are built on `main`, for the release, and kept
-as artifacts too (Actions › run › Artifacts).
+The workflow runs on `main` only (no CI on pull requests): the installers are built there, for
+the release, and kept as artifacts too (Actions › run › Artifacts).

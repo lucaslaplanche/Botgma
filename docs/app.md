@@ -86,10 +86,10 @@ The choice is kept per maquette.
 
 A click on the logo opens its menu, kept on this Mac:
 
-- **Install Botgma X.Y.Z and restart**: the first line, only when an update is ready.
-- **Check for updates**: looks for a new version right away; the line shows a spinner, then ✓
-  (up to date), a yellow dot (a new version: the install line appears above) or ! (the check
-  failed, click to retry). The install line shows the download the same way.
+- The update line, checked at launch then every hour: **Check for updates** with ✓✓ (up to
+  date) or ! (the check failed: the reason on hover), a spinner while checking or downloading,
+  or **Install Botgma X.Y.Z and restart** (yellow) when a new version is ready. A click checks
+  again, or installs.
 - **Compact buttons**: smaller bars and buttons.
 - **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to
@@ -99,7 +99,7 @@ A click on the logo opens its menu, kept on this Mac:
 
 Every change merged into Botgma publishes a new version. The app looks for one at launch and
 every hour: when there is one, a dot shows at the top right of the logo (and a badge on the app
-icon in the Dock), and the logo's menu starts with **Install Botgma X.Y.Z and restart**.
+icon in the Dock), and the logo's menu shows **Install Botgma X.Y.Z and restart**.
 **Botgma › Check for Updates…** checks right away.
 
 ## Search

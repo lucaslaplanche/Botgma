@@ -1,11 +1,11 @@
-# Pull requests: tests only. Every push to main (a merged pull request) publishes a new version
-# of Botgma, so installed apps are always up to date:
+# Runs on main only (pull requests run `mise run test` locally, AGENTS.md): every push to main
+# (a merged pull request) publishes a new version of Botgma, so installed apps are always up to
+# date:
 #   version: the bump (scripts/version.py bump auto: level from the CHANGELOG's Unreleased
 #   lines), kept as a patch → build (alongside the tests): the installers of every platform with
 #   that version, kept as artifacts (Actions › run › Artifacts) → publish, once the tests passed
 #   and every platform built: commit "🔖 Release vX.Y.Z" on main and tag it, then in the public
-#   Homebrew tap
-#   lucaslaplanche/homebrew-tap, a release botgma-vX.Y.Z with the installers and the signed
+#   Homebrew tap lucaslaplanche/homebrew-tap, a release botgma-vX.Y.Z with the installers and the signed
 #   update archives, and Casks/botgma.rb and botgma/latest.json on its main branch
 #   (brew install --cask lucaslaplanche/tap/botgma; the app reads latest.json for updates).
 # Only the tested commit is released: when main has moved on, the newer run releases it. A
@@ -22,17 +22,13 @@ name: Desktop app
 on:
   push:
     branches: [main]
-  pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels its run still in progress; runs on main queue up, so
-# versions are published one after the other.
+# Runs queue up (none is cancelled), so versions are published one after the other.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -49,7 +45,6 @@ jobs:
   # pushed before the tests pass and every platform has built (publish waits for both; the
   # builds run alongside the tests).
   version:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.bump.outputs.version }}
