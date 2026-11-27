@@ -26,6 +26,11 @@ the Homebrew tap and in the update manifest.
 - Smaller app and `botgma` command (about a third lighter): optimized release builds, and two
   unused or duplicated dependencies removed.
 
+- The canvas keeps the content in view: no more panning or zooming out into empty space.
+- The layout grids button (`#`, `G`) only shows on pages that have layout grids; elsewhere it
+  did nothing.
+- The logo in the window has the vector handle of the app icon again.
+
 ### Security
 
 - A mockup can no longer run scripts or load anything from the network in the app: its pages
