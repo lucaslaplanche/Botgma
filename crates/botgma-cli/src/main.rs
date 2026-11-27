@@ -161,8 +161,9 @@ fn main() {
                 .and_then(|i| args.get(i + 1))
                 .map(String::as_str)
                 .unwrap_or("tailwind");
-            match store.load(project).and_then(|p| tokens_export::export(&p, format)) {
-                Ok((_, body)) => println!("{body}"),
+            // The main file (for Tailwind v3, the config).
+            match store.load(project).and_then(|p| tokens_export::files(&p, format)) {
+                Ok(files) => println!("{}", files[0].1),
                 Err(e) => {
                     eprintln!("error: {e}");
                     std::process::exit(1);

@@ -934,7 +934,7 @@ pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
         None => page_idx(store, &p, a)?,
     };
     let scale = a.get("scale").and_then(Value::as_f64).unwrap_or(2.0) as f32;
-    let (bytes, _, ext) = render::export(store, &p, id, idx, &format, scale)?;
+    let (bytes, ext) = render::export(store, &p, id, idx, &format, scale)?;
     let path = match s(a, "path") {
         Some(path) => botgma_core::store::shellexpand(path),
         None => store

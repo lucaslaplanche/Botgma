@@ -17,11 +17,13 @@
      stays visible on every control. */
   :root {
     --ui: #fbfaf7;
-    --ink: #181611;
+    --ink: var(--fixed-ink);
     --muted: #5b574f;
-    --line: #181611;
+    --line: var(--fixed-ink);
     --subtle: #f0ede5;
-    --on-pastel: #181611;
+    /* The logo's ink, in both themes: on pastels, handles and pins. */
+    --fixed-ink: var(--fixed-ink);
+    --on-pastel: var(--fixed-ink);
     --orange: #ffb86a;
     --lavender: #e9d5ff;
     --lime: #d8f999;
@@ -31,7 +33,6 @@
     /* Thin borders (the default) are lighter too. */
     --line-soft: rgba(24, 22, 17, 0.38);
     --void: #e9e6df;
-    /* Dots of the canvas: dark on a light page, light on a dark one (set per page). */
     --dot: rgba(0, 0, 0, 0.16);
     --edge-w: 1.5px;
     --round: 14px;
@@ -68,7 +69,9 @@
   body[data-view="design-system"] { --view: var(--lavender); }
   body[data-view="icons"] { --view: var(--lime); }
   body[data-view="components"] { --view: var(--blue); }
-  body[data-view="screens"] { --view: var(--pink); }
+  /* Titles and dots on the canvas follow the page's background (data-page, set per page). */
+  body[data-page="light"] { --label: #4b5563; --label-strong: #1f2937; --accent: #6d28d9; --dot: rgba(0, 0, 0, 0.16); }
+  body[data-page="dark"] { --label: #d4d4d8; --label-strong: #f4f4f5; --accent: #c4b5fd; --dot: rgba(255, 255, 255, 0.12); }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
   body {
@@ -115,8 +118,9 @@
   .label.small, .label.hidden { display: none; }
 
   /* Blocks: one outline; their visible parts are segments split by the same ink line. */
-  .chip, .panel, .card-box, .menu, .dialog, #picker, #toast { background: var(--ui); color: var(--ink); border: var(--edge); border-radius: var(--round); }
-  .chip { display: flex; align-items: stretch; height: var(--bar-h); }
+  .chip, .panel, .menu, .dialog, #picker, #toast { background: var(--ui); color: var(--ink); border: var(--edge); border-radius: var(--round); }
+  /* A block clips its segments to its rounded ends; its menus are fixed, outside the clip. */
+  .chip { display: flex; align-items: stretch; height: var(--bar-h); overflow: hidden; }
   .chip[hidden], .chip [hidden] { display: none; }
   .chip > :not([hidden]) ~ :not([hidden]), #views > button + button { border-left: var(--edge); }
   .float { position: fixed; z-index: 5; }
@@ -132,23 +136,18 @@
     min-width: 28px;
     cursor: pointer;
   }
-  .chip button, .chip > div > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 0; white-space: nowrap; }
+  .chip button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 0; white-space: nowrap; }
   select:hover, button:hover { background: var(--subtle); }
   button:disabled { cursor: default; opacity: 0.45; background: transparent; }
   select, button, .card, #stage { outline: none; }
   select:focus-visible, button:focus-visible, .card:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
   /* Active segments take a color of the logo, with ink text in both themes. */
-  button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
+  button[aria-pressed="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
+  button[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
   #annotate-btn[aria-pressed="true"] { background: var(--handle); }
   #inspect-btn[aria-pressed="true"], #theme { background: var(--lavender); color: var(--on-pastel); }
   #grids[aria-pressed="true"] { background: var(--lime); }
-  #picker-btn[aria-expanded="true"], #settings-btn[aria-expanded="true"], #activity[aria-expanded="true"], #export-btn[aria-expanded="true"], #copy-btn[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
-  /* Corners of the segments that sit at a block's rounded ends. */
-  /* Only the segments at a block's ends are rounded (a wrapper div holds one button). */
-  .chip > :first-child, #settings:first-child > button, #grids[hidden] + #zoomOut { border-top-left-radius: var(--inner); border-bottom-left-radius: var(--inner); }
-  .chip > :last-child, #views > button:last-child, #export-btn { border-top-right-radius: var(--inner); border-bottom-right-radius: var(--inner); }
   .chev { width: 14px; height: 14px; flex: none; }
-  .with-chev { display: inline-flex; align-items: center; gap: 6px; }
   #empty {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     color: var(--label); font-size: 13px; text-align: center; padding: 16px; pointer-events: none;
@@ -165,36 +164,32 @@
   body.app #top { left: 96px; max-width: calc(100vw - 220px); }
   #nav { min-width: 0; }
   /* The logo opens the settings (and the update, when there is one). */
-  #settings { position: relative; display: flex; }
+  #settings { display: flex; }
   #settings-btn { width: calc(var(--bar-h) + 4px); padding: 0; }
   #settings-btn svg { height: calc(var(--bar-h) * 0.58); width: auto; display: block; }
   #update-item { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
-  #settings-menu { top: calc(100% + 10px); left: calc(-1 * var(--edge-w)); min-width: 280px; }
-  #settings-menu [role="menuitemcheckbox"] { align-items: center; }
-  #settings-menu [role="menuitemcheckbox"]::after {
-    content: ""; flex: none; width: 14px; height: 14px; border: var(--edge); border-radius: 4px;
-    font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
-  }
-  #settings-menu [aria-checked="true"]::after { content: "✓"; background: var(--lime); }
-  /* Update lines: a spinner while checking or downloading, then the result (no toast). */
-  #settings-menu [data-state]::after {
+  #settings-menu { min-width: 280px; }
+  /* A box at the end of a line: checkbox of a setting; state of an update line (a spinner while
+     checking or downloading, then the result: no toast). */
+  #settings-menu > button { align-items: center; }
+  #settings-menu :is([role="menuitemcheckbox"], [data-state])::after {
     content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px;
     font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
   }
+  #settings-menu [role="menuitemcheckbox"]::after { border: var(--edge); }
+  #settings-menu [aria-checked="true"]::after { content: "✓"; background: var(--lime); }
   #settings-menu [data-state=""]::after { content: none; }
   #settings-menu [data-state="busy"]::after { width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
   #settings-menu [data-state="latest"]::after { content: "✓"; border: var(--edge); background: var(--lime); }
-  #settings-menu [data-state="available"]::after { width: 12px; height: 12px; border: 1.5px solid #181611; border-radius: 50%; background: var(--handle); }
+  /* A handle node: an update is waiting. */
+  #update-dot, #settings-menu [data-state="available"]::after { width: 12px; height: 12px; border: 1.5px solid var(--fixed-ink); border-radius: 50%; background: var(--handle); }
   #settings-menu [data-state="error"]::after { content: "!"; background: var(--bad); color: #fff; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { #settings-menu [data-state="busy"]::after { animation: none; border-top-color: currentColor; opacity: 0.5; } }
   /* "Hide the buttons": the mockup alone, with only the logo to bring them back. */
   body.bare #nav > :not(#settings), body.bare #actions, body.bare #corner, body.bare #activity-wrap, body.bare #media-nav { display: none; }
-  body.bare #settings { border-left: 0; }
-  body.bare #settings-btn { border-radius: var(--inner); }
-  /* An update waits: a handle node on the logo's corner (the logo's menu installs it). */
-  #update-dot { position: absolute; left: calc(var(--bar-h) - 6px); top: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--handle); border: 1.5px solid #181611; pointer-events: none; }
-  #update-dot[hidden] { display: none; }
+  /* On the logo's corner (the logo's menu installs the update). */
+  #update-dot { position: absolute; left: calc(var(--bar-h) - 6px); top: -5px; pointer-events: none; }
   #picker-btn { font-weight: 700; max-width: 26vw; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #views { display: flex; align-items: stretch; }
@@ -230,31 +225,30 @@
      vector handle; its name and size above. In annotate mode, the layer under the pointer gets
      a dashed frame. A light halo keeps them visible on dark mockups. */
   #selection, #hover { position: absolute; display: none; pointer-events: none; }
-  #selection { border: 1px solid #181611; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
+  #selection { border: 1px solid var(--fixed-ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
   #selection.on { display: block; }
-  #selection .h { position: absolute; width: 8px; height: 8px; background: #fff; border: 1.5px solid #181611; }
+  #selection .h { position: absolute; width: 8px; height: 8px; background: #fff; border: 1.5px solid var(--fixed-ink); }
   #selection .tl { left: -5px; top: -5px; }
   #selection .tr { right: -5px; top: -5px; }
   #selection .bl { left: -5px; bottom: -5px; }
   #selection .br { right: -5px; bottom: -5px; }
-  #hover { border: 1.5px dashed #181611; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
+  #hover { border: 1.5px dashed var(--fixed-ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
   body.annotating #hover.on { display: block; }
   #selection .tag, #hover .tag {
     position: absolute; bottom: calc(100% + 6px); left: -2px; padding: 1px 6px; border-radius: 4px;
-    background: #181611; color: var(--handle); font-size: 10px; font-weight: 700; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
+    background: var(--fixed-ink); color: var(--handle); font-size: 10px; font-weight: 700; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
   }
-  #hover .tag { background: var(--handle); color: #181611; border: 1.5px solid #181611; }
+  #hover .tag { background: var(--handle); color: var(--fixed-ink); border: 1.5px solid var(--fixed-ink); }
 
   .menu { position: absolute; display: none; flex-direction: column; min-width: 200px; padding: 0; overflow: hidden; z-index: 12; }
   .menu.open { display: flex; }
   .menu > button { text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; gap: 12px; }
-  .menu > :not([hidden]) ~ :not([hidden]), .menu [role="group"] > :not([hidden]) ~ :not([hidden]) { border-top: var(--edge); }
+  .menu[role="menu"] > :not([hidden]) ~ :not([hidden]), .menu [role="group"] > :not([hidden]) ~ :not([hidden]) { border-top: var(--edge); }
   .menu small { color: var(--muted); }
   .menu .menu-title { padding: 8px 12px 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
-  #ctx { position: fixed; }
-  #export, #copy { position: relative; }
-  #export-menu, #copy-menu { top: calc(100% + 10px); right: calc(-1 * var(--edge-w)); min-width: 240px; }
-  #copy[hidden] { display: none; }
+  /* Fixed: a block clips what overflows it; openMenu places them under their block. */
+  #ctx, #settings-menu, #export-menu, #copy-menu { position: fixed; }
+  #export-menu, #copy-menu { min-width: 240px; }
 
   #drop {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20;
@@ -272,18 +266,17 @@
 
   /* Agent activity: a block at the bottom left [status | text]; its panel lists what agents did. */
   #activity-wrap { bottom: 12px; left: 12px; }
-  #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: center; }
-  #activity > * { border-left: 0; }
-  #activity .status { align-self: stretch; width: calc(var(--bar-h) - 4px); display: flex; align-items: center; justify-content: center; background: var(--subtle); border-right: var(--edge); border-radius: var(--inner) 0 0 var(--inner); }
-  #activity .dot { width: 9px; height: 9px; border-radius: 50%; background: #9ca3af; border: 1.5px solid #181611; flex: none; }
+  #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: stretch; }
+  #activity > span { display: flex; align-items: center; gap: 8px; }
+  #activity .status { width: calc(var(--bar-h) - 4px); justify-content: center; background: var(--subtle); }
+  #activity .dot { width: 9px; height: 9px; border-radius: 50%; background: #9ca3af; border: 1.5px solid var(--fixed-ink); flex: none; }
   #activity.working .status { background: var(--lime); }
   #activity.working .dot { background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
   @media (prefers-reduced-motion: reduce) { #activity.working .dot { animation: none; } }
-  #activity-text { padding: 0 12px; color: var(--muted); white-space: nowrap; }
-  #activity.working #activity-text { color: var(--ink); }
-  #activity-count { margin-right: 10px; }
-  .count { border-radius: 4px; padding: 0 5px; font-size: 10px; line-height: 15px; font-weight: 700; background: #181611; color: var(--handle); }
+  #activity .info { padding: 0 12px; color: var(--muted); white-space: nowrap; }
+  #activity.working .info { color: var(--ink); }
+  .count { border-radius: 4px; padding: 0 5px; font-size: 10px; line-height: 15px; font-weight: 700; background: var(--fixed-ink); color: var(--handle); }
   #activity-panel { bottom: calc(100% + 10px); left: 0; width: min(420px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; }
   .log-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
   .log-row + .log-row { border-top: var(--edge); }
@@ -295,12 +288,11 @@
   #pins { position: absolute; inset: 0; pointer-events: none; }
   .pin {
     position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%;
-    background: var(--handle); color: #181611; font-size: 10px; font-weight: 700; border: 2px solid #181611;
+    background: var(--handle); color: var(--fixed-ink); font-size: 10px; font-weight: 700; border: 2px solid var(--fixed-ink);
     pointer-events: auto; padding: 0; min-width: 0; min-height: 0;
   }
   .pin:hover, .pin:focus-visible { background: #fde047; }
   #pin-pop { position: fixed; width: 260px; z-index: 13; padding: 12px; gap: 8px; }
-  #pin-pop > * { border-top: 0; }
   #pin-pop p { margin: 0; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
   #pin-pop small { color: var(--muted); }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
@@ -328,11 +320,10 @@
   #inspector dl { margin: 0; padding: 10px 14px; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 11px; }
   #inspector dt { color: var(--muted); }
   #inspector dd { margin: 0; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-  #inspector-copy { margin: 0; text-align: left; border-radius: 0 0 var(--inner) var(--inner); }
+  #inspector-copy { margin: 0; text-align: left; }
 
   /* Media of the Screens view (and groups of Components): a block at the bottom center. */
   #media-nav { bottom: 12px; left: 50%; transform: translateX(-50%); }
-  #media-nav[hidden] { display: none; }
   #media-nav button { color: var(--muted); padding: 6px calc(var(--pad) + 2px); }
   #media-nav button[aria-pressed="true"] { color: var(--on-pastel); }
 
@@ -357,11 +348,9 @@
   /* First run. */
   #welcome { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
   #welcome.on { display: flex; }
-  #welcome .card-box { pointer-events: auto; width: min(520px, calc(100vw - 24px)); padding: 0; display: flex; flex-direction: column; align-items: stretch; }
-  #welcome .card-box > * + * { border-top: var(--edge); }
-  #welcome header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 8px 8px 18px; background: var(--lavender); color: var(--on-pastel); border-radius: var(--inner) var(--inner) 0 0; }
-  #welcome header button { padding: 2px 8px; min-height: 0; border-radius: 6px; }
-  #welcome h2 { font-size: 14px; margin: 0; }
+  #welcome .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); }
+  #welcome header { padding: 8px 8px 8px 18px; background: var(--lavender); }
+  #welcome h2 { font-size: 14px; }
   #welcome-agent { display: block; margin-top: 6px; color: var(--muted); }
   /* The steps are segments of the block, numbered on the logo's colors. */
   #welcome ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
@@ -424,7 +413,7 @@
       </g>
     </svg>
     </button>
-    <div id="settings-menu" class="menu" role="menu" aria-label="Settings">
+    <div id="settings-menu" class="menu" role="menu" aria-label="Settings" data-align="start">
       <button role="menuitem" id="update-item" hidden></button>
       <button role="menuitem" id="check-update">Check for updates</button>
       <span class="sr" id="update-status" role="status" aria-live="polite"></span>
@@ -433,7 +422,7 @@
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
     </div>
   </div>
-  <button id="picker-btn" class="with-chev" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+  <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
   <div id="views" role="group" aria-label="View" hidden></div>
   </nav>
   <span id="update-dot" hidden></span>
@@ -442,7 +431,7 @@
   <button id="annotate-btn" hidden aria-pressed="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it; every annotation is listed">Annotate<span id="notes-count" class="count" hidden></span></button>
   <button id="inspect-btn" hidden aria-pressed="false" title="Inspect the selection (I)">Inspect</button>
   <div id="copy" hidden>
-    <button id="copy-btn" class="with-chev" aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="copy-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="copy-menu" class="menu" role="menu" aria-label="Copy the selection">
       <button role="menuitem" data-copy-format="png">PNG <small>image</small></button>
       <button role="menuitem" data-copy-format="pdf">PDF <small>document</small></button>
@@ -450,7 +439,7 @@
     </div>
   </div>
   <div id="export">
-    <button id="export-btn" class="with-chev" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="export-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="export-menu" class="menu" role="menu" aria-label="Export">
       <div id="export-selection" role="group" aria-labelledby="export-selection-title" hidden>
         <div class="menu-title" id="export-selection-title">Selection</div>
@@ -482,7 +471,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="activity-wrap" class="float">
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
-    <span class="status" aria-hidden="true"><span class="dot"></span></span><span id="activity-text">No agent working</span><span id="activity-count" class="count" hidden></span>
+    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="info"><span id="activity-text">No agent working</span><span id="activity-count" class="count" hidden></span></span>
   </button>
   <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
 </div>
@@ -513,7 +502,7 @@
   <button id="inspector-copy" class="outline">Copy JSON</button>
 </aside>
 <div id="welcome">
-  <div class="card-box" role="region" aria-labelledby="welcome-title">
+  <div class="panel" role="region" aria-labelledby="welcome-title">
     <header><h2 id="welcome-title">Welcome to Botgma</h2><button id="welcome-close" aria-label="Close the welcome">×</button></header>
     <ol>
       <li><div>Your mockups are saved in this folder, one folder per mockup:<code id="welcome-folder-path"></code><button id="welcome-folder" class="outline">Change the folder…</button></div></li>
@@ -886,10 +875,8 @@
     document.body.style.background = data.background;
     stage.style.setProperty("--canvas", data.background);
     const dark = isDark(data.background);
-    document.documentElement.style.setProperty("--label", dark ? "#d4d4d8" : "#4b5563");
-    document.documentElement.style.setProperty("--label-strong", dark ? "#f4f4f5" : "#1f2937");
-    document.documentElement.style.setProperty("--dot", dark ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.16)");
-    document.documentElement.style.setProperty("--accent", dark ? "#c4b5fd" : "#6d28d9");
+    // Titles and dots of the canvas follow the page (CSS: body[data-page]).
+    document.body.dataset.page = dark ? "dark" : "light";
     layer.innerHTML = data.svg;
     svgEl = layer.querySelector("svg");
     labelsEl.innerHTML = "";
@@ -1096,12 +1083,14 @@
     openNote(selected ? { node: selected.id, name: selected.name, x: selected.box[0] + selected.box[2], y: selected.box[1] } : ctxPoint);
   };
 
+  // The files an export wrote (null when the user cancelled the folder dialog).
+  const exported = (paths) => paths && toast(`Exported to ${paths.join(", ")}`, 5000);
   // Export / copy the selected layer as PNG, PDF or SVG.
   async function exportSelection(format) {
     if (!selected) return;
     try {
       const paths = await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
-      if (paths) toast(`Exported to ${paths.join(", ")}`, 5000);
+      exported(paths);
     } catch (err) {
       toast(`Export failed: ${err.message || err}`, 6000);
     }
@@ -1150,7 +1139,7 @@
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
-      case "Escape": if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); openExport(false); openMenu("copy", false); openMenu("settings", false); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
+      case "Escape": if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
       case "g": case "G": if (!$("grids").hidden) toggleGrids(); break;
       case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
@@ -1233,7 +1222,7 @@
     const el = $("picker");
     const nav = $("nav").getBoundingClientRect();
     // Never wider or taller than the window, 12px from its edges.
-    const width = Math.min(Math.max(nav.width, 560), window.innerWidth - 24);
+    const width = clamp(nav.width, 560, window.innerWidth - 24);
     const left = Math.max(12, Math.min(nav.left, window.innerWidth - 12 - width));
     const top = nav.bottom + 8;
     el.style.left = left + "px";
@@ -1304,17 +1293,30 @@
   };
 
   // --- Export and Copy menus ----------------------------------------------------------------
+  // The menus of the bars (each in an element with the menu's name: #export holds #export-btn
+  // and #export-menu).
+  const MENUS = ["export", "copy", "settings"];
+  // Under its block, aligned on the block's start or end edge (data-align, end by default).
+  function placeMenu(name) {
+    const m = $(`${name}-menu`), block = $(`${name}-btn`).closest(".chip").getBoundingClientRect();
+    m.style.top = block.bottom + 10 + "px";
+    const start = m.dataset.align === "start";
+    m.style.left = start ? block.left + "px" : "";
+    m.style.right = start ? "" : window.innerWidth - block.right + "px";
+  }
   function openMenu(name, open) {
     const m = $(`${name}-menu`), btn = $(`${name}-btn`);
     const on = typeof open === "boolean" ? open : !m.classList.contains("open");
     if (on === m.classList.contains("open")) return;
+    if (on) placeMenu(name);
     m.classList.toggle("open", on);
     btn.setAttribute("aria-expanded", String(on));
     if (on) [...m.querySelectorAll("button")].find((b) => b.offsetParent).focus();
     else if (m.contains(document.activeElement)) btn.focus();
   }
+  const closeMenus = () => MENUS.forEach((name) => openMenu(name, false));
   const openExport = (open) => openMenu("export", open);
-  for (const name of ["export", "copy", "settings"]) {
+  for (const name of MENUS) {
     $(`${name}-btn`).onclick = () => openMenu(name);
     // Tab out of the menu closes it. A click does not focus a button in WebKit (no related
     // target): clicks outside are handled on pointerdown below, clicks inside keep it open.
@@ -1325,7 +1327,7 @@
       if (!current.project) return;
       openExport(false);
       app.core.invoke("save_tokens", { project: current.project, format: b.dataset.format })
-        .then((paths) => paths && toast(`Exported to ${paths.join(", ")}`, 5000))
+        .then(exported)
         .catch((err) => toast(`Export failed: ${err}`, 8000));
     };
   }
@@ -1346,28 +1348,29 @@
   }
   document.addEventListener("pointerdown", (e) => {
     if (!e.target.closest("#picker") && !e.target.closest("#picker-btn")) openPicker(false);
-    if (!e.target.closest("#export")) openExport(false);
-    if (!e.target.closest("#copy")) openMenu("copy", false);
-    if (!e.target.closest("#settings")) openMenu("settings", false);
+    for (const name of MENUS) if (!e.target.closest(`#${name}`)) openMenu(name, false);
     if (!e.target.closest("#ctx")) openCtx(false);
   });
 
   // --- settings (the logo's menu): compact buttons, thin borders (default), no buttons ------
   // Kept per viewer; a setting never changed keeps its default (aria-checked in the markup).
-  const SETTING_DEFAULTS = Object.fromEntries([...$("settings-menu").querySelectorAll("[data-setting]")].map((b) => [b.dataset.setting, b.getAttribute("aria-checked") === "true"]));
+  const SETTINGS = [...$("settings-menu").querySelectorAll("[data-setting]")];
+  const SETTING_DEFAULTS = Object.fromEntries(SETTINGS.map((b) => [b.dataset.setting, b.getAttribute("aria-checked") === "true"]));
   function applySettings() {
-    for (const b of $("settings-menu").querySelectorAll("[data-setting]")) {
+    for (const b of SETTINGS) {
       const saved = store.get(`ui:${b.dataset.setting}`);
       const on = typeof saved === "boolean" ? saved : SETTING_DEFAULTS[b.dataset.setting];
       document.body.classList.toggle(b.dataset.setting, on);
       b.setAttribute("aria-checked", String(on));
     }
   }
-  for (const b of $("settings-menu").querySelectorAll("[data-setting]")) {
-    // The menu stays open: several settings can be changed in a row.
+  for (const b of SETTINGS) {
+    // The menu stays open (placed again: the bars may change size); several settings can be
+    // changed in a row.
     b.onclick = () => {
       store.set(`ui:${b.dataset.setting}`, b.getAttribute("aria-checked") !== "true");
       applySettings();
+      placeMenu("settings");
     };
   }
   applySettings();
@@ -1507,6 +1510,7 @@
   // inside a card or a text; ⌥ click takes the layer holding it — or that spot when there is no
   // layer. Esc or × leaves it.
   let annotating = false;
+  let hovered = null; // the outlined layer and camera, to skip unchanged pointer moves
   // The all-screens view is a composite: notes are pinned on the real device pages.
   const canAnnotate = () => annotating && current.page !== ALL_SCREENS;
   function setAnnotating(on) {
@@ -1519,7 +1523,7 @@
   }
   function syncAnnotating() {
     document.body.classList.toggle("annotating", canAnnotate());
-    if (!canAnnotate()) $("hover").classList.remove("on");
+    if (!canAnnotate()) { $("hover").classList.remove("on"); hovered = null; }
   }
   // The deepest layer under the pointer, or the layer holding it with `parent`.
   function annotatedAt(x, y, parent) {
@@ -1536,9 +1540,14 @@
       openNote([cam.x + x / cam.z, cam.y + y / cam.z]);
     }
   }
+  // The outline is redrawn only when the layer under the pointer (or the camera) changes: no
+  // layout work on every pointer move.
   stage.addEventListener("pointermove", (e) => {
     if (!canAnnotate() || pointers.size) return;
     const el = annotatedAt(e.clientX, e.clientY, e.altKey), hover = $("hover");
+    const key = el && `${el.getAttribute("data-id")} ${cam.x} ${cam.y} ${cam.z}`;
+    if (key === hovered) return;
+    hovered = key;
     hover.classList.toggle("on", !!el);
     if (!el) return;
     const [x, y, w, h] = boxOf(el);
@@ -1761,7 +1770,7 @@
     drop: importDropped,
     dropImages: addDroppedImages,
   });
-  window.addEventListener("resize", () => { apply(); commit(); if ($("picker").classList.contains("open")) placePicker(); });
+  window.addEventListener("resize", () => { apply(); commit(); closeMenus(); if ($("picker").classList.contains("open")) placePicker(); });
 
   // --- agent activity ----------------------------------------------------------------------
   // The open view refreshes in place and never jumps to what an agent edits. The button at

@@ -387,7 +387,7 @@ pub fn export_file(
         Some(_) => 0,
         None => p.page_index(page)?,
     };
-    let (bytes, _, ext) = render::export(store, &p, id, idx, format, 2.0)?;
+    let (bytes, ext) = render::export(store, &p, id, idx, format, 2.0)?;
     let base = match id {
         Some(id) => node_name(&p, id).unwrap_or_else(|| id.to_string()),
         None => p.pages[idx].name.clone(),
@@ -522,7 +522,7 @@ fn serve_file(dir: &Path, file: &str) -> Response {
     };
     match std::fs::read(dir.join(name)) {
         Ok(bytes) => {
-            Response::new(200, mime(name), bytes).header("cache-control", "max-age=31536000")
+            Response::new(200, render::mime(name), bytes).header("cache-control", "max-age=31536000")
         }
         Err(_) => Response::empty(404),
     }
@@ -530,21 +530,6 @@ fn serve_file(dir: &Path, file: &str) -> Response {
 
 fn safe_name(f: &str) -> Option<&str> {
     (!f.contains('/') && !f.contains("..") && !f.starts_with('.')).then_some(f)
-}
-
-/// MIME type of a file, from its extension.
-pub(crate) fn mime(f: &str) -> &'static str {
-    match f.rsplit('.').next().unwrap_or("") {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "ttf" => "font/ttf",
-        "otf" => "font/otf",
-        "woff2" => "font/woff2",
-        _ => "application/octet-stream",
-    }
 }
 
 /// Reload the font database when fonts were installed by another process.

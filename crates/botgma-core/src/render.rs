@@ -327,16 +327,32 @@ pub fn png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
 
 /// An export of a node (or of a whole page): file content, MIME type and extension.
 /// `format`: png | svg | pdf. PNG is rendered at `scale` (2 = retina); SVG and PDF are vectors.
-pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize, format: &str, scale: f32) -> Result<(Vec<u8>, &'static str, &'static str), String> {
+/// Bytes and file extension of a node (or page) export: png | svg | pdf.
+pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize, format: &str, scale: f32) -> Result<(Vec<u8>, &'static str), String> {
     let r = match node_id {
         Some(id) => node(store, p, id, Mode::Raster, None)?,
         None => page(store, p, page_idx, Mode::Raster, 0.0, p.pages[page_idx].background.is_some()),
     };
     Ok(match format {
-        "svg" => (standalone_svg(&r.svg).into_bytes(), "image/svg+xml", "svg"),
-        "pdf" => (pdf(&r.svg)?, "application/pdf", "pdf"),
-        _ => (png(&r.svg, scale)?, "image/png", "png"),
+        "svg" => (standalone_svg(&r.svg).into_bytes(), "svg"),
+        "pdf" => (pdf(&r.svg)?, "pdf"),
+        _ => (png(&r.svg, scale)?, "png"),
     })
+}
+
+/// MIME type of a file, from its extension.
+pub(crate) fn mime(f: &str) -> &'static str {
+    match f.rsplit('.').next().unwrap_or("") {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "woff2" => "font/woff2",
+        _ => "application/octet-stream",
+    }
 }
 
 /// SVG file that stands on its own: images are embedded as data URIs.
@@ -351,7 +367,7 @@ pub fn standalone_svg(svg: &str) -> String {
         let path = &after[..end];
         match std::fs::read(path) {
             Ok(bytes) => {
-                let mime = crate::viewer::mime(path);
+                let mime = mime(path);
                 out.push_str(&format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)));
             }
             Err(_) => out.push_str(path),

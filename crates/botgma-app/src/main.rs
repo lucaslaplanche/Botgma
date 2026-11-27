@@ -200,7 +200,7 @@ async fn export_to_folder(
             .file()
             .set_title(format!("Export “{name}” to…"))
             .set_can_create_directories(true);
-        if let Some(dir) = last {
+        if let Some(dir) = &last {
             dialog = dialog.set_directory(dir);
         }
         if let Some(window) = app.get_webview_window("main") {
@@ -214,7 +214,9 @@ async fn export_to_folder(
             .map(|(name, bytes)| write_new(&dir, name, bytes).map_err(|e| format!("Export failed: {e}")))
             .collect::<Result<Vec<_>, _>>()?;
         // Remembered for the next export; a folder name that is not UTF-8 is simply not kept.
-        if let Some(dir) = dir.to_str() {
+        if last.as_ref() != Some(&dir)
+            && let Some(dir) = dir.to_str()
+        {
             store.set_state("export_dir", json!(dir));
         }
         Ok(Some(paths))

@@ -12,7 +12,6 @@ runs `bump auto` on every merge to main.
 import datetime
 import pathlib
 import re
-import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -53,6 +52,15 @@ def workspace_members():
     return [ROOT / m for m in re.findall(r'"([^"]+)"', members.group(1))] if members else []
 
 
+def crate_name(member):
+    return re.search(r'^name = "([^"]+)"', (member / "Cargo.toml").read_text(), re.M).group(1)
+
+
+def lock_entry(name):
+    """`name = "<crate>"\nversion = "<version>"` of a workspace crate in Cargo.lock."""
+    return re.compile(rf'^(name = "{re.escape(name)}"\nversion = ")([^"]+)(")', re.M)
+
+
 def check():
     version = read_version()
     parse(version)
@@ -61,10 +69,10 @@ def check():
         manifest = (member / "Cargo.toml").read_text()
         if not re.search(r"^version\.workspace = true$", manifest, re.M):
             errors.append(f"{member.name}/Cargo.toml must use `version.workspace = true`")
-        name = re.search(r'^name = "([^"]+)"', manifest, re.M).group(1)
-        lock = re.search(rf'^name = "{re.escape(name)}"\nversion = "([^"]+)"', (ROOT / "Cargo.lock").read_text(), re.M)
-        if not lock or lock.group(1) != version:
-            errors.append(f"Cargo.lock has {name} {lock.group(1) if lock else '(missing)'}, not {version}: run `cargo update --workspace`")
+        name = crate_name(member)
+        lock = lock_entry(name).search((ROOT / "Cargo.lock").read_text())
+        if not lock or lock.group(2) != version:
+            errors.append(f"Cargo.lock has {name} {lock.group(2) if lock else '(missing)'}, not {version}: run `cargo update --workspace`")
     tauri = (ROOT / "crates/botgma-app/tauri.conf.json").read_text()
     if re.search(r'^\s*"version"\s*:', tauri, re.M):
         errors.append('tauri.conf.json must not set "version": Tauri reads it from Cargo.toml')
@@ -128,8 +136,12 @@ def bump(level):
     )
     CHANGELOG.write_text(changelog)
     CARGO.write_text(WORKSPACE_VERSION.sub(lambda m: m.group(1) + new + m.group(3), CARGO.read_text(), count=1))
-    # The lock file records the workspace crates' versions; refresh only those.
-    subprocess.run(["cargo", "update", "--workspace", "--quiet"], cwd=ROOT, check=True)
+    # The lock file records the workspace crates' versions: rewrite only those (no cargo, no
+    # registry access, nothing else in the lock changes).
+    lock = (ROOT / "Cargo.lock").read_text()
+    for member in workspace_members():
+        lock = lock_entry(crate_name(member)).sub(lambda m: m.group(1) + new + m.group(3), lock, count=1)
+    (ROOT / "Cargo.lock").write_text(lock)
     check()
     print(f"{current} → {new}")
 

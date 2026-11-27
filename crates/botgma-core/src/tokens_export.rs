@@ -370,28 +370,17 @@ fn header(p: &Project, what: &str) -> String {
     )
 }
 
-/// File name and content of a tokens export: `tailwind` (v4, also `tailwind-v4`, `tw`),
-/// `tailwind-v3` (`tw3`), `css` or `json` (W3C design tokens, also `dtcg`).
-pub fn export(p: &Project, format: &str) -> Result<(&'static str, String), String> {
+/// File names and contents of a tokens export, main file first: `tailwind` (v4, also
+/// `tailwind-v4`, `tw`), `tailwind-v3` (`tw3`: the config, plus the CSS variables it points
+/// to), `css` or `json` (W3C design tokens, also `dtcg`).
+pub fn files(p: &Project, format: &str) -> Result<Vec<(&'static str, String)>, String> {
     Ok(match format {
-        "tailwind" | "tailwind-v4" | "tw" => ("theme.css", tailwind_v4(p)),
-        "tailwind-v3" | "tw3" => ("tailwind.config.js", tailwind_v3(p)),
-        "css" => ("tokens.css", css(p)),
-        "json" | "dtcg" => ("tokens.json", dtcg_json(p)),
+        "tailwind" | "tailwind-v4" | "tw" => vec![("theme.css", tailwind_v4(p))],
+        "tailwind-v3" | "tw3" => vec![("tailwind.config.js", tailwind_v3(p)), ("tokens.css", css(p))],
+        "css" => vec![("tokens.css", css(p))],
+        "json" | "dtcg" => vec![("tokens.json", dtcg_json(p))],
         other => return Err(format!("unknown format '{other}' (tailwind, tailwind-v3, css, json)")),
     })
-}
-
-/// Files of a tokens export: the file of [`export`], plus, for Tailwind v3, the CSS variables its
-/// config points to.
-pub fn files(p: &Project, format: &str) -> Result<Vec<(&'static str, String)>, String> {
-    let file = export(p, format)?;
-    let v3 = file.0 == "tailwind.config.js";
-    let mut out = vec![file];
-    if v3 {
-        out.push(("tokens.css", css(p)));
-    }
-    Ok(out)
 }
 
 pub fn tailwind_v4(p: &Project) -> String {
@@ -756,12 +745,12 @@ mod tests {
     fn export_by_format() {
         let p = project();
         for (format, file) in [("tailwind", "theme.css"), ("tailwind-v3", "tailwind.config.js"), ("css", "tokens.css"), ("json", "tokens.json")] {
-            assert_eq!(export(&p, format).unwrap().0, file);
+            assert_eq!(files(&p, format).unwrap()[0].0, file);
         }
-        assert_eq!(export(&p, "css").unwrap().1, css(&p));
+        assert_eq!(files(&p, "css").unwrap()[0].1, css(&p));
         let v3: Vec<&str> = files(&p, "tailwind-v3").unwrap().into_iter().map(|f| f.0).collect();
         assert_eq!(v3, ["tailwind.config.js", "tokens.css"]);
         assert_eq!(files(&p, "json").unwrap().len(), 1);
-        assert!(export(&p, "scss").unwrap_err().contains("unknown format 'scss'"));
+        assert!(files(&p, "scss").unwrap_err().contains("unknown format 'scss'"));
     }
 }
