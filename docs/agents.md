@@ -23,7 +23,7 @@ Then ask the agent to install the Botgma skills (`skills` action=install copies 
 The server instructions are short (workflow and rules,
 [`instructions.md`](../crates/botgma-cli/src/instructions.md)); the prop syntax comes from the
 `reference` tool by topic (node, layout, variables, text, style, media, components, brief,
-export, figma, or all): [`reference.md`](../crates/botgma-cli/src/reference.md).
+code, export, figma, or all): [`reference.md`](../crates/botgma-cli/src/reference.md).
 
 ## Code mode
 
@@ -45,7 +45,7 @@ Claude Code: `claude mcp add --scope user botgma -- botgma mcp --code-mode`.
 
 Prefer it when the agent's context is tight or a task chains many calls (build a screen, read
 its tree and render it in one round trip): tools and instructions take about 2.5 kB instead of
-30 kB. Plain `botgma mcp` stays the default: each call shows on its own, and agents that write
+13 kB. Plain `botgma mcp` stays the default: each call shows on its own, and agents that write
 little code do better with it.
 
 The code runs in QuickJS without its std/os modules: no file system, network, environment or
@@ -67,7 +67,7 @@ writes its file).
 | Inspect a layer | `get_tree` (ids, computed sizes, props) |
 | Search | `projects` action=list, `pages`, `get_tree` |
 | Select a layer | `selection` reads what the user selected |
-| Annotations | `annotations` list / resolve / add |
+| Annotations | `annotations` list / resolve / add / update |
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens) |
 | Moodboard (drop images) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references) |

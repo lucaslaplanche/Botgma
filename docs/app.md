@@ -62,11 +62,10 @@ An annotation is a note pinned on the maquette for the agent ("more spacing here
   too.
 - Numbered pins show the notes. Click a pin to read, **Edit** or **Delete** it. A deleted note
   can be brought back with **Undo** for 10 seconds (it waits while the pointer is on it).
-- **Screens › All** adds no note: annotate mode says to open Mobile, Tablet or Desktop.
 - The agent lists them with the MCP tool `annotations` and removes each one once it has made
   the change, so the pins disappear as the work gets done.
 - Notes live in `<maquette>/annotations.json`. **Screens › All** (a composite view) lists them
-  but adds none: add them on the device page.
+  but adds none: annotate mode says to open Mobile, Tablet or Desktop.
 
 ## Agent activity
 
@@ -94,8 +93,8 @@ A click on the logo opens its menu, kept on this Mac:
 
 - The update line, checked at launch then every hour: **Check for updates** with ✓✓ (up to
   date) or ! (the check failed: the reason on hover), a spinner while checking or downloading,
-  or **Install Botgma X.Y.Z and restart** (yellow) when a new version is ready. A click checks
-  again, or installs.
+  or **Install Botgma X.Y.Z and restart** (yellow) when a new version is ready (on Linux:
+  **Download Botgma X.Y.Z**, which opens the release page). A click checks again, or installs.
 - **Compact buttons**: smaller bars and buttons.
 - **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to
@@ -103,11 +102,10 @@ A click on the logo opens its menu, kept on this Mac:
 
 ## Updates
 
-Every change merged into Botgma publishes a new version. The app looks for one at launch and
-every hour: when there is one, a dot shows at the top right of the logo (and a badge on the app
-icon in the Dock), and the logo's menu shows **Install Botgma X.Y.Z and restart**.
-**Botgma › Check for Updates…** checks right away. On Linux the menu opens the release page,
-where the new `.deb` is.
+Every change merged into Botgma publishes a new version. When one is out, a dot shows on the
+logo (and a badge on the app icon in the Dock), and the logo's menu installs it (see
+[Settings](#settings)); **Botgma › Check for Updates…** checks right away. How updates work:
+[Install, update, release](install.md#in-app-updates).
 
 ## Search
 

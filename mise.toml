@@ -11,6 +11,10 @@ _.path = ["{{env.HOME}}/.cargo/bin"]
 description = "Rust tests, viewer page check and versioning rules (all in cargo test)"
 run = "cargo test --workspace --locked"
 
+[tasks.lint]
+description = "Clippy on the workspace (add no warning in the files you touch)"
+run = "cargo clippy --workspace --all-targets"
+
 [tasks.version]
 description = "Version: show | bump <major|minor|patch|auto|X.Y.Z> | check | notes [X.Y.Z] (docs/versioning.md)"
 run = "cargo xtask version"

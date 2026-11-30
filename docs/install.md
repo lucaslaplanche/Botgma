@@ -40,10 +40,9 @@ Homebrew does both for you.
 
 ### From a clone
 
-```sh
-mise run app -- --out /Applications   # Botgma.app, signed ad hoc
-mise run install -- --copy            # botgma CLI, MCP server in Claude Code, skills
-```
+`mise run app -- --out /Applications` builds `Botgma.app` (signed ad hoc) and
+`mise run install -- --copy` installs the `botgma` CLI, the MCP server in Claude Code and the
+skills: [Development › Run and test](development.md#run-and-test).
 
 ### Linux
 
@@ -61,10 +60,10 @@ its `.deb` the same way.
 ## In-app updates
 
 Every merge into `main` publishes a new version ([Release a version](#release-a-version)). The
-app checks for one a few seconds after launch, then every hour, and from **Botgma › Check for
-Updates…**. When one is ready, a dot shows on the logo at the top left (and a badge on the app
-icon); the logo's menu then offers to install it: on a Mac the app downloads it, checks its
-signature, replaces itself and restarts; on Linux it opens the release page.
+app checks for one at launch, then every hour, and from **Botgma › Check for Updates…**. When
+one is ready, a dot shows on the logo's top-right corner (and a badge on the app icon); the
+logo's menu then offers to install it: on a Mac the app downloads it, checks its signature,
+replaces itself and restarts; on Linux it opens the release page.
 
 How it works (`crates/botgma-app/src/updater.rs`):
 
@@ -74,20 +73,17 @@ How it works (`crates/botgma-app/src/updater.rs`):
 - Each release ships a signed update archive for macOS (`Botgma_darwin-aarch64.app.tar.gz` +
   `.sig`, minisign); `latest.json` lists it (made by `cargo xtask manifest`).
 - The app only installs archives signed with the private key whose public half is in
-  `updater.rs`. Versions before 0.4 (on Tauri) read the same file, check the same key and
-  install the same archive: they update to the PrismSDK app by themselves. It needs macOS 14:
-  on an older macOS the updated app does not start; reinstall 0.3.0 from its `.dmg`
-  ([releases](https://github.com/lucaslaplanche/homebrew-tap/releases)) and stay on it.
+  `updater.rs`. Apps of 0.3.x read the same file, check the same key and install the same
+  archive. The app needs macOS 14: on an older macOS, stay on 0.3.0 (its `.dmg` is in the
+  [releases](https://github.com/lucaslaplanche/homebrew-tap/releases)).
 
 ## Release a version
 
-Nothing to do: merging a pull request into `main` publishes a version. The workflow
-(`.github/workflows/desktop-app.yml`) tests `main`, bumps the version from the CHANGELOG's
-Unreleased lines ([Versioning](versioning.md)), builds every platform, then commits
-`🔖 Release vX.Y.Z` on `main`, tags it, and in the tap: creates the release `botgma-vX.Y.Z` with
-the installers, the update archives and the CHANGELOG section as notes, and pushes
-`Casks/botgma.rb` (made by `cargo xtask cask`) and `botgma/latest.json`. Installed apps
-show the update; `brew upgrade --cask botgma` gets it too.
+Nothing to do: merging a pull request into `main` publishes a version (the steps:
+[Versioning › Release a version](versioning.md#release-a-version)). In the tap, the workflow
+creates the release `botgma-vX.Y.Z` with the installers, the update archive and the CHANGELOG
+section as notes, and pushes `Casks/botgma.rb` (made by `cargo xtask cask`) and
+`botgma/latest.json`. Installed apps show the update; `brew upgrade --cask botgma` gets it too.
 
 Secrets of this repository (once):
 
