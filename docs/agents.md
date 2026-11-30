@@ -58,7 +58,7 @@ writes its file).
 | In the app | MCP tool |
 | --- | --- |
 | Pick a maquette, change view | `projects` action=open, `show` (a suggestion: the user's view never jumps) |
-| Screens › All | `show` page=`all` |
+| Brief view | `show` page=`brief` |
 | Theme switch (light / dark) | `show`, `render`, `export` with `mode` |
 | Change the mockups folder | `workspace` action=set |
 | Import a `.fig` file | `import_figma` file=… (or a file in `<mockups folder>/inbox`) |
@@ -70,6 +70,7 @@ writes its file).
 | Annotations | `annotations` list / resolve / add / update |
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens) |
+| Brief view (brief/*.md) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`) |
 | Moodboard (drop images) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references) |
 | — (no undo in the app) | `history` undo / redo |
 
@@ -78,9 +79,12 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 
 ## Working with the user
 
-- **Brief**: `projects` action=open returns the maquette's brief (goal, audience, key flows,
-  business rules, design direction, palette, fonts, references). The agent fills it before the
-  first screen and keeps the screens in line with it; the Moodboard view shows it.
+- **Brief**: the user writes what to build in `brief/brief.md` in the app's Brief view (a new
+  mockup opens there); the agent reads the documents first (`brief` action=files), writes its
+  plan in `plan.md` (action=write) and follows them. It then fills the structured brief (goal,
+  audience, key flows, business rules, design direction, palette, fonts, references), shown on
+  the Moodboard, and keeps the screens in line with both. `projects` action=open lists the
+  documents and returns the structured brief.
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
   change, then `annotations` action=resolve with the fixed ids: the pins go away.

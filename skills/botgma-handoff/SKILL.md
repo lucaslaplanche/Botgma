@@ -41,8 +41,10 @@ start, not the final code.
 
 ## 3. Read the design
 
-- `brief {action: "get"}` first: the app's goal, its flows and its business rules are what
-  the code must do; the screens show how it looks.
+- The brief first: the documents (`brief {action: "files"}`: `brief.md` says what the app must
+  do, `plan.md` which screens exist and what is left) and the structured brief (`brief
+  {action: "get"}`: goal, flows, business rules). The code does what they say; the screens
+  show how it looks.
 - `get_tree {id: "<screen id>"}`: names, computed sizes and positions, and the
   authored props (layout, gap, padding, fills as `$variables`, text styles, instances with
   their variant / props / overrides).

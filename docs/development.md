@@ -57,6 +57,7 @@ Environment: `BOTGMA_WORKSPACE` (mockups folder), `BOTGMA_DATA` (machine state, 
   inbox/                 drop .fig files here to import them
   <maquette>/
     maquette.json        name, pages, variables, text styles, brief (Moodboard)
+    brief/*.md           the brief documents (brief.md, plan.md…): the app's Brief view
     pages/<page>.json    the layers of each page
     annotations.json     the user's notes for the agent (while there are any)
     assets/  exports/

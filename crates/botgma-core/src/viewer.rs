@@ -128,9 +128,9 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             None => Response::error(400, "missing field `project`"),
         },
         ["api", "workspace"] => Response::json(&workspace(store)),
-        ["api", "node"] => match (q("project"), q("id")) {
-            (Some(project), Some(id)) => node_info(store, &project, &id),
-            _ => Response::error(400, "missing field `project` or `id`"),
+        ["api", "docs"] => match q("project") {
+            Some(project) => docs(store, &project),
+            None => Response::error(400, "missing field `project`"),
         },
         ["api", "annotations"] => match q("project") {
             Some(project) => Response::json(&json!({"annotations": crate::annotations::list(store, &project)})),
@@ -173,14 +173,6 @@ pub fn workspace(store: &Store) -> Value {
     json!({"path": ws, "label": label, "git": crate::git::info(&ws)})
 }
 
-/// The device pages of Screens › All, in media order.
-fn device_pages(p: &crate::store::Project) -> Vec<usize> {
-    ["mobile", "tablet", "desktop"]
-        .iter()
-        .filter_map(|kind| p.pages.iter().position(|pg| pg.kind.as_deref() == Some(kind)))
-        .collect()
-}
-
 /// The parts of a view for the viewer: each with its fingerprint, and its markup unless the
 /// viewer already shows it (`have`: the fingerprints it shows, comma-separated). A refresh
 /// after an agent's edit then carries only the layers that changed.
@@ -199,31 +191,16 @@ fn parts_json(parts: &[render::Part], have: &str) -> Vec<Value> {
         .collect()
 }
 
-fn all_screens_page(store: &Store, p: &crate::store::Project, have: &str) -> Result<Value, String> {
-    // Every device page side by side, 600 apart.
-    let pages = device_pages(p);
-    let render::Columns { bounds, mut frames, tops, parts } = render::side_by_side(store, p, &pages, 600.0);
-    // A title above each media column.
-    for (&idx, ids) in pages.iter().zip(&tops) {
-        let column: Vec<&Value> = frames.iter().filter(|f| f["id"].as_str().is_some_and(|id| ids.iter().any(|i| i == id))).collect();
-        let num = |f: &Value, k: &str| f[k].as_f64().unwrap_or(0.0);
-        let (Some(x0), Some(y0)) = (column.iter().map(|f| num(f, "x")).reduce(f64::min), column.iter().map(|f| num(f, "y")).reduce(f64::min)) else {
-            continue;
-        };
-        let x1 = column.iter().map(|f| num(f, "x") + num(f, "w")).fold(x0, f64::max);
-        let kind = p.pages[idx].kind.as_deref().unwrap_or("");
-        let name = crate::store::media_label(kind).unwrap_or(kind);
-        frames.push(json!({"id": format!("media:{name}"), "kind": "media", "name": name, "x": x0, "y": y0, "w": x1 - x0, "h": 0}));
+/// The maquette's brief documents (`brief/*.md`) for the app's Brief view; the templates, not
+/// saved yet, for a maquette that has none.
+fn docs(store: &Store, project: &str) -> Response {
+    if !store.exists(project) {
+        return Response::error(404, "maquette not found");
     }
-    Ok(json!({
-        "project": p.id,
-        "page": ALL_SCREENS,
-        "parts": parts_json(&parts, have),
-        "bounds": [bounds.0, bounds.1, bounds.2, bounds.3],
-        "frames": frames,
-        "background": render::CANVAS_BG,
-        "empty": tops.iter().all(Vec::is_empty),
-    }))
+    let files = crate::brief_docs::list(store, project);
+    let saved = !files.is_empty();
+    let files = if saved { files } else { crate::brief_docs::templates() };
+    Response::json(&json!({"files": files, "saved": saved}))
 }
 
 fn projects(store: &Store) -> Response {
@@ -243,11 +220,6 @@ fn projects(store: &Store) -> Response {
     )
 }
 
-/// Page id of the Screens view showing every device page side by side.
-const ALL_SCREENS: &str = "screens:all";
-
-/// A copy of the maquette with one more page: the device pages side by side (Mobile, Tablet,
-/// Desktop), each moved right of the previous one. Returns it with the media columns.
 /// One heavy render at a time: a burst of requests (thumbnails, refreshes while Claude works)
 /// queues up instead of taking every core.
 static RENDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -295,9 +267,6 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
         let _render = render_lock();
         refresh_fonts(store);
         let shared = themed(store.load_shared(project)?, mode);
-        if page == Some(ALL_SCREENS) {
-            return all_screens_page(store, &shared, have);
-        }
         let p = shared;
         let idx = p.page_index(page)?;
         let (bounds, frames, parts) = render::page_parts(store, &p, idx);
@@ -500,26 +469,6 @@ pub fn export_file(
     Ok((format!("{} - {}.{ext}", safe(&p.name), safe(&base)), bytes))
 }
 
-/// A layer as authored (for the inspector): its props without its children, plus the
-/// component it comes from when it is a layer inside an instance ("n12/n3").
-fn node_info(store: &Store, project: &str, id: &str) -> Response {
-    let Ok(p) = store.load_shared(project) else {
-        return Response::error(404, "maquette not found");
-    };
-    let root = id.split('/').next().unwrap_or(id);
-    let Some(node) = p.find(id).or_else(|| p.find(root)) else {
-        return Response::error(404, format!("node '{id}' not found"));
-    };
-    let mut props = node.clone();
-    if let Some(o) = props.as_object_mut() {
-        let kids = o.remove("children").and_then(|c| c.as_array().map(Vec::len)).unwrap_or(0);
-        if kids > 0 {
-            o.insert("children".into(), json!(format!("{kids} layer(s)")));
-        }
-    }
-    Response::json(&json!({"id": id, "inside": (root != id).then_some(root), "node": props}))
-}
-
 /// Name of a node (or of the instance layer "n12/n3"), for file names.
 fn node_name(p: &crate::store::Project, id: &str) -> Option<String> {
     p.find(id)
@@ -656,6 +605,7 @@ pub struct Event {
 pub struct Changes {
     snapshot: BTreeMap<String, u64>,
     notes: BTreeMap<String, u128>,
+    docs: BTreeMap<String, u128>,
     shown: u64,
     agent: u64,
 }
@@ -679,6 +629,7 @@ impl Changes {
         let state = store.state();
         Changes {
             notes: snapshot.keys().map(|id| (id.clone(), crate::annotations::stamp(store, id))).collect(),
+            docs: snapshot.keys().map(|id| (id.clone(), crate::brief_docs::stamp(store, id))).collect(),
             snapshot,
             shown: show_t(&state),
             agent: agent_t(&state),
@@ -706,11 +657,16 @@ impl Changes {
         if !changed.is_empty() {
             self.snapshot = now;
         }
+        // Files beside the maquette's own: its annotations and its brief documents.
         for id in self.snapshot.keys() {
-            let stamp = crate::annotations::stamp(store, id);
-            if self.notes.get(id) != Some(&stamp) {
-                self.notes.insert(id.clone(), stamp);
-                events.push(Event { name: "annotations", data: json!({"project": id}) });
+            for (name, stamps, stamp) in [
+                ("annotations", &mut self.notes, crate::annotations::stamp(store, id)),
+                ("docs", &mut self.docs, crate::brief_docs::stamp(store, id)),
+            ] {
+                if stamps.get(id) != Some(&stamp) {
+                    stamps.insert(id.clone(), stamp);
+                    events.push(Event { name, data: json!({"project": id}) });
+                }
             }
         }
         let t = show_t(&state);
@@ -865,7 +821,7 @@ mod tests {
     }
 
     #[test]
-    fn theme_all_screens_node_and_annotations() {
+    fn theme_docs_and_annotations() {
         let (dir, store, screen) = demo("viewer-views");
         let (_, list) = get(&store, "/api/projects", "");
         assert_eq!(list["projects"][0]["modes"], json!(["Light", "Dark"]));
@@ -878,15 +834,20 @@ mod tests {
         assert!(light.contains("#ffffff") && !light.contains("#123456"));
         assert!(dark.contains("#123456"));
 
-        // Every device page side by side, labelled by media.
-        let (status, all) = get(&store, "/api/page", "project=demo&page=screens:all");
-        assert_eq!(status, 200);
-        assert_eq!(all["page"], "screens:all");
-        assert!(all["frames"].as_array().unwrap().iter().any(|f| f["id"] == screen.as_str()));
-
-        let (status, node) = get(&store, "/api/node", &format!("project=demo&id={screen}"));
-        assert_eq!((status, node["node"]["name"].as_str()), (200, Some("Home")));
-        assert_eq!(get(&store, "/api/node", "project=demo&id=nope").0, 404);
+        // The brief documents: the new maquette's templates, saved.
+        let (status, docs) = get(&store, "/api/docs", "project=demo");
+        assert_eq!((status, docs["saved"].as_bool()), (200, Some(true)));
+        assert_eq!(docs["files"][0]["name"], "brief.md");
+        assert!(docs["files"][1]["text"].as_str().unwrap().starts_with("# Plan"));
+        // A maquette without documents gets the templates to start from, unsaved.
+        std::fs::remove_dir_all(store.project_dir("demo").join(crate::brief_docs::DIR)).unwrap();
+        let (_, docs) = get(&store, "/api/docs", "project=demo");
+        assert_eq!((docs["saved"].as_bool(), docs["files"].as_array().unwrap().len()), (Some(false), 2));
+        assert_eq!(get(&store, "/api/docs", "project=nope").0, 404);
+        assert_eq!(get(&store, "/api/docs", "").0, 400);
+        // No composite page of every device, no node route.
+        assert_eq!(get(&store, "/api/page", "project=demo&page=screens:all").0, 404);
+        assert_eq!(get(&store, "/api/node", &format!("project=demo&id={screen}")).0, 404);
 
         let mobile = store.load("demo").unwrap().page(Some("Mobile")).unwrap().id.clone();
         crate::annotations::add(&store, "demo", &mobile, Some((screen.clone(), "Home".into())), "Bigger title", (390.0, 0.0)).unwrap();
@@ -1073,6 +1034,9 @@ mod tests {
         let events: Vec<&str> = changes.poll(&store).iter().map(|e| e.name).collect();
         assert_eq!(events, vec!["annotations", "show", "agent"]);
         assert!(changes.poll(&store).is_empty());
+        // The agent writes the plan: the Brief view refreshes.
+        crate::brief_docs::write(&store, "demo", "plan.md", "# Plan\n\n- Home\n").unwrap();
+        assert_eq!(names(changes.poll(&store)), vec![("docs", json!({"project": "demo"}))]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -81,11 +81,40 @@ pub(super) fn brief_text(p: &Project) -> String {
     format!("brief of {} (Moodboard page):\n{}", p.id, p.brief.summary())
 }
 
+/// The brief documents (brief/*.md): their names, the user's starting point.
+pub(super) fn docs_text(store: &Store, id: &str) -> String {
+    let docs = botgma_core::brief_docs::list(store, id);
+    if docs.is_empty() {
+        return "no brief documents (brief/*.md): ask the user what to build, then `brief` action=write name=brief.md".into();
+    }
+    let names: Vec<&str> = docs.iter().map(|d| d.name.as_str()).collect();
+    format!("brief documents (read them first: `brief` action=files): {}", names.join(", "))
+}
+
 pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let action = s(a, "action").unwrap_or("get");
     if action == "get" {
         return Ok(vec![Content::Text(brief_text(&p))]);
+    }
+    if action == "files" {
+        let docs = botgma_core::brief_docs::list(store, &p.id);
+        let wanted = s(a, "name").map(botgma_core::brief_docs::file_name).transpose()?;
+        let docs: Vec<_> = docs.into_iter().filter(|d| wanted.as_ref().is_none_or(|w| *w == d.name)).collect();
+        if docs.is_empty() {
+            return Err(match wanted {
+                Some(w) => format!("no document {w}: {}", docs_text(store, &p.id)),
+                None => docs_text(store, &p.id),
+            });
+        }
+        let text = docs.iter().map(|d| format!("=== brief/{} ===\n{}", d.name, d.text.trim_end())).collect::<Vec<_>>().join("\n\n");
+        return Ok(vec![Content::Text(text)]);
+    }
+    if action == "write" {
+        let name = s(a, "name").ok_or("'name' is required to write a document")?;
+        let text = s(a, "text").ok_or("'text' is required to write a document")?;
+        let name = botgma_core::brief_docs::write(store, &p.id, name, text)?;
+        return Ok(vec![Content::Text(format!("wrote brief/{name} (the user sees it in the app's Brief view)"))]);
     }
     let mut fields = a.clone();
     for k in ["project", "action", "ids"] {
@@ -243,7 +272,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} (now active) with the standard pages: {}. Start with the brief (`brief` action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
+                "created project {} (now active) with the standard pages: {}. Start with the brief: the user describes the app in brief/brief.md (app's Brief view); read it (`brief` action=files), write your plan in plan.md (action=write), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
                 p.id,
                 pages.join(", ")
             ))])
@@ -255,7 +284,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 "show",
                 json!({"project": p.id, "page": p.pages[0].id, "t": now_ms()}),
             );
-            Ok(vec![Content::Text(format!("active project: {}\n{}", p.id, brief_text(&p)))])
+            Ok(vec![Content::Text(format!("active project: {}\n{}\n{}", p.id, docs_text(store, &p.id), brief_text(&p)))])
         }
         "duplicate" => {
             let p = load_project(store, a)?;

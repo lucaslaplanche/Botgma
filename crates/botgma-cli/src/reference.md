@@ -54,11 +54,12 @@ Types: frame (container; clips content unless `clip:false`), section (canvas are
 - Instances follow later edits of the main component. `components` action=list shows variants and props; action=create turns a node into a main (with `variant` / `props`); action=detach turns an instance into editable nodes.
 
 ## brief — Brief and moodboard
-- The brief says what the app is for and how it should look; the Moodboard page shows it. `brief` action=get reads it (also shown by `projects` open).
+- Brief documents: Markdown files in `<maquette>/brief/` that the user writes and edits in the app's Brief view: `brief.md` (what to build), `plan.md` (your plan: screens, steps, open questions), and any other. `brief` action=files reads them all (or `name`); action=write `{"name":"plan.md","text":"# Plan\n…"}` writes one, whole. They come first: when the structured brief or a screen disagrees with them, follow the documents.
+- The structured brief says what the app is for and how it should look; the Moodboard page shows it. Fill it from the documents. `brief` action=get reads it (also shown by `projects` open).
 - action=set replaces the given fields (null clears one); action=add appends to the lists; action=remove drops references (`ids`):
   `{"goal":"Split expenses between friends","audience":"Students sharing a flat","flows":["Add an expense","Settle up"],"rules":["Amounts in euros, 2 decimals","A friend can be removed only when settled"],"direction":"Warm, playful, generous spacing","keywords":["warm","friendly"],"avoid":["banking look"],"colors":["Terracotta #c2410c","#f5e6d3"],"fonts":["Fraunces (titles)","Inter (body)"]}`
 - References (inspiration): `brief` action=add `{"references":[{"src":"~/Downloads/shot.png","note":"Card density and soft shadows","tag":"layout","source":"https://…"}]}` — `src` = local path, URL or data URI (copied into the maquette), or only `source`/`note` for a link. Ids r1, r2… The user can drop images on the Moodboard view too.
-- Before designing: fill the brief with the user, turn colors and fonts into variables and text styles, and follow `rules` and `flows` in the screens. `render` page=Moodboard to look at the references.
+- Before designing: read the documents, write the plan, fill the structured brief, turn colors and fonts into variables and text styles, and follow `rules` and `flows` in the screens. `render` page=Moodboard to look at the references.
 
 ## code — Handoff to code
 - `as`: the element the layer is in code — `button`, `a`, `input`, `textarea`, `select`, `label`, `nav`, `header`, `footer`, `main`, `section`, `article`, `aside`, `form`, `ul`, `ol`, `li`, `h1`…`h6`, `p`, `span`, `img`. Give it to interactive and landmark layers (buttons, fields, nav, headings): accessibility and the `code` export rely on it. An `input` frame's first text is its placeholder.
