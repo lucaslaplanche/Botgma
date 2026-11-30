@@ -550,7 +550,7 @@ pub fn slug(name: &str) -> String {
     if s.is_empty() { "project".into() } else { s }
 }
 
-fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     let tmp = path.with_extension(format!("tmp{}", std::process::id()));
     fs::write(&tmp, data).map_err(|e| e.to_string())?;
     fs::rename(&tmp, path).map_err(|e| e.to_string())
@@ -844,6 +844,7 @@ impl Store {
         }
         let p = Project::new(&id, name);
         self.write(&p)?;
+        crate::brief_docs::seed(self, &p.id)?;
         Ok(p)
     }
 
@@ -858,6 +859,9 @@ impl Store {
             ..src
         };
         self.write(&copy)?;
+        for doc in crate::brief_docs::list(self, id) {
+            crate::brief_docs::write(self, &new_id, &doc.name, &doc.text)?;
+        }
         if let Ok(rd) = fs::read_dir(self.project_assets(id)) {
             let _ = fs::create_dir_all(self.project_assets(&new_id));
             for e in rd.flatten() {
@@ -939,6 +943,10 @@ impl Store {
 
     /// Move a maquette folder to ~/.botgma/trash.
     pub fn trash(&self, id: &str) -> Result<PathBuf, String> {
+        // Only a maquette of the folder: never the folder itself, nor anything above it.
+        if id.contains(['/', '\\']) || !self.exists(id) {
+            return Err(format!("no maquette \"{id}\""));
+        }
         let dest = self.root.join("trash").join(format!("{id}-{}", now_ms()));
         fs::rename(self.project_dir(id), &dest).map_err(|e| e.to_string())?;
         self.cache.lock().unwrap().remove(id);

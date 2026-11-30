@@ -7,6 +7,28 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- The **Brief** view: the maquette's documents (`brief/*.md`), edited in the app. `brief.md`
+  says what you want to build, `plan.md` is the agent's plan, the design then the build, with
+  the status of each component and screen; every new maquette starts with both. Agents read
+  and write them with `brief` action=files / write, and the Botgma skills start from them.
+- **New mockup** and delete (to Botgma's trash) in the Mockups dialog; a new mockup opens on
+  its Brief.
+
+### Changed
+
+- The Components view shows one group at a time: **Shared** (the components for every media),
+  then Mobile, Tablet, Desktop.
+- The Botgma skills are shorter and start from the brief documents.
+
+### Removed
+
+- **Inspect** and its `I` shortcut.
+- **All** in the Screens and Components views (side-by-side media; every component at once).
+  For agents, `show` page=all now suggests the first device page with screens, and `show`
+  page=brief the Brief view.
+
 ### Fixed
 
 - `Tab` on the canvas no longer cycles through the layers forever: past the last one it leaves

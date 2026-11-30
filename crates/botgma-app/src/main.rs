@@ -283,6 +283,22 @@ impl Shell {
                 botgma_core::annotations::remove(&store, &need("project")?, &ids).map(|n| json!(n))
             })(),
             "cli_command" => Ok(json!(cli_command())),
+            // The Brief view's documents (brief/*.md); answers the file name written.
+            "save_doc" => (|| {
+                botgma_core::brief_docs::write(&store, &need("project")?, &need("name")?, &need("text")?).map(|name| json!(name))
+            })(),
+            // New file… in the Brief view: answers the document to open (an existing one is kept).
+            "new_doc" => (|| {
+                botgma_core::brief_docs::create(&store, &need("project")?, &need("name")?, &need("text")?).map(|(name, _)| json!(name))
+            })(),
+            // A new mockup from the Mockups dialog: the agent works on it next.
+            "create_project" => (|| {
+                let p = store.create(&need("name")?)?;
+                store.set_active(&p.id, None);
+                Ok(json!({"project": p.id}))
+            })(),
+            // To Botgma's trash, as the agent's `projects` delete.
+            "delete_project" => need("project").and_then(|p| store.trash(&p)).map(|_| Value::Null),
             "check_update" => {
                 return self.later(cx, id, "the update check", |_| updater::check(), |shell, u, cx| {
                     // The Dock's badge while an update waits.
