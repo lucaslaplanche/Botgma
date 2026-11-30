@@ -1,6 +1,6 @@
 # Project tools and commands: `mise install`, then `mise run <task>` (`mise tasks ls` lists them).
-# Rust comes from rustup (CI adds the target to build for); bun runs the prebuilt Tauri CLI that
-# signs the update archives (never compiled). Project tasks are Rust too: `cargo xtask` (crates/xtask).
+# Rust comes from rustup; bun runs the prebuilt Tauri CLI that signs the update archives (never
+# compiled). Project tasks are Rust too: `cargo xtask` (crates/xtask).
 [tools]
 bun = "1.4.5"
 
@@ -26,6 +26,10 @@ run = "scripts/bundle-macos.sh"
 [tasks.install]
 description = "botgma CLI, MCP server in Claude Code, skills (--copy to copy instead of link)"
 run = "scripts/install.sh"
+
+[tasks.release]
+description = "Build a release here (tests, version, macOS, Linux in Docker) and print the commands that publish it"
+run = "scripts/release.sh"
 
 [tasks.installers]
 description = "Installers: macOS .dmg and signed update archive, Linux .deb (--target <triple>)"

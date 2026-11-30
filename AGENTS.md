@@ -42,7 +42,7 @@ One place per topic; update it in the same pull request as the code:
 | --- | --- |
 | Something the user sees or does in the app (views, menus, shortcuts, export, updates) | [docs/app.md](docs/app.md) (the keyboard table follows the page's keydown handler) |
 | An MCP tool, a parameter or an agent workflow | `crates/botgma-cli/src/mcp/schema.rs`, `instructions.md`, `reference.md`, [docs/agents.md](docs/agents.md) and the skills in `skills/` that use it |
-| Install, platforms, updates, release secrets | [docs/install.md](docs/install.md) |
+| Install, platforms, updates, the release key | [docs/install.md](docs/install.md) |
 | Crates, commands, how the app works inside | [docs/development.md](docs/development.md) |
 | Versioning rules | [docs/versioning.md](docs/versioning.md) and `crates/xtask/src/version.rs` |
 
@@ -58,11 +58,11 @@ One place per topic; update it in the same pull request as the code:
 - A change users or agents can notice adds a line under `## [Unreleased]` in `CHANGELOG.md`
   (Added, Changed, Deprecated, Removed, Fixed, Security), in the same pull request, written for
   users (what changes for them, not how the code changed). Internal changes add none.
-- Every merge into `main` publishes a version: the workflow bumps it from the Unreleased lines
-  ([which number](docs/versioning.md#which-number-to-bump)), commits and tags `main`. Do not
-  bump in a feature pull request; a release pull request (`mise run version -- bump <level>`)
-  is only for choosing another level (e.g. 1.0.0).
-- Never create, move, delete or push a `v*` tag: the workflow tags each release.
+- A version is published from a Mac with `mise run release`, on `main`, only when the user asks
+  ([Release a version](docs/versioning.md#release-a-version)): it bumps the version from the
+  Unreleased lines ([which number](docs/versioning.md#which-number-to-bump)), builds, and prints
+  the commands that tag `main` and publish. Do not bump in a feature pull request.
+- Never create, move, delete or push a `v*` tag outside those release commands.
 - Installed apps update themselves from every release: a change to `updater.rs`, the update
   archive or `latest.json` must keep older apps able to install the next version.
 
