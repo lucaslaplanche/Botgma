@@ -1,4 +1,5 @@
-// window.__TAURI__ for the viewer, over Prism's web messages: the viewer page runs unchanged.
+// window.botgma, the viewer's bridge to the app, over Prism's web messages (the API shape of
+// the Tauri app it replaces: event.listen, core.invoke, webview drag and drop events).
 // Commands go to the app as { kind: "invoke", id, cmd, args } and come back as
 // { kind: "reply", id, ok, value }; live events come as { kind: "event", name, data }.
 (() => {
@@ -18,7 +19,7 @@
 
   // Files dropped on the window: the web view gives their bytes, not their paths, so each one is
   // sent to the app (POST app://main/__drop), which keeps it in a temporary folder and answers
-  // its path. The viewer then sees Tauri's drag and drop events, with paths.
+  // its path. The viewer then gets drag and drop events with paths.
   const fire = (payload) => dropHandlers.forEach((cb) => cb({ payload }));
   const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
   let depth = 0;
@@ -55,7 +56,7 @@
     }
   });
 
-  window.__TAURI__ = {
+  window.botgma = {
     event: {
       listen: (name, cb) => {
         (listeners[name] = listeners[name] || []).push(cb);

@@ -76,8 +76,8 @@ the activity panel: what the agent edited or suggested, with a link to go there.
 ## Export and copy
 
 **Export** saves the selection as PNG, vector PDF or SVG, or the variables as JSON, Tailwind or
-CSS: Botgma first asks for the folder (it opens on the last one used) and writes nothing before
-you choose it; a file of the same name is never replaced (" (2)" is added). **Copy** puts the
+CSS: the system's save panel opens for each file, with its name (Botgma writes nothing before
+you choose where; the panel asks before replacing a file). **Copy** puts the
 selection on the clipboard as PNG, PDF or SVG: ⌘C copies it as PNG, ⇧⌘C opens the menu to
 choose. Exports use the theme shown. An error stays on screen until you close it (× or `Esc`),
 so it can be read and copied.
@@ -106,7 +106,8 @@ A click on the logo opens its menu, kept on this Mac:
 Every change merged into Botgma publishes a new version. The app looks for one at launch and
 every hour: when there is one, a dot shows at the top right of the logo (and a badge on the app
 icon in the Dock), and the logo's menu shows **Install Botgma X.Y.Z and restart**.
-**Botgma › Check for Updates…** checks right away.
+**Botgma › Check for Updates…** checks right away. On Linux the menu opens the release page,
+where the new `.deb` is.
 
 ## Search
 

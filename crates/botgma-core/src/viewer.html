@@ -165,11 +165,8 @@
   .outline { border: var(--edge); border-radius: 10px; align-self: flex-start; }
   .dialog .row button:not(.primary), #pin-pop .row button { border: var(--edge); border-radius: 10px; }
 
-  /* In the desktop app the top strip is the window's title bar (drag to move). */
-  #bar { position: fixed; top: 0; left: 0; right: 0; height: 58px; display: none; z-index: 4; }
-  body.app #bar { display: block; }
+  /* The window keeps the system's title bar: the bars start at the top of the page. */
   #top { top: 12px; left: 12px; max-width: calc(100vw - 140px); }
-  body.app #top { left: 96px; max-width: calc(100vw - 220px); }
   #nav { min-width: 0; }
   /* The logo opens the settings (and the update, when there is one). */
   #settings { display: flex; }
@@ -410,7 +407,6 @@
   <button role="menuitem" id="ctx-note">Add annotation…</button>
 </div>
 <div id="empty" role="status"></div>
-<div id="bar" data-tauri-drag-region></div>
 <div id="top" class="float">
   <nav id="nav" class="chip" aria-label="Mockup">
   <div id="settings">
@@ -548,10 +544,10 @@
   const $ = (id) => document.getElementById(id);
 
   // --- desktop app bridge ------------------------------------------------------------------
-  // Pages, thumbnails, assets and fonts come from the app's botgma:// protocol; live updates,
-  // file drops, dialogs and the clipboard go through Tauri events and commands.
-  const app = window.__TAURI__;
-  document.body.classList.add("app");
+  // Pages, thumbnails, assets and fonts come from the app's own scheme (app://main/); live
+  // updates, file drops, dialogs and the clipboard go through `window.botgma`, the app's bridge
+  // (crates/botgma-app/src/bridge.js): commands and events over the web view's messages.
+  const app = window.botgma;
   const bridge = {
     // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
     //      checkUpdate(), welcome() for File › Connect an Agent…, and for the File › Import
@@ -2056,7 +2052,7 @@
     const line = $("update-line");
     const [state, text, detail] = installing ? ["busy", `Downloading Botgma ${update.version}…`, ""]
       : checking ? ["busy", "Checking for updates…", ""]
-      : update ? ["available", `Install Botgma ${update.version} and restart`, ""]
+      : update ? ["available", update.page ? `Download Botgma ${update.version}` : `Install Botgma ${update.version} and restart`, ""]
       : failure ? ["error", "Check for updates", `Update failed: ${failure}`]
       : ["latest", "Check for updates", "Botgma is up to date"];
     const said = [state === "latest" ? detail : text, state === "error" ? detail : ""].filter(Boolean).join(": ");

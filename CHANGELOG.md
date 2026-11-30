@@ -18,6 +18,12 @@ the Homebrew tap and in the update manifest.
 
 ### Changed
 
+- The desktop app runs on [PrismSDK](https://prismsdk.dev) instead of Tauri: the same viewer
+  in a native window, with the system's title bar, menus and save panel (exports ask where to
+  save each file). Installed apps on Apple silicon update to it by themselves (it needs macOS 14
+  or later: on an older macOS, keep 0.3.0). The viewer's settings and saved views start
+  afresh. On Linux the app is a `.deb` (GTK 4, WebKitGTK 6.0); when a version is out, its menu
+  opens the release page.
 - ⌘C copies the selection as PNG at once; ⇧⌘C opens the Copy menu to choose the format.
 - Errors stay on screen until closed (× or `Esc`), and their text can be selected.
 - **Inspect** and **Copy** stay in the bar, disabled without a selection, so the bar no longer
@@ -28,6 +34,11 @@ the Homebrew tap and in the update manifest.
   and canvas titles use the logo's warm ink and orange instead of grey and violet.
 - Annotate mode on **Screens › All** says where notes go; a media without screens says why it is
   disabled; an empty page says what to ask the agent; the theme button is colored only in dark.
+
+### Removed
+
+- The Intel Mac app: Botgma now needs a Mac with Apple silicon and macOS 14 or later.
+- The Linux `.AppImage` and in-app updates on Linux: install each release's `.deb`.
 
 ## [0.3.0] - 2026-11-30
 

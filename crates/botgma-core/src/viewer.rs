@@ -1,6 +1,6 @@
-//! The desktop app's viewer: the page and its routes, served through the app's `botgma://`
-//! protocol (each request is answered with a status, a content type and bytes). Live updates
-//! (Tauri events) come from [`Changes`].
+//! The desktop app's viewer: the page and its routes, served through the app's own scheme
+//! (`app://main/`; each request is answered with a status, a content type and bytes). Live
+//! updates (the app's events) come from [`Changes`].
 
 use crate::render;
 use crate::store::Store;
@@ -81,7 +81,7 @@ impl Response {
 /// An app page with a Content Security Policy. Maquette SVG markup goes into the page as is (it
 /// can come from an agent or from someone else's git repository): nothing is loaded from the
 /// network, and only the page's own script runs (by nonce), not event handlers or scripts in the
-/// markup. `ipc:` and `http://ipc.localhost` carry Tauri's commands and events.
+/// markup. Commands and events go through the web view's messages, not requests.
 fn app_page(html: &str) -> Response {
     use std::hash::{BuildHasher, RandomState};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -89,7 +89,7 @@ fn app_page(html: &str) -> Response {
     let nonce = format!("{:016x}", RandomState::new().hash_one(COUNT.fetch_add(1, Ordering::Relaxed)));
     let csp = format!(
         "default-src 'self'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; \
-         img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; \
+         img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; \
          object-src 'none'; base-uri 'none'; form-action 'none'"
     );
     let body = html.replacen("<script>", &format!("<script nonce=\"{nonce}\">"), 1);

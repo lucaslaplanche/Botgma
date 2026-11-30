@@ -15,7 +15,7 @@ pub fn dir() -> Option<PathBuf> {
     let bin = exe.parent()?;
     [
         bin.join("../Resources/skills"),
-        // Linux packages made by the Tauri bundler keep resources in /usr/lib/<app>.
+        // The Linux package keeps them in /usr/lib/Botgma (scripts/build-installers.sh).
         bin.join("../lib/Botgma/skills"),
         bin.join("../share/botgma/skills"),
         PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../skills")),

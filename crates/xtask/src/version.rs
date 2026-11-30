@@ -1,5 +1,5 @@
 //! One version, kept in sync and checked (docs/versioning.md). It lives only in the root
-//! Cargo.toml (`[workspace.package]`); the crates inherit it, Tauri reads it from botgma-app,
+//! Cargo.toml (`[workspace.package]`); the crates inherit it (the app reads it at build time),
 //! Cargo.lock records it for each workspace crate, and CHANGELOG.md has a section per version.
 
 use std::fs;
@@ -183,10 +183,6 @@ impl Repo {
                 ));
             }
         }
-        let tauri = read(&self.path("crates/botgma-app/tauri.conf.json"))?;
-        if tauri.lines().any(|l| l.trim_start().starts_with("\"version\"")) {
-            errors.push("tauri.conf.json must not set \"version\": Tauri reads it from Cargo.toml".into());
-        }
         let changelog = read(&self.path("CHANGELOG.md"))?;
         if !changelog.lines().any(|l| l == "## [Unreleased]") {
             errors.push("CHANGELOG.md needs an `## [Unreleased]` section".into());
@@ -277,7 +273,6 @@ mod tests {
             fs::create_dir_all(root.join(dir)).unwrap();
             fs::write(root.join(dir).join("Cargo.toml"), format!("[package]\nname = \"{crate_name}\"\nversion.workspace = true\n")).unwrap();
         }
-        fs::write(root.join("crates/botgma-app/tauri.conf.json"), "{\n  \"productName\": \"Botgma\"\n}\n").unwrap();
         fs::write(
             root.join("Cargo.toml"),
             "[workspace]\nmembers = [\"crates/a\", \"crates/botgma-app\"]\n\n[workspace.package]\nversion = \"0.2.0\"\nedition = \"2024\"\n\n[workspace.dependencies]\nserde = { version = \"1\" }\n",
@@ -344,12 +339,10 @@ mod tests {
     #[test]
     fn check_reports_each_broken_rule() {
         let repo = repo("check", &CHANGELOG.replace("## [0.2.0] - 2026-11-27", "## [0.2.0]"));
-        fs::write(repo.path("crates/botgma-app/tauri.conf.json"), "{\n  \"version\": \"1.0.0\"\n}\n").unwrap();
         let lock = fs::read_to_string(repo.path("Cargo.lock")).unwrap().replacen("0.2.0", "0.1.0", 1);
         fs::write(repo.path("Cargo.lock"), lock).unwrap();
         let err = repo.check().unwrap_err();
         assert!(err.contains("Cargo.lock has alpha 0.1.0, not 0.2.0"), "{err}");
-        assert!(err.contains("tauri.conf.json must not set"), "{err}");
         assert!(err.contains("`## [0.2.0] - YYYY-MM-DD`"), "{err}");
         let _ = fs::remove_dir_all(&repo.root);
     }

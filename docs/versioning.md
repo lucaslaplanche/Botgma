@@ -9,7 +9,6 @@ format. `mise run test` and the release workflow check these rules.
 - The version lives only in the root `Cargo.toml`, `[workspace.package] version`.
 - Every crate inherits it (`version.workspace = true`); the app, the `botgma` CLI
   (`botgma --version`) and the MCP server (`serverInfo.version`) report it.
-- `crates/botgma-app/tauri.conf.json` has no `version`: Tauri reads it from `Cargo.toml`.
 - `Cargo.lock` records it for each crate: never edit it by hand, `mise run version -- bump`
   refreshes it.
 - Never change the version by hand: `mise run version -- bump` changes `Cargo.toml`,
