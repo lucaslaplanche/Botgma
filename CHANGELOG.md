@@ -7,6 +7,12 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-30
+
+### Changed
+
+- Maintenance: internal changes only.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
@@ -240,7 +246,8 @@ First release.
   signed with the release key.
 - `botgma --version`.
 
-[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/lucaslaplanche/Botgma/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/lucaslaplanche/Botgma/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.3.0...v0.4.0
