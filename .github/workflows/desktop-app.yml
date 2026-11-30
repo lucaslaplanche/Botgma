@@ -1,7 +1,7 @@
 # Runs on main only (pull requests run `mise run test` locally, AGENTS.md): every push to main
 # (a merged pull request) publishes a new version of Botgma, so installed apps are always up to
 # date:
-#   version: the bump (scripts/version.py bump auto: level from the CHANGELOG's Unreleased
+#   version: the bump (cargo xtask version bump auto: level from the CHANGELOG's Unreleased
 #   lines), kept as a patch → build (alongside the tests): the installers of every platform with
 #   that version, kept as artifacts (Actions › run › Artifacts) → publish, once the tests passed
 #   and every platform built: commit "🔖 Release vX.Y.Z" on main and tag it, then in the public
@@ -54,6 +54,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      # `cargo xtask` (crates/xtask) does the versioning.
+      - uses: dtolnay/rust-toolchain@stable
+
       - name: Next version
         id: bump
         run: |
@@ -61,14 +64,14 @@ jobs:
             echo "::notice::this commit is already released as $tag"
             exit 0
           fi
-          current=$(python3 scripts/version.py show)
+          current=$(cargo xtask version show)
           if git rev-parse -q --verify "refs/tags/v$current" >/dev/null; then
-            python3 scripts/version.py bump auto
+            cargo xtask version bump auto
           else
-            python3 scripts/version.py check
+            cargo xtask version check
           fi
           git diff > "$RUNNER_TEMP/release.patch"
-          echo "version=$(python3 scripts/version.py show)" >> "$GITHUB_OUTPUT"
+          echo "version=$(cargo xtask version show)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         if: steps.bump.outputs.version != ''
@@ -180,12 +183,15 @@ jobs:
           name: release-patch
           path: ${{ runner.temp }}/release
 
+      # `cargo xtask` writes the release notes, the cask and the update manifest.
+      - uses: dtolnay/rust-toolchain@stable
+
       # The version's CHANGELOG section becomes the release notes.
       - name: Release commit and tag on main
         id: tag
         run: |
           if [ -s "$RUNNER_TEMP/release/release.patch" ]; then git apply "$RUNNER_TEMP/release/release.patch"; fi
-          python3 scripts/version.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          cargo xtask version notes "$VERSION" > "$RUNNER_TEMP/notes.md"
           if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
             echo "v$VERSION is already tagged (re-run): publishing it"
             exit 0
@@ -213,8 +219,8 @@ jobs:
           mkdir dist
           find artifacts -type f -exec cp {} dist/ \;
           base="https://github.com/$TAP/releases/download"
-          python3 scripts/homebrew-cask.py dist "$VERSION" "$base" > botgma.rb
-          python3 scripts/updater-manifest.py dist "$VERSION" "$base/botgma-v$VERSION" "$RUNNER_TEMP/notes.md" > latest.json
+          cargo xtask cask dist "$VERSION" "$base" > botgma.rb
+          cargo xtask manifest dist "$VERSION" "$base/botgma-v$VERSION" "$RUNNER_TEMP/notes.md" > latest.json
 
       - name: Release in the tap
         if: steps.tag.outputs.skip != 'true'

@@ -96,6 +96,13 @@
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
   #layer > svg { display: block; overflow: visible; }
+  /* Zoomed out, a lighter drawing (measured on a page of 13,000 layers: about a third less
+     drawing time): no shadows or blurs (lod-fx), and texts too small to read as bars of their
+     lines (lod-text). The classes follow the zoom (commit). */
+  .mq-bars { display: none; }
+  #layer.lod-fx [filter] { filter: none; }
+  #layer.lod-text text { display: none; }
+  #layer.lod-text .mq-bars { display: inline; }
   #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .label {
     position: absolute;
@@ -770,6 +777,10 @@
     commitTimer = setTimeout(commit, 120);
   }
 
+  // Below these zooms the drawing gets lighter (CSS: #layer.lod-fx, #layer.lod-text): shadows
+  // and blurs are hard to see from 40% down, and body text is under 4 px tall below 25%.
+  const LOD_FX_BELOW = 0.4, LOD_TEXT_BELOW = 0.25;
+
   // Crisp re-render at the current zoom.
   function commit() {
     if (!svgEl) return;
@@ -779,6 +790,8 @@
     svgEl.setAttribute("viewBox", `${cam.x} ${cam.y} ${w / cam.z} ${h / cam.z}`);
     committed = { ...cam };
     layer.style.transform = "none";
+    layer.classList.toggle("lod-fx", cam.z < LOD_FX_BELOW);
+    layer.classList.toggle("lod-text", cam.z < LOD_TEXT_BELOW);
     cull();
     // Saved here (debounced) rather than on every pan or zoom event.
     if (current.project) store.set("cam:" + current.project + ":" + current.page, cam);
@@ -856,19 +869,49 @@
   }
 
   let loadSeq = 0;
-  async function loadPage({ keepCamera } = {}) {
+  // The drawing is one SVG of parts, a group per top-level layer (render::Part): a refresh of
+  // the page on screen asks only for the parts that changed and keeps the others in place, so
+  // an agent's edit on a big page costs WebKit the edited screens, not the whole page.
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  let shown = null; // { project, page, mode } of the drawing
+  const shownHashes = () => (svgEl ? [...svgEl.children].map((g) => g.dataset.hash).filter(Boolean) : []);
+  // Puts the parts in place (new ones parsed in one go, the others moved); false when a part
+  // the answer left out is not on screen any more.
+  function drawParts(parts) {
+    const kept = new Map(svgEl ? [...svgEl.children].map((g) => [g.dataset.hash, g]) : []);
+    if (parts.some((p) => p.svg === undefined && !kept.has(p.hash))) return false;
+    const holder = document.createElementNS(SVG_NS, "svg");
+    holder.innerHTML = parts.filter((p) => p.svg !== undefined).map((p) => p.svg).join("");
+    const made = [...holder.children];
+    const nodes = parts.map((p) => {
+      if (p.svg === undefined) return kept.get(p.hash);
+      const g = made.shift();
+      g.dataset.hash = p.hash;
+      return g;
+    });
+    if (!svgEl) { svgEl = document.createElementNS(SVG_NS, "svg"); layer.append(svgEl); }
+    svgEl.replaceChildren(...nodes);
+    return true;
+  }
+
+  async function loadPage({ keepCamera, full } = {}) {
     const seq = ++loadSeq;
     const empty = $("empty");
     empty.style.display = "none";
     showWelcome(welcomeNeeded());
-    if (!current.project) { layer.innerHTML = ""; labelsEl.innerHTML = ""; data = null; svgEl = null; fillNav(); return; }
+    if (!current.project) { if (svgEl) svgEl.remove(); labelsEl.innerHTML = ""; data = null; svgEl = null; shown = null; fillNav(); return; }
     const mode = currentMode();
-    const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "") + (mode ? `&mode=${encodeURIComponent(mode)}` : "");
+    const same = !full && shown && shown.project === current.project && shown.page === current.page && shown.mode === mode;
+    const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "") + (mode ? `&mode=${encodeURIComponent(mode)}` : "")
+      + (same ? `&have=${shownHashes().join(",")}` : "");
     const r = await fetch(url);
     if (!r.ok || seq !== loadSeq) return;
     const next = await r.json();
     // A slower, older answer must not replace a newer page.
     if (seq !== loadSeq) return;
+    if (!same && svgEl) { svgEl.remove(); svgEl = null; }
+    if (!drawParts(next.parts)) return loadPage({ keepCamera, full: true });
+    shown = { project: next.project, page: next.page, mode };
     const first = !data || data.project !== current.project || data.page !== current.page;
     data = next;
     current.page = data.page;
@@ -877,9 +920,7 @@
     const dark = isDark(data.background);
     // Titles and dots of the canvas follow the page (CSS: body[data-page]).
     document.body.dataset.page = dark ? "dark" : "light";
-    layer.innerHTML = data.svg;
     hovered = null; // the annotate outline is measured again on the new drawing
-    svgEl = layer.querySelector("svg");
     labelsEl.innerHTML = "";
     for (const f of data.frames) {
       const el = document.createElement("div");

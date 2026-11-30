@@ -63,7 +63,7 @@ How it works (Tauri updater):
   (`plugins.updater` in `crates/botgma-app/tauri.conf.json`). The file has a fixed path in the
   tap rather than "latest release", since the tap can hold other apps' releases.
 - Each release ships signed update archives (`*.app.tar.gz` + `.sig`, `*.AppImage` + `.sig`);
-  `latest.json` lists them (made by `scripts/updater-manifest.py`).
+  `latest.json` lists them (made by `cargo xtask manifest`).
 - The app only installs archives signed with the private key whose public half is in
   `tauri.conf.json`.
 
@@ -74,7 +74,7 @@ Nothing to do: merging a pull request into `main` publishes a version. The workf
 Unreleased lines ([Versioning](versioning.md)), builds every platform, then commits
 `🔖 Release vX.Y.Z` on `main`, tags it, and in the tap: creates the release `botgma-vX.Y.Z` with
 the installers, the update archives and the CHANGELOG section as notes, and pushes
-`Casks/botgma.rb` (made by `scripts/homebrew-cask.py`) and `botgma/latest.json`. Installed apps
+`Casks/botgma.rb` (made by `cargo xtask cask`) and `botgma/latest.json`. Installed apps
 show the update; `brew upgrade --cask botgma` gets it too.
 
 Secrets of this repository (once):

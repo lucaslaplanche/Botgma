@@ -114,7 +114,7 @@ pub fn handle(store: &Store, req: &Request) -> Response {
         [""] => app_page(VIEWER_HTML),
         ["api", "projects"] => projects(store),
         ["api", "page"] => match q("project") {
-            Some(project) => page(store, &project, q("page").as_deref(), q("mode").as_deref()),
+            Some(project) => page(store, &project, q("page").as_deref(), q("mode").as_deref(), &q("have").unwrap_or_default()),
             None => Response::error(400, "missing field `project`"),
         },
         ["api", "thumb"] => match q("project") {
@@ -167,13 +167,36 @@ pub fn workspace(store: &Store) -> Value {
     json!({"path": ws, "label": label, "git": crate::git::info(&ws)})
 }
 
-fn all_screens_page(store: &Store, p: &crate::store::Project) -> Result<Value, String> {
-    // Every device page side by side, in media order, 600 apart.
-    let pages: Vec<usize> = ["mobile", "tablet", "desktop"]
+/// The device pages of Screens › All, in media order.
+fn device_pages(p: &crate::store::Project) -> Vec<usize> {
+    ["mobile", "tablet", "desktop"]
         .iter()
         .filter_map(|kind| p.pages.iter().position(|pg| pg.kind.as_deref() == Some(kind)))
-        .collect();
-    let (r, mut frames, tops) = render::side_by_side(store, p, &pages, 600.0);
+        .collect()
+}
+
+/// The parts of a view for the viewer: each with its fingerprint, and its markup unless the
+/// viewer already shows it (`have`: the fingerprints it shows, comma-separated). A refresh
+/// after an agent's edit then carries only the layers that changed.
+fn parts_json(parts: &[render::Part], have: &str) -> Vec<Value> {
+    let have: std::collections::HashSet<&str> = have.split(',').filter(|h| !h.is_empty()).collect();
+    parts
+        .iter()
+        .map(|p| {
+            let hash = p.hash();
+            if have.contains(hash.as_str()) {
+                json!({"id": p.id, "hash": hash})
+            } else {
+                json!({"id": p.id, "hash": hash, "svg": p.svg})
+            }
+        })
+        .collect()
+}
+
+fn all_screens_page(store: &Store, p: &crate::store::Project, have: &str) -> Result<Value, String> {
+    // Every device page side by side, 600 apart.
+    let pages = device_pages(p);
+    let render::Columns { bounds, mut frames, tops, parts } = render::side_by_side(store, p, &pages, 600.0);
     // A title above each media column.
     for (&idx, ids) in pages.iter().zip(&tops) {
         let column: Vec<&Value> = frames.iter().filter(|f| f["id"].as_str().is_some_and(|id| ids.iter().any(|i| i == id))).collect();
@@ -189,8 +212,8 @@ fn all_screens_page(store: &Store, p: &crate::store::Project) -> Result<Value, S
     Ok(json!({
         "project": p.id,
         "page": ALL_SCREENS,
-        "svg": r.svg,
-        "bounds": [r.bounds.0, r.bounds.1, r.bounds.2, r.bounds.3],
+        "parts": parts_json(&parts, have),
+        "bounds": [bounds.0, bounds.1, bounds.2, bounds.3],
         "frames": frames,
         "background": render::CANVAS_BG,
         "empty": tops.iter().all(Vec::is_empty),
@@ -261,22 +284,22 @@ pub fn themed(p: std::sync::Arc<crate::store::Project>, mode: Option<&str>) -> s
     std::sync::Arc::new(q)
 }
 
-fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>) -> Response {
+fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, have: &str) -> Response {
     let res = (|| -> Result<Value, String> {
         let _render = render_lock();
         refresh_fonts(store);
         let shared = themed(store.load_shared(project)?, mode);
         if page == Some(ALL_SCREENS) {
-            return all_screens_page(store, &shared);
+            return all_screens_page(store, &shared, have);
         }
         let p = shared;
         let idx = p.page_index(page)?;
-        let (r, frames) = render::page_view(store, &p, idx, Mode::Web, 0.0, false);
+        let (bounds, frames, parts) = render::page_parts(store, &p, idx);
         Ok(json!({
             "project": p.id,
             "page": p.pages[idx].id,
-            "svg": r.svg,
-            "bounds": [r.bounds.0, r.bounds.1, r.bounds.2, r.bounds.3],
+            "parts": parts_json(&parts, have),
+            "bounds": [bounds.0, bounds.1, bounds.2, bounds.3],
             "frames": frames,
             "background": p.pages[idx].background.clone().unwrap_or_else(|| render::CANVAS_BG.to_string()),
             "empty": !p.pages[idx].generated() && p.pages[idx].children.is_empty(),
@@ -774,7 +797,7 @@ mod tests {
         let (status, light) = get(&store, "/api/page", "project=demo&page=Mobile");
         assert_eq!(status, 200);
         let (_, dark) = get(&store, "/api/page", "project=demo&page=Mobile&mode=dark");
-        let (light, dark) = (light["svg"].as_str().unwrap(), dark["svg"].as_str().unwrap());
+        let (light, dark) = (light["parts"][0]["svg"].as_str().unwrap(), dark["parts"][0]["svg"].as_str().unwrap());
         assert!(light.contains("#ffffff") && !light.contains("#123456"));
         assert!(dark.contains("#123456"));
 
@@ -809,6 +832,66 @@ mod tests {
         store.save(&p).unwrap();
         let (name, _) = export_file(&store, "demo", Some(&screen), None, "svg", None).unwrap();
         assert_eq!(name, "Web - ---x - Home.svg");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_refresh_carries_only_the_layers_that_changed() {
+        let (dir, store, home) = demo("viewer-parts");
+        let mut p = store.load("demo").unwrap();
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(json!({"id": "cart", "name": "Cart", "w": 390, "h": 844, "radius": 24, "fill": "$bg"}));
+        store.save(&p).unwrap();
+        let parts = |have: &str| {
+            let (status, page) = get(&store, "/api/page", &format!("project=demo&page=Mobile&have={have}"));
+            assert_eq!(status, 200);
+            page["parts"].as_array().unwrap().clone()
+        };
+        let first = parts("");
+        assert_eq!(first.iter().map(|x| x["id"].as_str().unwrap()).collect::<Vec<_>>(), [home.as_str(), "cart"]);
+        assert!(first.iter().all(|x| x["svg"].as_str().unwrap().starts_with("<g data-part=")));
+        // Each part defines its own clips: no id is defined twice in the page.
+        let ids: Vec<String> = first
+            .iter()
+            .flat_map(|x| x["svg"].as_str().unwrap().split(" id=\"").skip(1).map(|r| r.split('"').next().unwrap().to_string()).collect::<Vec<_>>())
+            .collect();
+        assert!(!ids.is_empty());
+        assert_eq!(ids.iter().collect::<std::collections::HashSet<_>>().len(), ids.len(), "{ids:?}");
+
+        // The agent edits Cart: Home comes back without its markup, Cart with its new one.
+        let have = first.iter().map(|x| x["hash"].as_str().unwrap()).collect::<Vec<_>>().join(",");
+        let mut p = store.load("demo").unwrap();
+        p.find_mut("cart").unwrap()["name"] = json!("Basket");
+        p.find_mut("cart").unwrap()["opacity"] = json!(0.5);
+        store.save(&p).unwrap();
+        let next = parts(&have);
+        assert_eq!(next[0]["hash"], first[0]["hash"]);
+        assert!(next[0].get("svg").is_none());
+        assert_ne!(next[1]["hash"], first[1]["hash"]);
+        assert!(next[1]["svg"].as_str().unwrap().contains("opacity"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn texts_come_with_bars_for_the_zoomed_out_view() {
+        let (dir, store, home) = demo("viewer-bars");
+        crate::text::init(&store.font_dirs());
+        let mut p = store.load("demo").unwrap();
+        p.find_mut(&home).unwrap()["children"] = json!([{"id": "t1", "text": "Hello\nworld, again", "size": 20, "color": "#ff0000"}]);
+        store.save(&p).unwrap();
+        let (_, page) = get(&store, "/api/page", "project=demo&page=Mobile");
+        let svg = page["parts"][0]["svg"].as_str().unwrap().to_string();
+        let bars = svg.split("class=\"mq-bars\"").nth(1).expect("bars").split("</g>").next().unwrap().to_string();
+        let widths: Vec<f32> = bars.split("width=\"").skip(1).map(|r| r.split('"').next().unwrap().parse().unwrap()).collect();
+        assert_eq!(widths.len(), 2, "one bar per line: {bars}");
+        assert!(widths[0] > 20.0 && widths[1] > widths[0], "as wide as the lines: {widths:?}");
+        assert!(bars.contains("#ff0000"), "in the text's color: {bars}");
+        // Exports, renders and code have no bars.
+        let p = store.load("demo").unwrap();
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        for mode in [Mode::Web, Mode::Raster] {
+            assert!(!render::page(&store, &p, mobile, mode, 0.0, false).svg.contains("mq-bars"));
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 

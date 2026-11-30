@@ -83,15 +83,56 @@ pub fn page_view(
     (rendered, frames)
 }
 
+/// A top-level layer of a page as a self-contained SVG group: its own clips, gradients and
+/// filters (ids prefixed from the layer id), so the viewer can replace only the layers that
+/// changed. `svg` is `<g data-part="id">…</g>`.
+pub struct Part {
+    pub id: String,
+    pub svg: String,
+}
+
+impl Part {
+    /// A fingerprint of the drawing: equal when nothing visible changed.
+    pub fn hash(&self) -> String {
+        format!("{:016x}", crate::store::fnv1a(self.svg.as_bytes()))
+    }
+}
+
+/// The part of top-level layer `c` of page `root`, moved right by `dx`.
+fn part(ctx: &Ctx, c: &Laid, root: &Laid, dx: f32) -> Part {
+    let prefix = format!("p{:x}_", crate::store::fnv1a(c.n.id.as_bytes()));
+    let mut e = Emitter::new(ctx, Mode::Web).with_prefix(prefix).with_text_bars();
+    e.emit(c, root, 0.0, 0.0);
+    // Group positions are relative to their parent: the shift is one group transform.
+    let shift = if dx == 0.0 { String::new() } else { format!(" transform=\"translate({dx} 0)\"") };
+    let svg = format!("<g data-part=\"{}\"{shift}><defs>{}</defs>{}</g>", svg::esc(&c.n.id), e.defs, e.out);
+    Part { id: c.n.id.clone(), svg }
+}
+
+/// A page split into parts (see [`Part`]), with its bounds and viewer titles, from a single
+/// layout pass: the app's view of a page.
+pub fn page_parts(store: &Store, p: &Project, page_idx: usize) -> ((f32, f32, f32, f32), Vec<Value>, Vec<Part>) {
+    let ctx = ctx(store, p);
+    let generated = layout::generated_nodes(p, page_idx);
+    let nodes = generated.as_deref().unwrap_or(&p.pages[page_idx].children);
+    let root = layout::page_root_from(p, page_idx, &ctx, nodes);
+    let laid = layout::layout_page(&root, &ctx);
+    let frames = frames_of(&laid, nodes, &p.pages[page_idx]);
+    let parts = laid.children.iter().map(|c| part(&ctx, c, &laid, 0.0)).collect();
+    // The viewer shows no warnings: fonts found missing here must not be reported later by
+    // another render.
+    text::take_missing();
+    let (x, y, w, h) = layout::page_bounds(&laid);
+    ((x, y, w.max(1.0), h.max(1.0)), frames, parts)
+}
+
 /// Several pages side by side in one view (the app's Screens › All): each page is laid out
-/// once and its layers are emitted shifted right of the previous page's, into one SVG — no
-/// combined page to lay out again. Returns the render, the frame labels (shifted) and, per
-/// page, the ids of its top-level layers. Empty pages take no room.
-pub fn side_by_side(store: &Store, p: &Project, pages: &[usize], gap: f32) -> (Rendered, Vec<Value>, Vec<Vec<String>>) {
+/// once and its layers are emitted shifted right of the previous page's — no combined page to
+/// lay out again. Empty pages take no room.
+pub fn side_by_side(store: &Store, p: &Project, pages: &[usize], gap: f32) -> Columns {
     let ctx = ctx(store, p);
     let roots: Vec<layout::N> = pages.iter().map(|&i| layout::page_root(p, i, &ctx)).collect();
-    let mut e = Emitter::new(&ctx, Mode::Web);
-    let (mut frames, mut tops) = (vec![], vec![]);
+    let (mut frames, mut tops, mut parts) = (vec![], vec![], vec![]);
     let (mut y0, mut y1, mut next) = (f32::MAX, f32::MIN, 0.0f32);
     for (root, &i) in roots.iter().zip(pages) {
         let laid = layout::layout_page(root, &ctx);
@@ -101,13 +142,7 @@ pub fn side_by_side(store: &Store, p: &Project, pages: &[usize], gap: f32) -> (R
         }
         let (bx, by, bw, bh) = layout::page_bounds(&laid);
         let dx = next - bx;
-        // Group positions are relative to their parent: shift the whole page with one group
-        // and emit it in its own coordinates.
-        let _ = write!(e.out, "<g transform=\"translate({dx} 0)\">");
-        for c in laid.children.iter() {
-            e.emit(c, &laid, 0.0, 0.0);
-        }
-        e.out.push_str("</g>");
+        parts.extend(laid.children.iter().map(|c| part(&ctx, c, &laid, dx)));
         for mut f in frames_of(&laid, &p.pages[i].children, &p.pages[i]) {
             f["x"] = json!(f["x"].as_f64().unwrap_or(0.0) + dx as f64);
             frames.push(f);
@@ -116,9 +151,19 @@ pub fn side_by_side(store: &Store, p: &Project, pages: &[usize], gap: f32) -> (R
         (y0, y1) = (y0.min(by), y1.max(by + bh));
         next += bw + gap;
     }
-    let vb = if y0 > y1 { (0.0, 0.0, 1.0, 1.0) } else { (0.0, y0, (next - gap).max(1.0), (y1 - y0).max(1.0)) };
-    let svg = svg::document(&e, vb, 1.0, None);
-    (Rendered { svg, bounds: vb, warnings: finish_warnings(&ctx) }, frames, tops)
+    let bounds = if y0 > y1 { (0.0, 0.0, 1.0, 1.0) } else { (0.0, y0, (next - gap).max(1.0), (y1 - y0).max(1.0)) };
+    text::take_missing(); // see page_parts
+    Columns { bounds, frames, tops, parts }
+}
+
+/// Pages side by side ([`side_by_side`]).
+pub struct Columns {
+    pub bounds: (f32, f32, f32, f32),
+    /// The frame labels, shifted with their page.
+    pub frames: Vec<Value>,
+    /// Per page, the ids of its top-level layers.
+    pub tops: Vec<Vec<String>>,
+    pub parts: Vec<Part>,
 }
 
 /// Render one node (and its subtree), cropped to its box.
