@@ -10,30 +10,70 @@ use std::path::PathBuf;
 /// The folder of the documents, in the maquette's folder.
 pub const DIR: &str = "brief";
 
-/// What a new maquette starts with: the user describes the app, the agent writes its plan.
+/// What a new maquette starts with: the user says what to build (`brief.md`), the agent plans
+/// the design, then the build, and tracks both in one inventory (`plan.md`).
 const TEMPLATES: &[(&str, &str)] = &[
     (
         "brief.md",
         "# Brief\n\n\
-         What this app is for. Write it in your own words: your agent reads this file before it\n\
-         designs anything, and keeps the Moodboard in line with it.\n\n\
-         ## Goal\n\n\
-         ## Audience\n\n\
+         What this app is for, in your own words. Your agent reads this file before it designs\n\
+         anything and checks every screen against it. Short answers are fine; leave a section\n\
+         empty when you do not know yet.\n\n\
+         ## Problem and goal\n\n\
+         The problem it solves, for whom, and how you will know it works.\n\n\
+         ## Users\n\n\
+         Who uses it, where and when (on the go, at a desk), what they use today.\n\n\
          ## Key flows\n\n\
+         The journeys that matter, most important first: \"As a …, I want to … so that …\".\n\n\
+         ## Scope\n\n\
+         - First version:\n\
+         - Later:\n\
+         - Not planned:\n\n\
          ## Content and data\n\n\
+         The things the app handles (an order, a friend, an expense…), their fields, real example\n\
+         values, and what an empty list or an error looks like.\n\n\
+         ## Rules\n\n\
+         What the screens must enforce or show: statuses, permissions, limits, calculations.\n\n\
+         ## Platforms\n\n\
+         Devices (mobile, tablet, desktop), web or native, languages, offline use.\n\n\
          ## Constraints\n\n\
-         Platforms, brand, accessibility, what must not change.\n\n\
+         Brand, accessibility, the tech stack of the build, what must not change.\n\n\
          ## Look and feel\n\n\
-         References, mood, what to avoid.\n",
+         References, mood, keywords, what to avoid.\n",
     ),
     (
         "plan.md",
         "# Plan\n\n\
-         The agent's plan for this maquette: the screens to design, in which order, and the open\n\
-         questions. The agent keeps it up to date; edit it to change the priorities.\n\n\
-         ## Screens\n\n\
-         ## Steps\n\n\
-         ## Questions\n",
+         The agent's plan for this maquette: first the design, then the build. The agent keeps\n\
+         it up to date; edit it to change the priorities or to answer a question.\n\n\
+         Status: todo · doing · review (waiting for you) · done.\n\n\
+         ## 1. Design\n\n\
+         ### Direction\n\n\
+         Keywords, colors and fonts taken from the brief (the Moodboard shows them).\n\n\
+         ### Components\n\n\
+         | Component | Variants and states | Design | Build |\n\
+         | --- | --- | --- | --- |\n\n\
+         ### Screens\n\n\
+         One row per screen, in the order of the flows; the same name on every device.\n\n\
+         | Flow | Screen | Devices | Design | Build |\n\
+         | --- | --- | --- | --- | --- |\n\n\
+         ### Review\n\n\
+         What you check in the app before the build (pin annotations on what to change).\n\n\
+         ## 2. Build\n\n\
+         ### Stack\n\n\
+         Framework, styling (the tokens exported from the maquette), data, hosting.\n\n\
+         ### Steps\n\n\
+         Each step works on its own: tokens, then components, then the screens flow by flow,\n\
+         then data, tests and release. The Build columns above track the details.\n\n\
+         1. Tokens\n\
+         2. Components\n\
+         3. Screens\n\
+         4. Data\n\
+         5. Tests and release\n\n\
+         ## Questions\n\n\
+         Open questions for you, with the answer once given.\n\n\
+         ## Decisions\n\n\
+         What was decided, when and why.\n",
     ),
 ];
 

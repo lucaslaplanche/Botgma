@@ -42,9 +42,11 @@ start, not the final code.
 ## 3. Read the design
 
 - The brief first: the documents (`brief {action: "files"}`: `brief.md` says what the app must
-  do, `plan.md` which screens exist and what is left) and the structured brief (`brief
-  {action: "get"}`: goal, flows, business rules). The code does what they say; the screens
-  show how it looks.
+  do, its data and rules; `plan.md` gives the stack, the build steps and the Components and
+  Screens tables) and the structured brief (`brief {action: "get"}`). The code does what they
+  say; the screens show how it looks. Build in the plan's order and set each row's Build
+  status in `plan.md` (`brief {action: "write"}`) as you go; a question for the user goes
+  under Questions.
 - `get_tree {id: "<screen id>"}`: names, computed sizes and positions, and the
   authored props (layout, gap, padding, fills as `$variables`, text styles, instances with
   their variant / props / overrides).

@@ -15,9 +15,13 @@ syntax, only the topics you need, once per session.
 Every maquette has Markdown documents in `brief/`, which the user writes in the app's **Brief**
 view (a new mockup opens there):
 
-- `brief.md`: what the user wants: goal, audience, key flows, content, constraints, look and feel.
-- `plan.md`: **your** plan: the screens to design and in which order, the steps, the open
-  questions. The user reads it in the app and edits it to change priorities.
+- `brief.md`: what the user wants: problem and goal, users, key flows, scope (first version,
+  later, not planned), content and data, rules, platforms, constraints, look and feel.
+- `plan.md`: **your** plan, in two phases. **1. Design**: direction, then a Components table
+  and a Screens table (flow, screen, devices) with a Design and a Build status for each row
+  (todo · doing · review · done), then what the user reviews. **2. Build**: stack and steps
+  (tokens, components, screens flow by flow, data, tests and release). Then Questions and
+  Decisions. The user reads it in the app and edits it to change priorities.
 - any other document either of you adds (research, copy, data…).
 
 Read them all before designing (`brief {action: "files"}`) and again when the user says they
@@ -31,9 +35,11 @@ plan disagrees with them, follow them and say so.
 2. **Brief**: read the documents. If `brief.md` is still the empty template, ask the user what
    to build (or let them write it in the Brief view) and write it with them
    (`brief {action: "write", name: "brief.md", text}`).
-3. **Plan**: write `plan.md` (screens per scenario and device, steps, questions) and ask the
-   user to check it in the Brief view before you build. Keep it up to date as you go: tick
-   what is done, add what you learned.
+3. **Plan**: fill `plan.md` from the brief: one Screens row per screen of each key flow,
+   including empty, error and confirmation states, with the devices the brief's platforms
+   ask for; the components those screens need; the questions the brief leaves open. Ask the
+   user to check it (`show {page: "brief"}`) before you design. Keep it up to date as you go:
+   a status per row, answers under Questions, choices under Decisions.
 4. **Moodboard**: fill the structured brief from `brief.md` (`brief {action: "set", goal,
    audience, flows, rules, direction, keywords, avoid, colors, fonts}`) and gather inspiration
    (`brief {action: "add", references: [{src, note, tag}]}`); the user can drop images on the
@@ -45,8 +51,9 @@ plan disagrees with them, follow them and say so.
    Only the devices the plan asks for.
 7. **Check**: `render: true` on `add`/`update` (or `render` a screen `id`), fix with one
    `update` carrying every patch, then `audit` (missing instances, raw values, missing states).
-8. **Hand over**: `show` the screen, update `plan.md`, and tell the user what you made and
-   where (maquette, page, section, screen).
+8. **Hand over**: `show` the screen, set its Design status to `review` in `plan.md`, and tell
+   the user what you made and where (maquette, page, section, screen). Once every screen of
+   the plan is `done`, the build follows the plan's Build part (`botgma-handoff` skill).
 
 ## Rules of thumb
 

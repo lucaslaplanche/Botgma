@@ -81,9 +81,12 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 
 - **Brief**: the user writes what to build in `brief/brief.md` in the app's Brief view (a new
   mockup opens there); the agent reads the documents first (`brief` action=files), writes its
-  plan in `plan.md` (action=write) and follows them. It then fills the structured brief (goal,
-  audience, key flows, business rules, design direction, palette, fonts, references), shown on
-  the Moodboard, and keeps the screens in line with both. `projects` action=open lists the
+  plan in `plan.md` (action=write) and follows them. The plan has two parts, the design
+  (direction, Components and Screens tables) then the build (stack, steps); each component
+  and screen has a Design and a Build status (todo, doing, review, done) that the agents
+  update, so a design agent and a coding agent pick up where the other stopped. It then fills
+  the structured brief (goal, audience, key flows, business rules, design direction, palette,
+  fonts, references), shown on the Moodboard, and keeps the screens in line with both. `projects` action=open lists the
   documents and returns the structured brief.
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each

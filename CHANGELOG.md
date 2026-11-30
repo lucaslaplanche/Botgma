@@ -10,9 +10,9 @@ the Homebrew tap and in the update manifest.
 ### Added
 
 - The **Brief** view: the maquette's documents (`brief/*.md`), edited in the app. `brief.md`
-  says what you want to build, `plan.md` is the agent's plan; every new maquette starts with
-  both. Agents read and write them with `brief` action=files / write, and the Botgma skills
-  start from them.
+  says what you want to build, `plan.md` is the agent's plan, the design then the build, with
+  the status of each component and screen; every new maquette starts with both. Agents read
+  and write them with `brief` action=files / write, and the Botgma skills start from them.
 - **New mockup** and delete (to Botgma's trash) in the Mockups dialog; a new mockup opens on
   its Brief.
 
@@ -25,8 +25,9 @@ the Homebrew tap and in the update manifest.
 ### Removed
 
 - **Inspect** and its `I` shortcut.
-- **All** in the Screens and Components views (side-by-side media; every component at once),
-  and `show` page=all for agents: `show` page=brief suggests the Brief view instead.
+- **All** in the Screens and Components views (side-by-side media; every component at once).
+  For agents, `show` page=all now suggests the first device page with screens, and `show`
+  page=brief the Brief view.
 
 ### Fixed
 

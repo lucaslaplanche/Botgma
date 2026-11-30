@@ -333,10 +333,21 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
                 store.set_state("show", json!({"project": p.id, "page": "brief:docs", "t": now_ms()}));
                 return Ok(vec![Content::Text(format!("suggested the brief documents of {} in the user's Botgma app", p.id))]);
             }
+            // `page: "all"` (the overview of every screen, which the app no longer has) shows the
+            // first device page with screens, so older agents and skills keep working.
+            let all = id.is_none()
+                && s(a, "page").is_some_and(|pg| pg.eq_ignore_ascii_case("all"))
+                && p.page_index(Some("all")).is_err();
             let idx = match id {
                 Some(id) => p
                     .page_of(id)
                     .ok_or_else(|| format!("node '{id}' not found"))?,
+                None if all => p
+                    .pages
+                    .iter()
+                    .position(|pg| pg.device.is_some() && !pg.children.is_empty())
+                    .or_else(|| p.pages.iter().position(|pg| pg.device.is_some()))
+                    .unwrap_or(0),
                 None => page_idx(store, &p, a)?,
             };
             let bounds = id.and_then(|id| render::bounds(store, &p, id));
@@ -603,6 +614,9 @@ mod tests {
         // Show the brief documents (the app's Brief view).
         assert!(!tool(&store, "show", json!({"page": "brief"})).1);
         assert_eq!(store.state()["show"]["page"], "brief:docs");
+        // The removed overview of every screen falls back to the device page with screens.
+        assert!(!tool(&store, "show", json!({"page": "all"})).1);
+        assert_eq!(store.state()["show"]["page"], mobile.id.as_str());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

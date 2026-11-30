@@ -10,7 +10,8 @@ Same model as Figma: **variables** (in collections, with modes) → **text style
 component updates every screen.
 
 Start from the brief: the documents (`brief {action: "files"}`: brand, constraints, look and
-feel in `brief.md`, the components the plan needs in `plan.md`) and the structured brief
+feel in `brief.md`, the components the plan needs in its Components table in `plan.md`,
+whose Design status you keep up to date) and the structured brief
 (`brief {action: "get"}`): its `colors` and `fonts` become variables and text styles, its
 `direction`, `keywords` and `avoid` set the tone (radius, density, contrast), its references
 (`render {page: "Moodboard"}`) show what to aim for. Syntax: `reference {topic: "variables,

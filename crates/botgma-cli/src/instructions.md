@@ -2,7 +2,7 @@
 
 The user watches the Botgma app (read-only: pan, zoom, select, annotate); you design with these tools.
 
-Workflow: **brief documents** (`brief` action=files: the user's brief.md, your plan.md; follow them, keep the plan up to date with action=write) → **structured brief** for the Moodboard (goal, audience, flows, rules, design direction, inspiration images) → **variables** (light/dark modes) and **text styles** → **components** with variants, props and every state → **screens** from instances with auto-layout → `render` one screen to check → `audit` → `show`.
+Workflow: **brief documents** (`brief` action=files: the user's brief.md, your plan.md: design then build, with a status per component and screen; follow them, keep the plan up to date with action=write) → **structured brief** for the Moodboard (goal, audience, flows, rules, design direction, inspiration images) → **variables** (light/dark modes) and **text styles** → **components** with variants, props and every state → **screens** from instances with auto-layout → `render` one screen to check → `audit` → `show`.
 
 Pages: **Moodboard**, **Design system**, **Icons** (generated from the brief, variables and icons — edit those, not the pages); **Components** (main components only, auto-arranged in sets; media-specific ones in a `Mobile` / `Tablet` / `Desktop` section); **Mobile / Tablet / Desktop** (screens 390 / 768 / 1440 wide, in named scenario `section`s).
 

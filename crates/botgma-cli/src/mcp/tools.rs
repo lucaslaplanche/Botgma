@@ -272,7 +272,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} (now active) with the standard pages: {}. Start with the brief: the user describes the app in brief/brief.md (app's Brief view); read it (`brief` action=files), write your plan in plan.md (action=write), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
+                "created project {} (now active) with the standard pages: {}. Start with the brief: the user describes the app in brief/brief.md (app's Brief view); read it (`brief` action=files), fill plan.md from it (action=write; keep its template: the design, then the build, a status per component and screen), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
                 p.id,
                 pages.join(", ")
             ))])
