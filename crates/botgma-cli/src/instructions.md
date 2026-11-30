@@ -6,7 +6,7 @@ Workflow: **brief documents** (`brief` action=files: the user's brief.md, your p
 
 Pages: **Moodboard**, **Design system**, **Icons** (generated from the brief, variables and icons — edit those, not the pages); **Components** (main components only, auto-arranged in sets; media-specific ones in a `Mobile` / `Tablet` / `Desktop` section); **Mobile / Tablet / Desktop** (screens 390 / 768 / 1440 wide, in named scenario `section`s).
 
-On a maquette the user looks at, first read the brief documents (`brief` action=files: what to build), `selection` ("this" = the selected layer) and `annotations` (notes to act on — the user can edit them, read them again before acting; resolve each one fixed). Undo only with `history`. `project` and `page` default to the last used.
+On a maquette the user looks at, first read the brief documents (`brief` action=files: what to build), `selection` ("this" = the selected layer) and `annotations` (notes to act on — the user can edit them, read them again before acting; resolve each one as soon as it is fixed, not all at the end: its pin disappears in the app, so the user follows your progress). Undo only with `history`. `project` and `page` default to the last used.
 
 Node: `{"type":"frame","name":"Card","layout":"column","gap":16,"padding":24,"fill":"$color.surface","radius":"$radius.lg","children":[{"text":"Hi","textStyle":"body"},{"of":"Button","props":{"label":"Go"}}]}` — `type` is inferred (text, icon, src→image, of→instance, children/layout→frame). Name every layer. Use variables (`$color.text`, `$space.4`), not raw values. Say what layers are in code: `as` (button, input, nav, h1…), `link` (screen it opens), `scroll` (fixed / sticky); `code` turns a screen into JSX / HTML.
 

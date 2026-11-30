@@ -7,6 +7,24 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- A search button after the logo (⌘K, Ctrl+K on Linux). Buttons with a shortcut show it: ⌘ on
+  a Mac, Ctrl elsewhere (e.g. **Add ⌘↩** on an annotation).
+
+### Changed
+
+- Agents resolve each annotation as soon as it is fixed (skills and MCP instructions): its pin
+  disappears in the app while the agent works through the others.
+- The Brief view's editor is the text alone: **Save** (or **Saved**) sits at its top right.
+- The agent activity button shows only while an agent works, with the agent's logo and name
+  (Claude, Codex, Cursor have their own logo, other agents a generic one).
+- Without an open mockup, the zoom, theme and export buttons are hidden.
+
+### Removed
+
+- Layout grids: the `#` button, the `G` shortcut and the `grids` property of frames.
+
 ## [0.5.1] - 2026-11-30
 
 ### Changed

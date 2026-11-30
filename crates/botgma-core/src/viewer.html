@@ -153,7 +153,6 @@
   button[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
   #annotate-btn[aria-pressed="true"] { background: var(--handle); }
   #theme[aria-pressed="true"] { background: var(--lavender); color: var(--on-pastel); }
-  #grids[aria-pressed="true"] { background: var(--lime); }
   .chev { width: 14px; height: 14px; flex: none; }
   #empty {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
@@ -196,6 +195,10 @@
   /* On the logo's corner (the logo's menu installs the update). */
   #update-dot { position: absolute; left: calc(var(--bar-h) - 6px); top: -5px; pointer-events: none; }
   #picker-btn { font-weight: 700; max-width: 26vw; }
+  #search-btn .icon { width: 16px; height: 16px; flex: none; }
+  /* A shortcut shown on its button (⌘K on a Mac, Ctrl+K elsewhere: filled at start). */
+  kbd { font: inherit; font-size: 11px; font-weight: 400; opacity: 0.75; }
+  body.no-mockup #search-btn { display: none; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #views { display: flex; align-items: stretch; }
   #views button { color: var(--muted); }
@@ -203,6 +206,8 @@
   #actions { top: 12px; right: 12px; }
   /* Bottom right: the theme switch, then the zoom. */
   #corner { bottom: 12px; right: 12px; display: flex; align-items: center; gap: 10px; }
+  /* No mockup open (first run, an empty folder): nothing to zoom, theme or export. */
+  body.no-mockup #corner, body.no-mockup #actions { display: none; }
   #theme-chip button { width: var(--bar-h); padding: 0; }
   #zoom button { min-width: calc(var(--bar-h) - 4px); }
 
@@ -280,8 +285,11 @@
   #toast #toast-close { border: 0; min-width: 24px; padding: 3px 6px; }
   body.has-media-nav #toast { bottom: 68px; }
 
-  /* Agent activity: a block at the bottom left [status | text]; its panel lists what agents did. */
+  /* Agent activity: a block at the bottom left [status | logo and name], shown while an agent
+     works (and while its panel is open); the panel lists what agents did. */
   #activity-wrap { bottom: 12px; left: 12px; }
+  #activity-wrap[hidden] { display: none; }
+  #activity .agent-logo { width: 16px; height: 16px; flex: none; }
   #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: stretch; }
   #activity > span { display: flex; align-items: center; gap: 8px; }
   #activity .status { width: calc(var(--bar-h) - 4px); justify-content: center; background: var(--subtle); }
@@ -367,10 +375,10 @@
   #docs-list button { width: 100%; text-align: left; padding: 9px 14px; }
   #docs-list button[aria-current="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
   #docs-new { margin: 10px 14px; }
-  .docs-editor header { gap: 12px; }
-  .docs-editor h2 { flex: 1; }
-  #doc-save { min-height: 28px; padding: 3px 14px; min-width: 76px; }
-  #doc-text { flex: 1; min-height: 0; resize: none; border: 0; padding: 16px 18px; font: 13px/1.6 "JetBrains Mono", ui-monospace, Menlo, monospace; color: var(--ink); background: var(--ui); outline: none; user-select: text; -webkit-user-select: text; }
+  /* The editor is the text alone: the file list names the document, Save floats top right. */
+  .docs-editor { position: relative; }
+  #doc-save { position: absolute; top: 12px; right: 12px; z-index: 1; min-height: 28px; padding: 3px 14px; min-width: 76px; }
+  #doc-text { flex: 1; min-height: 0; resize: none; border: 0; padding: 16px 104px 16px 18px; font: 13px/1.6 "JetBrains Mono", ui-monospace, Menlo, monospace; color: var(--ink); background: var(--ui); outline: none; user-select: text; -webkit-user-select: text; }
   #doc-text:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   /* Mockups dialog: a card to create one, and a delete button on each. */
   .card-wrap { position: relative; display: flex; }
@@ -402,8 +410,6 @@
   #welcome li > div { min-width: 0; flex: 1; line-height: 1.5; }
   #welcome code { display: block; padding: 8px 10px; border: var(--edge); border-radius: 10px; background: var(--subtle); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; margin: 6px 0; }
   #theme svg { width: 16px; height: 16px; display: block; }
-  .mq-grid { display: none; }
-  body.show-grids .mq-grid { display: inline; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
@@ -411,6 +417,12 @@
 <h1 class="sr">Botgma</h1>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- The agents' logos (activity button): Claude and Cursor from Simple Icons (CC0), the others
+       Lucide icons (ISC): square-terminal for Codex, bot for any other agent. -->
+  <symbol id="logo-claude" viewBox="0 0 24 24"><path fill="#D97757" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol>
+  <symbol id="logo-cursor" viewBox="0 0 24 24"><path fill="currentColor" d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></symbol>
+  <symbol id="logo-codex" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></g></symbol>
+  <symbol id="logo-agent" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></g></symbol>
 </svg>
 <div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component), right click to copy its id; arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers (past the last one, or with Escape to clear the selection, Tab leaves the canvas)">
   <div id="layer"></div>
@@ -456,6 +468,7 @@
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
     </div>
   </div>
+  <button id="search-btn" aria-label="Search" aria-haspopup="dialog" aria-controls="search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><kbd data-key="K"></kbd></button>
   <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
   <div id="views" role="group" aria-label="View" hidden></div>
   </nav>
@@ -503,9 +516,9 @@
 </div>
 <div id="drop" aria-hidden="true">Drop a .fig file to import it, or images to add them to the Moodboard</div>
 <div id="toast"><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden>×</button></div>
-<div id="activity-wrap" class="float">
+<div id="activity-wrap" class="float" hidden>
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
-    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="info"><span id="activity-text">No agent working</span><span id="activity-count" class="count" hidden></span></span>
+    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="info"><svg class="agent-logo" aria-hidden="true" focusable="false"><use id="activity-logo" href="#logo-agent"/></svg><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
   </button>
   <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
 </div>
@@ -520,15 +533,15 @@
   <h2 id="note-title">Annotation</h2>
   <label class="sr" for="note-text">Note for the agent</label>
   <textarea id="note-text" rows="3" placeholder="What should the agent change here?"></textarea>
-  <div class="row"><button id="note-cancel">Cancel</button><button id="note-save" class="primary">Add</button></div>
+  <div class="row"><button id="note-cancel">Cancel</button><button id="note-save" class="primary"><span id="note-save-label">Add</span> <kbd data-key="↩"></kbd></button></div>
 </div>
 <main id="docs" hidden aria-label="Brief">
   <nav class="panel" aria-label="Brief documents">
     <ul id="docs-list"></ul>
     <button id="docs-new" class="outline">New file…</button>
   </nav>
-  <section class="panel docs-editor" aria-labelledby="doc-name">
-    <header><h2 id="doc-name"></h2><span id="doc-status" class="sr" role="status" aria-live="polite"></span><button id="doc-save" class="primary" title="Save (⌘S)">Save</button></header>
+  <section class="panel docs-editor" id="doc-editor" aria-label="Document">
+    <span id="doc-status" class="sr" role="status" aria-live="polite"></span><button id="doc-save" class="primary" title="Save (⌘S)">Save</button>
     <label class="sr" for="doc-text">Text of the document</label>
     <textarea id="doc-text" spellcheck="true"></textarea>
   </section>
@@ -568,7 +581,6 @@
   <button id="theme" aria-pressed="false" aria-label="Dark theme" title="Light / dark (T)"></button>
 </div>
 <div id="zoom" class="chip">
-  <button id="grids" hidden aria-pressed="false" aria-label="Layout grids" title="Layout grids (G)">#</button>
   <button id="zoomOut" aria-label="Zoom out">−</button>
   <button id="zoomLabel" title="Fit all (0) · 100% (1)"><span class="sr">Fit everything, zoom </span><span id="zoomValue">100%</span></button>
   <button id="zoomIn" aria-label="Zoom in">+</button>
@@ -577,6 +589,12 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
+  // Shortcuts shown on buttons and in titles: ⌘ on a Mac, Ctrl elsewhere (the key handlers take
+  // both).
+  const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl+";
+  for (const k of document.querySelectorAll("kbd[data-key]")) k.textContent = MOD + k.dataset.key;
+  $("search-btn").title = `Search screens, components and pages (${MOD}K)`;
+  $("doc-save").title = `Save (${MOD}S)`;
 
   // --- desktop app bridge ------------------------------------------------------------------
   // Pages, thumbnails, assets and fonts come from the app's own scheme (app://main/); live
@@ -984,6 +1002,7 @@
     const empty = $("empty");
     empty.style.display = "none";
     showWelcome(welcomeNeeded());
+    document.body.classList.toggle("no-mockup", !current.project);
     if (!current.project) { clearCanvas(); showDocs(false); fillNav(); return; }
     if (current.page === BRIEF) {
       clearCanvas();
@@ -1301,7 +1320,6 @@
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
       case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
-      case "g": case "G": if (!$("grids").hidden) toggleGrids(); break;
       case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
       case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
@@ -1369,14 +1387,6 @@
     toast(`${f.name || f.id} (${frameIndex + 1}/${visible.length})`, 2500);
   }
 
-  function toggleGrids(force) {
-    const on = typeof force === "boolean" ? force : !document.body.classList.contains("show-grids");
-    document.body.classList.toggle("show-grids", on);
-    $("grids").setAttribute("aria-pressed", String(on));
-    store.set("grids", on);
-  }
-  $("grids").onclick = () => toggleGrids();
-  toggleGrids(store.get("grids") === true);
   $("zoomIn").onclick = () => { const { w, h } = viewSize(); zoomAt(1.25, w / 2, h / 2); };
   $("zoomOut").onclick = () => { const { w, h } = viewSize(); zoomAt(0.8, w / 2, h / 2); };
   $("zoomLabel").onclick = () => fit(visibleBounds());
@@ -1703,8 +1713,6 @@
     theme.innerHTML = dark ? SUN : MOON;
     theme.setAttribute("aria-pressed", String(dark));
     theme.setAttribute("aria-label", dark ? "Light theme" : "Dark theme");
-    // Layout grids are design guides some frames have (`grids`): the button only shows then.
-    $("grids").hidden = !(svgEl && svgEl.querySelector(".mq-grid"));
     // The Brief view has no canvas: nothing to annotate, copy or export but the variables.
     $("annotate-btn").hidden = !current.project || current.page === BRIEF;
     $("copy").hidden = current.page === BRIEF;
@@ -1779,7 +1787,7 @@
     noteAt = target && target.node ? target : target ? { x: target[0], y: target[1] } : { x: cam.x + viewSize().w / 2 / cam.z, y: cam.y + viewSize().h / 2 / cam.z };
     $("note-title").textContent = noteAt.name ? `Annotation on ${noteAt.name}` : "Annotation";
     $("note-text").value = "";
-    $("note-save").textContent = "Add";
+    $("note-save-label").textContent = "Add";
     $("note-dialog").classList.add("open");
     $("note-text").focus();
   }
@@ -1787,7 +1795,7 @@
     editing = n;
     $("note-title").textContent = n.node_name ? `Edit the annotation on ${n.node_name}` : "Edit the annotation";
     $("note-text").value = n.text;
-    $("note-save").textContent = "Save";
+    $("note-save-label").textContent = "Save";
     $("note-dialog").classList.add("open");
     $("note-text").focus();
   }
@@ -1973,7 +1981,7 @@
       list.appendChild(li);
     }
     const doc = docs.files.find((f) => f.name === docName);
-    $("doc-name").textContent = doc ? doc.name : "";
+    $("doc-editor").setAttribute("aria-label", doc ? doc.name : "Document");
     if (!keepText) $("doc-text").value = doc ? doc.text : "";
     $("doc-text").disabled = !doc;
     docStatus();
@@ -2060,6 +2068,7 @@
       loadSearchIndex().then(() => { if ($("search").classList.contains("open")) runSearch(); });
     } else stage.focus();
   }
+  $("search-btn").onclick = () => openSearch(true);
   function runSearch() {
     const q = $("search-input").value.trim().toLowerCase();
     const items = [];
@@ -2236,18 +2245,22 @@
   const activityLog = []; // { text, target, at }
   let unseen = 0;
   const agentName = () => agent.name || "The agent";
-  // Redrawn on events, then again only while something can change on its own: "working" turns
-  // to "idle" 10 s after the agent's last call, and the open panel's "… ago" times age.
+  // The button shows while an agent works (its logo and name) and while its panel is open.
+  // Redrawn on events, then again only while something can change on its own: "working" ends
+  // 10 s after the agent's last call, and the open panel's "… ago" times age.
+  const LOGOS = ["claude", "codex", "cursor"];
   let activityTimer = 0;
   function renderActivity() {
     clearTimeout(activityTimer);
     const working = agent.t && Date.now() - agent.t < 10000;
-    $("activity").classList.toggle("working", !!working);
-    $("activity-text").textContent = working ? `${agent.name || "An agent"} is working` : agent.name ? `${agent.name} · idle` : "No agent working";
-    $("activity-count").hidden = !unseen;
-    $("activity-count").textContent = unseen;
     const panel = $("activity-panel");
     const open = panel.classList.contains("open");
+    $("activity-wrap").hidden = !working && !open;
+    $("activity").classList.toggle("working", !!working);
+    $("activity-logo").setAttribute("href", `#logo-${LOGOS.includes(agent.logo) ? agent.logo : "agent"}`);
+    $("activity-text").textContent = working ? `${agentName()} is working` : agentName();
+    $("activity-count").hidden = !unseen;
+    $("activity-count").textContent = unseen;
     if (working || open) activityTimer = setTimeout(renderActivity, working ? agent.t + 10000 - Date.now() + 50 : 30000);
     // The list is built when the panel opens (openActivity redraws).
     if (!open) return;
@@ -2295,7 +2308,9 @@
     const on = typeof open === "boolean" ? open : !panel.classList.contains("open");
     panel.classList.toggle("open", on);
     $("activity").setAttribute("aria-expanded", String(on));
-    if (on) { unseen = 0; renderActivity(); }
+    if (on) unseen = 0;
+    // Closing it may hide the button (no agent working).
+    renderActivity();
   }
   $("activity").onclick = () => openActivity();
   renderActivity();

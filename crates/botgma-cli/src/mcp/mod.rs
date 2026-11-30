@@ -90,7 +90,7 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
                 .pointer("/clientInfo/name")
                 .and_then(Value::as_str)
                 .unwrap_or("agent");
-            let _ = AGENT.set(agent_label(client));
+            let _ = AGENT.set((agent_label(client), agent_logo(client)));
             let version = params
                 .get("protocolVersion")
                 .and_then(Value::as_str)
@@ -154,7 +154,12 @@ fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult 
 fn set_agent(store: &Store, tool: &str) {
     store.set_state(
         "agent",
-        json!({"name": AGENT.get().map(String::as_str).unwrap_or("Agent"), "tool": tool, "t": now_ms()}),
+        json!({
+            "name": AGENT.get().map_or("Agent", |a| a.0.as_str()),
+            "logo": AGENT.get().map_or("agent", |a| a.1),
+            "tool": tool,
+            "t": now_ms()
+        }),
     );
 }
 
@@ -164,8 +169,19 @@ fn catch_panic(f: impl FnOnce() -> ToolResult) -> ToolResult {
         .unwrap_or_else(|_| Err("internal error (panic) — please report".into()))
 }
 
-/// Name of the agent using this server, from the MCP client name.
-static AGENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+/// The agent using this server, from the MCP client name: its name and its logo in the app.
+static AGENT: std::sync::OnceLock<(String, &'static str)> = std::sync::OnceLock::new();
+
+/// The logo the app shows before the agent's name (`logo-<key>` in the viewer page): the known
+/// agents' own, a generic one for the others.
+fn agent_logo(client: &str) -> &'static str {
+    match client.to_ascii_lowercase().as_str() {
+        c if c.starts_with("claude") => "claude",
+        c if c.contains("codex") => "codex",
+        c if c.contains("cursor") => "cursor",
+        _ => "agent",
+    }
+}
 
 fn agent_label(client: &str) -> String {
     match client.to_ascii_lowercase().as_str() {
@@ -444,6 +460,11 @@ mod tests {
         assert_eq!(agent_label("codex-mcp-client"), "Codex");
         assert_eq!(agent_label("my_agent"), "My Agent");
         assert_eq!(agent_label(""), "Agent");
+        assert_eq!(agent_logo("claude-code"), "claude");
+        assert_eq!(agent_logo("claude-ai"), "claude");
+        assert_eq!(agent_logo("codex-mcp-client"), "codex");
+        assert_eq!(agent_logo("Cursor-VSCode"), "cursor");
+        assert_eq!(agent_logo("my_agent"), "agent");
     }
 
     #[test]

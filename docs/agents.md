@@ -90,7 +90,8 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   documents and returns the structured brief.
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
-  change, then `annotations` action=resolve with the fixed ids: the pins go away.
+  change, and resolve it (`annotations` action=resolve) as soon as it is done, not all at the
+  end: its pin goes away, so the user sees the progress live.
 - **Show, don't move**: `show` offers the user a shortcut ("<agent> suggests …"); the app never
   moves the view by itself.
 - **Undo**: only through `history`.

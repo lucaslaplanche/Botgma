@@ -229,7 +229,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "annotations",
-            "description": "Notes the user pinned in the app. list; resolve `ids` once fixed (always); add a note for the user (`text` on layer `id`, or at `x`,`y`); update the `text` of note `ids[0]` (the user can edit notes too).",
+            "description": "Notes the user pinned in the app. list; resolve `ids` as soon as each one is fixed, not all at the end (the user sees its pin go); add a note for the user (`text` on layer `id`, or at `x`,`y`); update the `text` of note `ids[0]` (the user can edit notes too).",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "action": {"type": "string", "enum": ["list", "resolve", "add", "update"]},

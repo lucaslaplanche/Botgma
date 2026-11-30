@@ -9,7 +9,8 @@ The mockups folder is `~/Maquettes` until you choose another one. A welcome card
 path, the MCP command to give your agent (with a copy button) and, once an agent has used
 Botgma, "✓ Connected" with its name. It stays while there is no mockup, and until an agent
 has used Botgma on this Mac (a new Mac with an existing mockups folder still needs its agent
-connected). Close it with ×; **File › Connect an Agent…** shows it again. The first mockup an
+connected). Close it with ×; **File › Connect an Agent…** shows it again. While no mockup is
+open, only the logo and the Mockups button show (no zoom, theme or export). The first mockup an
 agent makes opens on the page it edited.
 
 ## Mockups
@@ -84,8 +85,10 @@ without documents shows the two templates, saved the first time you save.
 
 ## Agent activity
 
-The dot at the bottom left pulses while an agent works and shows its name. Click it to open
-the activity panel: what the agent edited or suggested, with a link to go there.
+While an agent works, a button at the bottom left shows its logo and name ("Claude Code is
+working"; Claude, Codex and Cursor have their own logo, other agents a generic one) and its dot
+pulses; it hides 10 seconds after the agent's last call. Click it to open the activity panel:
+what the agent edited or suggested, with a link to go there.
 
 ## Export and copy
 
@@ -124,8 +127,9 @@ logo (and a badge on the app icon in the Dock), and the logo's menu installs it 
 
 ## Search
 
-⌘K searches pages, other maquettes, and the screens, sections, components and frames of every
-page of the maquette: a result on another page opens it.
+⌘K (Ctrl+K on Linux), or the search button after the logo, searches pages, other maquettes,
+and the screens, sections, components and frames of every page of the maquette: a result on
+another page opens it. Buttons with a shortcut show it (⌘ on a Mac, Ctrl elsewhere).
 
 ## Undo
 
@@ -140,7 +144,6 @@ MCP tool `history`.
 | `+` / `-`, `0`, `1` | zoom in / out, fit, 100% |
 | `[` / `]` | previous / next frame |
 | `M` | Mockups |
-| `G` | layout grids (when the page has some: the `#` button shows then) |
 | `T` | light / dark |
 | `N` | annotate: every annotation, and a click annotates a layer or a spot |
 | ⌘K | search |

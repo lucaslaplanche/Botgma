@@ -14,7 +14,6 @@ Types: frame (container; clips content unless `clip:false`), section (canvas are
 - `align` (cross axis): start|center|end|stretch; `justify` (main axis): start|center|end|between|around|evenly; `wrap:true` (+ `rowGap`)
 - grid: `columns`: 3 | [240,"1fr","2fr","auto"], `rowGap`, `colGap`; children `colSpan`. Cells stretch children horizontally.
 - children: `w`/`h` `"fill"`, `alignSelf`, `absolute:true` (overlay positioned with x/y/right/bottom).
-- Layout grids (design guides, viewer only): `"grids":[{"type":"columns","count":12,"gutter":24,"margin":80},{"type":"rows","count":4,"gutter":16},{"type":"grid","size":8}]` (+ `color`, `align` start|center|end, `size`).
 
 ## variables — Variables and modes
 - Collections group variables that share modes: `variables` action=set `{"collection":"Theme","modes":["light","dark"],"vars":{"color.bg":{"light":"#ffffff","dark":"#0b0b0f"},"color.text":{"light":"$gray.900","dark":"$gray.50"}}}`; a primitives collection usually has one mode: `{"collection":"Primitives","vars":{"gray.900":"#111827","space.4":16,"radius.md":8,"font.sans":"Inter","shadow.card":"0 4 12 0 #0000001a"}}`.

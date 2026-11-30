@@ -49,9 +49,13 @@ plan disagrees with them, follow them and say so.
 6. **Screens**: on a device page, one titled `section` per scenario, each screen a named frame
    built from instances (`{"of": "Button", "variant": {…}, "props": {…}}`) and variables.
    Only the devices the plan asks for.
-7. **Check**: `render: true` on `add`/`update` (or `render` a screen `id`), fix with one
+7. **Annotations**: when the user pinned notes (`annotations`), fix them one at a time and
+   resolve each one right after its fix (`annotations {action: "resolve", ids}`): the pin
+   disappears in the app, so the user follows your progress. Read them again before each one:
+   the user may add or edit notes while you work.
+8. **Check**: `render: true` on `add`/`update` (or `render` a screen `id`), fix with one
    `update` carrying every patch, then `audit` (missing instances, raw values, missing states).
-8. **Hand over**: `show` the screen, set its Design status to `review` in `plan.md`, and tell
+9. **Hand over**: `show` the screen, set its Design status to `review` in `plan.md`, and tell
    the user what you made and where (maquette, page, section, screen). Once every screen of
    the plan is `done`, the build follows the plan's Build part (`botgma-handoff` skill).
 

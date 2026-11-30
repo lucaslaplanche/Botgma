@@ -31,7 +31,7 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "{} annotation(s) on {} — resolve each one once fixed:\n{}",
+                "{} annotation(s) on {} — resolve each one as soon as it is fixed:\n{}",
                 notes.len(),
                 p.id,
                 lines.join("\n")
