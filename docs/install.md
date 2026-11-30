@@ -59,8 +59,8 @@ its `.deb` the same way.
 
 ## In-app updates
 
-Every merge into `main` publishes a new version ([Release a version](#release-a-version)). The
-app checks for one at launch, then every hour, and from **Botgma › Check for Updates…**. When
+Each release ([Release a version](#release-a-version)) reaches every installed app. The app
+checks for one at launch, then every hour, and from **Botgma › Check for Updates…**. When
 one is ready, a dot shows on the logo's top-right corner (and a badge on the app icon); the
 logo's menu then offers to install it: on a Mac the app downloads it, checks its signature,
 replaces itself and restarts; on Linux it opens the release page.
@@ -79,21 +79,16 @@ How it works (`crates/botgma-app/src/updater.rs`):
 
 ## Release a version
 
-Nothing to do: merging a pull request into `main` publishes a version (the steps:
-[Versioning › Release a version](versioning.md#release-a-version)). In the tap, the workflow
-creates the release `botgma-vX.Y.Z` with the installers, the update archive and the CHANGELOG
-section as notes, and pushes `Casks/botgma.rb` (made by `cargo xtask cask`) and
-`botgma/latest.json`. Installed apps show the update; `brew upgrade --cask botgma` gets it too.
+`mise run release` on a Mac builds it, then prints the commands that publish it (the steps:
+[Versioning › Release a version](versioning.md#release-a-version)). In the tap, they create the
+release `botgma-vX.Y.Z` with the installers, the update archive and the CHANGELOG section as
+notes, and push `Casks/botgma.rb` (made by `cargo xtask cask`) and `botgma/latest.json`.
+Installed apps show the update; `brew upgrade --cask botgma` gets it too.
 
-Secrets of this repository (once):
+### Release key
 
-- `TAURI_SIGNING_PRIVATE_KEY`: the update signing key (made with the Tauri CLI's `signer
-  generate`, which also signs each archive: `scripts/build-installers.sh`),
-  `~/.tauri/botgma-updater.key` on the Mac that generated it; never commit or share it.
-  `gh secret set TAURI_SIGNING_PRIVATE_KEY -R lucaslaplanche/Botgma < ~/.tauri/botgma-updater.key`
-- `TAP_TOKEN`: a fine-grained token limited to `lucaslaplanche/homebrew-tap` with
-  **Contents: read and write**, so the workflow can publish there.
-  `gh secret set TAP_TOKEN -R lucaslaplanche/Botgma` (paste the token when asked).
-
-The workflow runs on `main` only (no CI on pull requests): the installers are built there, for
-the release, and kept as artifacts too (Actions › run › Artifacts).
+The update signing key, made once with the Tauri CLI's `signer generate` (which also signs each
+archive: `scripts/build-installers.sh`), is `~/.tauri/botgma-updater.key` on the Mac that
+releases (`BOTGMA_SIGNING_KEY` points elsewhere). Its public half is in `updater.rs`: without
+this key no installed app accepts an update, so keep a copy somewhere safe, and never commit or
+share it.

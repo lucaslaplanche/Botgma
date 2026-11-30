@@ -1,4 +1,4 @@
-//! Updates. The release workflow publishes `botgma/latest.json` in the Homebrew tap: the new
+//! Updates. Each release publishes `botgma/latest.json` in the Homebrew tap: the new
 //! version, its notes and, per platform, the update archive (`Botgma_darwin-aarch64.app.tar.gz`)
 //! with its minisign signature, made with the key of the `TAURI_SIGNING_PRIVATE_KEY` secret.
 //! The app checks the signature against the public key below before it replaces its own bundle,
@@ -14,7 +14,7 @@ use serde_json::Value;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-/// The manifest the release workflow keeps up to date.
+/// The manifest each release updates.
 const MANIFEST: &str = "https://raw.githubusercontent.com/lucaslaplanche/homebrew-tap/main/botgma/latest.json";
 /// The release page of `version`, for the platforms without an update archive (the tap holds
 /// other apps' releases too: not "latest").
@@ -102,8 +102,8 @@ pub fn install(update: &Update) -> Result<PathBuf, String> {
     Ok(bundle)
 }
 
-/// Checks a minisign `signature` of `data` (both base64 of minisign's text files, as the release
-/// workflow writes them) against `public_key`.
+/// Checks a minisign `signature` of `data` (both base64 of minisign's text files, as a release
+/// writes them) against `public_key`.
 fn verify(data: &[u8], signature: &str, public_key: &str) -> Result<(), String> {
     let text = |b64: &str, what: &str| -> Result<String, String> {
         let bytes = STANDARD.decode(b64.trim()).map_err(|_| format!("bad update {what}"))?;
@@ -185,7 +185,7 @@ pub fn relaunch(bundle: &Path) -> Result<std::convert::Infallible, String> {
 mod tests {
     use super::*;
 
-    // Made with the Tauri CLI the release workflow signs with (`signer generate`, then
+    // Made with the Tauri CLI releases are signed with (`signer generate`, then
     // `signer sign` of a file holding DATA): an independent check of `verify`.
     const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM4N0IwNTVGQzYxQkM5RDgKUldUWXlSdkdYd1Y3T09UMTV0cFpYVjQxamlYN3M2MkRxdThuRjBabExSVlNyZ1NqaFBjMVdRZzQK";
     const SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUWXlSdkdYd1Y3T1BMcjMzM0kyRzYxV0J3RS9wdG1oQmxxT1hjZUo1cGYvYm85NkJhS2QrV0ZURW9QdDBmQVZFRUNIMk5mOGNsMDJYSkZyejlaYU50U3hQUkUxM2hpc3dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDYyMTYwCWZpbGU6ZGF0YS50eHQKditQSG5zOVk2Z3JObEJvMEVRRkM3SGlyMjd4djFBM3Q3WjlYdjFuVGU3SzdsVWoreFNsVHRCMVBkYm1IYmpGUmlBbkJPWnhrQlB5YlUvbWhhcC8zQ0E9PQo=";

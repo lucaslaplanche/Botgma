@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the desktop app's installers (used by the GitHub workflow), with the `botgma` CLI (the
+# Build the desktop app's installers (used by scripts/release.sh), with the `botgma` CLI (the
 # MCP server for Claude Code) and the skills inside:
 #   macOS: Botgma.app (scripts/bundle-macos.sh), Botgma_<version>_aarch64.dmg and, when
 #          TAURI_SIGNING_PRIVATE_KEY is set, the signed update archive Botgma.app.tar.gz(.sig)

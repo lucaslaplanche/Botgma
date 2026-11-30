@@ -2,7 +2,7 @@
 
 Botgma follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and keeps a
 [changelog](../CHANGELOG.md) in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
-format. `mise run test` and the release workflow check these rules.
+format. `mise run test` and `mise run release` check these rules.
 
 ## One version, one place
 
@@ -20,10 +20,10 @@ The public interface of Botgma is what users and agents depend on: the maquette 
 (`maquette.json`, `pages/*.json`, `annotations.json`), the MCP tools and their parameters, the
 `botgma` commands, and the skills.
 
-The release workflow picks the number from the Unreleased lines of the CHANGELOG
+`mise run release` picks the number from the Unreleased lines of the CHANGELOG
 (`cargo xtask version bump auto`): **Removed** → MAJOR (MINOR before 1.0.0), **Added** or
 **Deprecated** → MINOR, anything else → PATCH. A breaking change that removes nothing still
-needs a **Removed** line, or a release pull request (below).
+needs a **Removed** line, or a level given to `mise run release` (below).
 
 | Change | From 1.0.0 | Before 1.0.0 (now) |
 | --- | --- | --- |
@@ -51,25 +51,32 @@ needs a **Removed** line, or a release pull request (below).
 ## Tags
 
 - One tag per release: `vX.Y.Z`, the exact version in `Cargo.toml`, annotated, on a commit of
-  `main`. The release workflow makes it; never create, move, delete or reuse one by hand.
+  `main`. Only the release commands make it; never create, move, delete or reuse one otherwise.
 
 ## Release a version
 
-Merge a pull request into `main`: the workflow (`.github/workflows/desktop-app.yml`) runs the
-tests, then
+Releases are built and published from a Mac (Apple silicon), when you decide to: merging into
+`main` publishes nothing by itself. You need the update signing key
+(`~/.tauri/botgma-updater.key`, [Install › Release key](install.md#release-key)), Docker for
+the Linux build and `gh` signed in with write access to the tap. Docker with Colima, once:
+`softwareupdate --install-rosetta --agree-to-license`, then
+`colima start --vm-type vz --vz-rosetta`: the x86_64 container then runs through Rosetta (the
+Linux build takes about 5 minutes the first time, less with its cache) instead of QEMU, several
+times slower. A Colima VM made before Rosetta was installed keeps QEMU: `colima delete`, then
+start it again.
 
-1. bumps the version (`mise run version -- bump auto`) — unless the merge already set a version
-   that has no tag yet, which is released as is;
-2. builds every platform with it;
-3. once every platform has built, commits `🔖 Release vX.Y.Z` on `main`, tags it `vX.Y.Z` and
-   publishes the release in the tap ([Install, update, release](install.md#release-a-version)).
+1. On `main`, up to date and clean: `mise run release` (or `mise run release -- minor`, `major`,
+   `patch`, `X.Y.Z` to choose the number, e.g. 1.0.0). It runs the tests, bumps the version,
+   builds the macOS installers here and the Linux `.deb` in Docker, and writes
+   `target/release-dist/vX.Y.Z/` (installers, signed update archive, release notes, cask and
+   update manifest).
+2. It ends with three commands, run in order: the release commit `🔖 Release vX.Y.Z` and its
+   tag pushed to `main`; the release `botgma-vX.Y.Z` in the tap with the installers; the cask
+   and `latest.json` pushed to the tap ([Install › Release](install.md#release-a-version)).
 
-Only the tested commit is released: when another merge landed meanwhile, the newer run releases
-both. A failed build pushes nothing (fix it in a pull request); a failed publish is retried with
-**Re-run failed jobs**.
-
-To choose the number yourself (e.g. 1.0.0), merge a release pull request from a branch of
-`main`: `mise run version -- bump <major|minor|patch|X.Y.Z>`, then commit `🔖 Release vX.Y.Z`.
+A failed build changes nothing but the version files: fix the cause, then
+`mise run release -- current` builds the same version again. Nothing is published before the
+three commands.
 
 Other commands: `mise run version` (current version), `mise run version -- check` (the rules
 above), `mise run version -- notes [X.Y.Z]` (a version's CHANGELOG section).

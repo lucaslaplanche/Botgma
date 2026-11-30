@@ -1,4 +1,4 @@
-//! Files the release workflow publishes in the Homebrew tap (lucaslaplanche/homebrew-tap): the
+//! Files a release publishes in the Homebrew tap (lucaslaplanche/homebrew-tap): the
 //! cask (`Casks/botgma.rb`, `brew install --cask lucaslaplanche/tap/botgma`) and the in-app
 //! updater manifest (`botgma/latest.json`, read by crates/botgma-app/src/updater.rs).
 

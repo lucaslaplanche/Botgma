@@ -16,7 +16,7 @@ ureq.workspace = true
 # The window, menus, dialogs and the web view showing the viewer page. `web-view`: the web
 # view on Linux (WebKitGTK 6.0); macOS and Windows have it without the feature.
 prism = { package = "prismsdk", version = "0.7.1", features = ["web-view"] }
-# Updates: the update archive's signature (minisign, the key the release workflow signs with)
+# Updates: the update archive's signature (minisign, the key releases are signed with)
 # and the archive itself (.app.tar.gz). No default features: no extended attributes.
 minisign-verify = "0.3.0"
 tar = { version = "0.4.46", default-features = false }
