@@ -1,0 +1,17 @@
+[package]
+name = "xtask"
+description = "Botgma's project tasks (cargo xtask): versioning, release files, viewer page check"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+# SHA-256 of the installers for the Homebrew cask: the version the app's dependencies already
+# build, so nothing new is compiled.
+sha2 = "0.10.9"
+
+[dev-dependencies]
+# The viewer page check parses the page's script with QuickJS, the engine `botgma mcp
+# --code-mode` already uses.
+rquickjs = "0.14.0"

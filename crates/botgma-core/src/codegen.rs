@@ -10,7 +10,7 @@
 use crate::components::{self, Library};
 use crate::model::{node_type, parse_weight};
 use crate::render;
-use crate::svg::Mode;
+use crate::svg::{Mode, esc};
 use crate::store::{Project, Store};
 use crate::tokens_export::{slug, utility};
 use crate::vars::Vars;
@@ -137,10 +137,6 @@ fn pascal(name: &str) -> String {
         .map(|w| w[..1].to_ascii_uppercase() + &w[1..])
         .collect();
     if s.starts_with(|c: char| c.is_ascii_digit()) || s.is_empty() { format!("C{s}") } else { s }
-}
-
-fn esc_attr(s: &str) -> String {
-    s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
 fn num(v: &Value) -> Option<f64> {
@@ -550,10 +546,10 @@ impl Gen<'_> {
     fn open(&self, tag: &str, classes: &[String], attrs: &[(String, String)], self_closing: bool) -> String {
         let mut s = format!("<{tag}");
         for (k, v) in attrs {
-            let _ = write!(s, " {k}=\"{}\"", esc_attr(v));
+            let _ = write!(s, " {k}=\"{}\"", esc(v));
         }
         if !classes.is_empty() {
-            let _ = write!(s, " {}=\"{}\"", self.class_attr(), esc_attr(&classes.join(" ")));
+            let _ = write!(s, " {}=\"{}\"", self.class_attr(), esc(&classes.join(" ")));
         }
         s + if self_closing { " />" } else { ">" }
     }
@@ -579,13 +575,13 @@ impl Gen<'_> {
                 for src in ["variant", "props"] {
                     for (k, val) in o.get(src).and_then(Value::as_object).into_iter().flatten() {
                         let _ = match val {
-                            Value::String(s) => write!(attrs, " {k}=\"{}\"", esc_attr(s)),
+                            Value::String(s) => write!(attrs, " {k}=\"{}\"", esc(s)),
                             other => write!(attrs, " {k}={{{other}}}"),
                         };
                     }
                 }
                 if let Some(link) = o.get("link").and_then(Value::as_str) {
-                    let _ = write!(attrs, " href=\"{}\"", esc_attr(&self.href(link)));
+                    let _ = write!(attrs, " href=\"{}\"", esc(&self.href(link)));
                 }
                 let wrap = self.box_classes(&instance_place(o), parent, false);
                 if !wrap.is_empty() {
@@ -612,7 +608,7 @@ impl Gen<'_> {
         if matches!(ty.as_str(), "svg" | "path" | "polygon" | "star" | "boolean" | "line") {
             match render::node(self.store, self.p, &id, Mode::Web, None) {
                 Ok(r) => {
-                    let label = if name.is_empty() { String::new() } else { format!(" aria-label=\"{}\" role=\"img\"", esc_attr(name)) };
+                    let label = if name.is_empty() { String::new() } else { format!(" aria-label=\"{}\" role=\"img\"", esc(name)) };
                     let svg = r.svg.replacen("<svg", &format!("<svg{label}"), 1);
                     for l in svg.lines() {
                         self.line(depth, l);

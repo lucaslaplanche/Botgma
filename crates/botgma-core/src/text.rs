@@ -327,6 +327,8 @@ pub struct TextLine {
     /// (style index, text)
     pub runs: Vec<(usize, String)>,
     pub baseline: f32,
+    /// Advance width of the line's text.
+    pub width: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -522,6 +524,7 @@ pub fn layout_text(
         out.push(TextLine {
             runs: runs_in_line,
             baseline,
+            width,
         });
         y += height;
         if ends_paragraph {

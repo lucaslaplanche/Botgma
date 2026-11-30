@@ -192,20 +192,6 @@ pub struct Project {
 }
 
 impl Project {
-    /// The same maquette (variables, styles…) with other pages, without copying its own.
-    pub fn with_pages(&self, pages: Vec<Page>) -> Project {
-        Project {
-            id: self.id.clone(),
-            name: self.name.clone(),
-            variables: self.variables.clone(),
-            styles: self.styles.clone(),
-            brief: self.brief.clone(),
-            tokens: None,
-            pages,
-            next_id: self.next_id,
-        }
-    }
-
     pub fn new(id: &str, name: &str) -> Project {
         Project {
             id: id.into(),
@@ -405,16 +391,6 @@ impl Project {
     }
 
     /// Main components grouped by name (variants share a name), plus an entry per id.
-    /// Number of main components (variants count one each), without copying them.
-    pub fn component_count(&self) -> usize {
-        fn count(list: &[Value]) -> usize {
-            list.iter()
-                .map(|v| v.get("component").is_some() as usize + v.get("children").and_then(Value::as_array).map_or(0, |c| count(c)))
-                .sum()
-        }
-        self.pages.iter().map(|p| count(&p.children)).sum()
-    }
-
     pub fn components(&self) -> BTreeMap<String, Vec<Value>> {
         fn walk(list: &[Value], out: &mut BTreeMap<String, Vec<Value>>) {
             for v in list {
@@ -1144,7 +1120,8 @@ pub fn shellexpand(p: &str) -> PathBuf {
     PathBuf::from(p)
 }
 
-fn fnv1a(data: &[u8]) -> u64 {
+/// FNV-1a: a fast, stable hash (asset names, viewer part fingerprints), not for security.
+pub(crate) fn fnv1a(data: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in data {
         h ^= *b as u64;

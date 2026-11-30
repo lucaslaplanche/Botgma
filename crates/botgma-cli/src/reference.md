@@ -60,11 +60,11 @@ Types: frame (container; clips content unless `clip:false`), section (canvas are
 - References (inspiration): `brief` action=add `{"references":[{"src":"~/Downloads/shot.png","note":"Card density and soft shadows","tag":"layout","source":"https://…"}]}` — `src` = local path, URL or data URI (copied into the maquette), or only `source`/`note` for a link. Ids r1, r2… The user can drop images on the Moodboard view too.
 - Before designing: fill the brief with the user, turn colors and fonts into variables and text styles, and follow `rules` and `flows` in the screens. `render` page=Moodboard to look at the references.
 
-## code — Handoff to code and prototype
+## code — Handoff to code
 - `as`: the element the layer is in code — `button`, `a`, `input`, `textarea`, `select`, `label`, `nav`, `header`, `footer`, `main`, `section`, `article`, `aside`, `form`, `ul`, `ol`, `li`, `h1`…`h6`, `p`, `span`, `img`. Give it to interactive and landmark layers (buttons, fields, nav, headings): accessibility and the `code` export rely on it. An `input` frame's first text is its placeholder.
-- `link`: where a click goes — a screen id or a screen name (`"link":"Checkout"`), or a URL. The presentation window follows it (prototype) and `code` makes an anchor.
+- `link`: where a click goes — a screen id or a screen name (`"link":"Checkout"`), or a URL. `code` makes it an anchor.
 - `scroll`: `"fixed"` (stays on screen, e.g. a tab bar with `bottom:0`) or `"sticky"` (sticks once scrolled to, e.g. a header) — a hint for code (`fixed` / `sticky` classes) like Figma's scroll behavior.
-- The same screen on several devices: give it the same `name` on Mobile, Tablet and Desktop. `code` lists its other versions; the presentation keeps it when switching device.
+- The same screen on several devices: give it the same `name` on Mobile, Tablet and Desktop. `code` lists its other versions.
 - `code` {id, format: jsx|html}: markup + Tailwind classes of a screen, a component (a React function with its props and variants) or any layer, with the tokens of `export_tokens`. Start the implementation from it, then adapt it to the project and compare with `render`.
 
 ## export — Export for code and the maquettes folder

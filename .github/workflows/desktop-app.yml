@@ -1,9 +1,17 @@
-# Tests, then builds the Botgma desktop app installers and keeps them as downloadable
-# artifacts (Actions › run › Artifacts). A version tag (v0.2.0) also publishes Botgma in the
-# public Homebrew tap lucaslaplanche/homebrew-tap: a release botgma-v0.2.0 with the installers
-# and the signed update archives, then Casks/botgma.rb and botgma/latest.json on its main branch
-# (brew install --cask lucaslaplanche/tap/botgma; the app reads latest.json for updates).
-# Versioning rules, bump and tag: docs/versioning.md.
+# Runs on main only (pull requests run `mise run test` locally, AGENTS.md): every push to main
+# (a merged pull request) publishes a new version of Botgma, so installed apps are always up to
+# date:
+#   version: the bump (cargo xtask version bump auto: level from the CHANGELOG's Unreleased
+#   lines), kept as a patch → build (alongside the tests): the installers of every platform with
+#   that version, kept as artifacts (Actions › run › Artifacts) → publish, once the tests passed
+#   and every platform built: commit "🔖 Release vX.Y.Z" on main and tag it, then in the public
+#   Homebrew tap lucaslaplanche/homebrew-tap, a release botgma-vX.Y.Z with the installers and the signed
+#   update archives, and Casks/botgma.rb and botgma/latest.json on its main branch
+#   (brew install --cask lucaslaplanche/tap/botgma; the app reads latest.json for updates).
+# Only the tested commit is released: when main has moved on, the newer run releases it. A
+# merged pull request that already set an untagged version (`mise run version -- bump major`)
+# is released as is. A failed build or publish: "Re-run failed jobs". Versioning rules:
+# docs/versioning.md.
 # No Apple Developer account: the macOS app is signed ad hoc only (the cask removes the
 # quarantine flag so Gatekeeper does not block it).
 # Secrets: TAURI_SIGNING_PRIVATE_KEY (the key made by `cargo tauri signer generate`; its public
@@ -14,17 +22,13 @@ name: Desktop app
 on:
   push:
     branches: [main]
-    tags: ["v*"]
-  pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push to a pull request cancels its run still in progress.
+# Runs queue up (none is cancelled), so versions are published one after the other.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -37,9 +41,49 @@ jobs:
       - name: Rust tests and viewer page check
         run: mise run test
 
-  # Runs alongside the tests: the release job waits for both.
+  # The version to publish, as a patch of Cargo.toml, Cargo.lock and CHANGELOG.md: nothing is
+  # pushed before the tests pass and every platform has built (publish waits for both; the
+  # builds run alongside the tests).
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    steps:
+      # The tested commit, with the tags.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # `cargo xtask` (crates/xtask) does the versioning.
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Next version
+        id: bump
+        run: |
+          if tag=$(git describe --exact-match --tags --match 'v*' HEAD 2>/dev/null); then
+            echo "::notice::this commit is already released as $tag"
+            exit 0
+          fi
+          current=$(cargo xtask version show)
+          if git rev-parse -q --verify "refs/tags/v$current" >/dev/null; then
+            cargo xtask version bump auto
+          else
+            cargo xtask version check
+          fi
+          git diff > "$RUNNER_TEMP/release.patch"
+          echo "version=$(cargo xtask version show)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        if: steps.bump.outputs.version != ''
+        with:
+          name: release-patch
+          path: ${{ runner.temp }}/release.patch
+          if-no-files-found: error
+
   build:
     name: ${{ matrix.name }}
+    needs: version
+    if: needs.version.outputs.version != ''
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -70,9 +114,20 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      # Before the version patch: its new version in Cargo.toml and Cargo.lock would change the
+      # cache key on every release.
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-patch
+          path: ${{ runner.temp }}/release
+
+      - name: Version ${{ needs.version.outputs.version }}
+        shell: bash
+        run: if [ -s "$RUNNER_TEMP/release/release.patch" ]; then git apply "$RUNNER_TEMP/release/release.patch"; fi
 
       # bun, which runs the prebuilt Tauri CLI
       - uses: jdx/mise-action@v5
@@ -110,63 +165,85 @@ jobs:
             updater/*
           if-no-files-found: error
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, build]
+  publish:
+    needs: [test, version, build]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     env:
       TAP: lucaslaplanche/homebrew-tap
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
-      # Full history: the tag must point to a commit of main.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      # Versioning rules (docs/versioning.md): the tag is v<Cargo.toml version>, on main, and
-      # the version has its CHANGELOG section, which becomes the release notes.
-      - name: The tag follows the versioning rules
-        id: version
-        run: |
-          python3 scripts/version.py check --tag "$GITHUB_REF_NAME"
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME is not on main: tag main after the merge"; exit 1; }
-          python3 scripts/version.py notes > notes.md
-          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
       - uses: actions/download-artifact@v8
         with:
+          name: release-patch
+          path: ${{ runner.temp }}/release
+
+      # `cargo xtask` writes the release notes, the cask and the update manifest.
+      - uses: dtolnay/rust-toolchain@stable
+
+      # The version's CHANGELOG section becomes the release notes.
+      - name: Release commit and tag on main
+        id: tag
+        run: |
+          if [ -s "$RUNNER_TEMP/release/release.patch" ]; then git apply "$RUNNER_TEMP/release/release.patch"; fi
+          cargo xtask version notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then
+            echo "v$VERSION is already tagged (re-run): publishing it"
+            exit 0
+          fi
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "::notice::main has moved on since this commit: the newer run releases it"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then git commit -qam "🔖 Release v$VERSION"; fi
+          git tag -a "v$VERSION" -m "Botgma $VERSION"
+          git push --atomic origin HEAD:main "v$VERSION"
+
+      - uses: actions/download-artifact@v8
+        if: steps.tag.outputs.skip != 'true'
+        with:
+          pattern: botgma-*
           path: artifacts
 
       - name: Cask and update manifest
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
+        if: steps.tag.outputs.skip != 'true'
         run: |
           mkdir dist
           find artifacts -type f -exec cp {} dist/ \;
           base="https://github.com/$TAP/releases/download"
-          python3 scripts/homebrew-cask.py dist "$VERSION" "$base" > botgma.rb
-          python3 scripts/updater-manifest.py dist "$VERSION" "$base/botgma-v$VERSION" notes.md > latest.json
+          cargo xtask cask dist "$VERSION" "$base" > botgma.rb
+          cargo xtask manifest dist "$VERSION" "$base/botgma-v$VERSION" "$RUNNER_TEMP/notes.md" > latest.json
 
       - name: Release in the tap
+        if: steps.tag.outputs.skip != 'true'
         uses: softprops/action-gh-release@v3
         with:
           repository: ${{ env.TAP }}
           token: ${{ secrets.TAP_TOKEN }}
-          tag_name: botgma-v${{ steps.version.outputs.version }}
+          tag_name: botgma-v${{ env.VERSION }}
           target_commitish: main
-          name: Botgma ${{ steps.version.outputs.version }}
-          body_path: notes.md
+          name: Botgma ${{ env.VERSION }}
+          body_path: ${{ runner.temp }}/notes.md
           files: dist/*
           fail_on_unmatched_files: true
 
       - uses: actions/checkout@v7
+        if: steps.tag.outputs.skip != 'true'
         with:
           repository: ${{ env.TAP }}
           token: ${{ secrets.TAP_TOKEN }}
           path: tap
 
       - name: Cask and update manifest in the tap
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
+        if: steps.tag.outputs.skip != 'true'
         run: |
           mkdir -p tap/Casks tap/botgma
           cp botgma.rb tap/Casks/botgma.rb

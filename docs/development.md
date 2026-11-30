@@ -5,6 +5,7 @@
 | `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, the app's viewer page (`viewer.html`) and its routes (`viewer.rs`) |
 | `crates/botgma-cli` | `botgma` binary: CLI and MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the `--code-mode` JavaScript sandbox) |
 | `crates/botgma-app` | Desktop app (Tauri v2): the viewer in a native window, `botgma://` protocol, file dialogs, clipboard, updater |
+| `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
 ## Run and test
 
@@ -12,19 +13,21 @@ Tools and commands go through [mise](https://mise.jdx.dev) (`mise.toml`); Rust c
 rustup.
 
 ```sh
-mise install                     # bun (viewer check, prebuilt Tauri CLI)
+mise install                     # bun (prebuilt Tauri CLI)
 cargo run -p botgma-app          # the app (debug)
-mise run test                    # Rust tests (engine, viewer routes, live events, MCP tools)
-                                 # + viewer.html check: script parses, ids and app commands exist
-                                 # + versioning rules (docs/versioning.md)
-mise run version                 # current version (`-- bump minor` for a release)
+mise run test                    # cargo test: engine, viewer routes, live events, MCP tools,
+                                 # viewer.html check (script parses, ids and app commands exist),
+                                 # versioning rules (docs/versioning.md)
+mise run version                 # current version (cargo xtask version; `-- bump minor` for a release)
 mise run app -- --out /Applications   # Botgma.app for this Mac
 mise run install                 # botgma CLI, MCP server in Claude Code, skills
 mise tasks ls                    # every task
 ```
 
-CI (`.github/workflows/desktop-app.yml`) runs `mise run test` on every pull request and push,
-and builds the installers alongside (`mise run installers`).
+CI (`.github/workflows/desktop-app.yml`) runs on `main` only: `mise run test`, then it publishes a
+version: bump, tag, installers (`mise run installers`), Homebrew tap
+([Install, update, release](install.md#release-a-version)). Pull requests run no CI: run
+`mise run test` before opening one.
 
 Environment: `BOTGMA_WORKSPACE` (mockups folder), `BOTGMA_DATA` (machine state, default
 `~/.botgma`), `BOTGMA_SKILLS` (skills folder).
@@ -36,6 +39,12 @@ Environment: `BOTGMA_WORKSPACE` (mockups folder), `BOTGMA_DATA` (machine state, 
   edited page), `annotations`, `show` and `agent` events.
 - The viewer refreshes only the view on screen (debounced, slower when the window is in the
   background, skipped when hidden), with one heavy render at a time.
+- A page reaches the viewer as parts: one self-contained SVG group per top-level layer
+  (`render::Part`, ids prefixed from the layer id), each with a fingerprint. A refresh sends the
+  fingerprints it shows (`/api/page?…&have=`) and gets the markup of the changed parts only.
+- Zoomed out, the viewer draws less (`#layer.lod-fx`, `#layer.lod-text`): no filters below
+  40%, and below 25% each text shows as bars of its lines (`.mq-bars`, emitted for the viewer
+  only by `Emitter::with_text_bars`).
 - Polling was kept over a file-watcher crate: it costs a few `stat` calls per maquette, needs
   no new dependency and behaves the same on every file system.
 

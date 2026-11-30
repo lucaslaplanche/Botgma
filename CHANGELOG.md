@@ -7,6 +7,56 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- The logo's menu: the update line (checked at launch: ✓✓ up to date, a spinner, ! when the
+  check failed, or "Install Botgma X.Y.Z and restart"; no notification), compact buttons, thin
+  and lighter borders (the default), and a view with no buttons but the logo.
+
+- Botgma is always up to date: every change merged into it publishes a new version. The app
+  looks for one at launch and every hour; a dot on the logo (and a badge on the app icon) shows
+  an update is ready, and the logo's menu installs it and restarts Botgma.
+- Annotate the layers inside an element: in annotate mode the outline follows the deepest layer
+  under the pointer (a button in a card, a text, a layer of a component instance) and shows its
+  name; hold ⌥ for the layer holding it. The `annotations` MCP tool tells the agent which
+  instance holds an annotated layer.
+
+### Changed
+
+- **Annotate** (`N`) now both shows every annotation of the maquette and annotates; its count
+  shows on the button. The **Notes** button and the `A` key are gone. Annotate mode stays on
+  after a note, until `Esc`, × or **Annotate** again.
+- **Export** asks for the folder first (opening on the last one used) and writes nothing
+  before; an existing file of the same name is never replaced.
+- The light / dark switch is its own button left of the zoom, shown only when the maquette has
+  a dark mode.
+- The view keeps its center on the content instead of the whole content on screen: zoomed in,
+  any element (even at an edge) can be brought to the center.
+- New design drawn from the logo: bars are blocks of segments under one ink outline, the active
+  view, tab and media take a color of the logo's B, the selection gets square handles with its
+  size, and annotation pins are the yellow nodes of its vector handle (light and dark, visible
+  focus ring).
+- `botgma tokens --format` with an unknown format fails instead of writing Tailwind v4.
+- When an agent edits a page, the app redraws only the top-level layers that changed (a
+  section, a screen, a component set) instead of the whole page: a refresh of Kwitzy's Screens ›
+  All went from 5.3 MB to 11 kB when nothing on screen changed.
+- Zoomed out, the app draws a lighter view: no shadows or blurs below 40%, and texts too small
+  to read show as bars of their lines below 25% (about a third less drawing time on a page of
+  13,000 layers).
+
+### Fixed
+
+- The app's **Export › Tailwind v3** also writes the `tokens.css` its config points to, like the
+  `export_tokens` MCP tool.
+- Exporting from a maquette whose name has a `/` no longer fails.
+- A click on an item of the Export, Copy or settings menu no longer just closes the menu.
+
+### Removed
+
+- Presentation mode (**Present**, `P`) and its window. `link` stays: the `code` export makes it
+  an anchor.
+- The undocumented `tokens` MCP tool left from 0.1: use `variables` and `styles`.
+
 ## [0.2.0] - 2026-11-27
 
 ### Added

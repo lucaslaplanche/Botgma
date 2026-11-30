@@ -83,8 +83,8 @@ Device pages may stay empty: only fill the sizes the user asked for.
 - Images: `{"type": "image", "src": "placeholder"}` or a local path / URL.
 - Name every meaningful layer (`name`): overrides, `get_tree` and the handoff rely on names.
 - Say what layers are in code: `as` on buttons, fields, nav, headings; `link` from a button to
-  the screen it opens (the presentation becomes clickable); `scroll: "sticky"` on headers,
-  `"fixed"` on tab bars. Same screen on several devices = same `name` on each device page.
+  the screen it opens; `scroll: "sticky"` on headers, `"fixed"` on tab bars. Same screen on
+  several devices = same `name` on each device page.
 - Prefer `update` over delete + add, so ids and history stay meaningful; `history` undoes a
   whole tool call if something went wrong.
 - Never edit the maquette JSON files by hand while the tools are available.

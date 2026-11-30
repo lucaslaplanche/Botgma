@@ -979,7 +979,7 @@ pub const KNOWN_KEYS: &[&str] = &[
     "paragraphSpacing",
     "list",
     "set",
-    // code handoff: element, prototype link, behaviour when the screen scrolls
+    // code handoff: element, link (anchor), behaviour when the screen scrolls
     "as",
     "link",
     "scroll",

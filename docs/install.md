@@ -51,8 +51,11 @@ Each release in the tap also has a `.deb` and an `.AppImage`
 
 ## In-app updates
 
-The app checks for updates a few seconds after launch and from **Botgma › Check for
-Updates…**. An update is downloaded, its signature checked, installed, then the app restarts.
+Every merge into `main` publishes a new version ([Release a version](#release-a-version)). The
+app checks for one a few seconds after launch, then every hour, and from **Botgma › Check for
+Updates…**. When one is ready, a dot shows on the logo at the top left (and a badge on the app
+icon); the logo's menu then offers to install it: the app downloads it, checks its signature,
+installs it and restarts.
 
 How it works (Tauri updater):
 
@@ -60,22 +63,19 @@ How it works (Tauri updater):
   (`plugins.updater` in `crates/botgma-app/tauri.conf.json`). The file has a fixed path in the
   tap rather than "latest release", since the tap can hold other apps' releases.
 - Each release ships signed update archives (`*.app.tar.gz` + `.sig`, `*.AppImage` + `.sig`);
-  `latest.json` lists them (made by `scripts/updater-manifest.py`).
+  `latest.json` lists them (made by `cargo xtask manifest`).
 - The app only installs archives signed with the private key whose public half is in
   `tauri.conf.json`.
 
 ## Release a version
 
-The version rules, the bump and the tag are in [Versioning](versioning.md). In short:
-
-1. `mise run version -- bump minor` in a pull request, then merge it.
-2. Tag the merged `main`: `git tag -a v0.2.0 origin/main -m "Botgma 0.2.0" && git push origin v0.2.0`.
-3. The workflow (`.github/workflows/desktop-app.yml`) checks the tag (`v` + the `Cargo.toml`
-   version, on `main`, with its CHANGELOG section), tests, builds every platform, then in the
-   tap: creates the release `botgma-v0.2.0` with the installers, the update archives and the
-   CHANGELOG section as notes, and pushes `Casks/botgma.rb` (made by `scripts/homebrew-cask.py`)
-   and `botgma/latest.json`. Installed apps offer the update; `brew upgrade --cask botgma` gets
-   it too.
+Nothing to do: merging a pull request into `main` publishes a version. The workflow
+(`.github/workflows/desktop-app.yml`) tests `main`, bumps the version from the CHANGELOG's
+Unreleased lines ([Versioning](versioning.md)), builds every platform, then commits
+`🔖 Release vX.Y.Z` on `main`, tags it, and in the tap: creates the release `botgma-vX.Y.Z` with
+the installers, the update archives and the CHANGELOG section as notes, and pushes
+`Casks/botgma.rb` (made by `cargo xtask cask`) and `botgma/latest.json`. Installed apps
+show the update; `brew upgrade --cask botgma` gets it too.
 
 Secrets of this repository (once):
 
@@ -86,5 +86,5 @@ Secrets of this repository (once):
   **Contents: read and write**, so the workflow can publish there.
   `gh secret set TAP_TOKEN -R lucaslaplanche/Botgma` (paste the token when asked).
 
-Every push to `main` and every pull request also builds the installers, kept as artifacts
-(Actions › run › Artifacts).
+The workflow runs on `main` only (no CI on pull requests): the installers are built there, for
+the release, and kept as artifacts too (Actions › run › Artifacts).

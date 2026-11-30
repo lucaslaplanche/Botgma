@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const API: &str = "https://api.figma.com/v1";
 
+#[derive(Default)]
 pub struct Options {
     pub name: Option<String>,
     /// Download the file again instead of using the local cache.
@@ -521,7 +522,7 @@ impl Conv<'_> {
             o.insert("absolute".into(), true.into());
         }
         // Prototype link (Figma's `transitionNodeID`): the target, imported in the same pass,
-        // becomes a `link` the presentation window and the code export follow.
+        // becomes a `link` the code export follows.
         if let Some(target) = n.get("transitionNodeID").and_then(Value::as_str).and_then(|t| self.ids.get(t)) {
             o.insert("link".into(), target.clone().into());
         }

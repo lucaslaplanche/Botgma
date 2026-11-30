@@ -2,6 +2,14 @@
 
 use super::*;
 
+/// For a layer inside a component instance ("n12/n3", annotated in the app): where to change it.
+fn inside_instance(id: &str) -> String {
+    match id.split_once('/') {
+        Some((instance, _)) => format!(", a layer of instance {instance}: override it there or change its component"),
+        None => String::new(),
+    }
+}
+
 pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = load_project(store, a)?;
     match s(a, "action").unwrap_or("list") {
@@ -15,8 +23,8 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .map(|n| {
                     let page = p.page(Some(&n.page)).map(|pg| pg.name.clone()).unwrap_or_else(|_| n.page.clone());
                     let on = match (&n.node, &n.node_name) {
-                        (Some(id), Some(name)) => format!(" on {name} ({id})"),
-                        (Some(id), None) => format!(" on {id}"),
+                        (Some(id), Some(name)) => format!(" on {name} ({id}{})", inside_instance(id)),
+                        (Some(id), None) => format!(" on {id}{}", inside_instance(id)),
                         _ => String::new(),
                     };
                     format!("{} · page {page}{on}: {}", n.id, n.text)
@@ -926,7 +934,7 @@ pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
         None => page_idx(store, &p, a)?,
     };
     let scale = a.get("scale").and_then(Value::as_f64).unwrap_or(2.0) as f32;
-    let (bytes, _, ext) = render::export(store, &p, id, idx, &format, scale)?;
+    let (bytes, ext) = render::export(store, &p, id, idx, &format, scale)?;
     let path = match s(a, "path") {
         Some(path) => botgma_core::store::shellexpand(path),
         None => store
@@ -1179,25 +1187,7 @@ pub(super) fn code(store: &Store, a: &Map<String, Value>) -> ToolResult {
 pub(super) fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = load_project(store, a)?;
     let format = s(a, "format").unwrap_or("tailwind");
-    let files: Vec<(&str, String)> = match format {
-        "tailwind" | "tailwind-v4" | "tw" => {
-            vec![("theme.css", botgma_core::tokens_export::tailwind_v4(&p))]
-        }
-        "tailwind-v3" | "tw3" => vec![
-            (
-                "tailwind.config.js",
-                botgma_core::tokens_export::tailwind_v3(&p),
-            ),
-            ("tokens.css", botgma_core::tokens_export::css(&p)),
-        ],
-        "css" => vec![("tokens.css", botgma_core::tokens_export::css(&p))],
-        "json" | "dtcg" => vec![("tokens.json", botgma_core::tokens_export::dtcg_json(&p))],
-        other => {
-            return Err(format!(
-                "unknown format '{other}' (tailwind, tailwind-v3, css, json)"
-            ));
-        }
-    };
+    let files = botgma_core::tokens_export::files(&p, format)?;
     let target = s(a, "path").map(botgma_core::store::shellexpand);
     let mut text = String::new();
     for (name, content) in &files {
