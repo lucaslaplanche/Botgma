@@ -1,7 +1,7 @@
 //! Botgma desktop app, on PrismSDK: the viewer page (`botgma_core::viewer`) in a native window's
 //! web view. The page and its routes are served from Rust through the web view's own scheme
-//! (`app://main/`, no local port); `bridge.js` gives the page `window.botgma` (commands, live
-//! events, file drops) over Prism's web messages. Menus, dialogs and the clipboard are Prism's;
+//! (`app://main/`, no local port); the page's `window.botgma` (botgma-core's `bridge.js`) sends
+//! commands, and gets live events and dropped files, over Prism's web messages. Menus, dialogs and the clipboard are Prism's;
 //! updates are `updater`'s.
 
 // No console window on Windows release builds.
@@ -21,7 +21,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const BRIDGE: &str = include_str!("bridge.js");
 /// The web view's id, for the messages sent to the page.
 const VIEWER: &str = "viewer";
 
@@ -49,11 +48,7 @@ fn serve(store: &Store, req: &SchemeRequest) -> SchemeResponse {
             Err(e) => SchemeResponse::text(e).with_status(400),
         };
     }
-    // The viewer's routes take the path still percent-encoded, without the query.
-    let target = req.url.strip_prefix("app://main").unwrap_or("/");
-    let target = target.split('#').next().unwrap_or("/");
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let path = if path.is_empty() { "/" } else { path };
+    let (path, query) = route(&req.url);
     let r = viewer::handle(
         store,
         &viewer::Request {
@@ -62,28 +57,20 @@ fn serve(store: &Store, req: &SchemeRequest) -> SchemeResponse {
             query,
         },
     );
-    let body = if path == "/" && r.status == 200 {
-        with_bridge(&r.body)
-    } else {
-        r.body
-    };
-    let mut out = SchemeResponse::ok(r.content_type, body).with_status(r.status);
+    let mut out = SchemeResponse::ok(r.content_type, r.body).with_status(r.status);
     for (name, value) in r.headers {
         out = out.with_header(name, value);
     }
     out
 }
 
-/// The bridge goes first in the page's own script (it carries the CSP nonce).
-fn with_bridge(body: &[u8]) -> Vec<u8> {
-    let html = String::from_utf8_lossy(body);
-    let Some(start) = html.find("<script nonce=") else {
-        return body.to_vec();
-    };
-    let Some(end) = html[start..].find('>').map(|i| start + i + 1) else {
-        return body.to_vec();
-    };
-    format!("{}{}\n{BRIDGE}\n{}", &html[..start], &html[start..end], &html[end..]).into_bytes()
+/// The path (still percent-encoded, as the viewer's routes take it) and the query of a URL of
+/// the app's scheme; the fragment is the page's own.
+fn route(url: &str) -> (&str, &str) {
+    let target = url.strip_prefix("app://main").unwrap_or("/");
+    let target = target.split('#').next().unwrap_or("/");
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    (if path.is_empty() { "/" } else { path }, query)
 }
 
 /// Keeps a dropped file under the temporary folder, with its own name (the import names the
@@ -95,13 +82,50 @@ fn keep_dropped(name: Option<&str>, bytes: &[u8]) -> Result<String, String> {
         .and_then(|n| n.to_str())
         .filter(|n| !n.is_empty())
         .ok_or("the file has no name")?;
-    let dir = std::env::temp_dir()
-        .join(format!("botgma-drops-{}", std::process::id()))
-        .join(unique());
+    let dir = drops_root().join(unique());
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(name);
     std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
     Ok(path.display().to_string())
+}
+
+/// Where this process keeps dropped files (one folder per drop).
+fn drops_root() -> PathBuf {
+    std::env::temp_dir().join(format!("botgma-drops-{}", std::process::id()))
+}
+
+/// Deletes the dropped files among `paths` once imported or added (the import and the
+/// Moodboard keep their own copies).
+fn forget_dropped<'a>(paths: impl IntoIterator<Item = &'a str>) {
+    let root = drops_root();
+    for path in paths {
+        if let Some(dir) = Path::new(path).parent().filter(|d| d.parent() == Some(root.as_path())) {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+/// Drops left by earlier sessions (a crash, a quit before the import ended).
+fn clear_old_drops() {
+    let mine = drops_root();
+    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    for e in entries.flatten() {
+        let path = e.path();
+        if path != mine && e.file_name().to_string_lossy().starts_with("botgma-drops-") {
+            let _ = std::fs::remove_dir_all(path);
+        }
+    }
+}
+
+/// A job for Prism's background pool (`cx.background`): at low priority (renders for agents do
+/// not take the user's cores), a panic turned into an error. A job that panics in the pool never
+/// answers (its future stays pending): the page would wait forever.
+fn guarded<T>(what: &'static str, f: impl FnOnce() -> Result<T, String>) -> impl FnOnce() -> Result<T, String> {
+    move || {
+        botgma_core::background_priority();
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+            .unwrap_or_else(|_| Err(format!("{what} failed (internal error)")))
+    }
 }
 
 /// A folder name no other drop of this process uses.
@@ -121,6 +145,15 @@ struct Shell {
 
 impl Shell {
     fn new(cx: &mut Context<Self>, store: Store) -> Self {
+        // Off the main thread: the temporary folder can hold thousands of entries.
+        cx.spawn(async move |_, cx| {
+            let _ = cx
+                .background(guarded("clearing old drops", || {
+                    clear_old_drops();
+                    Ok::<_, String>(())
+                }))
+                .await;
+        });
         Self::menu_bar(cx);
         Self::watch(cx, store.clone());
         Shell { store, update: None, installing: false }
@@ -179,18 +212,16 @@ impl Shell {
                 tick += 1;
                 let (changes, store) = (changes.clone(), store.clone());
                 let inbox = tick.is_multiple_of(8);
+                // A panic must not stop the live updates for good: that tick is skipped.
                 let events = cx
-                    .background(move || {
-                        botgma_core::background_priority();
+                    .background(guarded("live updates", move || {
                         if inbox {
                             viewer::import_inbox(&store);
                         }
-                        changes
-                            .lock()
-                            .map(|mut c| c.poll(&store))
-                            .unwrap_or_default()
-                    })
-                    .await;
+                        Ok(changes.lock().map(|mut c| c.poll(&store)).unwrap_or_default())
+                    }))
+                    .await
+                    .unwrap_or_default();
                 let alive = cx.update_entity(&this, |_, cx| {
                     for e in events {
                         emit(cx, e.name, e.data);
@@ -218,7 +249,7 @@ impl Shell {
         }
     }
 
-    /// The page's commands (`window.botgma.core.invoke`), by name; arguments keep the page's names
+    /// The page's commands (`window.botgma.invoke`), by name; arguments keep the page's names
     /// (`nodeName`). Every name the page invokes must be an arm here (checked by xtask).
     fn invoke(&mut self, id: Value, cmd: &str, args: &Value, cx: &mut Context<Self>) {
         let store = self.store.clone();
@@ -253,21 +284,14 @@ impl Shell {
             })(),
             "cli_command" => Ok(json!(cli_command())),
             "check_update" => {
-                cx.spawn(async move |this, cx| {
-                    let found = cx.background(updater::check).await;
-                    cx.update_entity(&this, |shell, cx| {
-                        let r = found.map(|u| {
-                            // The Dock's badge while an update waits.
-                            cx.set_badge(u.as_ref().map(|_| 1));
-                            // `page`: no update archive here (Linux), the release page has the package.
-                            let answer = u.as_ref().map_or(Value::Null, |u| json!({"version": u.version, "notes": u.notes, "page": u.archive.is_none()}));
-                            shell.update = u;
-                            answer
-                        });
-                        reply(cx, &id, r);
-                    });
+                return self.later(cx, id, "the update check", |_| updater::check(), |shell, u, cx| {
+                    // The Dock's badge while an update waits.
+                    cx.set_badge(u.as_ref().map(|_| 1));
+                    // `page`: no update archive here (Linux), the release page has the package.
+                    let answer = u.as_ref().map_or(Value::Null, |u| json!({"version": u.version, "notes": u.notes, "page": u.archive.is_none()}));
+                    shell.update = u;
+                    Ok(answer)
                 });
-                return;
             }
             "install_update" => {
                 let Some(update) = self.update.clone() else {
@@ -282,8 +306,14 @@ impl Shell {
                     return reply(cx, &id, Err("the update is already being installed".into()));
                 }
                 self.installing = true;
-                cx.spawn(async move |this, cx| match cx.background(move || updater::install(&update)).await {
-                    Ok(bundle) => updater::relaunch(&bundle),
+                cx.spawn(async move |this, cx| match cx.background(guarded("the update", move || updater::install(&update))).await {
+                    Ok(bundle) => {
+                        // Only returns if the new app could not be started.
+                        let Err(e) = updater::relaunch(&bundle);
+                        cx.update_entity(&this, |_, cx| {
+                            reply(cx, &id, Err(format!("Botgma is updated: quit it and open it again ({e})")));
+                        });
+                    }
                     Err(e) => {
                         cx.update_entity(&this, |shell, cx| {
                             shell.installing = false;
@@ -296,50 +326,44 @@ impl Shell {
             // Slow ones, off the main thread.
             "import_file" => {
                 let path = arg("path");
-                return self.later(cx, id, move |store| {
-                    import(store, Path::new(&path.ok_or("import_file: missing path")?))
-                });
+                return self.later(cx, id, "the import", move |store| {
+                    let path = path.ok_or("import_file: missing path")?;
+                    let r = import(store, Path::new(&path));
+                    forget_dropped([path.as_str()]);
+                    r
+                }, |_, v, _| Ok(v));
             }
             "add_references" => {
                 let (project, paths) = (arg("project"), args["paths"].clone());
-                return self.later(cx, id, move |store| {
+                return self.later(cx, id, "adding the images", move |store| {
                     let paths: Vec<String> = serde_json::from_value(paths).map_err(|e| e.to_string())?;
-                    viewer::add_references(store, &project.ok_or("add_references: missing project")?, &paths)
-                });
+                    let r = viewer::add_references(store, &project.ok_or("add_references: missing project")?, &paths);
+                    forget_dropped(paths.iter().map(String::as_str));
+                    r
+                }, |_, v, _| Ok(v));
             }
             // PNG and PDF as images, SVG as text; made off the main thread.
             "copy_export" => {
                 let (project, node, page, format, mode) = (arg("project"), arg("id"), arg("page"), arg("format"), arg("mode"));
-                let store = self.store.clone();
-                cx.spawn(async move |this, cx| {
-                    let made = cx
-                        .background(move || {
-                            botgma_core::background_priority();
-                            let format = format.ok_or("copy_export: missing format")?;
-                            let (_, bytes) = viewer::export_file(
-                                &store,
-                                &project.ok_or("copy_export: missing project")?,
-                                node.as_deref(),
-                                page.as_deref(),
-                                &format,
-                                mode.as_deref(),
-                            )?;
-                            Ok::<_, String>(match format.as_str() {
-                                "png" => ClipboardItem::new().image(bytes, "image/png"),
-                                "pdf" => ClipboardItem::new().custom("application/pdf", bytes),
-                                _ => ClipboardItem::new().text(String::from_utf8_lossy(&bytes).into_owned()),
-                            })
-                        })
-                        .await;
-                    cx.update_entity(&this, |_, cx| {
-                        let r = made.map(|item| {
-                            cx.write_clipboard(item);
-                            Value::Null
-                        });
-                        reply(cx, &id, r);
-                    });
+                return self.later(cx, id, "the copy", move |store| {
+                    let format = format.ok_or("copy_export: missing format")?;
+                    let (_, bytes) = viewer::export_file(
+                        store,
+                        &project.ok_or("copy_export: missing project")?,
+                        node.as_deref(),
+                        page.as_deref(),
+                        &format,
+                        mode.as_deref(),
+                    )?;
+                    Ok(match format.as_str() {
+                        "png" => ClipboardItem::new().image(bytes, "image/png"),
+                        "pdf" => ClipboardItem::new().custom("application/pdf", bytes),
+                        _ => ClipboardItem::new().text(String::from_utf8_lossy(&bytes).into_owned()),
+                    })
+                }, |_, item, cx| {
+                    cx.write_clipboard(item);
+                    Ok(Value::Null)
                 });
-                return;
             }
             // With a system dialog.
             "save_tokens" => {
@@ -375,28 +399,29 @@ impl Shell {
         reply(cx, &id, result);
     }
 
-    /// Runs `f` off the main thread, then answers the page.
-    fn later(
+    /// Runs `work` off the main thread (`what` names it in errors), then `then` on the main
+    /// thread with its result, and answers the page with what `then` returns.
+    fn later<T: Send + 'static>(
         &self,
         cx: &mut Context<Self>,
         id: Value,
-        f: impl FnOnce(&Store) -> Result<Value, String> + Send + 'static,
+        what: &'static str,
+        work: impl FnOnce(&Store) -> Result<T, String> + Send + 'static,
+        then: impl FnOnce(&mut Self, T, &mut Context<Self>) -> Result<Value, String> + 'static,
     ) {
         let store = self.store.clone();
         cx.spawn(async move |this, cx| {
-            let r = cx
-                .background(move || {
-                    botgma_core::background_priority();
-                    f(&store)
-                })
-                .await;
-            cx.update_entity(&this, |_, cx| reply(cx, &id, r));
+            let r = cx.background(guarded(what, move || work(&store))).await;
+            cx.update_entity(&this, |shell, cx| {
+                let answer = r.and_then(|v| then(shell, v, cx));
+                reply(cx, &id, answer);
+            });
         });
     }
 
     /// Makes the files off the main thread, then lets the user save each one with the system's
     /// save panel (it asks before replacing a file). Answers the paths saved, or null when the
-    /// user cancels.
+    /// user cancels before any file was saved.
     fn export(
         &self,
         cx: &mut Context<Self>,
@@ -406,12 +431,14 @@ impl Shell {
         let store = self.store.clone();
         cx.spawn(async move |this, cx| {
             let r = async {
-                let files = cx.background(move || files(&store)).await?;
+                let files = cx.background(guarded("the export", move || files(&store))).await?;
                 let mut saved: Vec<PathBuf> = vec![];
                 for (name, bytes) in files {
                     match cx.save_file(SaveFile::bytes(bytes, name)).await.map_err(|e| e.to_string())? {
                         Some(file) => saved.extend(file.path),
-                        None => return Ok(Value::Null),
+                        // The files saved before the cancel are reported.
+                        None if saved.is_empty() => return Ok(Value::Null),
+                        None => break,
                     }
                 }
                 Ok(json!(saved))
@@ -425,13 +452,19 @@ impl Shell {
     fn pick_and_import(&mut self, cx: &mut Context<Self>) {
         let store = self.store.clone();
         cx.spawn(async move |this, cx| {
-            let picked = cx.pick_files(PickFiles::new().types([".fig", ".json"])).await;
-            let Some(file) = picked.ok().and_then(|f| f.into_iter().next()) else {
-                return;
+            let file = match cx.pick_files(PickFiles::new().types([".fig", ".json"])).await {
+                Ok(files) => match files.into_iter().next() {
+                    Some(file) => file,
+                    None => return,
+                },
+                Err(e) => {
+                    cx.update_entity(&this, |_, cx| alert(cx, &format!("The open panel failed: {e}")));
+                    return;
+                }
             };
             let name = file.name.clone();
             cx.update_entity(&this, |_, cx| emit(cx, "importing", json!({ "name": name })));
-            let r = cx.background(move || import(&store, Path::new(&file.path))).await;
+            let r = cx.background(guarded("the import", move || import(&store, Path::new(&file.path)))).await;
             cx.update_entity(&this, |_, cx| match r {
                 Ok(r) => emit(cx, "imported", json!({ "project": r["project"], "name": name })),
                 Err(e) => emit(cx, "import-failed", json!({ "name": name, "error": e })),
@@ -519,4 +552,44 @@ fn cli_command() -> String {
         .map(|cli| cli.display().to_string())
         .unwrap_or_else(|| "botgma".into());
     format!("\"{cli}\" mcp")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn urls_of_the_scheme_reach_the_viewer_routes() {
+        assert_eq!(route("app://main/"), ("/", ""));
+        assert_eq!(route("app://main"), ("/", ""));
+        assert_eq!(route("app://main/#kwitzy/p1"), ("/", ""));
+        assert_eq!(route("app://main/api/page?project=a&page=p%201#x"), ("/api/page", "project=a&page=p%201"));
+        assert_eq!(route("app://main/assets/a/logo%201.png"), ("/assets/a/logo%201.png", ""));
+    }
+
+    #[test]
+    fn dropped_files_stay_in_their_folder_and_go_away() {
+        let a = keep_dropped(Some("../../etc/passwd"), b"x").unwrap();
+        let b = keep_dropped(Some("sub/Design.fig"), b"y").unwrap();
+        let c = keep_dropped(Some("Design.fig"), b"z").unwrap();
+        for (path, name) in [(&a, "passwd"), (&b, "Design.fig"), (&c, "Design.fig")] {
+            let path = Path::new(path);
+            assert_eq!(path.file_name().unwrap(), name);
+            assert_eq!(path.parent().unwrap().parent().unwrap(), drops_root());
+        }
+        // Same name, two drops: two files.
+        assert_ne!(b, c);
+        assert_eq!(std::fs::read(&c).unwrap(), b"z");
+        assert!(keep_dropped(Some(""), b"").is_err() && keep_dropped(None, b"").is_err());
+        forget_dropped([a.as_str(), b.as_str(), c.as_str(), "/etc/hosts"]);
+        assert!(!Path::new(&a).exists() && !Path::new(&c).exists());
+        assert!(Path::new("/etc/hosts").exists(), "only dropped files are deleted");
+    }
+
+    #[test]
+    fn a_panic_becomes_an_error() {
+        let r: Result<(), String> = guarded("the test", || panic!("boom"))();
+        assert_eq!(r, Err("the test failed (internal error)".into()));
+        assert_eq!(guarded("x", || Ok::<_, String>(2))(), Ok(2));
+    }
 }

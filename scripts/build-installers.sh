@@ -44,7 +44,8 @@ case "$target" in
     if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
       echo "→ signed update archive"
       archive="$bundle/macos/Botgma.app.tar.gz"
-      tar -czf "$archive" -C "$bundle/macos" Botgma.app
+      # No AppleDouble (._*) entries: they would land in the installed bundle.
+      COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -czf "$archive" -C "$bundle/macos" Botgma.app
       bunx @tauri-apps/cli@2.12.6 signer sign "$archive"
     fi
     ;;

@@ -393,7 +393,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
-<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component), right click to copy its id; arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers">
+<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component), right click to copy its id; arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers (past the last one, or with Escape to clear the selection, Tab leaves the canvas)">
   <div id="layer"></div>
   <div id="labels" aria-hidden="true"></div>
   <div id="pins"></div>
@@ -546,7 +546,7 @@
   // --- desktop app bridge ------------------------------------------------------------------
   // Pages, thumbnails, assets and fonts come from the app's own scheme (app://main/); live
   // updates, file drops, dialogs and the clipboard go through `window.botgma`, the app's bridge
-  // (crates/botgma-app/src/bridge.js): commands and events over the web view's messages.
+  // (bridge.js, put before this script): commands and events over the web view's messages.
   const app = window.botgma;
   const bridge = {
     // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
@@ -554,33 +554,32 @@
     //      menu: importing({ name }),
     //      imported({ project, name }), importFailed({ name, error }) }
     listen(h) {
-      app.event.listen("botgma:change", (e) => h.change(e.payload));
-      app.event.listen("botgma:show", (e) => h.show(e.payload));
-      app.event.listen("botgma:importing", (e) => h.importing(e.payload));
-      app.event.listen("botgma:imported", (e) => h.imported(e.payload));
-      app.event.listen("botgma:import-failed", (e) => h.importFailed(e.payload));
-      app.event.listen("botgma:agent", (e) => h.agent(e.payload));
-      app.event.listen("botgma:annotations", (e) => h.annotations(e.payload));
-      app.event.listen("botgma:check-update", () => h.checkUpdate());
-      app.event.listen("botgma:welcome", () => h.welcome());
+      app.on("change", h.change);
+      app.on("show", h.show);
+      app.on("importing", h.importing);
+      app.on("imported", h.imported);
+      app.on("import-failed", h.importFailed);
+      app.on("agent", h.agent);
+      app.on("annotations", h.annotations);
+      app.on("check-update", () => h.checkUpdate());
+      app.on("welcome", () => h.welcome());
     },
     // File drops (the app gets file paths). h: { over(on), drop(names, importer),
     // dropImages(names, adder) } where importer() resolves to { project } and
     // adder(project) to { page } (the Moodboard page the images were added to).
     listenDrops(h) {
       const name = (p) => p.split(/[\\/]/).pop();
-      app.webview.getCurrentWebview().onDragDropEvent((e) => {
-        const { type, paths } = e.payload;
-        if (type === "enter" || type === "over") h.over(true);
+      app.onDrop(({ type, paths }) => {
+        if (type === "enter") h.over(true);
         else if (type === "leave") h.over(false);
         else if (type === "drop") {
           h.over(false);
           const files = (paths || []).filter((p) => /\.(fig|json)$/i.test(p));
           const images = (paths || []).filter((p) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p));
           if (images.length && !files.length) {
-            h.dropImages(images.map(name), (project) => app.core.invoke("add_references", { project, paths: images }));
+            h.dropImages(images.map(name), (project) => app.invoke("add_references", { project, paths: images }));
           } else {
-            h.drop(files.map(name), () => app.core.invoke("import_file", { path: files[0] }));
+            h.drop(files.map(name), () => app.invoke("import_file", { path: files[0] }));
           }
         }
       });
@@ -1080,7 +1079,7 @@
   function shareSelection() {
     clearTimeout(shareTimer);
     const sel = selected ? { project: current.project, page: current.page, id: selected.id, name: selected.name } : null;
-    shareTimer = setTimeout(() => app.core.invoke("set_selection", { selection: sel }).catch(() => {}), 150);
+    shareTimer = setTimeout(() => app.invoke("set_selection", { selection: sel }).catch(() => {}), 150);
   }
   function selectAt(x, y, deep) { setSelection(layerAt(x, y, deep)); }
   function placeSelection() {
@@ -1123,7 +1122,7 @@
   });
   async function copyText(text) {
     try {
-      await app.core.invoke("copy_text", { text });
+      await app.invoke("copy_text", { text });
       toast(`Copied “${text}”`, 2500);
     } catch (err) {
       fail(`Copy failed: ${err.message || err}`);
@@ -1147,7 +1146,7 @@
   async function exportSelection(format) {
     if (!selected) return;
     try {
-      const paths = await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
+      const paths = await app.invoke("save_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
       exported(paths);
     } catch (err) {
       fail(`Export failed: ${err.message || err}`);
@@ -1156,7 +1155,7 @@
   async function copySelection(format) {
     if (!selected) return;
     try {
-      await app.core.invoke("copy_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
+      await app.invoke("copy_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
       toast(`${selected.name} copied as ${format.toUpperCase()}`, 3000);
     } catch (err) {
       fail(`Copy failed: ${err.message || err}`);
@@ -1238,9 +1237,9 @@
     if (dir === "in") next = inside(el)[0];
     else if (dir === "out") next = holder(el);
     else {
+      // No wrapping: past the last (or first) layer, Tab leaves the canvas as usual.
       const row = holder(el) ? inside(holder(el)) : tops();
-      const i = row.indexOf(el);
-      next = row[(i + (dir === "next" ? 1 : row.length - 1)) % row.length];
+      next = row[row.indexOf(el) + (dir === "next" ? 1 : -1)];
     }
     if (!next || next === el) return false;
     // A top-level layer far from the view is not drawn (cull): bring the view to it first.
@@ -1399,7 +1398,7 @@
     placePicker();
   }
   $("folder-change").onclick = async () => {
-    const w = await app.core.invoke("pick_workspace").catch((err) => { fail(`${err}`); return null; });
+    const w = await app.invoke("pick_workspace").catch((err) => { fail(`${err}`); return null; });
     if (!w) return;
     showFolder(w);
     await loadProjects();
@@ -1442,7 +1441,7 @@
     b.onclick = () => {
       if (!current.project) return;
       openExport(false);
-      app.core.invoke("save_tokens", { project: current.project, format: b.dataset.format })
+      app.invoke("save_tokens", { project: current.project, format: b.dataset.format })
         .then(exported)
         .catch((err) => fail(`Export failed: ${err}`));
     };
@@ -1611,9 +1610,9 @@
     if (!text) return $("note-text").focus();
     try {
       if (editing) {
-        await app.core.invoke("update_annotation", { project: current.project, id: editing.id, text });
+        await app.invoke("update_annotation", { project: current.project, id: editing.id, text });
       } else {
-        await app.core.invoke("add_annotation", { project: current.project, page: current.page, node: noteAt.node || null, nodeName: noteAt.name || null, text, x: noteAt.x, y: noteAt.y });
+        await app.invoke("add_annotation", { project: current.project, page: current.page, node: noteAt.node || null, nodeName: noteAt.name || null, text, x: noteAt.x, y: noteAt.y });
         toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
       }
     } catch (err) { fail(`${err}`); }
@@ -1714,7 +1713,7 @@
     const project = current.project;
     const gone = notes.filter((n) => ids.includes(n.id));
     try {
-      await app.core.invoke("remove_annotations", { project, ids });
+      await app.invoke("remove_annotations", { project, ids });
     } catch (err) {
       fail(`${err}`);
     }
@@ -1726,7 +1725,7 @@
   async function restoreNotes(project, gone) {
     try {
       for (const n of gone) {
-        await app.core.invoke("add_annotation", { project, page: n.page, node: n.node || null, nodeName: n.node_name || null, text: n.text, x: n.x, y: n.y });
+        await app.invoke("add_annotation", { project, page: n.page, node: n.node || null, nodeName: n.node_name || null, text: n.text, x: n.x, y: n.y });
       }
     } catch (err) {
       fail(`Could not restore the annotation: ${err}`);
@@ -1883,7 +1882,7 @@
     $("welcome-agent").textContent = agentSeen ? `✓ Connected: ${agentName()}` : "";
     if (!commandShown) {
       commandShown = true;
-      app.core.invoke("cli_command").then((c) => { $("welcome-command").textContent = c; });
+      app.invoke("cli_command").then((c) => { $("welcome-command").textContent = c; });
     }
   }
   function agentConnected() {
@@ -2066,7 +2065,7 @@
   // One check at a time: a click while the hourly check runs shows that one's result.
   async function checkUpdate() {
     if (!checking) {
-      checking = app.core.invoke("check_update");
+      checking = app.invoke("check_update");
       renderUpdate();
       try {
         const u = await checking;
@@ -2084,7 +2083,7 @@
     installing = true;
     renderUpdate();
     // On success the app restarts: nothing more to show.
-    try { await app.core.invoke("install_update"); } catch (err) { failure = `${err.message || err}`; update = null; }
+    try { await app.invoke("install_update"); } catch (err) { failure = `${err.message || err}`; update = null; }
     installing = false;
     renderUpdate();
   }

@@ -1,7 +1,7 @@
-// window.botgma, the viewer's bridge to the app, over Prism's web messages (the API shape of
-// the Tauri app it replaces: event.listen, core.invoke, webview drag and drop events).
-// Commands go to the app as { kind: "invoke", id, cmd, args } and come back as
-// { kind: "reply", id, ok, value }; live events come as { kind: "event", name, data }.
+// window.botgma: the viewer page's bridge to the desktop app (crates/botgma-app), over the web
+// view's messages. invoke(cmd, args) is a promise of the app's answer; on(name, cb) gets the
+// app's live events; onDrop(cb) gets the files dropped on the window, with their paths.
+// Put at the top of the page's script by `viewer::app_page`.
 (() => {
   const listeners = {}, pending = {}, dropHandlers = [];
   let next = 1;
@@ -9,7 +9,7 @@
   window.addEventListener("message", (e) => {
     const m = e.data;
     if (!m || typeof m !== "object") return;
-    if (m.kind === "event") (listeners["botgma:" + m.name] || []).forEach((cb) => cb({ payload: m.data }));
+    if (m.kind === "event") (listeners[m.name] || []).forEach((cb) => cb(m.data));
     else if (m.kind === "reply") {
       const p = pending[m.id];
       delete pending[m.id];
@@ -19,8 +19,8 @@
 
   // Files dropped on the window: the web view gives their bytes, not their paths, so each one is
   // sent to the app (POST app://main/__drop), which keeps it in a temporary folder and answers
-  // its path. The viewer then gets drag and drop events with paths.
-  const fire = (payload) => dropHandlers.forEach((cb) => cb({ payload }));
+  // its path. Handlers get { type: "enter" | "leave" | "drop", paths }.
+  const fire = (event) => dropHandlers.forEach((cb) => cb(event));
   const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
   let depth = 0;
   window.addEventListener("dragenter", (e) => {
@@ -57,23 +57,12 @@
   });
 
   window.botgma = {
-    event: {
-      listen: (name, cb) => {
-        (listeners[name] = listeners[name] || []).push(cb);
-        return Promise.resolve(() => {});
-      },
-    },
-    core: {
-      invoke: (cmd, args) => new Promise((ok, ko) => {
-        const id = next++;
-        pending[id] = [ok, ko];
-        send({ kind: "invoke", id, cmd, args: args || {} });
-      }),
-    },
-    webview: {
-      getCurrentWebview: () => ({
-        onDragDropEvent: (cb) => { dropHandlers.push(cb); return Promise.resolve(() => {}); },
-      }),
-    },
+    invoke: (cmd, args) => new Promise((ok, ko) => {
+      const id = next++;
+      pending[id] = [ok, ko];
+      send({ kind: "invoke", id, cmd, args: args || {} });
+    }),
+    on: (name, cb) => { (listeners[name] = listeners[name] || []).push(cb); },
+    onDrop: (cb) => { dropHandlers.push(cb); },
   };
 })();

@@ -140,7 +140,14 @@ fn replace_bundle(bundle: &Path, archive: &[u8]) -> Result<(), String> {
     let work = parent.join(format!(".botgma-update-{id}"));
     let old = parent.join(format!(".botgma-old-{id}.app"));
     let _ = std::fs::remove_dir_all(&work);
-    std::fs::create_dir_all(&work).map_err(|e| format!("cannot write next to the app: {e}"))?;
+    std::fs::create_dir_all(&work).map_err(|e| match e.kind() {
+        // An app installed by an administrator for a standard account.
+        std::io::ErrorKind::PermissionDenied => format!(
+            "Botgma cannot replace itself in {} (no write access): update it with `brew upgrade --cask botgma`, or install the new version's .dmg",
+            parent.display()
+        ),
+        _ => format!("cannot write next to the app: {e}"),
+    })?;
     let result = (|| {
         // `unpack` keeps every entry inside `work` (no `..`, no absolute path).
         tar::Archive::new(flate2::read::GzDecoder::new(archive))
@@ -164,9 +171,13 @@ fn replace_bundle(bundle: &Path, archive: &[u8]) -> Result<(), String> {
     result
 }
 
-/// Starts the new bundle and quits this process.
-pub fn relaunch(bundle: &Path) -> ! {
-    let _ = std::process::Command::new("/usr/bin/open").arg("-n").arg(bundle).spawn();
+/// Starts the new bundle and quits this process; returns only if it could not be started.
+pub fn relaunch(bundle: &Path) -> Result<std::convert::Infallible, String> {
+    std::process::Command::new("/usr/bin/open")
+        .arg("-n")
+        .arg(bundle)
+        .spawn()
+        .map_err(|e| e.to_string())?;
     std::process::exit(0)
 }
 

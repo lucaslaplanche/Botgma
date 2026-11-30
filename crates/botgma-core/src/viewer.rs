@@ -12,6 +12,8 @@ use std::path::Path;
 use std::time::Duration;
 
 pub const VIEWER_HTML: &str = include_str!("viewer.html");
+/// `window.botgma`, the page's bridge to the desktop app: first in the page's script.
+const BRIDGE: &str = include_str!("bridge.js");
 
 /// The viewer's own font (JetBrains Mono, SIL OFL 1.1), separate from the maquettes' fonts.
 const UI_FONTS: &[(&str, &[u8])] = &[
@@ -92,7 +94,7 @@ fn app_page(html: &str) -> Response {
          img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; \
          object-src 'none'; base-uri 'none'; form-action 'none'"
     );
-    let body = html.replacen("<script>", &format!("<script nonce=\"{nonce}\">"), 1);
+    let body = html.replacen("<script>", &format!("<script nonce=\"{nonce}\">\n{BRIDGE}"), 1);
     Response::new(200, "text/html; charset=utf-8", body).header("content-security-policy", csp)
 }
 
@@ -321,12 +323,11 @@ pub fn token_files(p: &crate::store::Project, format: &str) -> Result<Vec<(Strin
     Ok(files.into_iter().map(|(name, body)| (format!("{}-{name}", p.id), body)).collect())
 }
 
-/// A layer the viewer titles: a frame or a section (a layer with children or a layout and no
-/// type is a frame), shown.
+/// A layer the viewer titles: a frame or a section (the type the renderer infers), shown.
 fn is_frame(v: &Value) -> bool {
-    let ty = v.get("type").and_then(Value::as_str);
-    v.get("visible") != Some(&Value::Bool(false))
-        && (matches!(ty, Some("frame" | "section")) || (ty.is_none() && (v.get("children").is_some() || v.get("layout").is_some())))
+    v.as_object().is_some_and(|o| {
+        o.get("visible") != Some(&Value::Bool(false)) && matches!(crate::model::node_type(o).as_str(), "frame" | "section")
+    })
 }
 
 /// The named frames of every page the agent draws (not the generated ones), for the viewer's
@@ -814,7 +815,7 @@ mod tests {
         let csp = &home.headers.iter().find(|(n, _)| *n == "content-security-policy").unwrap().1;
         let html = std::str::from_utf8(&home.body).unwrap();
         let nonce = csp.split("'nonce-").nth(1).unwrap().split('\'').next().unwrap();
-        assert!(html.contains(&format!("<script nonce=\"{nonce}\">")));
+        assert!(html.contains(&format!("<script nonce=\"{nonce}\">\n{BRIDGE}")), "the bridge comes first in the page's script");
         let script_src = csp.split(';').find(|d| d.trim().starts_with("script-src")).unwrap();
         assert_eq!(script_src.trim(), format!("script-src 'nonce-{nonce}'"));
         assert!(csp.contains("img-src 'self' data: blob:;"));

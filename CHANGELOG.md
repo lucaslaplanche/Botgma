@@ -7,6 +7,19 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Fixed
+
+- `Tab` on the canvas no longer cycles through the layers forever: past the last one it leaves
+  the canvas, as `Esc` does.
+- A failure inside an import, export, copy or update shows an error instead of leaving the app
+  waiting; live updates keep running after one.
+- Cancelling the second save panel of a multi-file export still reports the files saved.
+- An update that cannot be installed (no write access to the app's folder) says how to update
+  instead of failing with "Permission denied"; Botgma says so if it cannot restart itself after
+  an update.
+- Files dropped on the window no longer pile up in the temporary folder.
+- An error of the File › Import panel is shown.
+
 ## [0.4.1] - 2026-11-30
 
 ### Fixed

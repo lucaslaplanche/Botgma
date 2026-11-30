@@ -25,7 +25,8 @@ ureq = "3.5.2"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 
 # Smaller and faster release binaries (about a third smaller). Panics stay "unwind": the MCP
-# server and the app's protocol handler catch them (catch_unwind) instead of dying.
+# server and the app's background jobs catch them (catch_unwind), and Prism answers 500 for a
+# panic in the app's scheme handler, instead of dying.
 [profile.release]
 lto = true
 codegen-units = 1
