@@ -9,6 +9,8 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
+- Folders in the Brief view: the documents show as a tree, like an editor's file explorer, with
+  **New folder…**; agents write `research/notes.md` with `brief` action=write.
 - A search button after the logo (⌘K, Ctrl+K on Linux). Buttons with a shortcut show it: ⌘ on
   a Mac, Ctrl elsewhere (e.g. **Add ⌘↩** on an annotation).
 

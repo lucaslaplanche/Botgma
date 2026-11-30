@@ -70,7 +70,7 @@ writes its file).
 | Annotations | `annotations` list / resolve / add / update |
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens) |
-| Brief view (brief/*.md) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`) |
+| Brief view (brief/, with folders) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`) |
 | Moodboard (drop images) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references) |
 | — (no undo in the app) | `history` undo / redo |
 

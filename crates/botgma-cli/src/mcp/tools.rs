@@ -81,11 +81,11 @@ pub(super) fn brief_text(p: &Project) -> String {
     format!("brief of {} (Moodboard page):\n{}", p.id, p.brief.summary())
 }
 
-/// The brief documents (brief/*.md): their names, the user's starting point.
+/// The brief documents (brief/, with folders): their paths, the user's starting point.
 pub(super) fn docs_text(store: &Store, id: &str) -> String {
     let docs = botgma_core::brief_docs::list(store, id);
     if docs.is_empty() {
-        return "no brief documents (brief/*.md): ask the user what to build, then `brief` action=write name=brief.md".into();
+        return "no brief documents (brief/): ask the user what to build, then `brief` action=write name=brief.md".into();
     }
     let names: Vec<&str> = docs.iter().map(|d| d.name.as_str()).collect();
     format!("brief documents (read them first: `brief` action=files): {}", names.join(", "))

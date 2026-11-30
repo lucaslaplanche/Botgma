@@ -200,7 +200,8 @@ fn docs(store: &Store, project: &str) -> Response {
     let files = crate::brief_docs::list(store, project);
     let saved = !files.is_empty();
     let files = if saved { files } else { crate::brief_docs::templates() };
-    Response::json(&json!({"files": files, "saved": saved}))
+    let folders = crate::brief_docs::folders(store, project);
+    Response::json(&json!({"files": files, "folders": folders, "saved": saved}))
 }
 
 fn projects(store: &Store) -> Response {
@@ -839,6 +840,12 @@ mod tests {
         assert_eq!((status, docs["saved"].as_bool()), (200, Some(true)));
         assert_eq!(docs["files"][0]["name"], "brief.md");
         assert!(docs["files"][1]["text"].as_str().unwrap().starts_with("# Plan"));
+        // Documents in folders, and empty folders, for the tree.
+        crate::brief_docs::write(&store, "demo", "research/interviews.md", "# Interviews\n").unwrap();
+        crate::brief_docs::create_folder(&store, "demo", "copy").unwrap();
+        let (_, docs) = get(&store, "/api/docs", "project=demo");
+        assert_eq!(docs["files"][2]["name"], "research/interviews.md");
+        assert_eq!(docs["folders"], json!(["copy", "research"]));
         // A maquette without documents gets the templates to start from, unsaved.
         std::fs::remove_dir_all(store.project_dir("demo").join(crate::brief_docs::DIR)).unwrap();
         let (_, docs) = get(&store, "/api/docs", "project=demo");

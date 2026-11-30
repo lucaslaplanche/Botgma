@@ -502,6 +502,11 @@ mod tests {
         assert!(!failed && wrote.contains("wrote brief/plan.md"), "{wrote}");
         let (plan, _) = tool(&store, "brief", json!({"action": "files", "name": "plan.md"}));
         assert_eq!(plan, "=== brief/plan.md ===\n# Plan\n\n1. Sign in");
+        // A document in a folder (made when missing).
+        let (wrote, failed) = tool(&store, "brief", json!({"action": "write", "name": "research/interviews", "text": "# Interviews\n"}));
+        assert!(!failed && wrote.contains("wrote brief/research/interviews.md"), "{wrote}");
+        let (read, _) = tool(&store, "brief", json!({"action": "files", "name": "research/interviews.md"}));
+        assert!(read.starts_with("=== brief/research/interviews.md ==="), "{read}");
         assert!(tool(&store, "brief", json!({"action": "files", "name": "nope.md"})).1);
         assert!(tool(&store, "brief", json!({"action": "write", "name": "../x", "text": "x"})).1);
         assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("brief documents (read them first"));

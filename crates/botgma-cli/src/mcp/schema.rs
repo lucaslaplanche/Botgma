@@ -30,10 +30,10 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "brief",
-            "description": "The brief. Documents (brief/*.md, written by the user in the app's Brief view, read them first and follow them): files (all, or `name`); write (`name`, `text`: keep your plan in plan.md). Structured brief, shown on the Moodboard, fill it from the documents: get; set (replaces the given fields, null clears); add (appends to lists, e.g. inspiration `references`); remove (references `ids`). Fields: goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references. Syntax: `reference` topic=brief.",
+            "description": "The brief. Documents (brief/, Markdown files and folders, written by the user in the app's Brief view, read them first and follow them): files (all, or `name`); write (`name`, `text`: keep your plan in plan.md). Structured brief, shown on the Moodboard, fill it from the documents: get; set (replaces the given fields, null clears); add (appends to lists, e.g. inspiration `references`); remove (references `ids`). Fields: goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references. Syntax: `reference` topic=brief.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["files", "write", "get", "set", "add", "remove"]},
-                "name": {"type": "string", "description": "files, write: a document, e.g. plan.md"},
+                "name": {"type": "string", "description": "files, write: a document, e.g. plan.md, or research/notes.md in a folder (made when missing)"},
                 "text": {"type": "string", "description": "write: the whole Markdown text"},
                 "project": project,
                 "goal": {"type": "string"}, "audience": {"type": "string"}, "direction": {"type": "string"},

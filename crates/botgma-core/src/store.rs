@@ -859,6 +859,9 @@ impl Store {
             ..src
         };
         self.write(&copy)?;
+        for folder in crate::brief_docs::folders(self, id) {
+            crate::brief_docs::create_folder(self, &new_id, &folder)?;
+        }
         for doc in crate::brief_docs::list(self, id) {
             crate::brief_docs::write(self, &new_id, &doc.name, &doc.text)?;
         }

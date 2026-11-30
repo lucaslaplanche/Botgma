@@ -291,6 +291,10 @@ impl Shell {
             "new_doc" => (|| {
                 botgma_core::brief_docs::create(&store, &need("project")?, &need("name")?, &need("text")?).map(|(name, _)| json!(name))
             })(),
+            // New folder… in the Brief view: answers the folder (an existing one is kept).
+            "new_folder" => (|| {
+                botgma_core::brief_docs::create_folder(&store, &need("project")?, &need("name")?).map(|name| json!(name))
+            })(),
             // A new mockup from the Mockups dialog: the agent works on it next.
             "create_project" => (|| {
                 let p = store.create(&need("name")?)?;

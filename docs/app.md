@@ -35,7 +35,7 @@ In the order a design is built:
 
 | View | Shows |
 | --- | --- |
-| **Brief** | the maquette's documents (`brief/*.md`): `brief.md`, what you want to build, and `plan.md`, the agent's plan, plus any other one; edit them here (below) |
+| **Brief** | the maquette's documents (`brief/`, with folders): `brief.md`, what you want to build, and `plan.md`, the agent's plan, plus any other one; edit them here (below) |
 | **Moodboard** | the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
 | **Design system** | variables and text styles (generated) |
 | **Icons** | the icons the maquette uses (generated) |
@@ -73,12 +73,14 @@ An annotation is a note pinned on the maquette for the agent ("more spacing here
 
 ## Brief
 
-The **Brief** view lists the maquette's documents, Markdown files in `<maquette>/brief/`, and
+The **Brief** view lists the maquette's documents, Markdown files in `<maquette>/brief/` and its
+folders, as a tree like an editor's file explorer (open folders are remembered per mockup), and
 edits the one you pick: tell your agent what to build in `brief.md` (problem and goal, users,
 key flows, scope, content and data, rules, platforms, constraints, look and feel); the agent
 writes its plan in `plan.md`, the design then the build, with the status of every component
 and screen, and reads them all before it works. Edit the plan to change the priorities.
-**New file…** adds a document. Changes save with **Save** (⌘S; it reads **Saved** once they
+**New file…** adds a document, in the current document's folder (`research/notes.md` puts it in
+`research`); **New folder…** adds a folder. Changes save with **Save** (⌘S; it reads **Saved** once they
 are), when you leave the text, and when you open another file or view; when the agent
 changes a document, the view shows it (an edit in progress stays, with a message). A maquette
 without documents shows the two templates, saved the first time you save.
