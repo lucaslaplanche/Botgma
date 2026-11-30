@@ -328,14 +328,26 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
         "show" => {
             let p = load_project(store, a)?;
             let id = s(a, "id");
-            if id.is_none() && s(a, "page").is_some_and(|pg| pg.eq_ignore_ascii_case("all")) {
-                store.set_state("show", json!({"project": p.id, "page": "screens:all", "mode": s(a, "mode"), "t": now_ms()}));
-                return Ok(vec![Content::Text(format!("suggested all the screens of {} in the user's Botgma app", p.id))]);
+            // The Brief view: the documents, e.g. after writing the plan for the user to check.
+            if id.is_none() && s(a, "page").is_some_and(|pg| pg.eq_ignore_ascii_case("brief")) {
+                store.set_state("show", json!({"project": p.id, "page": "brief:docs", "t": now_ms()}));
+                return Ok(vec![Content::Text(format!("suggested the brief documents of {} in the user's Botgma app", p.id))]);
             }
+            // `page: "all"` (the overview of every screen, which the app no longer has) shows the
+            // first device page with screens, so older agents and skills keep working.
+            let all = id.is_none()
+                && s(a, "page").is_some_and(|pg| pg.eq_ignore_ascii_case("all"))
+                && p.page_index(Some("all")).is_err();
             let idx = match id {
                 Some(id) => p
                     .page_of(id)
                     .ok_or_else(|| format!("node '{id}' not found"))?,
+                None if all => p
+                    .pages
+                    .iter()
+                    .position(|pg| pg.device.is_some() && !pg.children.is_empty())
+                    .or_else(|| p.pages.iter().position(|pg| pg.device.is_some()))
+                    .unwrap_or(0),
                 None => page_idx(store, &p, a)?,
             };
             let bounds = id.and_then(|id| render::bounds(store, &p, id));
@@ -461,6 +473,17 @@ mod tests {
         assert!(created.contains("Start with the brief"), "{created}");
         assert!(store.load("demo").unwrap().page(Some("Moodboard")).is_ok());
         assert!(tool(&store, "brief", json!({})).0.contains("no brief for demo yet"));
+
+        // The brief documents: the user's brief.md and plan.md templates, then the agent's plan.
+        let (files, failed) = tool(&store, "brief", json!({"action": "files"}));
+        assert!(!failed && files.contains("=== brief/brief.md ===\n# Brief") && files.contains("=== brief/plan.md ==="), "{files}");
+        let (wrote, failed) = tool(&store, "brief", json!({"action": "write", "name": "plan", "text": "# Plan\n\n1. Sign in\n"}));
+        assert!(!failed && wrote.contains("wrote brief/plan.md"), "{wrote}");
+        let (plan, _) = tool(&store, "brief", json!({"action": "files", "name": "plan.md"}));
+        assert_eq!(plan, "=== brief/plan.md ===\n# Plan\n\n1. Sign in");
+        assert!(tool(&store, "brief", json!({"action": "files", "name": "nope.md"})).1);
+        assert!(tool(&store, "brief", json!({"action": "write", "name": "../x", "text": "x"})).1);
+        assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("brief documents (read them first"));
 
         let (set, failed) = tool(&store, "brief", json!({"action": "set", "goal": "Split expenses", "flows": ["Add an expense", "Settle up"],
             "colors": ["Terracotta #c2410c"], "fonts": ["Inter (body)"]}));
@@ -588,9 +611,12 @@ mod tests {
         assert!(tool(&store, "history", json!({"project": "demo"})).0.contains("undid 1"));
         assert!(store.load("demo").unwrap().find(&id).is_none());
 
-        // Show every screen, in dark mode.
-        assert!(!tool(&store, "show", json!({"page": "all", "mode": "dark"})).1);
-        assert_eq!(store.state()["show"]["page"], "screens:all");
+        // Show the brief documents (the app's Brief view).
+        assert!(!tool(&store, "show", json!({"page": "brief"})).1);
+        assert_eq!(store.state()["show"]["page"], "brief:docs");
+        // The removed overview of every screen falls back to the device page with screens.
+        assert!(!tool(&store, "show", json!({"page": "all"})).1);
+        assert_eq!(store.state()["show"]["page"], mobile.id.as_str());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

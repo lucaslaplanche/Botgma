@@ -2,9 +2,9 @@
 
 | Crate | Role |
 | --- | --- |
-| `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, the app's viewer page (`viewer.html`) and its routes (`viewer.rs`) |
+| `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, the app's viewer page (`viewer.html`), its bridge to the app (`bridge.js`: commands, live events, file drops) and its routes (`viewer.rs`) |
 | `crates/botgma-cli` | `botgma` binary: CLI and MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the `--code-mode` JavaScript sandbox) |
-| `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view served through `app://main/` (`main.rs`), its bridge to the app (`bridge.js`: commands, live events, file drops), menus, dialogs, clipboard, updater (`updater.rs`) |
+| `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`) |
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
 ## Run and test
@@ -18,6 +18,7 @@ cargo run -p botgma-app          # the app (debug); on Linux: libgtk-4-dev, libw
 mise run test                    # cargo test: engine, viewer routes, live events, MCP tools,
                                  # viewer.html check (script parses, ids and app commands exist),
                                  # versioning rules (docs/versioning.md)
+mise run lint                    # clippy on the workspace
 mise run version                 # current version (cargo xtask version; `-- bump minor` for a release)
 mise run app -- --out /Applications   # Botgma.app for this Mac
 mise run install                 # botgma CLI, MCP server in Claude Code, skills
@@ -56,6 +57,7 @@ Environment: `BOTGMA_WORKSPACE` (mockups folder), `BOTGMA_DATA` (machine state, 
   inbox/                 drop .fig files here to import them
   <maquette>/
     maquette.json        name, pages, variables, text styles, brief (Moodboard)
+    brief/*.md           the brief documents (brief.md, plan.md…): the app's Brief view
     pages/<page>.json    the layers of each page
     annotations.json     the user's notes for the agent (while there are any)
     assets/  exports/

@@ -4,6 +4,7 @@
 pub mod annotations;
 pub mod codegen;
 pub mod brief;
+pub mod brief_docs;
 pub mod components;
 pub mod docs;
 pub mod fig;

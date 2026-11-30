@@ -30,9 +30,11 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "brief",
-            "description": "What the app is for and how it should look, shown on the Moodboard page. get; set (replaces the given fields, null clears); add (appends to lists, e.g. inspiration `references`); remove (references `ids`). Fields: goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references. Syntax: `reference` topic=brief.",
+            "description": "The brief. Documents (brief/*.md, written by the user in the app's Brief view, read them first and follow them): files (all, or `name`); write (`name`, `text`: keep your plan in plan.md). Structured brief, shown on the Moodboard, fill it from the documents: get; set (replaces the given fields, null clears); add (appends to lists, e.g. inspiration `references`); remove (references `ids`). Fields: goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references. Syntax: `reference` topic=brief.",
             "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["get", "set", "add", "remove"]},
+                "action": {"type": "string", "enum": ["files", "write", "get", "set", "add", "remove"]},
+                "name": {"type": "string", "description": "files, write: a document, e.g. plan.md"},
+                "text": {"type": "string", "description": "write: the whole Markdown text"},
                 "project": project,
                 "goal": {"type": "string"}, "audience": {"type": "string"}, "direction": {"type": "string"},
                 "flows": {"type": "array", "items": {"type": "string"}},
@@ -202,7 +204,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "show",
-            "description": "Suggest a maquette, page or node to the user (the app offers a shortcut; the view never jumps). page \"all\" = every device page.",
+            "description": "Suggest a maquette, page or node to the user (the app offers a shortcut; the view never jumps). page \"brief\" = the Brief view (the brief documents).",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page, "id": {"type": "string"},
                 "mode": mode

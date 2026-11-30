@@ -7,6 +7,41 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- The **Brief** view: the maquette's documents (`brief/*.md`), edited in the app. `brief.md`
+  says what you want to build, `plan.md` is the agent's plan, the design then the build, with
+  the status of each component and screen; every new maquette starts with both. Agents read
+  and write them with `brief` action=files / write, and the Botgma skills start from them.
+- **New mockup** and delete (to Botgma's trash) in the Mockups dialog; a new mockup opens on
+  its Brief.
+
+### Changed
+
+- The Components view shows one group at a time: **Shared** (the components for every media),
+  then Mobile, Tablet, Desktop.
+- The Botgma skills are shorter and start from the brief documents.
+
+### Removed
+
+- **Inspect** and its `I` shortcut.
+- **All** in the Screens and Components views (side-by-side media; every component at once).
+  For agents, `show` page=all now suggests the first device page with screens, and `show`
+  page=brief the Brief view.
+
+### Fixed
+
+- `Tab` on the canvas no longer cycles through the layers forever: past the last one it leaves
+  the canvas, as `Esc` does.
+- A failure inside an import, export, copy or update shows an error instead of leaving the app
+  waiting; live updates keep running after one.
+- Cancelling the second save panel of a multi-file export still reports the files saved.
+- An update that cannot be installed (no write access to the app's folder) says how to update
+  instead of failing with "Permission denied"; Botgma says so if it cannot restart itself after
+  an update.
+- Files dropped on the window no longer pile up in the temporary folder.
+- An error of the File › Import panel is shown.
+
 ## [0.4.1] - 2026-11-30
 
 ### Fixed

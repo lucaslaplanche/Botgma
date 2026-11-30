@@ -9,10 +9,13 @@ Same model as Figma: **variables** (in collections, with modes) → **text style
 **components** (variants + props) → screens made of instances. Changing a variable or a main
 component updates every screen.
 
-Start from the brief (`brief {action: "get"}`): its `colors` and `fonts` become variables and
-text styles, its `direction`, `keywords` and `avoid` set the tone (radius, density, contrast),
-and its references (`render {page: "Moodboard"}`) show what to aim for. Syntax:
-`reference {topic: "variables, text, components"}`.
+Start from the brief: the documents (`brief {action: "files"}`: brand, constraints, look and
+feel in `brief.md`, the components the plan needs in its Components table in `plan.md`,
+whose Design status you keep up to date) and the structured brief
+(`brief {action: "get"}`): its `colors` and `fonts` become variables and text styles, its
+`direction`, `keywords` and `avoid` set the tone (radius, density, contrast), its references
+(`render {page: "Moodboard"}`) show what to aim for. Syntax: `reference {topic: "variables,
+text, components"}`.
 
 ## 1. Variables
 
@@ -79,25 +82,12 @@ main per variant, sharing the component name; props declared on the main and use
 - Compose bigger components from instances (a Card containing a Button instance); override
   nested layers with paths: `"overrides": {"Action/Label": {"color": "$color.danger"}}`.
 - `components {action: "list"}` to review; render the Components page and check every variant.
-- The **Design system** page is generated from the variables and text styles (one column per
-  mode) and **Icons** from the icons: never add nodes there, they refresh themselves.
-- Fonts: system fonts work (`"font.sans": "system-ui"` → San Francisco on macOS,
-  `ui-monospace`, `ui-rounded`, `ui-serif`); a brand font comes from Google Fonts (`fonts`).
+- The **Design system** and **Icons** pages are generated: never add nodes there.
 
-## 4. Modes on screens
+## 4. Modes and export
 
-Show light and dark side by side: duplicate a screen and set `"modes": {"Theme": "dark"}` on
-the copy (or `pages {action: "set_modes"}` for a whole page). Boolean variables can drive
-visibility per mode (`"visible": "$flags.promo"`).
-
-## 5. Export for code
-
-```
-export_tokens {format: "tailwind"}      # Tailwind v4: @theme + dark custom variant
-export_tokens {format: "tailwind-v3"}   # tailwind.config.js + tokens.css
-export_tokens {format: "css"}           # CSS variables, one block per mode
-export_tokens {format: "json"}          # W3C design tokens
-```
-
-Files go to `<maquette>/exports/`; the user can also download them from the viewer's Export menu. Mode-dependent variables become CSS variables switched by
-`.dark` / `[data-theme="dark"]`, so `bg-bg`, `text-text`, `dark:` utilities follow the mode.
+- Dark on a screen: duplicate it with `"modes": {"Theme": "dark"}` (or `pages {action:
+  "set_modes"}` for a page); `render {mode: "dark"}` checks a mode.
+- `export_tokens {format: "tailwind" | "tailwind-v3" | "css" | "json"}` writes to
+  `<maquette>/exports/` (the user can also save them from the app's Export menu);
+  mode-dependent variables switch with `.dark` / `[data-theme="dark"]`.

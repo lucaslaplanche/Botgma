@@ -19,6 +19,10 @@ agent makes opens on the page it edited.
   6 maquettes on, a field filters them by name (↩ opens the first one). The folder button (top
   right of the dialog) changes the folder and shows its git branch when the folder is a git
   repository.
+- **New mockup** (the first card) asks for a name and opens the new maquette on its **Brief**:
+  write there what you want, then ask your agent to work on it.
+- **×** on a card (when the pointer is on it) deletes that maquette, after a confirmation: its
+  folder moves to Botgma's trash (`~/.botgma/trash`).
 - **File › Import .fig File…** (⌘O) or drop a `.fig` file on the window to import a Figma file.
   The agent can import too (`import_figma`, or a file dropped in `<mockups folder>/inbox`).
 - Drop images (PNG, JPEG, GIF, WebP, SVG) on an open maquette: they are added to its
@@ -30,11 +34,12 @@ In the order a design is built:
 
 | View | Shows |
 | --- | --- |
+| **Brief** | the maquette's documents (`brief/*.md`): `brief.md`, what you want to build, and `plan.md`, the agent's plan, plus any other one; edit them here (below) |
 | **Moodboard** | the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
 | **Design system** | variables and text styles (generated) |
 | **Icons** | the icons the maquette uses (generated) |
-| **Components** | every main component, filtered by media (All, Mobile, Tablet, Desktop) |
-| **Screens** | the Mobile, Tablet or Desktop page, or **All** side by side (bar at the bottom) |
+| **Components** | the main components, one group at a time (bar at the bottom): **Shared** (those for every media), then Mobile, Tablet, Desktop |
+| **Screens** | the Mobile, Tablet or Desktop page (bar at the bottom) |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
 
@@ -47,7 +52,6 @@ The view never gets lost in empty space: its center always stays on the content,
 - Click a layer to select it (⌘ click goes inside a component instance). The agent sees the
   selection with the MCP tool `selection`: select something and ask "make this bigger".
 - **Right click** (or two-finger click): copy the layer id or name, or **Add annotation…**.
-- **Inspect** (`I`) shows the properties of the selection; **Copy JSON** copies them.
 
 ## Annotations
 
@@ -62,11 +66,21 @@ An annotation is a note pinned on the maquette for the agent ("more spacing here
   too.
 - Numbered pins show the notes. Click a pin to read, **Edit** or **Delete** it. A deleted note
   can be brought back with **Undo** for 10 seconds (it waits while the pointer is on it).
-- **Screens › All** adds no note: annotate mode says to open Mobile, Tablet or Desktop.
 - The agent lists them with the MCP tool `annotations` and removes each one once it has made
   the change, so the pins disappear as the work gets done.
-- Notes live in `<maquette>/annotations.json`. **Screens › All** (a composite view) lists them
-  but adds none: add them on the device page.
+- Notes live in `<maquette>/annotations.json`.
+
+## Brief
+
+The **Brief** view lists the maquette's documents, Markdown files in `<maquette>/brief/`, and
+edits the one you pick: tell your agent what to build in `brief.md` (problem and goal, users,
+key flows, scope, content and data, rules, platforms, constraints, look and feel); the agent
+writes its plan in `plan.md`, the design then the build, with the status of every component
+and screen, and reads them all before it works. Edit the plan to change the priorities.
+**New file…** adds a document. Changes save with **Save** (⌘S; it reads **Saved** once they
+are), when you leave the text, and when you open another file or view; when the agent
+changes a document, the view shows it (an edit in progress stays, with a message). A maquette
+without documents shows the two templates, saved the first time you save.
 
 ## Agent activity
 
@@ -94,8 +108,8 @@ A click on the logo opens its menu, kept on this Mac:
 
 - The update line, checked at launch then every hour: **Check for updates** with ✓✓ (up to
   date) or ! (the check failed: the reason on hover), a spinner while checking or downloading,
-  or **Install Botgma X.Y.Z and restart** (yellow) when a new version is ready. A click checks
-  again, or installs.
+  or **Install Botgma X.Y.Z and restart** (yellow) when a new version is ready (on Linux:
+  **Download Botgma X.Y.Z**, which opens the release page). A click checks again, or installs.
 - **Compact buttons**: smaller bars and buttons.
 - **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to
@@ -103,11 +117,10 @@ A click on the logo opens its menu, kept on this Mac:
 
 ## Updates
 
-Every change merged into Botgma publishes a new version. The app looks for one at launch and
-every hour: when there is one, a dot shows at the top right of the logo (and a badge on the app
-icon in the Dock), and the logo's menu shows **Install Botgma X.Y.Z and restart**.
-**Botgma › Check for Updates…** checks right away. On Linux the menu opens the release page,
-where the new `.deb` is.
+Every change merged into Botgma publishes a new version. When one is out, a dot shows on the
+logo (and a badge on the app icon in the Dock), and the logo's menu installs it (see
+[Settings](#settings)); **Botgma › Check for Updates…** checks right away. How updates work:
+[Install, update, release](install.md#in-app-updates).
 
 ## Search
 
@@ -130,8 +143,8 @@ MCP tool `history`.
 | `G` | layout grids (when the page has some: the `#` button shows then) |
 | `T` | light / dark |
 | `N` | annotate: every annotation, and a click annotates a layer or a spot |
-| `I` | inspect the selection: its id, size and props (Copy JSON) |
 | ⌘K | search |
+| ⌘S | in the Brief view: save the document |
 | ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |
 | `Tab` / ⇧`Tab` | with a layer selected: the next / previous layer beside it |
 | ⌘C, ⇧⌘C | copy the selection as PNG, choose the format |
