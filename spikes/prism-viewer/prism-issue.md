@@ -1,3 +1,5 @@
+<!-- Posted as https://github.com/0xtlt/prismsdk/issues/343 (closed: answered in 0.7.1). -->
+
 Desktop apps with a zoomable canvas: gaps found prototyping on 0.6.0
 
 ## Context

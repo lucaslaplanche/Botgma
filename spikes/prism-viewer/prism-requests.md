@@ -1,10 +1,27 @@
-# Requests for PrismSDK (draft, not posted)
+# Requests for PrismSDK
 
-Drafts of GitHub issues for [0xtlt/prismsdk](https://github.com/0xtlt/prismsdk/issues), one need
-per issue, from the Botgma viewer spike (`spikes/prism-viewer`). Checked against Prism **0.6.0**
-(crates.io sources) and the repo's 203 issues on 2026-11-27: none covers these points.
-Related: [#62](https://github.com/0xtlt/prismsdk/issues/62) (the web view element). Already filed: [#342](https://github.com/0xtlt/prismsdk/issues/342) (`svg()` drawing text,
-gradients, clip paths, masks…).
+Needs found by the Botgma viewer spike (`spikes/prism-viewer`). Points 1–7 were checked against
+Prism **0.6.0** and filed as one issue, [#343](https://github.com/0xtlt/prismsdk/issues/343)
+([prism-issue.md](prism-issue.md)), answered in **0.7.1** (2026-11-28). Points 8–11 come from the
+0.7.1 measurements: drafts, **not posted**. Related: [#62](https://github.com/0xtlt/prismsdk/issues/62)
+(the web view element), [#342](https://github.com/0xtlt/prismsdk/issues/342) (`svg()` drawing
+text, gradients, clip paths, masks…: done in 0.7.0).
+
+| # | Need | Status in 0.7.1 (checked in this spike) |
+|---|---|---|
+| 1 | `picture_data` leak | Fixed: pictures on screen + a 64 MB LRU; A stays at 520–1,020 MB over 71 renders |
+| 2 | Flash on a new picture | Fixed: the previous image stays until the new one is decoded |
+| 3 | Pixel density | Fixed: `cx.scale_factor()` (2 here), `on_resize` when it changes |
+| 4 | Second window | Declined in #343 (one window per app in the core and every backend) |
+| 5 | Updater outside the stores | Declined in #343 (embed Sparkle yourself) |
+| 6 | App scheme for web views | Fixed: `Application::web_scheme("app", …)`; the hybrid serves the viewer with no port |
+| 7 | Linux web view | Fixed behind the `web-view` feature (WebKitGTK 6.0); not tested here (macOS only) |
+| 8 | `svg()` parses its markup on every render | Draft below |
+| 9 | `svg()` of a large document: every frame redraws all of it | Draft below |
+| 10 | `svg()` blurry on a Retina screen | Draft below |
+| 11 | `svg()` and the app's fonts | Not a request: `cx.load_font` does it (82 fonts registered here) |
+
+The 0.6.0 drafts (1–7) are kept below as they were written.
 
 ---
 
@@ -128,6 +145,49 @@ platforms.
 
 ---
 
+## 8. `svg()`: keep a parsed document instead of parsing it on every render
+
+**What I'm building**: a canvas that shows a large SVG document (1.5 MB, 4,120 layers) and is
+re-rendered at 60 Hz while the user pans (the camera changes, the document does not).
+
+**What's missing**: `svg(markup)` takes markup only and parses it in the builder: on this
+document, 16 ms to parse and 11 ms to encode 1.9 MB for the backend, on every `render()` that
+builds it. `Picture` is not `Clone` and no element takes a parsed `Svg` or `Drawing`, so the only
+way out is to put the drawing in its own entity (cached while it is not notified).
+
+**What would help**: an element from a parsed document (`svg_parsed(&Svg)` or
+`Shape::drawing(Drawing)`), reusing its encoded form while it is the same.
+
+---
+
+## 9. `svg()`: a large document redraws all of it on every frame of a zoom
+
+**What I'm building**: the same canvas; during a pinch, a container around the drawing gets
+`.scale(k)` (and `.offset`), like a CSS transform.
+
+**What's missing**: on macOS each frame of the scale draws the whole document again on the main
+thread: ~480 ms per frame for 4,120 layers (about 2 fps), and laying it out at a new size blocks
+the main thread 500–595 ms. Panning (offset only) stays at 60 Hz. One screen of the same document
+(7 KB) zooms at 60 Hz.
+
+**What would help**: draw only what is in the view (cull items by their bounds), and/or keep the
+last rasterized image while a transform animates and redraw once it settles (a
+`shouldRasterize`-like option), so large documents can be zoomed.
+
+---
+
+## 10. `svg()` looks blurry on a Retina screen
+
+**What's missing**: on a MacBook (scale factor 2), the document's text and edges are drawn at
+1× density and scaled up: next to the same SVG rasterized with resvg at 2× and shown with
+`picture_data`, its text is soft (window captures of the same screen at 100 %). The labels Prism
+draws itself next to it are sharp. Cause not found (a group with a shadow is drawn into bitmaps
+"at the context's pixels per point": maybe 1 there).
+
+**What would help**: draw `svg()` at the window's `scale_factor()`.
+
+---
+
 ## Posting
 
 After validation, each block can be posted with:
@@ -135,3 +195,5 @@ After validation, each block can be posted with:
 ```sh
 gh issue create -R 0xtlt/prismsdk --title "<title>" --body-file <file with the block>
 ```
+
+One issue per need (asked in #343).
