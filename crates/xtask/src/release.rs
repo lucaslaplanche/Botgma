@@ -56,7 +56,7 @@ pub fn cask(dir: &Path, version: &str, url: &str) -> Result<String, String> {
 
   auto_updates true
   depends_on arch: :arm64
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "Botgma.app"
   binary "#{{appdir}}/Botgma.app/Contents/MacOS/botgma"
@@ -142,7 +142,8 @@ mod tests {
         assert!(rb.contains("url \"https://example.com/dl/botgma-v#{version}/Botgma_#{version}_aarch64.dmg\""));
         assert!(rb.contains("depends_on arch: :arm64") && !rb.contains("intel"));
         // The app needs macOS 14 (PrismSDK's Swift bridge).
-        assert!(rb.contains("depends_on macos: \">= :sonoma\""));
+        // A symbol is a minimum (Sonoma or later); Homebrew deprecates the ">= :sonoma" string.
+        assert!(rb.contains("depends_on macos: :sonoma\n"));
         assert!(rb.contains("\"{{appdir}}/Botgma.app\"]") && rb.contains("binary \"#{appdir}/Botgma.app"));
 
         let json: Value = serde_json::from_str(&manifest(&dir, "1.2.3", "https://example.com/r/", Some(&dir.join("notes.md"))).unwrap()).unwrap();
