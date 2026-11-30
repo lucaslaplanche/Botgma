@@ -1,6 +1,6 @@
 # Project tools and commands: `mise install`, then `mise run <task>` (`mise tasks ls` lists them).
-# Rust comes from rustup (CI adds the target to build for); bun runs the prebuilt Tauri CLI, so
-# the CLI is never compiled. Project tasks are Rust too: `cargo xtask` (crates/xtask).
+# Rust comes from rustup (CI adds the target to build for); bun runs the prebuilt Tauri CLI that
+# signs the update archives (never compiled). Project tasks are Rust too: `cargo xtask` (crates/xtask).
 [tools]
 bun = "1.4.5"
 
@@ -24,5 +24,5 @@ description = "botgma CLI, MCP server in Claude Code, skills (--copy to copy ins
 run = "scripts/install.sh"
 
 [tasks.installers]
-description = "Installers with the Tauri bundler (--target <triple> --bundles app,dmg)"
+description = "Installers: macOS .dmg and signed update archive, Linux .deb (--target <triple>)"
 run = "scripts/build-installers.sh"

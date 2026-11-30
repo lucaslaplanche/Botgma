@@ -30,17 +30,18 @@
     --blue: #bfdbfe;
     --pink: #fbcfe8;
     --handle: #feef84;
-    /* Thin borders (the default) are lighter too. */
-    --line-soft: rgba(24, 22, 17, 0.38);
+    /* Thin borders (the default) are lighter too, still 3:1 on --ui and --subtle (WCAG 1.4.11). */
+    --line-soft: rgba(24, 22, 17, 0.52);
     --void: #e9e6df;
     --dot: rgba(0, 0, 0, 0.16);
     --edge-w: 1.5px;
     --round: 14px;
     --bar-h: 40px;
     --pad: 12px;
-    --label: #4b5563;
-    --label-strong: #1f2937;
-    --accent: #6d28d9;
+    /* Canvas titles: the logo's warm ink, 4.5:1 or more on light page backgrounds. */
+    --label: #57534e;
+    --label-strong: #181611;
+    --accent: #9a3412;
     --focus: #2563eb;
     --ok: #16a34a;
     --bad: #b91c1c;
@@ -53,7 +54,7 @@
       --ink: #f4f1ea;
       --muted: #b3ad9f;
       --line: #f4f1ea;
-      --line-soft: rgba(244, 241, 234, 0.32);
+      --line-soft: rgba(244, 241, 234, 0.45);
       --void: #100f0c;
       --dot: rgba(255, 255, 255, 0.12);
       --subtle: #2a2722;
@@ -70,8 +71,8 @@
   body[data-view="icons"] { --view: var(--lime); }
   body[data-view="components"] { --view: var(--blue); }
   /* Titles and dots on the canvas follow the page's background (data-page, set per page). */
-  body[data-page="light"] { --label: #4b5563; --label-strong: #1f2937; --accent: #6d28d9; --dot: rgba(0, 0, 0, 0.16); }
-  body[data-page="dark"] { --label: #d4d4d8; --label-strong: #f4f4f5; --accent: #c4b5fd; --dot: rgba(255, 255, 255, 0.12); }
+  body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dot: rgba(0, 0, 0, 0.16); }
+  body[data-page="dark"] { --label: #d6d1c6; --label-strong: #f4f1ea; --accent: #fdba74; --dot: rgba(255, 255, 255, 0.12); }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; }
   body {
@@ -120,7 +121,7 @@
   /* Above the titles of the screens it holds. */
   .label.section { font-weight: 600; color: var(--label-strong); padding-bottom: 24px; }
   .label.set { font-weight: 600; color: var(--accent); padding-bottom: 6px; }
-  .label.variant { font-size: 10px; color: var(--accent); }
+  .label.variant { font-size: 11px; color: var(--accent); }
   .label.media { font-weight: 700; font-size: 12px; color: var(--label-strong); padding-bottom: 46px; }
   .label.small, .label.hidden { display: none; }
 
@@ -152,7 +153,7 @@
   button[aria-pressed="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
   button[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
   #annotate-btn[aria-pressed="true"] { background: var(--handle); }
-  #inspect-btn[aria-pressed="true"], #theme { background: var(--lavender); color: var(--on-pastel); }
+  #inspect-btn[aria-pressed="true"], #theme[aria-pressed="true"] { background: var(--lavender); color: var(--on-pastel); }
   #grids[aria-pressed="true"] { background: var(--lime); }
   .chev { width: 14px; height: 14px; flex: none; }
   #empty {
@@ -164,11 +165,8 @@
   .outline { border: var(--edge); border-radius: 10px; align-self: flex-start; }
   .dialog .row button:not(.primary), #pin-pop .row button { border: var(--edge); border-radius: 10px; }
 
-  /* In the desktop app the top strip is the window's title bar (drag to move). */
-  #bar { position: fixed; top: 0; left: 0; right: 0; height: 58px; display: none; z-index: 4; }
-  body.app #bar { display: block; }
+  /* The window keeps the system's title bar: the bars start at the top of the page. */
   #top { top: 12px; left: 12px; max-width: calc(100vw - 140px); }
-  body.app #top { left: 96px; max-width: calc(100vw - 220px); }
   #nav { min-width: 0; }
   /* The logo opens the settings (and the update, when there is one). */
   #settings { display: flex; }
@@ -220,9 +218,13 @@
   .cards { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 12px; }
   .card { display: flex; flex-direction: column; text-align: left; padding: 0; border: var(--edge); border-radius: 12px; overflow: hidden; background: var(--ui); cursor: pointer; }
   .card:hover { background: var(--subtle); }
-  .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: #e8e9ea; display: block; border-bottom: var(--edge); }
+  .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: var(--void); display: block; border-bottom: var(--edge); }
   .card .name { padding: 8px 10px; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card[aria-current="true"] .name { background: var(--handle); color: var(--on-pastel); }
+  .card .when { padding: 0 10px 8px; margin-top: -4px; text-align: center; color: var(--muted); font-size: 11px; }
+  .card[aria-current="true"] :is(.name, .when) { background: var(--handle); color: var(--on-pastel); }
+  #picker-filter { flex: 1; min-width: 0; max-width: 260px; font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px; padding: 6px 10px; outline: none; user-select: text; -webkit-user-select: text; }
+  #picker-filter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  #picker-none { margin: 4px; color: var(--muted); }
   /* The folder button: [git icon] path [branch]. */
   #folder-change { display: inline-flex; align-items: center; gap: 8px; max-width: 50%; border: var(--edge); border-radius: 10px; }
   #folder-change .git { width: 14px; height: 14px; flex: none; }
@@ -244,7 +246,7 @@
   body.annotating #hover.on { display: block; }
   #selection .tag, #hover .tag {
     position: absolute; bottom: calc(100% + 6px); left: -2px; padding: 1px 6px; border-radius: 4px;
-    background: var(--fixed-ink); color: var(--handle); font-size: 10px; font-weight: 700; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
+    background: var(--fixed-ink); color: var(--handle); font-size: 11px; font-weight: 700; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
   }
   #hover .tag { background: var(--handle); color: var(--fixed-ink); border: 1.5px solid var(--fixed-ink); }
 
@@ -253,7 +255,7 @@
   .menu > button { text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; gap: 12px; }
   .menu[role="menu"] > :not([hidden]) ~ :not([hidden]), .menu [role="group"] > :not([hidden]) ~ :not([hidden]) { border-top: var(--edge); }
   .menu small { color: var(--muted); }
-  .menu .menu-title { padding: 8px 12px 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
+  .menu .menu-title { padding: 8px 12px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
   /* Fixed: a block clips what overflows it; openMenu places them under their block. */
   #ctx, #settings-menu, #export-menu, #copy-menu { position: fixed; }
   #export-menu, #copy-menu { min-width: 240px; }
@@ -265,11 +267,18 @@
   #drop.on { display: flex; }
   #toast {
     position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: none; z-index: 30;
-    padding: 10px 14px; max-width: calc(100vw - 24px);
-    /* A message only: clicks go through to the canvas (e.g. in annotate mode). */
+    padding: 10px 14px; max-width: calc(100vw - 24px); align-items: center; gap: 12px;
+    /* A message only: clicks go through to the canvas (e.g. in annotate mode)… */
     pointer-events: none;
   }
-  #toast.on { display: block; }
+  #toast.on { display: flex; }
+  /* …unless it has a button: an error stays until closed (it can be read and selected), an
+     action (Undo) stays a few seconds. */
+  #toast.error, #toast.act { pointer-events: auto; }
+  #toast.error { border-color: var(--bad); }
+  #toast-text { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+  #toast button { flex: none; min-height: 24px; padding: 3px 10px; border: var(--edge); border-radius: 8px; font-weight: 700; }
+  #toast #toast-close { border: 0; min-width: 24px; padding: 3px 6px; }
   body.has-media-nav #toast { bottom: 68px; }
 
   /* Agent activity: a block at the bottom left [status | text]; its panel lists what agents did. */
@@ -284,7 +293,7 @@
   @media (prefers-reduced-motion: reduce) { #activity.working .dot { animation: none; } }
   #activity .info { padding: 0 12px; color: var(--muted); white-space: nowrap; }
   #activity.working .info { color: var(--ink); }
-  .count { border-radius: 4px; padding: 0 5px; font-size: 10px; line-height: 15px; font-weight: 700; background: var(--fixed-ink); color: var(--handle); }
+  .count { border-radius: 4px; padding: 0 5px; font-size: 11px; line-height: 15px; font-weight: 700; background: var(--fixed-ink); color: var(--handle); }
   #activity-panel { bottom: calc(100% + 10px); left: 0; width: min(420px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; }
   .log-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
   .log-row + .log-row { border-top: var(--edge); }
@@ -295,8 +304,9 @@
   /* Annotation pins: the handle's yellow nodes, numbered. */
   #pins { position: absolute; inset: 0; pointer-events: none; }
   .pin {
-    position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%;
-    background: var(--handle); color: var(--fixed-ink); font-size: 10px; font-weight: 700; border: 2px solid var(--fixed-ink);
+    /* 24 px: the smallest target WCAG 2.2 allows (2.5.8). */
+    position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%;
+    background: var(--handle); color: var(--fixed-ink); font-size: 11px; font-weight: 700; border: 2px solid var(--fixed-ink);
     pointer-events: auto; padding: 0; min-width: 0; min-height: 0;
   }
   .pin:hover, .pin:focus-visible { background: #fde047; }
@@ -312,7 +322,7 @@
   .panel[hidden] { display: none; }
   .panel > * + * { border-top: var(--edge); }
   .panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; color: var(--on-pastel); }
-  .panel header button { padding: 2px 8px; min-height: 0; border-radius: 6px; }
+  .panel header button { padding: 2px 8px; min-width: 24px; min-height: 24px; border-radius: 6px; }
   .panel header button:hover { background: rgba(24, 22, 17, 0.1); }
   .panel h2 { font-size: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #notes-panel { width: 320px; }
@@ -322,7 +332,7 @@
   #notes-list li + li { border-top: var(--edge); }
   #notes-list p { margin: 0; white-space: pre-wrap; }
   #notes-list small { color: var(--muted); font-weight: 600; }
-  #notes-list .row button { padding: 2px 6px; min-height: 0; border-radius: 6px; }
+  #notes-list .row button { padding: 3px 8px; min-height: 24px; border-radius: 6px; }
   #inspector { width: 280px; }
   #inspector header { background: var(--lavender); }
   #inspector dl { margin: 0; padding: 10px 14px; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 11px; }
@@ -383,7 +393,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
-<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component), right click to copy its id; arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next">
+<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component), right click to copy its id; arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers">
   <div id="layer"></div>
   <div id="labels" aria-hidden="true"></div>
   <div id="pins"></div>
@@ -397,7 +407,6 @@
   <button role="menuitem" id="ctx-note">Add annotation…</button>
 </div>
 <div id="empty" role="status"></div>
-<div id="bar" data-tauri-drag-region></div>
 <div id="top" class="float">
   <nav id="nav" class="chip" aria-label="Mockup">
   <div id="settings">
@@ -435,9 +444,9 @@
 </div>
 <div id="actions" class="chip float">
   <button id="annotate-btn" hidden aria-pressed="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it; every annotation is listed">Annotate<span id="notes-count" class="count" hidden></span></button>
-  <button id="inspect-btn" hidden aria-pressed="false" title="Inspect the selection (I)">Inspect</button>
-  <div id="copy" hidden>
-    <button id="copy-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+  <button id="inspect-btn" disabled aria-pressed="false" title="Inspect the selection (I)">Inspect</button>
+  <div id="copy">
+    <button id="copy-btn" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu" title="Copy the selection: ⌘C as PNG, ⇧⌘C to choose the format">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="copy-menu" class="menu" role="menu" aria-label="Copy the selection">
       <button role="menuitem" data-copy-format="png">PNG <small>image</small></button>
       <button role="menuitem" data-copy-format="pdf">PDF <small>document</small></button>
@@ -463,7 +472,8 @@
 </div>
 <div id="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
   <header>
-    <h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span><span class="spacer"></span>
+    <h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span>
+    <input id="picker-filter" type="search" placeholder="Filter" aria-label="Filter the mockups" autocomplete="off" spellcheck="false" hidden><span class="spacer"></span>
     <!-- Click to change the mockups folder. Icons: Lucide (ISC). -->
     <button id="folder-change" title="Change the mockups folder">
       <svg class="git" id="folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
@@ -471,10 +481,10 @@
       <span id="folder-branch" hidden></span>
     </button>
   </header>
-  <div id="cards-scroll"><div class="cards" id="cards"></div></div>
+  <div id="cards-scroll"><div class="cards" id="cards"></div><p id="picker-none" hidden>No mockup with that name.</p></div>
 </div>
 <div id="drop" aria-hidden="true">Drop a .fig file to import it, or images to add them to the Moodboard</div>
-<div id="toast" role="status" aria-live="polite"></div>
+<div id="toast"><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden>×</button></div>
 <div id="activity-wrap" class="float">
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
     <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="info"><span id="activity-text">No agent working</span><span id="activity-count" class="count" hidden></span></span>
@@ -534,10 +544,10 @@
   const $ = (id) => document.getElementById(id);
 
   // --- desktop app bridge ------------------------------------------------------------------
-  // Pages, thumbnails, assets and fonts come from the app's botgma:// protocol; live updates,
-  // file drops, dialogs and the clipboard go through Tauri events and commands.
-  const app = window.__TAURI__;
-  document.body.classList.add("app");
+  // Pages, thumbnails, assets and fonts come from the app's own scheme (app://main/); live
+  // updates, file drops, dialogs and the clipboard go through `window.botgma`, the app's bridge
+  // (crates/botgma-app/src/bridge.js): commands and events over the web view's messages.
+  const app = window.botgma;
   const bridge = {
     // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
     //      checkUpdate(), welcome() for File › Connect an Agent…, and for the File › Import
@@ -665,6 +675,7 @@
       b.textContent = text;
       b.setAttribute("aria-pressed", String(pressed));
       b.disabled = !!disabled;
+      if (disabled) b.title = `No ${text} screen yet: ask your agent for one`;
       b.onclick = () => { onclick(); stage.focus(); };
       bar.appendChild(b);
     };
@@ -930,7 +941,7 @@
       labelsEl.appendChild(el);
     }
     if (data.empty) {
-      empty.textContent = "Nothing here yet.";
+      empty.textContent = "Nothing on this page yet. Ask your agent to design it, for example “design the sign-in screen”.";
       empty.style.display = "flex";
     }
     if (currentView()) store.set(`view:${current.project}:${currentView()}`, current.page);
@@ -992,7 +1003,10 @@
     // A click (no drag) selects the layer under the pointer.
     if (e.type === "pointerup" && press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4 && pointers.size === 1) {
       if (canAnnotate()) annotateAt(e.clientX, e.clientY, e.altKey);
-      else selectAt(e.clientX, e.clientY, e.metaKey || e.altKey);
+      else {
+        if (annotating) toast(ALL_SCREENS_NOTES, 5000);
+        selectAt(e.clientX, e.clientY, e.metaKey || e.altKey);
+      }
     }
     if (pointers.size <= 1) press = null;
     pointers.delete(e.pointerId);
@@ -1052,7 +1066,9 @@
     $("selection").classList.toggle("on", !!selected);
     $("selection-name").textContent = selected ? `${selected.name} · ${Math.round(selected.box[2])} × ${Math.round(selected.box[3])}` : "";
     $("selection-status").textContent = selected ? `Selected ${selected.name}` : "";
-    $("copy").hidden = !selected;
+    // Copy and Inspect stay in place (disabled), so the bar does not move under the pointer.
+    $("copy-btn").disabled = !selected;
+    if (!selected && $("copy-menu").classList.contains("open")) openMenu("copy", false);
     $("export-selection").hidden = !selected;
     placeSelection();
     fillActions();
@@ -1110,7 +1126,7 @@
       await app.core.invoke("copy_text", { text });
       toast(`Copied “${text}”`, 2500);
     } catch (err) {
-      toast(`Copy failed: ${err.message || err}`, 6000);
+      fail(`Copy failed: ${err.message || err}`);
     }
   }
   for (const b of $("ctx").querySelectorAll("button[data-copy]")) {
@@ -1134,7 +1150,7 @@
       const paths = await app.core.invoke("save_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
       exported(paths);
     } catch (err) {
-      toast(`Export failed: ${err.message || err}`, 6000);
+      fail(`Export failed: ${err.message || err}`);
     }
   }
   async function copySelection(format) {
@@ -1143,7 +1159,7 @@
       await app.core.invoke("copy_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
       toast(`${selected.name} copied as ${format.toUpperCase()}`, 3000);
     } catch (err) {
-      toast(`Copy failed: ${err.message || err}`, 6000);
+      fail(`Copy failed: ${err.message || err}`);
     }
   }
 
@@ -1155,19 +1171,22 @@
       openSearch(true);
       return;
     }
-    if (e.target.closest && e.target.closest(".dialog")) return;
-    // ⌘C / Ctrl+C opens the Copy menu: the format is the user's choice.
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && selected && !e.target.closest("input, textarea, select, .menu")) {
-      e.preventDefault();
-      openMenu("copy", true);
+    // Keep the keyboard inside the open dialog (Mockups, annotation, search).
+    const modal = (document.activeElement && document.activeElement.closest("#picker.open, .dialog.open")) || document.querySelector("#picker.open, .dialog.open");
+    if (e.key === "Tab" && modal) {
+      const items = [...modal.querySelectorAll("button, input, textarea")].filter((el) => !el.disabled && el.offsetParent);
+      const i = items.indexOf(document.activeElement);
+      if (items.length && e.shiftKey && i <= 0) { items[items.length - 1].focus(); e.preventDefault(); }
+      else if (items.length && !e.shiftKey && (i < 0 || i === items.length - 1)) { items[0].focus(); e.preventDefault(); }
       return;
     }
-    // Keep the keyboard inside the open dialog.
-    if (e.key === "Tab" && $("picker").classList.contains("open")) {
-      const items = [...$("picker").querySelectorAll("button:not([hidden])")];
-      const i = items.indexOf(document.activeElement);
-      if (e.shiftKey && i <= 0) { items[items.length - 1].focus(); e.preventDefault(); }
-      else if (!e.shiftKey && i === items.length - 1) { items[0].focus(); e.preventDefault(); }
+    if (e.target.closest && e.target.closest(".dialog")) return;
+    // ⌘C / Ctrl+C copies the selection as PNG; with ⇧ it opens the Copy menu to choose the
+    // format. Selected text (the inspector, a message) is copied as text.
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && selected && !e.target.closest("input, textarea, select, .menu") && !String(window.getSelection())) {
+      e.preventDefault();
+      if (e.shiftKey) openMenu("copy", true);
+      else copySelection("png");
       return;
     }
     if (e.target.closest && e.target.closest(".menu") && e.key !== "Escape") return;
@@ -1181,7 +1200,7 @@
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
-      case "Escape": if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
+      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
       case "g": case "G": if (!$("grids").hidden) toggleGrids(); break;
       case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
@@ -1194,10 +1213,46 @@
       case "ArrowUp": cam.y -= step; apply(); break;
       case "ArrowDown": cam.y += step; apply(); break;
       case "]": case "[": nextFrame(e.key === "]" ? 1 : -1); break;
+      // With a layer selected (else Tab moves the focus as usual).
+      // Only from the canvas, and only when there is a layer to go to (else Tab moves the focus).
+      case "Enter": if (e.target !== stage || !selected || !stepLayer(e.shiftKey ? "out" : "in")) return; break;
+      case "Tab": if (e.target !== stage || !selected || !stepLayer(e.shiftKey ? "previous" : "next")) return; break;
       default: return;
     }
     e.preventDefault();
   });
+
+  // Keyboard selection inside the drawing, as in Figma: Enter selects the first layer inside the
+  // selection, Shift+Enter the layer holding it, Tab and Shift+Tab the next and previous layer
+  // beside it. The view moves to show it when it is outside. Returns whether the selection moved.
+  function stepLayer(dir) {
+    const el = svgEl && svgEl.querySelector(`[data-id="${CSS.escape(selected.id)}"]`);
+    if (!el) return false;
+    const holder = (x) => x.parentElement && x.parentElement.closest("#layer [data-id]");
+    const inside = (p) => [...p.querySelectorAll("[data-id]")].filter((x) => holder(x) === p);
+    // Top-level layers of the view (one media group of the Components page when one is shown).
+    const page = currentPage();
+    const group = page && page.kind === "components" ? current.group : "";
+    const tops = () => [...svgEl.querySelectorAll("[data-id]")].filter((x) => !holder(x) && (!group || x.getAttribute("data-id") === group));
+    let next = null;
+    if (dir === "in") next = inside(el)[0];
+    else if (dir === "out") next = holder(el);
+    else {
+      const row = holder(el) ? inside(holder(el)) : tops();
+      const i = row.indexOf(el);
+      next = row[(i + (dir === "next" ? 1 : row.length - 1)) % row.length];
+    }
+    if (!next || next === el) return false;
+    // A top-level layer far from the view is not drawn (cull): bring the view to it first.
+    const frame = data && data.frames.find((f) => f.id === next.getAttribute("data-id"));
+    const { w, h } = viewSize();
+    const box = frame ? [frame.x, frame.y, frame.w, frame.h] : boxOf(next);
+    const away = box[0] + box[2] < cam.x || box[1] + box[3] < cam.y || box[0] > cam.x + w / cam.z || box[1] > cam.y + h / cam.z;
+    if (away) { cam.x = box[0] + box[2] / 2 - w / 2 / cam.z; cam.y = box[1] + box[3] / 2 - h / 2 / cam.z; apply(); }
+    commit();
+    setSelection(next);
+    return true;
+  }
 
   // Keyboard alternative to clicking the frame titles: go from one frame to the next.
   let frameIndex = -1;
@@ -1236,11 +1291,20 @@
     return new Date(ms).toLocaleDateString("en-GB");
   }
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  // Most recently edited first (the order of /api/projects); a filter once there are several.
+  const shownProjects = () => {
+    const q = $("picker-filter").value.trim().toLowerCase();
+    return q ? projects.filter((p) => p.name.toLowerCase().includes(q)) : projects;
+  };
   function renderCards() {
     const cards = $("cards");
     cards.innerHTML = "";
     $("picker-hint").textContent = plural(projects.length, "mockup");
-    for (const p of projects) {
+    $("picker-filter").hidden = projects.length < 6;
+    if ($("picker-filter").hidden) $("picker-filter").value = "";
+    const shown = shownProjects();
+    $("picker-none").hidden = shown.length > 0 || !projects.length;
+    for (const p of shown) {
       const b = document.createElement("button");
       b.className = "card";
       b.setAttribute("aria-current", String(p.id === current.project));
@@ -1252,8 +1316,11 @@
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = p.name;
+      const when = document.createElement("span");
+      when.className = "when";
+      when.textContent = `Edited ${ago(p.updated)}`;
       b.title = p.name;
-      b.append(img, name);
+      b.append(img, name, when);
       b.onclick = () => { openPicker(false); select(p.id, null); };
       cards.appendChild(b);
     }
@@ -1276,7 +1343,7 @@
     const card = $("cards").querySelector(".card");
     const scroll = $("cards-scroll");
     if (!card) { scroll.style.maxHeight = ""; return; }
-    const rows = Math.ceil(projects.length / cols);
+    const rows = Math.ceil(shownProjects().length / cols);
     const rowH = card.getBoundingClientRect().height + 10;
     const room = window.innerHeight - top - 12 - 24 - (el.offsetHeight - scroll.offsetHeight);
     const fit = Math.max(1, Math.floor((room - rowH / 2) / rowH));
@@ -1291,6 +1358,7 @@
     $("picker-btn").setAttribute("aria-expanded", String(on));
     if (on) {
       pickerReturn = document.activeElement;
+      $("picker-filter").value = "";
       renderCards();
       placePicker();
       loadFolder();
@@ -1303,6 +1371,12 @@
     }
   }
   $("picker-btn").onclick = () => openPicker();
+  $("picker-filter").addEventListener("input", () => { renderCards(); placePicker(); });
+  // Enter opens the first mockup left.
+  $("picker-filter").addEventListener("keydown", (e) => {
+    const first = $("cards").querySelector(".card");
+    if (e.key === "Enter" && first) { e.preventDefault(); first.click(); }
+  });
 
   // Folder of the mockups, and whether it is a git repository.
   async function loadFolder() {
@@ -1325,7 +1399,7 @@
     placePicker();
   }
   $("folder-change").onclick = async () => {
-    const w = await app.core.invoke("pick_workspace").catch((err) => { toast(`${err}`, 6000); return null; });
+    const w = await app.core.invoke("pick_workspace").catch((err) => { fail(`${err}`); return null; });
     if (!w) return;
     showFolder(w);
     await loadProjects();
@@ -1370,7 +1444,7 @@
       openExport(false);
       app.core.invoke("save_tokens", { project: current.project, format: b.dataset.format })
         .then(exported)
-        .catch((err) => toast(`Export failed: ${err}`, 8000));
+        .catch((err) => fail(`Export failed: ${err}`));
     };
   }
   for (const b of $("export-menu").querySelectorAll("button[data-node-format]")) {
@@ -1448,7 +1522,7 @@
     $("annotate-btn").hidden = !current.project;
     if (annotating && !current.project) setAnnotating(false);
     syncAnnotating();
-    $("inspect-btn").hidden = !selected;
+    $("inspect-btn").disabled = !selected;
   }
 
   // --- annotations: notes pinned for the agent (MCP `annotations`) ---------------------------
@@ -1542,7 +1616,7 @@
         await app.core.invoke("add_annotation", { project: current.project, page: current.page, node: noteAt.node || null, nodeName: noteAt.name || null, text, x: noteAt.x, y: noteAt.y });
         toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
       }
-    } catch (err) { toast(`${err}`, 6000); }
+    } catch (err) { fail(`${err}`); }
     closeNote();
     loadAnnotations();
   };
@@ -1555,8 +1629,10 @@
   let hovered = null; // the outlined layer and camera, to skip unchanged pointer moves
   // The all-screens view is a composite: notes are pinned on the real device pages.
   const canAnnotate = () => annotating && current.page !== ALL_SCREENS;
+  const ALL_SCREENS_NOTES = "Annotations go on a device page: open Mobile, Tablet or Desktop at the bottom.";
   function setAnnotating(on) {
     annotating = on && !!current.project;
+    if (annotating && current.page === ALL_SCREENS) toast(ALL_SCREENS_NOTES, 5000);
     $("notes-panel").hidden = !annotating;
     $("annotate-btn").setAttribute("aria-pressed", String(annotating));
     if (annotating) toggleInspector(false);
@@ -1633,9 +1709,29 @@
       list.appendChild(li);
     });
   }
+  // Deleted at once, with Undo for a few seconds (the notes are added again, with new numbers).
   async function deleteNotes(ids) {
-    await app.core.invoke("remove_annotations", { project: current.project, ids }).catch((err) => toast(`${err}`, 6000));
-    loadAnnotations();
+    const project = current.project;
+    const gone = notes.filter((n) => ids.includes(n.id));
+    try {
+      await app.core.invoke("remove_annotations", { project, ids });
+    } catch (err) {
+      fail(`${err}`);
+    }
+    await loadAnnotations();
+    if (gone.length && !notes.some((n) => ids.includes(n.id))) {
+      toast(gone.length === 1 ? "Annotation deleted." : `${gone.length} annotations deleted.`, 10000, { action: { label: "Undo", run: () => restoreNotes(project, gone) } });
+    }
+  }
+  async function restoreNotes(project, gone) {
+    try {
+      for (const n of gone) {
+        await app.core.invoke("add_annotation", { project, page: n.page, node: n.node || null, nodeName: n.node_name || null, text: n.text, x: n.x, y: n.y });
+      }
+    } catch (err) {
+      fail(`Could not restore the annotation: ${err}`);
+    }
+    if (project === current.project) loadAnnotations();
   }
   $("notes-close").onclick = () => { setAnnotating(false); stage.focus(); };
   $("note-dialog").addEventListener("keydown", (e) => {
@@ -1649,6 +1745,7 @@
   function toggleInspector(on) {
     const panel = $("inspector");
     const show = typeof on === "boolean" ? on : panel.hidden;
+    if (!show && panel.contains(window.getSelection().anchorNode)) window.getSelection().removeAllRanges();
     panel.hidden = !show;
     $("inspect-btn").setAttribute("aria-pressed", String(show));
     if (show) { setAnnotating(false); inspect(); }
@@ -1679,12 +1776,29 @@
 
   // --- search (⌘K) --------------------------------------------------------------------------
   let results = [], active = 0;
+  // The named frames of every page of the maquette (/api/search), loaded when the search opens
+  // and dropped when the maquette changes; until then, the frames of the page shown.
+  let searchIndex = null, searchEdits = 0;
+  async function loadSearchIndex() {
+    const project = current.project, edits = searchEdits;
+    if (!project || (searchIndex && searchIndex.project === project)) return;
+    try {
+      const r = await fetch(`/api/search?project=${encodeURIComponent(project)}`);
+      const frames = r.ok ? (await r.json()).frames : null;
+      // Not if the maquette changed meanwhile: the answer may miss the new frames.
+      if (frames && project === current.project && edits === searchEdits) searchIndex = { project, frames };
+    } catch {
+      searchIndex = null;
+    }
+  }
   function openSearch(on) {
     $("search").classList.toggle("open", on);
     if (on) {
+      openPicker(false);
       $("search-input").value = "";
       runSearch();
       $("search-input").focus();
+      loadSearchIndex().then(() => { if ($("search").classList.contains("open")) runSearch(); });
     } else stage.focus();
   }
   function runSearch() {
@@ -1692,8 +1806,15 @@
     const items = [];
     const cur = currentProject();
     for (const pg of cur ? cur.pages : []) items.push({ label: pageLabel(pg), hint: "page", page: pg.id });
+    const pageName = (id) => { const pg = cur && cur.pages.find((x) => x.id === id); return pg ? pageLabel(pg) : ""; };
+    // The page shown (generated pages included), then the other pages once the index is here.
     for (const f of data ? data.frames : []) {
-      if (["screen", "section", "set", "frame"].includes(f.kind) && f.name) items.push({ label: f.name, hint: f.kind === "set" ? "component" : f.kind, frame: f });
+      if (["screen", "section", "set", "frame"].includes(f.kind) && f.name) items.push({ label: f.name, hint: f.kind === "set" ? "component" : f.kind, frame: { id: f.id, page: current.page } });
+    }
+    if (searchIndex && searchIndex.project === current.project) {
+      for (const f of searchIndex.frames.filter((f) => f.page !== current.page)) {
+        items.push({ label: f.name, hint: `${f.kind} · ${pageName(f.page)}`, frame: { id: f.id, page: f.page } });
+      }
     }
     for (const p of projects) if (p.id !== current.project) items.push({ label: p.name, hint: "mockup", project: p.id });
     results = items.filter((i) => !q || i.label.toLowerCase().includes(q)).slice(0, 40);
@@ -1724,9 +1845,16 @@
     if (!r) return;
     if (r.project) return select(r.project, null);
     if (r.page) return select(current.project, r.page);
-    fit([r.frame.x, r.frame.y, r.frame.w, r.frame.h]);
-    commit();
+    // A frame of another page: open that page first (on the Components page, every group).
+    if (r.frame.page && r.frame.page !== current.page) {
+      current.group = "";
+      await select(current.project, r.frame.page, { keepCamera: true });
+    }
+    const f = data && data.frames.find((x) => x.id === r.frame.id);
     const el = svgEl && svgEl.querySelector(`[data-id="${CSS.escape(r.frame.id)}"]`);
+    if (!f && !el) return;
+    fit(f ? [f.x, f.y, f.w, f.h] : boxOf(el));
+    commit();
     if (el) setSelection(el);
   }
   $("search-input").addEventListener("input", runSearch);
@@ -1773,13 +1901,40 @@
   $("welcome-folder").onclick = () => $("folder-change").click();
 
   // --- drop a .fig to import it ------------------------------------------------------------
-  function toast(msg, ms = 4000) {
-    const t = $("toast");
-    t.textContent = msg;
+  // A message at the bottom; `ms` 0 keeps it. An error stays until closed (× or Esc), its text
+  // can be selected; an action (Undo) adds a button for `ms`.
+  function toast(msg, ms = 4000, opts = {}) {
+    const t = $("toast"), action = $("toast-action");
+    $("toast-text").setAttribute("aria-live", opts.error ? "assertive" : "polite");
+    $("toast-text").textContent = msg;
     t.classList.add("on");
+    t.classList.toggle("error", !!opts.error);
+    t.classList.toggle("act", !!opts.action);
+    action.hidden = !opts.action;
+    if (opts.action) {
+      action.textContent = opts.action.label;
+      action.onclick = () => { hideToast(); stage.focus(); opts.action.run(); };
+    }
+    $("toast-close").hidden = !opts.error;
     clearTimeout(toast.timer);
-    if (ms) toast.timer = setTimeout(() => t.classList.remove("on"), ms);
+    toast.ms = ms && !opts.error ? ms : 0;
+    if (toast.ms) toast.timer = setTimeout(hideToast, toast.ms);
   }
+  // A message with a button waits while the pointer or the focus is on it (WCAG 2.2.1).
+  const holdToast = () => clearTimeout(toast.timer);
+  const resumeToast = () => { if (toast.ms && $("toast").classList.contains("on")) { clearTimeout(toast.timer); toast.timer = setTimeout(hideToast, toast.ms); } };
+  $("toast").addEventListener("pointerenter", holdToast);
+  $("toast").addEventListener("pointerleave", resumeToast);
+  $("toast").addEventListener("focusin", holdToast);
+  $("toast").addEventListener("focusout", resumeToast);
+  function hideToast() {
+    clearTimeout(toast.timer);
+    // Text selected in it would keep ⌘C copying text (see the ⌘C shortcut).
+    if ($("toast").contains(window.getSelection().anchorNode)) window.getSelection().removeAllRanges();
+    $("toast").classList.remove("on", "error", "act");
+  }
+  const fail = (msg) => toast(msg, 0, { error: true });
+  $("toast-close").onclick = () => { hideToast(); stage.focus(); };
   async function importDropped(names, importer) {
     const name = names[0];
     if (!name) { toast("Drop a .fig file (Figma › File › Save local copy)."); return; }
@@ -1790,7 +1945,7 @@
       await select(j.project, null);
       toast(`${name} imported.`);
     } catch (err) {
-      toast(`Import failed: ${err.message || err}`, 8000);
+      fail(`Import failed: ${err.message || err}`);
     }
   }
   // Images dropped on a maquette become references of its brief, shown on its Moodboard.
@@ -1804,7 +1959,7 @@
       await select(project, j.page);
       toast(`Added to the Moodboard: ${j.ids.join(", ")}. Tell your agent what to take from ${names.length > 1 ? "them" : "it"}.`, 6000);
     } catch (err) {
-      toast(`Could not add the images: ${err.message || err}`, 8000);
+      fail(`Could not add the images: ${err.message || err}`);
     }
   }
   bridge.listenDrops({
@@ -1897,7 +2052,7 @@
     const line = $("update-line");
     const [state, text, detail] = installing ? ["busy", `Downloading Botgma ${update.version}…`, ""]
       : checking ? ["busy", "Checking for updates…", ""]
-      : update ? ["available", `Install Botgma ${update.version} and restart`, ""]
+      : update ? ["available", update.page ? `Download Botgma ${update.version}` : `Install Botgma ${update.version} and restart`, ""]
       : failure ? ["error", "Check for updates", `Update failed: ${failure}`]
       : ["latest", "Check for updates", "Botgma is up to date"];
     const said = [state === "latest" ? detail : text, state === "error" ? detail : ""].filter(Boolean).join(": ");
@@ -1952,7 +2107,7 @@
         await select(d.project, null);
         toast(`${d.name} imported.`);
       },
-      importFailed: (d) => toast(`Import failed: ${d.error}`, 8000),
+      importFailed: (d) => fail(`Import failed: ${d.error}`),
     });
   }
 
@@ -1962,6 +2117,8 @@
   let refreshTimer = null, refreshing = false, refreshWanted = false;
   const pendingChanges = [];
   function onChange(d) {
+    if (d.project === current.project) searchEdits++;
+    if (searchIndex && searchIndex.project === d.project) searchIndex = null;
     pendingChanges.push(d);
     scheduleRefresh();
   }

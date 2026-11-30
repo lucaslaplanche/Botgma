@@ -4,7 +4,7 @@
   viewer page check, versioning rules). Crates and layout: [docs/development.md](docs/development.md).
 - Versioning ([docs/versioning.md](docs/versioning.md)):
   - The version lives only in `[workspace.package]` of the root `Cargo.toml`. Never edit it,
-    `Cargo.lock` or a crate's version by hand; never add `version` to `tauri.conf.json`.
+    `Cargo.lock` or a crate's version by hand.
   - A change users or agents can notice adds a line under `## [Unreleased]` in `CHANGELOG.md`
     (Added, Changed, Deprecated, Removed, Fixed, Security), in the same pull request.
   - Every merge into `main` publishes a version: the workflow bumps it from the Unreleased

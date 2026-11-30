@@ -309,6 +309,11 @@ fn index_by_id(nodes: &[Value]) -> HashMap<&str, &Value> {
 }
 
 /// Titles for the viewer: scenarios (sections), screens, component sets and variants.
+/// A section that only says what the view already says ("Screens") gets no title.
+pub(crate) fn generic_section(name: &str) -> bool {
+    ["", "screens", "écrans", "ecrans", "components", "composants"].contains(&name.trim().to_lowercase().as_str())
+}
+
 fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value> {
     // Sets and variants are looked up for every label.
     let by_id = index_by_id(raw);
@@ -335,9 +340,7 @@ fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value
         if is_set(&c.n.id) {
             set_labels(c, c.x, c.y, &mut out);
         } else if ty == Some("section") {
-            // A section that only says what the view already says ("Screens") gets no title.
-            let generic = ["", "screens", "écrans", "ecrans", "components", "composants"].contains(&c.n.name().trim().to_lowercase().as_str());
-            if !generic {
+            if !generic_section(c.n.name()) {
                 out.push(label("section", c, c.x, c.y, c.n.name().to_string()));
             }
             for k in c.children.iter().filter(|k| k.n.visible() && k.n.ty == crate::model::Ty::Frame) {
@@ -367,7 +370,12 @@ fn page_holding(p: &Project, node_id: &str) -> Option<usize> {
 }
 
 pub fn png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
-    pixmap(svg, scale)?.encode_png().map_err(|e| e.to_string())
+    pixmap(svg, scale, None)?.encode_png().map_err(|e| e.to_string())
+}
+
+/// Like [`png`], keeping only the top `max_height` pixels (the thumbnail of a tall screen).
+pub fn png_top(svg: &str, scale: f32, max_height: u32) -> Result<Vec<u8>, String> {
+    pixmap(svg, scale, Some(max_height))?.encode_png().map_err(|e| e.to_string())
 }
 
 /// An export of a node (or of a whole page): file content and extension.
@@ -438,11 +446,12 @@ fn parse(svg: &str) -> Result<resvg::usvg::Tree, String> {
     resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))
 }
 
-fn pixmap(svg: &str, scale: f32) -> Result<resvg::tiny_skia::Pixmap, String> {
+fn pixmap(svg: &str, scale: f32, max_height: Option<u32>) -> Result<resvg::tiny_skia::Pixmap, String> {
     let tree = parse(svg)?;
     let size = tree.size();
     let w = (size.width() * scale).ceil().max(1.0) as u32;
     let h = (size.height() * scale).ceil().max(1.0) as u32;
+    let h = max_height.map_or(h, |m| h.min(m.max(1)));
     if (w as u64) * (h as u64) > 120_000_000 {
         return Err(format!("image too large ({w}×{h}); lower the scale"));
     }

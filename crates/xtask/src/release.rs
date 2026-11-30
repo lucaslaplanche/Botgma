@@ -1,7 +1,6 @@
 //! Files the release workflow publishes in the Homebrew tap (lucaslaplanche/homebrew-tap): the
 //! cask (`Casks/botgma.rb`, `brew install --cask lucaslaplanche/tap/botgma`) and the in-app
-//! updater manifest (`botgma/latest.json`, read through `plugins.updater` in
-//! crates/botgma-app/tauri.conf.json).
+//! updater manifest (`botgma/latest.json`, read by crates/botgma-app/src/updater.rs).
 
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -40,27 +39,24 @@ fn sha256(path: &Path) -> Result<String, String> {
     Ok(Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// The cask for the two macOS installers `Botgma_<version>_{aarch64,x64}.dmg` of `dir`, downloaded
-/// from `<url>/botgma-v<version>/` (the tap's release).
+/// The cask for the macOS installer `Botgma_<version>_aarch64.dmg` of `dir` (Apple silicon
+/// only), downloaded from `<url>/botgma-v<version>/` (the tap's release).
 pub fn cask(dir: &Path, version: &str, url: &str) -> Result<String, String> {
     let url = url.trim_end_matches('/');
     let arm = sha256(&dir.join(format!("Botgma_{version}_aarch64.dmg")))?;
-    let intel = sha256(&dir.join(format!("Botgma_{version}_x64.dmg")))?;
     Ok(format!(
         r##"cask "botgma" do
-  arch arm: "aarch64", intel: "x64"
-
   version "{version}"
-  sha256 arm:   "{arm}",
-         intel: "{intel}"
+  sha256 "{arm}"
 
-  url "{url}/botgma-v#{{version}}/Botgma_#{{version}}_#{{arch}}.dmg"
+  url "{url}/botgma-v#{{version}}/Botgma_#{{version}}_aarch64.dmg"
   name "Botgma"
   desc "Local Figma-like design tool driven by AI agents through MCP"
   homepage "https://github.com/lucaslaplanche/homebrew-tap"
 
   auto_updates true
-  depends_on :macos
+  depends_on arch: :arm64
+  depends_on macos: ">= :sonoma"
 
   app "Botgma.app"
   binary "#{{appdir}}/Botgma.app/Contents/MacOS/botgma"
@@ -86,7 +82,7 @@ end"##
 }
 
 /// The updater manifest: one platform per signed archive of `dir`
-/// (`Botgma_darwin-aarch64.app.tar.gz` + `.sig`, `Botgma_linux-x86_64.AppImage` + `.sig`…),
+/// (`Botgma_darwin-aarch64.app.tar.gz` + `.sig`…),
 /// downloaded from `url`; the notes are the version's CHANGELOG section.
 pub fn manifest(dir: &Path, version: &str, url: &str, notes: Option<&Path>) -> Result<String, String> {
     let url = url.trim_end_matches('/');
@@ -136,24 +132,24 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("Botgma_1.2.3_aarch64.dmg"), b"abc").unwrap();
-        fs::write(dir.join("Botgma_1.2.3_x64.dmg"), b"").unwrap();
         fs::write(dir.join("Botgma_darwin-aarch64.app.tar.gz"), b"").unwrap();
         fs::write(dir.join("Botgma_darwin-aarch64.app.tar.gz.sig"), "SIG-A\n").unwrap();
-        fs::write(dir.join("Botgma_linux-x86_64.AppImage.sig"), "SIG-L").unwrap();
         fs::write(dir.join("notes.md"), "\n### Fixed\n\n- A fix.\n").unwrap();
 
         let rb = cask(&dir, "1.2.3", "https://example.com/dl/").unwrap();
-        // SHA-256 of "abc" and of nothing (FIPS 180-2 test vectors).
-        assert!(rb.contains("arm:   \"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\""), "{rb}");
-        assert!(rb.contains("intel: \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\""));
-        assert!(rb.contains("url \"https://example.com/dl/botgma-v#{version}/Botgma_#{version}_#{arch}.dmg\""));
+        // SHA-256 of "abc" (FIPS 180-2 test vector).
+        assert!(rb.contains("sha256 \"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\""), "{rb}");
+        assert!(rb.contains("url \"https://example.com/dl/botgma-v#{version}/Botgma_#{version}_aarch64.dmg\""));
+        assert!(rb.contains("depends_on arch: :arm64") && !rb.contains("intel"));
+        // The app needs macOS 14 (PrismSDK's Swift bridge).
+        assert!(rb.contains("depends_on macos: \">= :sonoma\""));
         assert!(rb.contains("\"{{appdir}}/Botgma.app\"]") && rb.contains("binary \"#{appdir}/Botgma.app"));
 
         let json: Value = serde_json::from_str(&manifest(&dir, "1.2.3", "https://example.com/r/", Some(&dir.join("notes.md"))).unwrap()).unwrap();
         assert_eq!(json["version"], "1.2.3");
         assert_eq!(json["notes"], "### Fixed\n\n- A fix.");
         assert_eq!(json["platforms"]["darwin-aarch64"], json!({"signature": "SIG-A", "url": "https://example.com/r/Botgma_darwin-aarch64.app.tar.gz"}));
-        assert_eq!(json["platforms"]["linux-x86_64"]["url"], "https://example.com/r/Botgma_linux-x86_64.AppImage");
+        assert_eq!(json["platforms"].as_object().unwrap().len(), 1, "one update archive: macOS");
         assert!(cask(&dir, "9.9.9", "u").is_err());
         let _ = fs::remove_dir_all(&dir);
     }
