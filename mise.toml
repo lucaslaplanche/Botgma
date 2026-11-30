@@ -23,6 +23,10 @@ run = "scripts/bundle-macos.sh"
 description = "botgma CLI, MCP server in Claude Code, skills (--copy to copy instead of link)"
 run = "scripts/install.sh"
 
+[tasks.prism]
+description = "Botgma on PrismSDK, test build (crates/botgma-prism): run it"
+run = "cargo run --release --manifest-path crates/botgma-prism/Cargo.toml"
+
 [tasks.installers]
 description = "Installers with the Tauri bundler (--target <triple> --bundles app,dmg)"
 run = "scripts/build-installers.sh"

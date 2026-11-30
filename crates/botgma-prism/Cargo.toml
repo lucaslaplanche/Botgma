@@ -1,0 +1,18 @@
+# Botgma on PrismSDK, a test build: the same viewer in Prism's web view instead of Tauri's.
+# Standalone (own workspace and lockfile): Botgma's workspace, its Cargo.lock and the release
+# workflow do not build it.
+[package]
+name = "botgma-prism"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+botgma-core = { path = "../botgma-core" }
+serde_json = "1.0.154"
+prism = { package = "prismsdk", version = "0.7.1" }
+
+[build-dependencies]
+prism-build = { package = "prismsdk-build", version = "0.7.1" }
