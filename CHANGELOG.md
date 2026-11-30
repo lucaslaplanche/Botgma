@@ -7,6 +7,8 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
 ### Added
 
 - The **Brief** view: the maquette's documents (`brief/*.md`), edited in the app. `brief.md`
@@ -238,7 +240,8 @@ First release.
   signed with the release key.
 - `botgma --version`.
 
-[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/lucaslaplanche/Botgma/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.2.0...v0.3.0
