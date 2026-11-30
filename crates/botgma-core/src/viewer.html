@@ -362,7 +362,6 @@
   #docs[hidden] { display: none; }
   #docs .panel { max-height: none; min-height: 0; }
   #docs header { background: var(--orange); }
-  .docs-hint { margin: 0; padding: 10px 14px; color: var(--muted); line-height: 1.5; }
   #docs-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
   #docs-list li + li { border-top: var(--edge); }
   #docs-list button { width: 100%; text-align: left; padding: 9px 14px; }
@@ -370,8 +369,7 @@
   #docs-new { margin: 10px 14px; }
   .docs-editor header { gap: 12px; }
   .docs-editor h2 { flex: 1; }
-  #doc-status { color: var(--on-pastel); font-size: 11px; }
-  #doc-save { min-height: 28px; padding: 3px 14px; }
+  #doc-save { min-height: 28px; padding: 3px 14px; min-width: 76px; }
   #doc-text { flex: 1; min-height: 0; resize: none; border: 0; padding: 16px 18px; font: 13px/1.6 "JetBrains Mono", ui-monospace, Menlo, monospace; color: var(--ink); background: var(--ui); outline: none; user-select: text; -webkit-user-select: text; }
   #doc-text:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   /* Mockups dialog: a card to create one, and a delete button on each. */
@@ -525,14 +523,12 @@
   <div class="row"><button id="note-cancel">Cancel</button><button id="note-save" class="primary">Add</button></div>
 </div>
 <main id="docs" hidden aria-label="Brief">
-  <nav class="panel" aria-labelledby="docs-title">
-    <header><h2 id="docs-title">Brief</h2></header>
-    <p class="docs-hint">Tell your agent what to build. It reads these files before it designs, and keeps its plan in plan.md.</p>
+  <nav class="panel" aria-label="Brief documents">
     <ul id="docs-list"></ul>
     <button id="docs-new" class="outline">New file…</button>
   </nav>
   <section class="panel docs-editor" aria-labelledby="doc-name">
-    <header><h2 id="doc-name"></h2><span id="doc-status" role="status" aria-live="polite"></span><button id="doc-save" class="primary" title="Save (⌘S)">Save</button></header>
+    <header><h2 id="doc-name"></h2><span id="doc-status" class="sr" role="status" aria-live="polite"></span><button id="doc-save" class="primary" title="Save (⌘S)">Save</button></header>
     <label class="sr" for="doc-text">Text of the document</label>
     <textarea id="doc-text" spellcheck="true"></textarea>
   </section>
@@ -1982,9 +1978,12 @@
     $("doc-text").disabled = !doc;
     docStatus();
   }
+  // The Save button carries the state: "Save" while there is something to save, "Saved" after.
   function docStatus() {
+    const saved = !docDirty && docs.saved;
+    $("doc-save").textContent = saved ? "Saved" : "Save";
+    $("doc-save").disabled = saved;
     $("doc-status").textContent = docDirty ? "Unsaved changes" : docs.saved ? "Saved" : "Not saved yet";
-    $("doc-save").disabled = !docDirty && docs.saved;
   }
   async function openDoc(name) {
     if (name === docName) return;

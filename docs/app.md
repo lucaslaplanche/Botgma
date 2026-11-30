@@ -77,10 +77,10 @@ edits the one you pick: tell your agent what to build in `brief.md` (problem and
 key flows, scope, content and data, rules, platforms, constraints, look and feel); the agent
 writes its plan in `plan.md`, the design then the build, with the status of every component
 and screen, and reads them all before it works. Edit the plan to change the priorities.
-**New file…** adds a document. Changes save with **Save** (⌘S), when you leave the text, and
-when you open another file or view; when the agent changes a document, the view shows it (an
-edit in progress stays, with a message). A maquette without documents shows the two
-templates, saved the first time you save.
+**New file…** adds a document. Changes save with **Save** (⌘S; it reads **Saved** once they
+are), when you leave the text, and when you open another file or view; when the agent
+changes a document, the view shows it (an edit in progress stays, with a message). A maquette
+without documents shows the two templates, saved the first time you save.
 
 ## Agent activity
 
