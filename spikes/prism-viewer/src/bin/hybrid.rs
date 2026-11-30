@@ -1,17 +1,16 @@
 //! Hybrid: a Prism window whose canvas is Botgma's own `viewer.html` in Prism's `web_view`.
 //!
-//! The page and its API come from `botgma_core::viewer::handle`, served on 127.0.0.1 (Prism's
-//! web view has no custom protocol). A shim stands in for `window.__TAURI__`: commands and live
+//! The page and its API come from `botgma_core::viewer::handle`, served from Rust through the
+//! web view's own scheme (`app://main/`, `Application::web_scheme`, Prism 0.7.1): no local port,
+//! as the Tauri app's `botgma://`. A shim stands in for `window.__TAURI__`: commands and live
 //! events go through Prism's web messages. `BOTGMA_SPIKE_AUTOPLAY=1` replays pans and zooms in
 //! the page and reports frame times; at load, the app also times big messages both ways.
 
 use botgma_core::store::Store;
 use botgma_core::viewer;
 use prism::prelude::*;
-use prism::{WebMessageEvent, web_view};
+use prism::{SchemeRequest, SchemeResponse, WebMessageEvent, web_view};
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -19,19 +18,7 @@ const SHIM: &str = include_str!("hybrid-shim.js");
 
 fn main() {
     let store = botgma_prism_spike::open_store();
-    let listener = TcpListener::bind("127.0.0.1:0").expect("local port");
-    let port = listener.local_addr().expect("local address").port();
-    let server_store = store.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let store = server_store.clone();
-            std::thread::spawn(move || {
-                if let Err(e) = serve(&store, stream) {
-                    eprintln!("[hybrid] request failed: {e}");
-                }
-            });
-        }
-    });
+    let scheme_store = store.clone();
 
     let project = std::env::var("BOTGMA_SPIKE_PROJECT").unwrap_or_else(|_| "kwitzy".into());
     let page = std::env::var("BOTGMA_SPIKE_PAGE").unwrap_or_else(|_| "Mobile".into());
@@ -40,12 +27,13 @@ fn main() {
         .ok()
         .and_then(|p| p.page(Some(&page)).ok().map(|pg| pg.id.clone()))
         .unwrap_or_default();
-    let url = format!("http://127.0.0.1:{port}/#{project}/{page_id}");
+    let url = format!("app://main/#{project}/{page_id}");
     eprintln!("[hybrid] {url}");
 
     prism::Application::new()
         .title("Botgma hybrid (spike)")
         .size(1440., 900.)
+        .web_scheme("app", move |req| serve(&scheme_store, req))
         .run(move |cx| {
             let (url, store, project, page_id) =
                 (url.clone(), store.clone(), project.clone(), page_id.clone());
@@ -62,46 +50,41 @@ fn main() {
         });
 }
 
-/// One HTTP/1.1 GET answered by the viewer's router, then the connection is closed.
-fn serve(store: &Store, stream: TcpStream) -> std::io::Result<()> {
-    let mut reader = BufReader::new(stream.try_clone()?);
-    let mut line = String::new();
-    reader.read_line(&mut line)?;
-    loop {
-        let mut header = String::new();
-        if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
-            break;
-        }
-    }
-    let mut parts = line.split_whitespace();
-    let (method, target) = (parts.next().unwrap_or("GET"), parts.next().unwrap_or("/"));
+/// A request of the page (off the main thread) answered by the viewer's router, as the Tauri
+/// app's `botgma://` protocol does.
+fn serve(store: &Store, req: &SchemeRequest) -> SchemeResponse {
+    let t = Instant::now();
+    // The viewer's routes take the path still percent-encoded, without the query.
+    let target = req.url.strip_prefix("app://main").unwrap_or("/");
+    let target = target.split('#').next().unwrap_or("/");
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let mut r = viewer::handle(
+    let path = if path.is_empty() { "/" } else { path };
+    let r = viewer::handle(
         store,
         &viewer::Request {
-            method,
+            method: &req.method,
             path,
             query,
         },
     );
-    if path == "/" && r.status == 200 {
-        r.body = inject_shim(&r.body);
+    let body = if path == "/" && r.status == 200 {
+        inject_shim(&r.body)
+    } else {
+        r.body
+    };
+    if path.starts_with("/api/") {
+        eprintln!(
+            "[hybrid] {path} {}: {} KB in {:.0} ms",
+            r.status,
+            body.len() / 1024,
+            t.elapsed().as_secs_f64() * 1e3
+        );
     }
-    let mut out = stream;
-    write!(
-        out,
-        "HTTP/1.1 {} X\r\ncontent-length: {}\r\nconnection: close\r\n",
-        r.status,
-        r.body.len()
-    )?;
-    if !r.content_type.is_empty() {
-        write!(out, "content-type: {}\r\n", r.content_type)?;
+    let mut out = SchemeResponse::ok(r.content_type, body).with_status(r.status);
+    for (name, value) in r.headers {
+        out = out.with_header(name, value);
     }
-    for (name, value) in &r.headers {
-        write!(out, "{name}: {value}\r\n")?;
-    }
-    out.write_all(b"\r\n")?;
-    out.write_all(&r.body)
+    out
 }
 
 /// The shim goes first in the page's own script (it carries the CSP nonce).

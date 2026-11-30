@@ -26,6 +26,8 @@ pub struct Scene {
     pub layout_time: Duration,
     pub parse_time: Duration,
     pub svg_len: usize,
+    /// The page's SVG markup, for Prism's native `svg()` (variant B).
+    pub markup: std::sync::Arc<String>,
 }
 
 pub fn open_store() -> Store {
@@ -60,6 +62,7 @@ pub fn scene(store: &Store, p: &Project, page_idx: usize) -> Result<Scene, Strin
         layout_time,
         parse_time: t.elapsed(),
         svg_len: rendered.svg.len(),
+        markup: std::sync::Arc::new(rendered.svg),
     })
 }
 
