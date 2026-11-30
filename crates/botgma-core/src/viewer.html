@@ -874,6 +874,9 @@
     const tx = (committed.x - cam.x) * cam.z;
     const ty = (committed.y - cam.y) * cam.z;
     layer.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    // The annotate outline follows the pointer, not the camera: hidden while the view pans or
+    // zooms, drawn again where the pointer is on its next move (its key holds the camera).
+    $("hover").classList.remove("on");
     $("zoomValue").textContent = Math.round(cam.z * 100) + "%";
     placeLabels();
     clearTimeout(commitTimer);
