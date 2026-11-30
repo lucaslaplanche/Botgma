@@ -117,6 +117,10 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => page(store, &project, q("page").as_deref(), q("mode").as_deref(), &q("have").unwrap_or_default()),
             None => Response::error(400, "missing field `project`"),
         },
+        ["api", "search"] => match q("project") {
+            Some(project) => search(store, &project),
+            None => Response::error(400, "missing field `project`"),
+        },
         ["api", "thumb"] => match q("project") {
             Some(project) => thumb(store, &project, q("page")),
             None => Response::error(400, "missing field `project`"),
@@ -317,7 +321,63 @@ pub fn token_files(p: &crate::store::Project, format: &str) -> Result<Vec<(Strin
     Ok(files.into_iter().map(|(name, body)| (format!("{}-{name}", p.id), body)).collect())
 }
 
-/// Small PNG of a page for the maquette picker, cached until the maquette changes.
+/// A layer the viewer titles: a frame or a section (a layer with children or a layout and no
+/// type is a frame), shown.
+fn is_frame(v: &Value) -> bool {
+    let ty = v.get("type").and_then(Value::as_str);
+    v.get("visible") != Some(&Value::Bool(false))
+        && (matches!(ty, Some("frame" | "section")) || (ty.is_none() && (v.get("children").is_some() || v.get("layout").is_some())))
+}
+
+/// The named frames of every page the agent draws (not the generated ones), for the viewer's
+/// search: screens, sections, component sets and frames, with their page.
+fn search(store: &Store, project: &str) -> Response {
+    let p = match store.load_shared(project) {
+        Ok(p) => p,
+        Err(e) => return Response::error(404, e),
+    };
+    let mut frames = vec![];
+    for pg in p.pages.iter().filter(|pg| !pg.generated()) {
+        let mut push = |v: &Value, kind: &str| {
+            if let (Some(id), Some(name)) = (v.get("id").and_then(Value::as_str), v.get("name").and_then(Value::as_str)) {
+                let kind = if v.get("set").is_some() { "component" } else { kind };
+                frames.push(json!({"id": id, "name": name, "kind": kind, "page": pg.id}));
+            }
+        };
+        let top = if pg.is_device() { "screen" } else { "frame" };
+        for c in pg.children.iter().filter(|c| is_frame(c)) {
+            if c.get("type").and_then(Value::as_str) == Some("section") {
+                // An untitled section ("Screens") is not on the canvas either: only its screens.
+                if !render::generic_section(c.get("name").and_then(Value::as_str).unwrap_or("")) {
+                    push(c, "section");
+                }
+                let kids = c.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+                for k in kids.iter().filter(|k| is_frame(k)) {
+                    push(k, "screen");
+                }
+            } else {
+                push(c, top);
+            }
+        }
+    }
+    Response::json(&json!({ "frames": frames }))
+}
+
+/// The first screen of a page: its first frame, or the first frame of its first section.
+fn first_screen(page: &crate::store::Page) -> Option<String> {
+    let id = |v: &Value| v.get("id").and_then(Value::as_str).map(str::to_string);
+    page.children.iter().filter(|c| is_frame(c)).find_map(|c| {
+        if c.get("type").and_then(Value::as_str) == Some("section") {
+            c.get("children").and_then(Value::as_array)?.iter().find(|k| is_frame(k)).and_then(id)
+        } else {
+            id(c)
+        }
+    })
+}
+
+/// Small PNG of a page for the maquette picker, cached until the maquette changes. Without a
+/// page: the first screen of the first device page that has one (a page of many screens is
+/// unreadable that small), else the first page.
 fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
     let res = (|| -> Result<Vec<u8>, String> {
         let id = safe_name(project).ok_or("bad project")?.to_string();
@@ -328,8 +388,9 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
             .map(|(_, m)| m)
             .ok_or("not found")?;
         let page = page.unwrap_or_default();
+        // "-s": thumbnails of the first screen; older ones (whole pages) are made again.
         let cache = store.root.join("thumbs").join(format!(
-            "{id}-{}-{stamp}.png",
+            "{id}-{}-{stamp}-s.png",
             safe_name(&page).unwrap_or("")
         ));
         if let Ok(bytes) = std::fs::read(&cache) {
@@ -338,14 +399,29 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
         let _render = render_lock();
         refresh_fonts(store);
         let p = store.load_shared(&id)?;
-        let idx = p.page_index(if page.is_empty() {
-            None
+        let screen = if page.is_empty() {
+            p.pages.iter().filter(|pg| pg.is_device()).find_map(first_screen)
         } else {
-            Some(page.as_str())
-        })?;
-        let r = render::page(store, &p, idx, Mode::Raster, 40.0, true);
-        let scale = (480.0 / r.bounds.2.max(r.bounds.3 * 1.6).max(1.0)).min(1.0);
-        let png = render::png(&r.svg, scale)?;
+            None
+        };
+        let png = match screen {
+            // A screen fills the card's width; the card shows its top.
+            Some(screen) => {
+                // The card shows 16:10: no need for the rest of a tall screen.
+                let r = render::node(store, &p, &screen, Mode::Raster, None)?;
+                let scale = (480.0 / r.bounds.2.max(1.0)).min(1.0);
+                render::png_top(&r.svg, scale, (r.bounds.2 * scale * 0.625).ceil() as u32)?
+            }
+            None => {
+                let idx = p.page_index(if page.is_empty() {
+                    None
+                } else {
+                    Some(page.as_str())
+                })?;
+                let r = render::page(store, &p, idx, Mode::Raster, 40.0, true);
+                render::png(&r.svg, (480.0 / r.bounds.2.max(r.bounds.3 * 1.6).max(1.0)).min(1.0))?
+            }
+        };
         // Drop older thumbnails of this page ("kwitzy-p1-" is not a prefix of "kwitzy-v2-…").
         let prefix = format!("{id}-{}-", safe_name(&page).unwrap_or(""));
         if let Ok(rd) = std::fs::read_dir(store.root.join("thumbs")) {
@@ -832,6 +908,55 @@ mod tests {
         store.save(&p).unwrap();
         let (name, _) = export_file(&store, "demo", Some(&screen), None, "svg", None).unwrap();
         assert_eq!(name, "Web - ---x - Home.svg");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn search_lists_every_page_and_thumbnails_show_a_screen() {
+        let (dir, store, home) = demo("viewer-search");
+        let mut p = store.load("demo").unwrap();
+        let mut section = json!({"type": "section", "name": "Onboarding", "children": [
+            {"type": "frame", "name": "Welcome", "w": 390, "h": 844, "fill": "#eeeeee"},
+            {"type": "frame", "name": "Hidden", "w": 390, "h": 844, "visible": false}
+        ]});
+        p.assign_ids(&mut section, false);
+        let welcome = section["children"][0]["id"].as_str().unwrap().to_string();
+        // A section named like the view has no title on the canvas: only its screens are found.
+        let mut untitled = json!({"type": "section", "name": "Screens", "children": [
+            {"type": "frame", "name": "Settings", "w": 390, "h": 844}
+        ]});
+        p.assign_ids(&mut untitled, false);
+        let settings = untitled["children"][0]["id"].as_str().unwrap().to_string();
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(section);
+        p.pages[mobile].children.push(untitled);
+        store.save(&p).unwrap();
+        let mobile = p.pages[mobile].id.clone();
+
+        // Every titled frame of the pages the agent draws, with its page and kind.
+        let (status, found) = get(&store, "/api/search", "project=demo");
+        assert_eq!(status, 200);
+        let found: Vec<(String, String, String)> = found["frames"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| (f["id"].as_str().unwrap().to_string(), f["kind"].as_str().unwrap().to_string(), f["page"].as_str().unwrap().to_string()))
+            .collect();
+        assert!(found.contains(&(home.clone(), "screen".into(), mobile.clone())), "{found:?}");
+        assert!(found.contains(&(welcome, "screen".into(), mobile.clone())), "{found:?}");
+        assert!(found.contains(&(settings, "screen".into(), mobile.clone())), "{found:?}");
+        assert_eq!(found.iter().filter(|(_, kind, _)| kind == "section").count(), 1, "{found:?}");
+        assert_eq!(found.len(), 4, "hidden layers, untitled sections and generated pages are left out: {found:?}");
+        assert_eq!(get(&store, "/api/search", "").0, 400);
+        assert_eq!(get(&store, "/api/search", "project=nope").0, 404);
+
+        // The picker's thumbnail: the top of the first screen at its own width (390, under 480),
+        // as tall as the card shows (16:10), not the whole page of screens shrunk.
+        crate::text::init(&store.font_dirs());
+        let thumb = handle(&store, &Request { method: "GET", path: "/api/thumb", query: "project=demo" });
+        assert_eq!(thumb.status, 200);
+        let size = imagesize::blob_size(&thumb.body).unwrap();
+        assert_eq!((size.width, size.height), (390, 244));
         let _ = std::fs::remove_dir_all(dir);
     }
 

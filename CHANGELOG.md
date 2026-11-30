@@ -7,6 +7,28 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- Keyboard selection inside the drawing: with a layer selected, ↩ selects the first layer inside
+  it, ⇧↩ the layer holding it, `Tab` and ⇧`Tab` the next and previous layer beside it.
+- **Undo** after deleting an annotation (10 seconds, longer while the pointer is on it).
+- ⌘K finds the screens, sections, components and frames of every page of the maquette, not only
+  of the page shown.
+- The Mockups dialog shows when each maquette was edited, and a filter from 6 maquettes on.
+
+### Changed
+
+- ⌘C copies the selection as PNG at once; ⇧⌘C opens the Copy menu to choose the format.
+- Errors stay on screen until closed (× or `Esc`), and their text can be selected.
+- **Inspect** and **Copy** stay in the bar, disabled without a selection, so the bar no longer
+  moves when a layer is selected.
+- Maquette thumbnails show the first screen instead of a whole page of screens.
+- Accessibility: thin borders reach 3:1 contrast, annotation pins and small buttons are 24 px,
+  no text is smaller than 11 px, the annotation and search dialogs keep the keyboard inside,
+  and canvas titles use the logo's warm ink and orange instead of grey and violet.
+- Annotate mode on **Screens › All** says where notes go; a media without screens says why it is
+  disabled; an empty page says what to ask the agent; the theme button is colored only in dark.
+
 ## [0.3.0] - 2026-11-30
 
 ### Added

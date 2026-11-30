@@ -15,8 +15,10 @@ agent makes opens on the page it edited.
 ## Mockups
 
 - **Mockups** (`M`, or the maquette name in the bar) lists the maquettes of your mockups
-  folder. The folder button (top right of the dialog) changes the folder and shows its git
-  branch when the folder is a git repository.
+  folder, most recently edited first, with their first screen and when they were edited; from
+  6 maquettes on, a field filters them by name (↩ opens the first one). The folder button (top
+  right of the dialog) changes the folder and shows its git branch when the folder is a git
+  repository.
 - **File › Import .fig File…** (⌘O) or drop a `.fig` file on the window to import a Figma file.
   The agent can import too (`import_figma`, or a file dropped in `<mockups folder>/inbox`).
 - Drop images (PNG, JPEG, GIF, WebP, SVG) on an open maquette: they are added to its
@@ -58,7 +60,9 @@ An annotation is a note pinned on the maquette for the agent ("more spacing here
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
 - `Esc`, × or **Annotate** again leaves annotate mode. Right click › **Add annotation…** works
   too.
-- Numbered pins show the notes. Click a pin to read, **Edit** or **Delete** it.
+- Numbered pins show the notes. Click a pin to read, **Edit** or **Delete** it. A deleted note
+  can be brought back with **Undo** for 10 seconds (it waits while the pointer is on it).
+- **Screens › All** adds no note: annotate mode says to open Mobile, Tablet or Desktop.
 - The agent lists them with the MCP tool `annotations` and removes each one once it has made
   the change, so the pins disappear as the work gets done.
 - Notes live in `<maquette>/annotations.json`. **Screens › All** (a composite view) lists them
@@ -73,8 +77,10 @@ the activity panel: what the agent edited or suggested, with a link to go there.
 
 **Export** saves the selection as PNG, vector PDF or SVG, or the variables as JSON, Tailwind or
 CSS: Botgma first asks for the folder (it opens on the last one used) and writes nothing before
-you choose it; a file of the same name is never replaced (" (2)" is added). **Copy** (⌘C) puts
-the selection on the clipboard. Exports use the theme shown.
+you choose it; a file of the same name is never replaced (" (2)" is added). **Copy** puts the
+selection on the clipboard as PNG, PDF or SVG: ⌘C copies it as PNG, ⇧⌘C opens the menu to
+choose. Exports use the theme shown. An error stays on screen until you close it (× or `Esc`),
+so it can be read and copied.
 
 ## Theme
 
@@ -104,7 +110,8 @@ icon in the Dock), and the logo's menu shows **Install Botgma X.Y.Z and restart*
 
 ## Search
 
-⌘K searches pages, screens, sections, components and other maquettes.
+⌘K searches pages, other maquettes, and the screens, sections, components and frames of every
+page of the maquette: a result on another page opens it.
 
 ## Undo
 
@@ -124,5 +131,7 @@ MCP tool `history`.
 | `N` | annotate: every annotation, and a click annotates a layer or a spot |
 | `I` | inspect the selection: its id, size and props (Copy JSON) |
 | ⌘K | search |
-| ⌘C | copy the selection |
-| `Esc` | close menus, clear the selection |
+| ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |
+| `Tab` / ⇧`Tab` | with a layer selected: the next / previous layer beside it |
+| ⌘C, ⇧⌘C | copy the selection as PNG, choose the format |
+| `Esc` | close an error, menus, clear the selection |
