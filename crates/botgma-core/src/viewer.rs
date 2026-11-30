@@ -136,9 +136,10 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => Response::json(&json!({"annotations": crate::annotations::list(store, &project)})),
             None => Response::error(400, "missing field `project`"),
         },
-        ["assets", project, file] => match safe_name(project) {
-            Some(p) => serve_file(&store.project_assets(p), file),
-            None => Response::empty(400),
+        ["assets", project, file] => match (safe_name(project), q("w")) {
+            (Some(p), Some(w)) => serve_resized(store, p, file, &w),
+            (Some(p), None) => serve_file(&store.project_assets(p), file),
+            _ => Response::empty(400),
         },
         ["fonts", file] => {
             let dir = store
@@ -578,6 +579,47 @@ fn serve_file(dir: &Path, file: &str) -> Response {
     }
 }
 
+/// The widths the app loads an image at (`?w=`, the size it draws it at, ×2 on a Retina screen):
+/// a page of large pictures stays light zoomed out, and sharp zoomed in.
+pub const IMAGE_WIDTHS: [u32; 4] = [256, 512, 1024, 2048];
+
+/// An image of a maquette at one of [`IMAGE_WIDTHS`]: made once and cached on this machine (not
+/// in the mockups folder); the original when it is not wider, or not a raster image.
+fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Response {
+    let (Some(name), Some(width)) = (safe_name(file), width.parse::<u32>().ok().filter(|w| IMAGE_WIDTHS.contains(w))) else {
+        return Response::empty(400);
+    };
+    let dir = store.project_assets(project);
+    let path = dir.join(name);
+    match imagesize::size(&path) {
+        Ok(size) if size.width as u32 > width && !name.ends_with(".svg") => {}
+        _ => return serve_file(&dir, file),
+    }
+    let cache_dir = store.root.join("thumbs").join("images");
+    let prefix = format!("{project}-{name}-{width}-");
+    let cache = cache_dir.join(format!("{prefix}{}.png", crate::store::mtime(&path)));
+    let png = match std::fs::read(&cache) {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            let _render = render_lock();
+            match render::resized(&path, width) {
+                Ok(png) => {
+                    // An edited image replaces its older sizes.
+                    for e in std::fs::read_dir(&cache_dir).into_iter().flatten().flatten() {
+                        if e.file_name().to_string_lossy().starts_with(&prefix) {
+                            let _ = std::fs::remove_file(e.path());
+                        }
+                    }
+                    let _ = std::fs::create_dir_all(&cache_dir).and_then(|_| std::fs::write(&cache, &png));
+                    png
+                }
+                Err(e) => return Response::error(500, e),
+            }
+        }
+    };
+    Response::new(200, "image/png", png).header("cache-control", "max-age=31536000")
+}
+
 fn safe_name(f: &str) -> Option<&str> {
     (!f.contains('/') && !f.contains("..") && !f.starts_with('.')).then_some(f)
 }
@@ -747,6 +789,39 @@ mod tests {
         assert_eq!(query_param("page=p1", "project"), None);
         assert_eq!(safe_name("../x"), None);
         assert_eq!(safe_name("logo.png"), Some("logo.png"));
+    }
+
+    #[test]
+    fn images_at_the_width_drawn() {
+        let dir = std::env::temp_dir().join(format!("botgma-viewer-images-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let p = store.create("Demo").unwrap();
+        let assets = store.project_assets(&p.id);
+        std::fs::create_dir_all(&assets).unwrap();
+        // A 1200×600 picture.
+        let png = {
+            let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="1200" height="600" fill="#f00"/></svg>"##;
+            let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).unwrap();
+            let mut pix = resvg::tiny_skia::Pixmap::new(1200, 600).unwrap();
+            resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pix.as_mut());
+            pix.encode_png().unwrap()
+        };
+        std::fs::write(assets.join("photo.png"), &png).unwrap();
+        let get = |query: &str| handle(&store, &Request { method: "GET", path: &format!("/assets/{}/photo.png", p.id), query });
+        let small = get("w=256");
+        assert_eq!((small.status, small.content_type), (200, "image/png"));
+        let size = imagesize::blob_size(&small.body).unwrap();
+        assert_eq!((size.width, size.height), (256, 128));
+        // Made once: the same bytes from the cache.
+        assert_eq!(get("w=256").body, small.body);
+        // Not wider than the original: the original.
+        assert_eq!(get("w=2048").body, png);
+        assert_eq!(get("").body, png);
+        // Only the widths the app uses.
+        assert_eq!(get("w=300").status, 400);
+        assert_eq!(get("w=x").status, 400);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

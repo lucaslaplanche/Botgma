@@ -40,7 +40,7 @@ Types: frame (container; clips content unless `clip:false`), section (canvas are
 
 ## media — Images, icons, vectors
 - image: `src` = local path | https URL | data URI | `"placeholder"`; `fit`: cover|contain|fill|tile; `radius`, `stroke`, `filter` apply.
-- icon: `{"icon":"search","size":20,"color":"#111","strokeWidth":2}` — 2400+ Lucide icons; find names with `icons`.
+- icon: `{"icon":"search","size":20,"color":"#111","strokeWidth":2}` — 2400+ Lucide icons; find names with `icons`. Symbols (✓ × + arrows) are icons, never text: a text glyph sits on its baseline, off-center in its box (`audit` lists them).
 - svg: `{"svg":"<svg viewBox='0 0 24 24'>…</svg>","w":48,"color":"#f00"}` (raw markup, `color` sets currentColor).
 - path: `{"d":"M0 0 C…Z","viewBox":[0,0,24,24],"fill":…,"stroke":…,"fillRule":"evenodd"}`; scaled to w/h.
 - line: `{"type":"line","x":0,"y":0,"x2":120,"y2":40,"stroke":"2 #111","arrow":"end|start|both"}`; without x2/y2 it is a horizontal line of width `w` (use `"fill"` for dividers).

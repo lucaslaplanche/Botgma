@@ -916,8 +916,25 @@
     layer.classList.toggle("lod-fx", cam.z < LOD_FX_BELOW);
     layer.classList.toggle("lod-text", cam.z < LOD_TEXT_BELOW);
     cull();
+    sizeImages();
     // Saved here (debounced) rather than on every pan or zoom event.
     if (current.project) store.set("cam:" + current.project + ":" + current.page, cam);
+  }
+
+  // Images load at the width they are drawn at, ×2 on a Retina screen (the server keeps 256 to
+  // 2048 px versions, and the original): they start at 256 and only grow, as the view zooms in.
+  const IMAGE_WIDTHS = [256, 512, 1024, 2048];
+  function sizeImages() {
+    const dpr = window.devicePixelRatio || 1;
+    const { w: vw, h: vh } = viewSize();
+    for (const img of svgEl.querySelectorAll('image[href*="?w="]')) {
+      const r = img.getBoundingClientRect();
+      if (r.right < 0 || r.bottom < 0 || r.left > vw || r.top > vh) continue;
+      const [base, w] = img.getAttribute("href").split("?w=");
+      const want = IMAGE_WIDTHS.find((x) => x >= r.width * dpr);
+      if (!want) img.setAttribute("href", base);
+      else if (want > Number(w)) img.setAttribute("href", `${base}?w=${want}`);
+    }
   }
 
   // Big pages: top-level layers far outside the view are not drawn, so the

@@ -329,6 +329,25 @@ fn page_holding(p: &Project, node_id: &str) -> Option<usize> {
     })
 }
 
+/// A raster image of a maquette scaled to `width` px (height in proportion), as PNG: the size
+/// the app draws it at.
+pub fn resized(path: &std::path::Path, width: u32) -> Result<Vec<u8>, String> {
+    use base64::Engine;
+    let size = imagesize::size(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let height = (size.height as f64 * f64::from(width) / size.width.max(1) as f64).round().max(1.0) as u32;
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"><image width="{width}" height="{height}" preserveAspectRatio="none" href="data:{};base64,{}"/></svg>"#,
+        mime(&path.to_string_lossy()),
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    );
+    // An image needs no fonts: parsed without the font database.
+    let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut pix = resvg::tiny_skia::Pixmap::new(width, height).ok_or("cannot allocate image")?;
+    resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pix.as_mut());
+    pix.encode_png().map_err(|e| e.to_string())
+}
+
 pub fn png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
     pixmap(svg, scale, None)?.encode_png().map_err(|e| e.to_string())
 }

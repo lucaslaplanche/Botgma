@@ -14,8 +14,13 @@ the Homebrew tap and in the update manifest.
 - A search button after the logo (⌘K, Ctrl+K on Linux). Buttons with a shortcut show it: ⌘ on
   a Mac, Ctrl elsewhere (e.g. **Add ⌘↩** on an annotation).
 
+- `audit` lists symbols written as text (✓, ×, +, arrows): they belong in icons, a text glyph
+  is not centered in its box.
+
 ### Changed
 
+- Images stay sharp at any zoom and large pictures keep pages light: the app loads each image
+  at the size it draws it at.
 - Agents resolve each annotation as soon as it is fixed (skills and MCP instructions): its pin
   disappears in the app while the agent works through the others.
 - The Brief view's editor is the text alone: **Save** (or **Saved**) sits at its top right.
