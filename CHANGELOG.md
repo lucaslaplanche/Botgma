@@ -7,6 +7,8 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
 ### Added
 
 - Keyboard selection inside the drawing: with a layer selected, ↩ selects the first layer inside
@@ -195,7 +197,8 @@ First release.
   signed with the release key.
 - `botgma --version`.
 
-[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/lucaslaplanche/Botgma/tree/v0.1.0
