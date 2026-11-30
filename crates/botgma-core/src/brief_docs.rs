@@ -101,6 +101,9 @@ fn relative_path(name: &str) -> Option<String> {
 /// or `research/interviews.md`.
 pub fn file_name(name: &str) -> Result<String, String> {
     let bad = || format!("\"{}\" is not a document name: a file name like plan.md, or research/notes.md in a folder", name.trim());
+    if name.trim().ends_with('/') {
+        return Err(bad());
+    }
     let path = relative_path(name).ok_or_else(bad)?;
     let path = if path.to_lowercase().ends_with(".md") { path } else { format!("{path}.md") };
     let file = path.rsplit('/').next().unwrap_or(&path);
@@ -136,6 +139,11 @@ pub fn templates() -> Vec<Doc> {
 /// Every file and folder under `dir`, with its path relative to `root` (`/` separated).
 fn walk(root: &std::path::Path, dir: &std::path::Path, files: &mut Vec<(String, PathBuf)>, folders: &mut Vec<String>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        // Links are skipped: one to a big folder (or to brief/ itself) would be walked on every
+        // refresh of the app.
+        if e.file_type().map_or(true, |t| t.is_symlink()) {
+            continue;
+        }
         let path = e.path();
         let Some(rel) = path.strip_prefix(root).ok().and_then(|r| r.to_str()).map(|r| r.replace('\\', "/")) else {
             continue;
@@ -180,7 +188,7 @@ pub fn write(store: &Store, project: &str, name: &str, text: &str) -> Result<Str
     if !store.exists(project) {
         return Err(format!("no maquette \"{project}\""));
     }
-    let name = file_name(name)?;
+    let name = existing_case(store, project, &file_name(name)?);
     let dir = dir(store, project);
     if !dir.exists() {
         seed(store, project)?;
@@ -193,10 +201,27 @@ pub fn write(store: &Store, project: &str, name: &str, text: &str) -> Result<Str
     Ok(name)
 }
 
+/// The path with its folders spelled as on disk: `Research/x.md` is `research/x.md` when
+/// `research` exists (APFS ignores case, so the app would not find the document otherwise).
+fn existing_case(store: &Store, project: &str, path: &str) -> String {
+    let folders = folders(store, project);
+    let mut out = String::new();
+    let parts: Vec<&str> = path.split('/').collect();
+    for (i, part) in parts.iter().enumerate() {
+        let candidate = if out.is_empty() { part.to_string() } else { format!("{out}/{part}") };
+        out = if i + 1 < parts.len() {
+            folders.iter().find(|f| f.eq_ignore_ascii_case(&candidate)).cloned().unwrap_or(candidate)
+        } else {
+            candidate
+        };
+    }
+    out
+}
+
 /// Creates a document unless one of that path exists (any case: APFS ignores it), which is
 /// kept as it is. Returns the path, and whether it was created.
 pub fn create(store: &Store, project: &str, name: &str, text: &str) -> Result<(String, bool), String> {
-    let name = file_name(name)?;
+    let name = existing_case(store, project, &file_name(name)?);
     if let Some(d) = list(store, project).into_iter().find(|d| d.name.eq_ignore_ascii_case(&name)) {
         return Ok((d.name, false));
     }
@@ -294,6 +319,15 @@ mod tests {
         assert!(create_folder(&store, &p.id, "../out").is_err());
         assert!(create_folder(&store, &p.id, ".git").is_err());
         assert!(create_folder(&store, "nope", "a").is_err());
+        // A folder keeps its case; a name ending with "/" is not a document.
+        assert_eq!(create(&store, &p.id, "Research/plans.md", "# Plans\n").unwrap(), ("research/plans.md".into(), true));
+        assert!(file_name("research/").is_err());
+        // Links are not followed.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&dir, store.project_dir(&p.id).join(DIR).join("loop")).unwrap();
+            assert!(!folders(&store, &p.id).iter().any(|f| f.starts_with("loop")));
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

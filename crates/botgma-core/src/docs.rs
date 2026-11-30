@@ -482,7 +482,7 @@ fn directions(ids: &Ids, list: &[crate::brief::Direction]) -> (Value, f32) {
         let mut col = vec![head];
         match &d.screen {
             Some(screen) => {
-                tallest = tallest.max(screen.get("h").and_then(Value::as_f64).unwrap_or(600.0) as f32);
+                tallest = tallest.max(screen.get("h").and_then(Value::as_f64).unwrap_or(900.0) as f32);
                 col.push(with_ids(ids, screen));
             }
             None => col.push(text(ids, "No type screen yet: ask your agent to draw it.", 13.0, 400, MUTED)),
@@ -501,7 +501,8 @@ fn directions(ids: &Ids, list: &[crate::brief::Direction]) -> (Value, f32) {
              "size": 13, "lineHeight": 1.45, "color": MUTED, "w": "fill"}]}));
     let row = json!({"id": ids.next(), "type": "section", "name": "Directions", "x": 0, "y": 0, "layout": "row", "gap": 48,
         "align": "start", "children": kids});
-    (row, tallest + 40.0)
+    // The name above and the note below.
+    (row, tallest + 160.0)
 }
 
 /// A copy of an agent's node tree with ids of the generated page.

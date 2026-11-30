@@ -592,7 +592,8 @@ fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Respo
     let dir = store.project_assets(project);
     let path = dir.join(name);
     match imagesize::size(&path) {
-        Ok(size) if size.width as u32 > width && !name.ends_with(".svg") => {}
+        // Vectors and GIFs (animations) are served as they are.
+        Ok(size) if size.width as u32 > width && !name.ends_with(".svg") && !name.ends_with(".gif") => {}
         _ => return serve_file(&dir, file),
     }
     let cache_dir = store.root.join("thumbs").join("images");
@@ -603,6 +604,8 @@ fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Respo
         Err(_) => {
             let _render = render_lock();
             match render::resized(&path, width) {
+                // A photo as PNG can weigh more than the original: the original then.
+                Ok(png) if std::fs::metadata(&path).is_ok_and(|m| png.len() as u64 >= m.len()) => return serve_file(&dir, file),
                 Ok(png) => {
                     // An edited image replaces its older sizes.
                     for e in std::fs::read_dir(&cache_dir).into_iter().flatten().flatten() {

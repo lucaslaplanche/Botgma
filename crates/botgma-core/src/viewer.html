@@ -2012,6 +2012,7 @@
       docName = store.get(`doc:${project}`);
       docDirty = false;
       openFolders = new Set(store.get(`docs-open:${project}`) || []);
+      revealDoc(docName);
     }
     // The open document as last read or saved: unchanged on disk, the event was our own save.
     const known = docs.project === project ? docs.files.find((f) => f.name === docName) : null;
@@ -2035,6 +2036,10 @@
   const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
   // Folders open in the tree, remembered per mockup; the current document's folders always are.
   let openFolders = new Set();
+  // Opens the folders holding a document (when it becomes the current one).
+  function revealDoc(name) {
+    for (let d = folderOf(name || ""); d; d = folderOf(d)) openFolders.add(d);
+  }
   function setFolderOpen(folder, open) {
     if (open) openFolders.add(folder); else openFolders.delete(folder);
     store.set(`docs-open:${docs.project}`, [...openFolders]);
@@ -2057,7 +2062,6 @@
     $("docs-list").innerHTML = "";
     const folders = new Set(docs.folders || []);
     for (const f of docs.files) for (let d = folderOf(f.name); d; d = folderOf(d)) folders.add(d);
-    for (let d = folderOf(docName || ""); d; d = folderOf(d)) openFolders.add(d);
     const fileItem = (f, depth) => {
       const b = treeItem(baseName(f.name), depth, "file-text", () => openDoc(f.name));
       b.setAttribute("aria-current", String(f.name === docName));
@@ -2094,6 +2098,7 @@
     if (!(await flushDoc())) return;
     docName = name;
     store.set(`doc:${current.project}`, name);
+    revealDoc(name);
     renderDocs(false);
     $("doc-text").focus();
   }
@@ -2132,6 +2137,7 @@
       const file = await app.invoke("new_doc", { project: current.project, name, text: `# ${title}\n\n` });
       docName = file;
       store.set(`doc:${current.project}`, file);
+      revealDoc(file);
       await loadDocs(false);
       $("doc-text").focus();
     } catch (err) {
@@ -2418,8 +2424,9 @@
     panel.classList.toggle("open", on);
     $("activity").setAttribute("aria-expanded", String(on));
     if (on) unseen = 0;
-    // Closing it may hide the button (no agent working).
+    // Closing it may hide the button (no agent working): the focus goes back to the canvas.
     renderActivity();
+    if (!on && $("activity-wrap").hidden && $("activity-wrap").contains(document.activeElement)) stage.focus();
   }
   $("activity").onclick = () => openActivity();
   renderActivity();

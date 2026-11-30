@@ -129,6 +129,14 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
         refs.retain(|r| !r.src.is_empty() || r.source.is_some() || r.note.is_some());
         fields.insert("references".into(), serde_json::to_value(&refs).map_err(|e| e.to_string())?);
     }
+    // The type screens of directions: their images go into the maquette's assets, as in `add`.
+    if let Some(Value::Array(dirs)) = fields.get_mut("directions") {
+        for d in dirs.iter_mut() {
+            if let Some(screen) = d.get_mut("screen") {
+                import_assets(store, &p.id, screen, &mut warnings);
+            }
+        }
+    }
     let before: Vec<String> = p.brief.references.iter().map(|r| r.id.clone()).collect();
     let mut done = vec![];
     match action {
