@@ -520,6 +520,17 @@ mod tests {
         let p = store.load("demo").unwrap();
         assert!(p.brief.references[0].src.starts_with("asset:"), "the image is copied into the maquette");
 
+        // Graphic directions: the agent proposes, the user ticks one in the Moodboard.
+        let (added, failed) = tool(&store, "brief", json!({"action": "add", "directions": [
+            {"name": "A · Neo-brutal", "note": "ink and lime", "screen": {"type": "frame", "w": 240, "h": 520, "children": [{"text": "Expenses"}]}},
+            {"name": "B · Soft"}, {"name": "C · Pastel"}]}));
+        assert!(!failed && added.contains("added to directions"), "{added}");
+        let mut p = store.load("demo").unwrap();
+        p.brief.choose("d2").unwrap();
+        store.save(&p).unwrap();
+        let (dirs, _) = tool(&store, "brief", json!({"action": "get"}));
+        assert!(dirs.contains("d2 B · Soft (chosen by the user"), "{dirs}");
+        assert!(tool(&store, "brief", json!({"action": "remove", "ids": ["d3"]})).0.contains("removed 1"));
         let (brief, _) = tool(&store, "brief", json!({"action": "get"}));
         assert!(brief.contains("Goal: Split expenses\nFlows: 1. Add an expense 2. Settle up\nKeywords: warm"), "{brief}");
         assert!(brief.contains("r1 [layout] Soft cards") && brief.contains("r2 (link) Tone — https://example.com"), "{brief}");

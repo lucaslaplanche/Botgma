@@ -9,6 +9,9 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
+- Graphic directions: at the start of a project, the agent proposes at least three type screens
+  of your app at the top of the Moodboard (`brief` action=add `directions`); tick one to choose
+  the style, or ask for another one.
 - Folders in the Brief view: the documents show as a tree, like an editor's file explorer, with
   **New folder…**; agents write `research/notes.md` with `brief` action=write.
 - A search button after the logo (⌘K, Ctrl+K on Linux). Buttons with a shortcut show it: ⌘ on
@@ -21,6 +24,9 @@ the Homebrew tap and in the update manifest.
 
 - Images stay sharp at any zoom and large pictures keep pages light: the app loads each image
   at the size it draws it at.
+- The Botgma skills start a project with graphic directions and steer away from generic
+  designs (defaults, copy, symbols as text); the handoff skill is shorter and starts from the
+  brief and the plan.
 - Agents resolve each annotation as soon as it is fixed (skills and MCP instructions): its pin
   disappears in the app while the agent works through the others.
 - The Brief view's editor is the text alone: **Save** (or **Saved**) sits at its top right.

@@ -1152,7 +1152,8 @@
   const end = (e) => {
     // A click (no drag) selects the layer under the pointer.
     if (e.type === "pointerup" && press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4 && pointers.size === 1) {
-      if (annotating) annotateAt(e.clientX, e.clientY, e.altKey);
+      if (!annotating && moodboardAction(e.clientX, e.clientY)) { /* handled */ }
+      else if (annotating) annotateAt(e.clientX, e.clientY, e.altKey);
       else selectAt(e.clientX, e.clientY, e.metaKey || e.altKey);
     }
     if (pointers.size <= 1) press = null;
@@ -1229,6 +1230,26 @@
     shareTimer = setTimeout(() => app.invoke("set_selection", { selection: sel }).catch(() => {}), 150);
   }
   function selectAt(x, y, deep) { setSelection(layerAt(x, y, deep)); }
+  // The Moodboard's directions: a click on a direction's checkbox or name chooses it (the agent
+  // builds the design system from it); a click on "Another direction" pins a note asking the
+  // agent for one more. False for any other click.
+  function moodboardAction(x, y) {
+    const page = currentPage();
+    if (!page || page.kind !== "moodboard") return false;
+    const el = layerAt(x, y, true);
+    const target = el && el.closest('[data-name^="Choose direction "], [data-name="Another direction"]');
+    if (!target) return false;
+    const name = target.getAttribute("data-name");
+    if (name === "Another direction") {
+      const [bx, by, bw] = boxOf(target);
+      openNote({ node: target.getAttribute("data-id"), name, x: bx + bw, y: by }, "Another direction: ");
+      return true;
+    }
+    app.invoke("choose_direction", { project: current.project, id: name.slice("Choose direction ".length) })
+      .then((chosen) => toast(`${chosen} chosen: your agent builds the design system from it.`, 5000))
+      .catch((err) => fail(`Could not choose this direction: ${err.message || err}`));
+    return true;
+  }
   function placeSelection() {
     if (!selected) return;
     const [x, y, w, h] = selected.box;
@@ -1818,12 +1839,12 @@
   // A note on a layer (pinned at its top right corner) or at a point of the canvas; or the
   // edit of an existing note (`editing`).
   let noteAt = null, editing = null;
-  function openNote(target) {
+  function openNote(target, text) {
     if (!current.project || current.page === BRIEF) return;
     editing = null;
     noteAt = target && target.node ? target : target ? { x: target[0], y: target[1] } : { x: cam.x + viewSize().w / 2 / cam.z, y: cam.y + viewSize().h / 2 / cam.z };
     $("note-title").textContent = noteAt.name ? `Annotation on ${noteAt.name}` : "Annotation";
-    $("note-text").value = "";
+    $("note-text").value = text || "";
     $("note-save-label").textContent = "Add";
     $("note-dialog").classList.add("open");
     $("note-text").focus();

@@ -36,7 +36,7 @@ In the order a design is built:
 | View | Shows |
 | --- | --- |
 | **Brief** | the maquette's documents (`brief/`, with folders): `brief.md`, what you want to build, and `plan.md`, the agent's plan, plus any other one; edit them here (below) |
-| **Moodboard** | the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
+| **Moodboard** | the graphic directions to choose from, the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
 | **Design system** | variables and text styles (generated) |
 | **Icons** | the icons the maquette uses (generated) |
 | **Components** | the main components, one group at a time (bar at the bottom): **Shared** (those for every media), then Mobile, Tablet, Desktop |
@@ -84,6 +84,14 @@ and screen, and reads them all before it works. Edit the plan to change the prio
 are), when you leave the text, and when you open another file or view; when the agent
 changes a document, the view shows it (an edit in progress stays, with a message). A maquette
 without documents shows the two templates, saved the first time you save.
+
+## Graphic directions
+
+At the start of a project, your agent proposes at least three graphic directions at the top of
+the Moodboard, each as a type screen of your app (titles, text, numbers, badges, a card, a field,
+buttons, navigation in that style). Tick the box above one to choose it: your agent builds the
+design system from it; the others stay, so you can switch. **Another direction** opens a note
+for your agent: describe a style or a reference, or leave it as is to get its own idea.
 
 ## Agent activity
 

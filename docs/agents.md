@@ -71,7 +71,7 @@ writes its file).
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens) |
 | Brief view (brief/, with folders) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`) |
-| Moodboard (drop images) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references) |
+| Moodboard (drop images, tick a direction) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references, directions) |
 | — (no undo in the app) | `history` undo / redo |
 
 The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `variables`, `styles`,

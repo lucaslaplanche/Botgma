@@ -142,11 +142,11 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         "remove" => {
             let ids = id_list(a)?;
-            let n = p.brief.remove_references(&ids);
+            let n = p.brief.remove(&ids);
             if n == 0 {
-                return Err(format!("no reference {} (brief lists them)", ids.join(", ")));
+                return Err(format!("no reference or direction {} (brief lists them)", ids.join(", ")));
             }
-            done.push(format!("removed {n} reference(s)"));
+            done.push(format!("removed {n}"));
         }
         other => return Err(format!("unknown action '{other}' (get, set, add, remove)")),
     }

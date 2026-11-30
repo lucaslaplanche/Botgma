@@ -295,6 +295,13 @@ impl Shell {
             "new_folder" => (|| {
                 botgma_core::brief_docs::create_folder(&store, &need("project")?, &need("name")?).map(|name| json!(name))
             })(),
+            // A direction ticked in the Moodboard: the agent builds the design system from it.
+            "choose_direction" => (|| {
+                let mut p = store.load(&need("project")?)?;
+                let name = p.brief.choose(&need("id")?)?;
+                store.save(&p)?;
+                Ok(json!(name))
+            })(),
             // A new mockup from the Mockups dialog: the agent works on it next.
             "create_project" => (|| {
                 let p = store.create(&need("name")?)?;
