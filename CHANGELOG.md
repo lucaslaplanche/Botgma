@@ -7,6 +7,10 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Fixed
+
+- Homebrew no longer warns about the cask's macOS requirement when installing or upgrading.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added
