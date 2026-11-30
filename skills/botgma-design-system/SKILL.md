@@ -99,5 +99,5 @@ export_tokens {format: "css"}           # CSS variables, one block per mode
 export_tokens {format: "json"}          # W3C design tokens
 ```
 
-Files go to `<maquette>/exports/`; the user can also download them from the viewer's Export menu. Mode-dependent variables become CSS variables switched by
+Files go to `<maquette>/exports/`; the user can also save them from the app's Export menu. Mode-dependent variables become CSS variables switched by
 `.dark` / `[data-theme="dark"]`, so `bg-bg`, `text-text`, `dark:` utilities follow the mode.
