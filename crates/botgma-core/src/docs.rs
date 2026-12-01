@@ -354,7 +354,7 @@ pub fn moodboard(p: &Project) -> Vec<Value> {
     if b.is_empty() {
         return vec![json!({"id": ids.next(), "type": "text", "name": "Moodboard", "x": 0, "y": 0, "w": 520, "size": 15,
             "lineHeight": 1.5, "color": MUTED,
-            "text": "No moodboard yet. Say what you want in the Brief view, then ask your agent to turn it into the design direction and to gather inspiration; or drop images here: they become references."})];
+            "text": "No moodboard yet. Tell your agent what you want to build: it turns it into the design direction and gathers inspiration; or drop images here: they become references."})];
     }
     const SIDE: f32 = 560.0;
     let mut brief = vec![];

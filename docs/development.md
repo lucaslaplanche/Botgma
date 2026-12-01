@@ -7,6 +7,10 @@
 | `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`) |
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
+The app's own maquette is in `botgma/` (open this repository's folder in Botgma): its screens
+and components follow `viewer.html`, its brief and plan are in `botgma/brief/`. A change to
+the app's interface updates it in the same pull request.
+
 ## Run and test
 
 Tools and commands go through [mise](https://mise.jdx.dev) (`mise.toml`); Rust comes from
@@ -66,10 +70,10 @@ Each project is a folder of its own (an app's repository, or a new folder): its 
 
 ```
 <project>/
-  …                      the project's code and Markdown files (shown read only in the Brief)
+  …                      the project's code and Markdown files (agents read them, never change them)
   botgma/
     maquette.json        name, pages, variables, text styles, brief (Moodboard)
-    brief/               the brief documents (brief.md, plan.md, folders of .md): the Brief view
+    brief/               the brief documents (brief.md, plan.md, folders of .md), read and written over MCP
     pages/<page>.json    the layers of each page
     annotations.json     the notes of the user and of the agent, with their replies (while there are any)
     assets/  exports/

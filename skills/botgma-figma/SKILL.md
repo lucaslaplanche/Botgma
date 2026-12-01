@@ -44,7 +44,6 @@ On a 429 error, tell the user how long Figma asks to wait and suggest the .fig r
    else Shared (outside the sections) when several devices use them. The other Figma pages
    are kept as they are, and the missing standard pages are added: Moodboard, Design system and
    Icons (generated), Mobile / Tablet / Desktop. An import has screens, not their purpose:
-   write `brief.md` with the user (`brief {action: "write"}`, or they write it in the app's
-   Brief view) and list the imported screens in `plan.md`. Do not move Figma screens unless the user asks;
+   write `brief.md` with the user (`brief {action: "write"}`) and list the imported screens in `plan.md`. Do not move Figma screens unless the user asks;
    new screens go to the device pages, in titled sections.
 6. Tell the user where the maquette lives (`projects` action=list shows its folder) and what to check.

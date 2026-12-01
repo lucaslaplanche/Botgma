@@ -82,6 +82,13 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
             };
             Ok(vec![Content::Text(format!("added annotation {} on {place}: the user answers it in the app", n.id))])
         }
+        "start" => {
+            // The note the agent fixes now: the app rings its pin and names the agent.
+            let ids = id_list(a)?;
+            let agent = super::agent_name();
+            let n = botgma_core::annotations::start(store, &p.id, &ids, &agent)?;
+            Ok(vec![Content::Text(format!("started {n} annotation(s): the user sees you on it; resolve it once fixed"))])
+        }
         "resolve" => {
             let ids = id_list(a)?;
             let n = botgma_core::annotations::remove(store, &p.id, &ids)?.len();
@@ -122,7 +129,7 @@ pub(super) fn docs_text(store: &Store, id: &str) -> String {
     }
     let names: Vec<&str> = docs.iter().map(|d| d.name.as_str()).collect();
     let mut text = format!("brief documents (read them first: `brief` action=files): {}", names.join(", "));
-    // The project's own Markdown files: the user's, shown in the Brief view, never to change.
+    // The project's own Markdown files: the user's, never to change.
     let own = botgma_core::brief_docs::project_files(store, id);
     if let Some(folder) = store.project_folder(id).filter(|_| !own.is_empty()) {
         let names: Vec<&str> = own.iter().map(|d| d.name.as_str()).take(40).collect();
@@ -159,7 +166,7 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
         let name = s(a, "name").ok_or("'name' is required to write a document")?;
         let text = s(a, "text").ok_or("'text' is required to write a document")?;
         let name = botgma_core::brief_docs::write(store, &p.id, name, text)?;
-        return Ok(vec![Content::Text(format!("wrote brief/{name} (the user sees it in the app's Brief view)"))]);
+        return Ok(vec![Content::Text(format!("wrote brief/{name} (botgma/brief/{name} in the project)"))]);
     }
     let mut fields = a.clone();
     for k in ["project", "action", "ids"] {
@@ -357,7 +364,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} in {} (now active) with the standard pages: {}. Start with the brief: the user describes the app in brief/brief.md (app's Brief view); read it (`brief` action=files), fill plan.md from it (action=write; keep its template: the design, then the build, a status per component and screen), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
+                "created project {} in {} (now active) with the standard pages: {}. Start with the brief: ask the user what the app is for and write it in brief/brief.md, or read it if they did (`brief` action=files), fill plan.md from it (action=write; keep its template: the design, then the build, a status per component and screen), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
                 p.id,
                 store.project_dir(&p.id).display(),
                 pages.join(", ")

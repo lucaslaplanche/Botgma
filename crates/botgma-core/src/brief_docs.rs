@@ -1,7 +1,7 @@
 //! A maquette's brief documents: Markdown files in `<maquette>/brief/` (`brief.md`, `plan.md`,
-//! and any other the user or the agent adds). The user writes what the app is for in the app's
-//! Brief view; the agent reads them before designing, keeps the plan there, and fills the
-//! Moodboard's structured brief from them.
+//! and any other the user or the agent adds). The user says what the app is for in `brief.md`
+//! (in their editor, or by asking the agent to write it); the agent reads them before designing,
+//! keeps the plan there, and fills the Moodboard's structured brief from them.
 
 use crate::store::Store;
 use serde::Serialize;
@@ -71,14 +71,15 @@ const TEMPLATES: &[(&str, &str)] = &[
          4. Data\n\
          5. Tests and release\n\n\
          ## Questions\n\n\
-         Open questions for you, with the answer once given.\n\n\
+         One item per open question for you (the app's Plan panel lists them); once\n\
+         answered, it moves to Decisions.\n\n\
          ## Decisions\n\n\
          What was decided, when and why.\n",
     ),
 ];
 
 /// One document.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Doc {
     /// File name, e.g. `plan.md`.
     pub name: String,
@@ -118,6 +119,13 @@ pub fn folder_name(name: &str) -> Result<String, String> {
     relative_path(name).ok_or_else(|| format!("\"{}\" is not a folder name: a name like research", name.trim()))
 }
 
+/// Last change of `brief.md` and `plan.md` (0 when neither exists): the app refreshes its Plan
+/// panel when the agent, or the user in their editor, changes them.
+pub fn stamp(store: &Store, project: &str) -> u128 {
+    let dir = dir(store, project);
+    ["brief.md", "plan.md"].iter().map(|n| crate::store::mtime(&dir.join(n))).max().unwrap_or(0)
+}
+
 /// Writes the templates of a new maquette (existing files are kept).
 pub fn seed(store: &Store, project: &str) -> Result<(), String> {
     let dir = dir(store, project);
@@ -129,11 +137,6 @@ pub fn seed(store: &Store, project: &str) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-/// The documents a new maquette starts with (shown, unsaved, for a maquette that has none).
-pub fn templates() -> Vec<Doc> {
-    TEMPLATES.iter().map(|(name, text)| Doc { name: name.to_string(), text: text.to_string() }).collect()
 }
 
 /// Every file and folder under `dir`, with its path relative to `root` (`/` separated).
@@ -182,11 +185,11 @@ pub fn folders(store: &Store, project: &str) -> Vec<String> {
     folders
 }
 
-/// Folders of a project never shown in the Brief: dependencies, builds, version control.
+/// Folders of a project never read for its Markdown files: dependencies, builds, version control.
 const SKIPPED: &[&str] = &["node_modules", "target", "dist", "build", "vendor", "Pods", "DerivedData", "venv", "__pycache__", crate::store::MAQUETTE_DIR];
 
-/// The project's own Markdown files (README.md, docs/…), for the Brief view to show, read
-/// only: Botgma never changes them. At most 300 files of 1 MB each, outside hidden folders
+/// The project's own Markdown files (README.md, docs/…), for the agent to read: Botgma never
+/// changes them. At most 300 files of 1 MB each, outside hidden folders
 /// (`.git`…), dependencies and builds.
 pub fn project_files(store: &Store, project: &str) -> Vec<Doc> {
     fn walk(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<Doc>) {
@@ -222,7 +225,7 @@ pub fn project_files(store: &Store, project: &str) -> Vec<Doc> {
 }
 
 /// Writes (or creates) a document, and its folders; returns its path. The first document
-/// written to a maquette that has none comes with the templates (they are what the app showed).
+/// written to a maquette that has none comes with the templates.
 pub fn write(store: &Store, project: &str, name: &str, text: &str) -> Result<String, String> {
     if !store.exists(project) {
         return Err(format!("no maquette \"{project}\""));
@@ -241,7 +244,7 @@ pub fn write(store: &Store, project: &str, name: &str, text: &str) -> Result<Str
 }
 
 /// The path with its folders spelled as on disk: `Research/x.md` is `research/x.md` when
-/// `research` exists (APFS ignores case, so the app would not find the document otherwise).
+/// `research` exists (APFS ignores case: two spellings would be one folder there, two on Linux).
 fn existing_case(store: &Store, project: &str, path: &str) -> String {
     let folders = folders(store, project);
     let mut out = String::new();
@@ -255,16 +258,6 @@ fn existing_case(store: &Store, project: &str, path: &str) -> String {
         };
     }
     out
-}
-
-/// Creates a document unless one of that path exists (any case: APFS ignores it), which is
-/// kept as it is. Returns the path, and whether it was created.
-pub fn create(store: &Store, project: &str, name: &str, text: &str) -> Result<(String, bool), String> {
-    let name = existing_case(store, project, &file_name(name)?);
-    if let Some(d) = list(store, project).into_iter().find(|d| d.name.eq_ignore_ascii_case(&name)) {
-        return Ok((d.name, false));
-    }
-    Ok((write(store, project, &name, text)?, true))
 }
 
 /// Creates a folder in `brief/` (an existing one is kept); returns its path.
@@ -284,17 +277,138 @@ pub fn create_folder(store: &Store, project: &str, name: &str) -> Result<String,
     Ok(name)
 }
 
-/// Changes when a document or a folder is added, edited or removed (the app refreshes its
-/// Brief view).
-pub fn stamp(store: &Store, project: &str) -> u128 {
-    let root = dir(store, project);
-    let (mut files, mut folders) = (vec![], vec![]);
-    walk(&root, &root, &mut files, &mut folders);
-    files
+/// The path of an existing document, e.g. to open it in the user's editor.
+pub fn file(store: &Store, project: &str, name: &str) -> Result<PathBuf, String> {
+    let name = file_name(name)?;
+    let path = dir(store, project).join(&name);
+    if !path.is_file() {
+        return Err(format!("no document brief/{name} in \"{project}\""));
+    }
+    Ok(path)
+}
+
+/// How many rows of a column are at each status.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Progress {
+    pub todo: u32,
+    pub doing: u32,
+    pub review: u32,
+    pub done: u32,
+}
+
+impl Progress {
+    /// A cell starts with its status, a note may follow: "done", "done (web only)". A cell that
+    /// does not (—, "removed"…) is not a row to track.
+    fn count(&mut self, cell: &str) {
+        let lower = cell.trim().to_lowercase();
+        match lower.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("") {
+            "todo" => self.todo += 1,
+            "doing" => self.doing += 1,
+            "review" => self.review += 1,
+            "done" => self.done += 1,
+            _ => {}
+        }
+    }
+}
+
+/// A document of the plan panel: its name and when it last changed (ms since the epoch).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DocFile {
+    pub name: String,
+    pub modified: u128,
+}
+
+/// Where the plan is, for the app: `brief.md` still the template or empty (nothing said yet), the
+/// statuses of the Design and Build columns of `plan.md`, its open questions, and the two files.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PlanStatus {
+    pub template: bool,
+    pub design: Progress,
+    pub build: Progress,
+    pub questions: Vec<String>,
+    pub files: Vec<DocFile>,
+}
+
+/// Headers of the plan's status columns, in English or in French (`plan.md` follows the user's
+/// language).
+const DESIGN: &[&str] = &["design", "conception"];
+const BUILD: &[&str] = &["build", "réalisation", "realisation"];
+
+/// The cells of a Markdown table row, or None for a line that is not one.
+fn cells(line: &str) -> Option<Vec<&str>> {
+    let line = line.trim();
+    let inner = line.strip_prefix('|')?.strip_suffix('|')?;
+    Some(inner.split('|').map(str::trim).collect())
+}
+
+/// Counts the statuses of every table of `plan` with a Design or Build column, and lists the
+/// items under its `## Questions` heading (a continuation line joins its item).
+pub fn plan_status_of(plan: &str) -> (Progress, Progress, Vec<String>) {
+    let (mut design, mut build, mut questions) = (Progress::default(), Progress::default(), vec![]);
+    let mut columns: Option<(Option<usize>, Option<usize>)> = None;
+    let mut in_questions = false;
+    for line in plan.lines() {
+        if let Some(heading) = line.strip_prefix("## ") {
+            in_questions = heading.trim().eq_ignore_ascii_case("questions");
+            columns = None;
+            continue;
+        }
+        match cells(line) {
+            Some(row) if columns.is_none() => {
+                let find = |names: &[&str]| row.iter().position(|c| names.contains(&c.to_lowercase().as_str()));
+                columns = Some((find(DESIGN), find(BUILD)));
+            }
+            Some(row) if row.iter().all(|c| c.chars().all(|ch| matches!(ch, '-' | ':' | ' '))) => {}
+            Some(row) => {
+                let (d, b) = columns.unwrap_or_default();
+                if let Some(cell) = d.and_then(|i| row.get(i)) {
+                    design.count(cell);
+                }
+                if let Some(cell) = b.and_then(|i| row.get(i)) {
+                    build.count(cell);
+                }
+            }
+            None => columns = None,
+        }
+        if in_questions {
+            let item = line.trim_start();
+            if let Some(text) = item.strip_prefix("- ").or_else(|| item.strip_prefix("* ")) {
+                questions.push(text.trim().to_string());
+            } else if line.starts_with("  ") && !item.is_empty() && let Some(last) = questions.last_mut() {
+                last.push(' ');
+                last.push_str(item);
+            }
+        }
+    }
+    (design, build, questions)
+}
+
+/// The plan panel of a maquette (see `PlanStatus`).
+pub fn plan_status(store: &Store, project: &str) -> Result<PlanStatus, String> {
+    if !store.exists(project) {
+        return Err(format!("no maquette \"{project}\""));
+    }
+    let dir = dir(store, project);
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
+    let brief = read("brief.md");
+    let template = TEMPLATES.iter().find(|(n, _)| *n == "brief.md").map(|(_, t)| *t);
+    let (design, build, questions) = plan_status_of(&read("plan.md").unwrap_or_default());
+    let files = ["brief.md", "plan.md"]
         .iter()
-        .map(|(_, p)| crate::store::mtime(p))
-        .chain(folders.iter().map(|f| crate::store::mtime(&root.join(f))))
-        .fold(crate::store::mtime(&root), |a, b| a.max(b).wrapping_add(1))
+        .filter(|n| dir.join(n).is_file())
+        .map(|n| DocFile { name: n.to_string(), modified: crate::store::mtime(&dir.join(n)) / 1_000_000 })
+        .collect();
+    Ok(PlanStatus {
+        // A maquette without brief.md (older than the documents) is not a new project.
+        template: brief.is_some_and(|b| {
+            let b = b.replace("\r\n", "\n");
+            b.trim().is_empty() || Some(b.trim()) == template.map(str::trim)
+        }),
+        design,
+        build,
+        questions,
+        files,
+    })
 }
 
 #[cfg(test)]
@@ -313,10 +427,8 @@ mod tests {
         assert_eq!(docs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["brief.md", "plan.md"]);
         assert!(docs[0].text.starts_with("# Brief"));
 
-        let before = stamp(&store, &p.id);
         assert_eq!(write(&store, &p.id, "research", "# Research\n").unwrap(), "research.md");
         assert_eq!(write(&store, &p.id, "plan.md", "# Plan\n\n- Sign in\n").unwrap(), "plan.md");
-        assert_ne!(stamp(&store, &p.id), before);
         let docs = list(&store, &p.id);
         assert_eq!(docs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["brief.md", "plan.md", "research.md"]);
         assert_eq!(docs[1].text, "# Plan\n\n- Sign in\n");
@@ -326,10 +438,6 @@ mod tests {
             assert!(write(&store, &p.id, bad, "x").is_err(), "{bad:?}");
         }
         assert!(write(&store, "nope", "a.md", "x").is_err());
-        // Creating never replaces a document, whatever its case: it gives the existing one.
-        assert_eq!(create(&store, &p.id, "Plan", "# x").unwrap(), ("plan.md".into(), false));
-        assert_eq!(list(&store, &p.id)[1].text, "# Plan\n\n- Sign in\n");
-        assert_eq!(create(&store, &p.id, "notes", "# Notes\n").unwrap(), ("notes.md".into(), true));
         // A maquette without documents gets the templates with its first one.
         std::fs::remove_dir_all(store.project_dir(&p.id).join(DIR)).unwrap();
         write(&store, &p.id, "brief.md", "# Brief\n\nSplit expenses.\n").unwrap();
@@ -348,9 +456,8 @@ mod tests {
         assert_eq!(folders(&store, &p.id), ["copy", "research", "research/2026"]);
         let docs = list(&store, &p.id);
         assert_eq!(docs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["brief.md", "plan.md", "research/interviews.md"]);
-        let before = stamp(&store, &p.id);
         write(&store, &p.id, "research/2026/notes.md", "# Notes\n").unwrap();
-        assert_ne!(stamp(&store, &p.id), before);
+        assert!(list(&store, &p.id).iter().any(|d| d.name == "research/2026/notes.md"));
         for bad in ["research/../x", "research/.hidden", "a//b.md", "research/.md", "../copy"] {
             assert!(file_name(bad).is_err(), "{bad:?}");
         }
@@ -370,7 +477,7 @@ mod tests {
         let names: Vec<String> = project_files(&store, &p.id).into_iter().map(|d| d.name).collect();
         assert_eq!(names, ["README.md", "docs/api.md"]);
         // A folder keeps its case; a name ending with "/" is not a document.
-        assert_eq!(create(&store, &p.id, "Research/plans.md", "# Plans\n").unwrap(), ("research/plans.md".into(), true));
+        assert_eq!(write(&store, &p.id, "Research/plans.md", "# Plans\n").unwrap(), "research/plans.md");
         assert!(file_name("research/").is_err());
         // Links are not followed.
         #[cfg(unix)]
@@ -378,6 +485,56 @@ mod tests {
             std::os::unix::fs::symlink(&dir, store.project_dir(&p.id).join(DIR).join("loop")).unwrap();
             assert!(!folders(&store, &p.id).iter().any(|f| f.starts_with("loop")));
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plan_progress_and_questions() {
+        // A plan in French, as Kwitzy's: Conception and Réalisation columns, a removed row.
+        let plan = "# Plan\n\n### Composants\n\n| Composant | Variantes | Conception | Réalisation |\n| --- | --- | --- | --- |\n\
+                    | Logo | — | done | done |\n| Button | M, S | review | doing (web only) |\n| Sidebar | retirée | — | retirée |\n\
+                    | Card | — | done | mobile done |\n| Tabs | — | not done | done |\n\n\
+                    ### Screens\n\n| Flow | Screen | Devices | Design | Build |\n| --- | --- | --- | --- | --- |\n| Sign in | Home | Mobile | todo | todo |\n\n\
+                    ## Questions\n\n- Apple and Google side by side?\n- Dark mode in the first\n  version?\n\n## Décisions\n\n- 2026-12-01: done\n";
+        let (design, build, questions) = plan_status_of(plan);
+        // The status starts the cell, a note may follow ("doing (web only)"); "mobile done" or
+        // "not done" do not start with one.
+        assert_eq!(design, Progress { todo: 1, doing: 0, review: 1, done: 2 });
+        assert_eq!(build, Progress { todo: 1, doing: 1, review: 0, done: 2 });
+        assert_eq!(questions, ["Apple and Google side by side?", "Dark mode in the first version?"]);
+        // No question: a sentence, not an item.
+        assert!(plan_status_of("## Questions\n\nAucune pour l'instant.\n").2.is_empty());
+
+        let dir = std::env::temp_dir().join(format!("botgma-plan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let p = store.create("Demo").unwrap();
+        // A new maquette: the templates, nothing said yet, nothing tracked.
+        let status = plan_status(&store, &p.id).unwrap();
+        assert!(status.template);
+        assert_eq!((status.design.clone(), status.files.len()), (Progress::default(), 2));
+        write(&store, &p.id, "brief.md", "# Brief\n\nSplit expenses.\n").unwrap();
+        write(&store, &p.id, "plan.md", plan).unwrap();
+        let status = plan_status(&store, &p.id).unwrap();
+        assert!(!status.template);
+        assert_eq!(status.design.done, 2);
+        // Emptied, or the template saved with Windows line endings: still nothing said.
+        write(&store, &p.id, "brief.md", "\n").unwrap();
+        assert!(plan_status(&store, &p.id).unwrap().template);
+        let template = TEMPLATES[0].1.replace('\n', "\r\n");
+        write(&store, &p.id, "brief.md", &template).unwrap();
+        assert!(plan_status(&store, &p.id).unwrap().template);
+        // An older maquette without brief.md is not a new project.
+        std::fs::remove_file(store.project_dir(&p.id).join(DIR).join("brief.md")).unwrap();
+        assert!(!plan_status(&store, &p.id).unwrap().template);
+        // Milliseconds since the epoch, as the page's dates.
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+        assert!(status.files.iter().all(|f| f.modified <= now && now - f.modified < 60_000), "{:?}", status.files);
+        assert!(plan_status(&store, "nope").is_err());
+        // A document's path: only an existing one in brief/.
+        assert!(file(&store, &p.id, "plan.md").unwrap().ends_with("brief/plan.md"));
+        assert!(file(&store, &p.id, "missing.md").is_err());
+        assert!(file(&store, &p.id, "../maquette.json").is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

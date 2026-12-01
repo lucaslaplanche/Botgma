@@ -280,6 +280,17 @@ impl Shell {
                 cx.notify();
                 Ok(Value::Null)
             }
+            // A brief document (brief.md, plan.md) in the user's editor: the system's app for .md.
+            "open_doc" => {
+                let (project, name) = match (need("project"), need("name")) {
+                    (Ok(p), Ok(n)) => (p, n),
+                    (Err(e), _) | (_, Err(e)) => return reply(cx, &id, Err(e)),
+                };
+                // Off the main thread: the opener may take a moment to answer.
+                return self.later(cx, id, "opening the document", move |store| {
+                    open_in_default_app(&botgma_core::brief_docs::file(store, &project, &name)?)
+                }, |_, _, _| Ok(Value::Null));
+            }
             "copy_text" => {
                 cx.write_clipboard(ClipboardItem::new().text(arg("text").unwrap_or_default()));
                 Ok(Value::Null)
@@ -318,18 +329,6 @@ impl Shell {
                 serde_json::to_value(gone).map_err(|e| e.to_string())
             })(),
             "cli_command" => Ok(json!(cli_command())),
-            // The Brief view's documents (brief/*.md); answers the file name written.
-            "save_doc" => (|| {
-                botgma_core::brief_docs::write(&store, &need("project")?, &need("name")?, &need("text")?).map(|name| json!(name))
-            })(),
-            // New file… in the Brief view: answers the document to open (an existing one is kept).
-            "new_doc" => (|| {
-                botgma_core::brief_docs::create(&store, &need("project")?, &need("name")?, &need("text")?).map(|(name, _)| json!(name))
-            })(),
-            // New folder… in the Brief view: answers the folder (an existing one is kept).
-            "new_folder" => (|| {
-                botgma_core::brief_docs::create_folder(&store, &need("project")?, &need("name")?).map(|name| json!(name))
-            })(),
             // A direction ticked in the Moodboard: the agent builds the design system from it.
             "choose_direction" => (|| {
                 let mut p = store.load(&need("project")?)?;
@@ -529,7 +528,7 @@ impl Shell {
         });
     }
 
-    /// File › Open Folder…: a project folder, then its Brief in the page.
+    /// File › Open Folder…: a project folder, then its maquette in the page.
     fn open_folder(&mut self, cx: &mut Context<Self>) {
         let store = self.store.clone();
         cx.spawn(async move |this, cx| {
@@ -610,6 +609,21 @@ async fn choose_folder(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, St
     let p = store.open_folder(Path::new(&path)).map_err(|e| format!("This folder cannot be opened: {e}"))?;
     store.set_active(&p.id, None);
     Ok(Some(json!({"project": p.id})))
+}
+
+/// Opens a file with the system's app for its type (`open` on macOS, `xdg-open` on Linux), and
+/// says when the system has none.
+fn open_in_default_app(path: &Path) -> Result<(), String> {
+    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let status = std::process::Command::new(opener)
+        .arg(path)
+        .status()
+        .map_err(|e| format!("could not open {}: {e}", path.display()))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("no app opens {} on this computer: open it in your editor", path.display()))
+    }
 }
 
 /// The MCP server command an agent runs to use Botgma (for the welcome screen): the `botgma`

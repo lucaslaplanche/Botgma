@@ -1,0 +1,4394 @@
+{
+  "children": [
+    {
+      "align": "start",
+      "children": [
+        {
+          "children": [
+            {
+              "id": "n1290",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Empty"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "align": "stretch",
+              "as": "section",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "header",
+                  "children": [
+                    {
+                      "as": "h2",
+                      "color": "$color.fixed-ink",
+                      "id": "n1295",
+                      "maxLines": 1,
+                      "name": "Title",
+                      "text": "Welcome to Botgma",
+                      "textStyle": "Strong",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.fixed-ink",
+                          "icon": "x",
+                          "id": "n1812",
+                          "name": "Icon",
+                          "size": 16,
+                          "strokeWidth": 2
+                        }
+                      ],
+                      "id": "n1296",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Close",
+                      "padding": [
+                        2,
+                        8
+                      ]
+                    }
+                  ],
+                  "fill": "$color.lavender",
+                  "gap": 12,
+                  "id": "n1294",
+                  "layout": "row",
+                  "minH": 40,
+                  "name": "Header",
+                  "padding": [
+                    8,
+                    8,
+                    8,
+                    18
+                  ],
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "as": "ol",
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "$color.fixed-ink",
+                              "font": "JetBrains Mono",
+                              "id": "n1301",
+                              "size": 11,
+                              "text": "1",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "$color.orange",
+                          "h": 22,
+                          "id": "n1300",
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 6,
+                          "stroke": "1 $color.line",
+                          "w": 22
+                        },
+                        {
+                          "align": "start",
+                          "children": [
+                            {
+                              "id": "n1988",
+                              "lineHeight": 1.5,
+                              "name": "Text",
+                              "spans": [
+                                {
+                                  "text": "Open a project folder: an existing project (code, README…) or a new folder. Botgma keeps its mockups, brief and plan in its "
+                                },
+                                {
+                                  "text": "botgma/",
+                                  "weight": 700
+                                },
+                                {
+                                  "text": " folder, next to the code."
+                                }
+                              ],
+                              "textStyle": "Body",
+                              "type": "text",
+                              "w": "fill"
+                            },
+                            {
+                              "id": "n1989",
+                              "name": "Open a folder…",
+                              "note": "Opens the system's folder panel: a project's folder (its maquette goes in botgma/), or a new folder made in the panel.",
+                              "of": "Button",
+                              "props": {
+                                "label": "Open a folder…"
+                              },
+                              "variant": {
+                                "State": "Default",
+                                "Type": "Outline"
+                              }
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "n1302",
+                          "layout": "column",
+                          "name": "Body",
+                          "w": "fill"
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n1299",
+                      "layout": "row",
+                      "name": "Step 1",
+                      "padding": [
+                        14,
+                        18
+                      ],
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "$color.fixed-ink",
+                              "font": "JetBrains Mono",
+                              "id": "n1309",
+                              "size": 11,
+                              "text": "2",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "$color.blue",
+                          "h": 22,
+                          "id": "n1308",
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 6,
+                          "stroke": "1 $color.line",
+                          "w": 22
+                        },
+                        {
+                          "align": "start",
+                          "children": [
+                            {
+                              "id": "n1311",
+                              "lineHeight": 1.5,
+                              "text": "Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:",
+                              "textStyle": "Body",
+                              "w": "fill"
+                            },
+                            {
+                              "children": [
+                                {
+                                  "id": "n1313",
+                                  "text": "claude mcp add botgma -- /Applications/Botgma.app/Contents/MacOS/botgma mcp",
+                                  "textStyle": "Body",
+                                  "w": "fill"
+                                }
+                              ],
+                              "fill": "$color.subtle",
+                              "id": "n1312",
+                              "layout": "row",
+                              "name": "Code",
+                              "padding": [
+                                8,
+                                10
+                              ],
+                              "radius": "$radius.control",
+                              "stroke": "1 $color.line",
+                              "w": "fill"
+                            },
+                            {
+                              "id": "n1314",
+                              "name": "Copy the command",
+                              "of": "Button",
+                              "props": {
+                                "label": "Copy the command"
+                              },
+                              "variant": {
+                                "State": "Default",
+                                "Type": "Outline"
+                              }
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "n1310",
+                          "layout": "column",
+                          "name": "Body",
+                          "w": "fill"
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n1307",
+                      "layout": "row",
+                      "name": "Step 2",
+                      "padding": [
+                        14,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "$color.fixed-ink",
+                              "font": "JetBrains Mono",
+                              "id": "n1317",
+                              "size": 11,
+                              "text": "3",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "$color.pink",
+                          "h": 22,
+                          "id": "n1316",
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 6,
+                          "stroke": "1 $color.line",
+                          "w": 22
+                        },
+                        {
+                          "align": "start",
+                          "children": [
+                            {
+                              "id": "n1319",
+                              "lineHeight": 1.5,
+                              "text": "Ask it: “design a sign-in screen”. It shows up here. In Claude Code, ask it once to “add the Botgma hook”: your code changes then update the mockups too.",
+                              "textStyle": "Body",
+                              "w": "fill"
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "n1318",
+                          "layout": "column",
+                          "name": "Body",
+                          "w": "fill"
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n1315",
+                      "layout": "row",
+                      "name": "Step 3",
+                      "padding": [
+                        14,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    }
+                  ],
+                  "id": "n1298",
+                  "layout": "column",
+                  "name": "Steps",
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n1293",
+              "layout": "column",
+              "name": "Welcome",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "w": 520,
+              "x": "center",
+              "y": "center"
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1289",
+          "name": "Welcome",
+          "note": "First launch: no mockup and no agent yet, so only the logo and the Mockups menu show. Each project is a folder (code and maquette side by side, the maquette in its botgma/ folder).",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n2054",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "type": "image",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "bottom": 12,
+              "id": "n2055",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n2056",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "id": "n1321",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1322",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "id": "n1326",
+              "name": "Mockups dialog",
+              "of": "Mockups dialog",
+              "x": 12,
+              "y": 60
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1320",
+          "name": "Mockups",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n2057",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "type": "image",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "bottom": 12,
+              "id": "n2058",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n2059",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "id": "n1343",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1344",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "id": "n1348",
+              "name": "Mockups dialog",
+              "of": "Mockups dialog",
+              "x": 12,
+              "y": 60
+            },
+            {
+              "fill": "$color.fixed-ink/32",
+              "h": 900,
+              "id": "n2011",
+              "name": "Scrim",
+              "note": "Dims the window behind an open dialog; a click on it cancels the dialog.",
+              "type": "rect",
+              "w": 1440,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "align": "stretch",
+              "as": "section",
+              "children": [
+                {
+                  "as": "h2",
+                  "id": "n1350",
+                  "name": "Title",
+                  "text": "Delete Botgma?",
+                  "textStyle": "Title"
+                },
+                {
+                  "as": "p",
+                  "id": "n1351",
+                  "name": "Text",
+                  "text": "Its botgma/ folder moves to Botgma's trash (~/.botgma/trash); the project's other files stay.",
+                  "textStyle": "Body",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "id": "n1353",
+                      "name": "Cancel",
+                      "of": "Button",
+                      "props": {
+                        "label": "Cancel"
+                      },
+                      "variant": {
+                        "State": "Default",
+                        "Type": "Outline"
+                      }
+                    },
+                    {
+                      "id": "n1354",
+                      "name": "Delete",
+                      "of": "Button",
+                      "props": {
+                        "label": "Delete"
+                      },
+                      "variant": {
+                        "State": "Default",
+                        "Type": "Danger"
+                      }
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n1352",
+                  "justify": "end",
+                  "layout": "row",
+                  "name": "Buttons",
+                  "w": "fill"
+                }
+              ],
+              "fill": "$color.ui",
+              "gap": 12,
+              "id": "n1349",
+              "layout": "column",
+              "name": "Dialog",
+              "note": "Dialogs sit in the middle of the window, over a scrim.",
+              "padding": 16,
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "w": 440,
+              "x": "center",
+              "y": "center"
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1342",
+          "name": "Mockups · delete",
+          "w": 1440.0
+        }
+      ],
+      "gap": 80,
+      "id": "n1288",
+      "layout": "row",
+      "name": "Mockups",
+      "padding": 0,
+      "type": "section",
+      "x": 0.0,
+      "y": 0
+    },
+    {
+      "align": "start",
+      "children": [
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 720,
+              "id": "n1357",
+              "name": "Page",
+              "src": "asset:kwitzy-moodboard.png",
+              "w": 729,
+              "x": "center",
+              "y": 100
+            },
+            {
+              "id": "n1358",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Moodboard"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1359",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1361",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1356",
+          "name": "Moodboard",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 505,
+              "id": "n1363",
+              "name": "Page",
+              "src": "asset:kwitzy-design-system.png",
+              "w": 1300,
+              "x": "center",
+              "y": 197.5
+            },
+            {
+              "id": "n1364",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Design system"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1365",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1367",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1362",
+          "name": "Design system",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 189,
+              "id": "n1369",
+              "name": "Page",
+              "src": "asset:kwitzy-icons.png",
+              "w": 1080,
+              "x": "center",
+              "y": 355.5
+            },
+            {
+              "id": "n1370",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Icons"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1371",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1373",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1368",
+          "name": "Icons",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 700,
+              "id": "n1375",
+              "name": "Page",
+              "src": "asset:kwitzy-components.png",
+              "w": 778,
+              "x": "center",
+              "y": 90
+            },
+            {
+              "id": "n1376",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Components"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1377",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1379",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1380",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Components"
+              },
+              "x": "center"
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1374",
+          "name": "Components",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n1382",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "id": "n1383",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1384",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1386",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1387",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1381",
+          "name": "Screens",
+          "w": 1440.0
+        }
+      ],
+      "gap": 80,
+      "id": "n1355",
+      "layout": "row",
+      "name": "Views",
+      "padding": 0,
+      "type": "section",
+      "x": 0.0,
+      "y": 1060
+    },
+    {
+      "align": "start",
+      "children": [
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n1390",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "id": "n1391",
+              "name": "Pin 1",
+              "of": "Pin",
+              "props": {
+                "n": "1"
+              },
+              "x": 158,
+              "y": 288
+            },
+            {
+              "id": "n1392",
+              "name": "Pin 2",
+              "of": "Pin",
+              "props": {
+                "n": "2"
+              },
+              "x": 318,
+              "y": 508
+            },
+            {
+              "id": "n1393",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1394",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Annotating"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1396",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1397",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "align": "stretch",
+              "as": "aside",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "header",
+                  "children": [
+                    {
+                      "as": "h2",
+                      "color": "$color.fixed-ink",
+                      "id": "n1400",
+                      "maxLines": 1,
+                      "name": "Title",
+                      "text": "Annotations",
+                      "textStyle": "Strong",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.fixed-ink",
+                          "id": "n2027",
+                          "name": "Label",
+                          "text": "Note on the page…",
+                          "textStyle": "Strong",
+                          "type": "text"
+                        }
+                      ],
+                      "id": "n2026",
+                      "layout": "row",
+                      "name": "Note on the page",
+                      "note": "A note on the whole page, without choosing a layer: it has no pin and shows in this list. In annotate mode, ⇧ click notes a spot without a layer.",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "radius": 6,
+                      "stroke": "1.5 $color.fixed-ink",
+                      "type": "frame"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.fixed-ink",
+                          "icon": "x",
+                          "id": "n2064",
+                          "name": "Icon",
+                          "size": 16,
+                          "strokeWidth": 2
+                        }
+                      ],
+                      "id": "n1401",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Close",
+                      "note": "Stops annotating.",
+                      "padding": [
+                        2,
+                        8
+                      ]
+                    }
+                  ],
+                  "fill": "$color.handle",
+                  "gap": 12,
+                  "id": "n1399",
+                  "layout": "row",
+                  "minH": 40,
+                  "name": "Header",
+                  "padding": [
+                    6,
+                    6,
+                    6,
+                    14
+                  ],
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "as": "ul",
+                  "children": [
+                    {
+                      "id": "n1404",
+                      "name": "Note 1",
+                      "of": "Note row",
+                      "props": {
+                        "on": "1 · on Continuer avec Apple",
+                        "text": "Mettre Apple et Google côte à côte ?"
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n1405",
+                      "name": "Note 2",
+                      "of": "Note row",
+                      "props": {
+                        "on": "2 · on Dépenses · vide",
+                        "text": "Raccourcir le texte : une ligne suffit."
+                      },
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n2028",
+                      "name": "Note 3",
+                      "of": "Note row",
+                      "props": {
+                        "on": "3 · Mobile · the whole page",
+                        "text": "Un peu plus d'air entre les sections."
+                      },
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    }
+                  ],
+                  "id": "n1403",
+                  "layout": "column",
+                  "name": "Notes",
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "h": "hug",
+              "id": "n1398",
+              "layout": "column",
+              "name": "Annotations panel",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "w": 320,
+              "x": 1108,
+              "y": 64
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1389",
+          "name": "Annotate",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n1407",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "id": "n1408",
+              "name": "Pin 1",
+              "of": "Pin",
+              "props": {
+                "n": "1"
+              },
+              "x": 158,
+              "y": 288
+            },
+            {
+              "id": "n1409",
+              "name": "Pin 2",
+              "of": "Pin",
+              "props": {
+                "n": "2"
+              },
+              "x": 318,
+              "y": 508
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "color": "$color.fixed-ink",
+                      "font": "JetBrains Mono",
+                      "id": "n1412",
+                      "size": 11,
+                      "text": "Continuer avec Apple",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "$color.handle",
+                  "id": "n1411",
+                  "layout": "row",
+                  "name": "Tag",
+                  "padding": [
+                    1,
+                    6
+                  ],
+                  "radius": 4,
+                  "stroke": "1.5 $color.fixed-ink",
+                  "x": -2,
+                  "y": -24
+                }
+              ],
+              "clip": false,
+              "h": 60,
+              "id": "n1410",
+              "name": "Hover",
+              "stroke": "1.5 dashed $color.fixed-ink",
+              "w": 140,
+              "x": 56,
+              "y": 250
+            },
+            {
+              "id": "n1413",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1414",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Annotating"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1416",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1417",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "fill": "$color.fixed-ink/32",
+              "h": 900,
+              "id": "n2012",
+              "name": "Scrim",
+              "note": "Dims the window behind an open dialog; a click on it closes the note only while it is empty (its text would be lost).",
+              "type": "rect",
+              "w": 1440,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "align": "stretch",
+              "as": "section",
+              "children": [
+                {
+                  "as": "h2",
+                  "id": "n1419",
+                  "name": "Title",
+                  "text": "Annotation",
+                  "textStyle": "Title"
+                },
+                {
+                  "align": "start",
+                  "as": "input",
+                  "children": [
+                    {
+                      "color": "$color.muted",
+                      "id": "n1421",
+                      "name": "Value",
+                      "text": "What should the agent change here?",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    }
+                  ],
+                  "fill": "$color.ui",
+                  "h": 72,
+                  "id": "n1420",
+                  "layout": "row",
+                  "name": "Input",
+                  "padding": [
+                    9,
+                    11
+                  ],
+                  "radius": "$radius.control",
+                  "stroke": [
+                    "1 $color.line",
+                    "2 $color.focus outside"
+                  ],
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "id": "n1423",
+                      "name": "Cancel",
+                      "of": "Button",
+                      "props": {
+                        "label": "Cancel"
+                      },
+                      "variant": {
+                        "State": "Default",
+                        "Type": "Outline"
+                      }
+                    },
+                    {
+                      "id": "n1424",
+                      "name": "Add",
+                      "note": "Adds the note (⌘↩ on macOS, Ctrl+↩ on Linux and Windows: the label follows the system).",
+                      "of": "Button",
+                      "props": {
+                        "label": "Add",
+                        "shortcut": "⌘↩",
+                        "showShortcut": true
+                      },
+                      "variant": {
+                        "State": "Default",
+                        "Type": "Primary"
+                      }
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n1422",
+                  "justify": "end",
+                  "layout": "row",
+                  "name": "Buttons",
+                  "w": "fill"
+                }
+              ],
+              "fill": "$color.ui",
+              "gap": 12,
+              "id": "n1418",
+              "layout": "column",
+              "name": "Dialog",
+              "note": "Dialogs sit in the middle of the window, over a scrim.",
+              "padding": 16,
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "w": 440,
+              "x": "center",
+              "y": "center"
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1406",
+          "name": "Annotate · new note",
+          "w": 1440.0
+        }
+      ],
+      "gap": 80,
+      "id": "n1388",
+      "layout": "row",
+      "name": "Annotate",
+      "padding": 0,
+      "type": "section",
+      "x": 0.0,
+      "y": 2120
+    },
+    {
+      "align": "start",
+      "children": [
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n2060",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "type": "image",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "bottom": 12,
+              "id": "n2061",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n2062",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "id": "n1427",
+              "name": "Top bar",
+              "of": "Top bar",
+              "overrides": {
+                "Icons": false
+              },
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1428",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "fill": "$color.handle",
+              "h": 12,
+              "id": "n1432",
+              "name": "Update dot",
+              "stroke": "1.5 $color.fixed-ink",
+              "type": "ellipse",
+              "w": 12,
+              "x": 46,
+              "y": 7
+            },
+            {
+              "align": "stretch",
+              "as": "ul",
+              "children": [
+                {
+                  "id": "n1434",
+                  "name": "Install Botgma 0.5.0 and restart",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Install Botgma 0.5.0 and restart"
+                  },
+                  "variant": {
+                    "Kind": "Update"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1435",
+                  "name": "Compact buttons",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Compact buttons"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Unchecked"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1436",
+                  "name": "Thin borders",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Thin borders"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Checked"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1437",
+                  "name": "Hide the buttons",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Hide the buttons"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Unchecked"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n2019",
+                  "name": "Views in the bar",
+                  "note": "Each view can be hidden to unclutter the bar (kept on this Mac); the view shown stays in the bar, and one view at least stays.",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Views in the bar"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Title"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n2021",
+                  "name": "Moodboard",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Moodboard"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Checked"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n2022",
+                  "name": "Design system",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Design system"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Checked"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n2023",
+                  "name": "Icons",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Icons"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Unchecked"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n2024",
+                  "name": "Components",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Components"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Checked"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n2025",
+                  "name": "Screens",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Screens"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Checked"
+                  },
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n1433",
+              "layout": "column",
+              "name": "Menu",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "w": 280,
+              "x": 12,
+              "y": 56
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1426",
+          "name": "Settings",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n1439",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "color": "$color.handle",
+                      "font": "JetBrains Mono",
+                      "id": "n1442",
+                      "size": 11,
+                      "text": "Dépenses 390×844",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "$color.fixed-ink",
+                  "id": "n1441",
+                  "layout": "row",
+                  "name": "Tag",
+                  "padding": [
+                    1,
+                    6
+                  ],
+                  "radius": 4,
+                  "x": -2,
+                  "y": -24
+                },
+                {
+                  "fill": "$color.white",
+                  "h": 8,
+                  "id": "n1443",
+                  "name": "Handle",
+                  "stroke": "1.5 $color.fixed-ink",
+                  "w": 8,
+                  "x": -5,
+                  "y": -5
+                },
+                {
+                  "fill": "$color.white",
+                  "h": 8,
+                  "id": "n1444",
+                  "name": "Handle",
+                  "stroke": "1.5 $color.fixed-ink",
+                  "w": 8,
+                  "x": 186,
+                  "y": -5
+                },
+                {
+                  "fill": "$color.white",
+                  "h": 8,
+                  "id": "n1445",
+                  "name": "Handle",
+                  "stroke": "1.5 $color.fixed-ink",
+                  "w": 8,
+                  "x": -5,
+                  "y": 407
+                },
+                {
+                  "fill": "$color.white",
+                  "h": 8,
+                  "id": "n1446",
+                  "name": "Handle",
+                  "stroke": "1.5 $color.fixed-ink",
+                  "w": 8,
+                  "x": 186,
+                  "y": 407
+                }
+              ],
+              "clip": false,
+              "h": 410,
+              "id": "n1440",
+              "name": "Selection",
+              "stroke": "1 $color.fixed-ink",
+              "w": 189,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "id": "n1447",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1448",
+              "name": "Actions",
+              "of": "Actions bar",
+              "overrides": {
+                "Copy": {
+                  "variant": {
+                    "State": "Default"
+                  }
+                },
+                "Export": {
+                  "variant": {
+                    "State": "Open"
+                  }
+                }
+              },
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1450",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1451",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "align": "stretch",
+              "as": "ul",
+              "children": [
+                {
+                  "id": "n1453",
+                  "name": "Selection",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Selection"
+                  },
+                  "variant": {
+                    "Kind": "Title"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1454",
+                  "name": "PNG",
+                  "of": "Menu item",
+                  "props": {
+                    "hint": "image",
+                    "label": "PNG"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Item"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1455",
+                  "name": "PDF",
+                  "of": "Menu item",
+                  "props": {
+                    "hint": "document",
+                    "label": "PDF"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Item"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1456",
+                  "name": "SVG",
+                  "of": "Menu item",
+                  "props": {
+                    "hint": "vector",
+                    "label": "SVG"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Item"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1457",
+                  "name": "Variables",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Variables"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Title"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1458",
+                  "name": "Variables JSON",
+                  "of": "Menu item",
+                  "props": {
+                    "hint": "W3C",
+                    "label": "Variables JSON"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Item"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1459",
+                  "name": "Tailwind v4",
+                  "of": "Menu item",
+                  "props": {
+                    "hint": "theme.css",
+                    "label": "Tailwind v4"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Item"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1460",
+                  "name": "Tailwind v3",
+                  "of": "Menu item",
+                  "props": {
+                    "hint": "config.js",
+                    "label": "Tailwind v3"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Item"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1461",
+                  "name": "CSS variables",
+                  "of": "Menu item",
+                  "props": {
+                    "hint": "tokens.css",
+                    "label": "CSS variables"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Item"
+                  },
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n1452",
+              "layout": "column",
+              "name": "Menu",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "w": 240,
+              "x": 1188,
+              "y": 56
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1438",
+          "name": "Export",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n1463",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "id": "n1464",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1465",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1466",
+              "name": "Activity",
+              "note": "Opens the agent activity: what agents changed, with a shortcut to each change.",
+              "of": "Activity",
+              "props": {
+                "text": "Claude Code is working"
+              },
+              "variant": {
+                "State": "Working"
+              },
+              "x": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1467",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1468",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "align": "stretch",
+              "as": "section",
+              "bottom": 58,
+              "children": [
+                {
+                  "id": "n1470",
+                  "name": "Entry",
+                  "of": "Log row",
+                  "props": {
+                    "text": "Claude Code edited Kwitzy / Mobile · just now"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1471",
+                  "name": "Entry",
+                  "of": "Log row",
+                  "props": {
+                    "text": "Claude Code suggests Kwitzy / Mobile · 2 min ago"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1472",
+                  "name": "Entry",
+                  "of": "Log row",
+                  "props": {
+                    "text": "Claude Code edited Kwitzy / Components · 6 min ago"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n1469",
+              "layout": "column",
+              "name": "Activity panel",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "w": 440,
+              "x": 12
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1462",
+          "name": "Agent activity",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n1474",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "id": "n1475",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1476",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1478",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1479",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "fill": "$color.fixed-ink/32",
+              "h": 900,
+              "id": "n2013",
+              "name": "Scrim",
+              "note": "Dims the window behind search; a click on it closes search.",
+              "type": "rect",
+              "w": 1440,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "align": "stretch",
+              "as": "section",
+              "children": [
+                {
+                  "as": "input",
+                  "children": [
+                    {
+                      "id": "n1482",
+                      "name": "Value",
+                      "text": "dépenses",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    }
+                  ],
+                  "fill": "$color.ui",
+                  "id": "n1481",
+                  "layout": "row",
+                  "name": "Input",
+                  "padding": [
+                    9,
+                    11
+                  ],
+                  "radius": "$radius.control",
+                  "stroke": [
+                    "1 $color.line",
+                    "2 $color.focus outside"
+                  ],
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "as": "ul",
+                  "children": [
+                    {
+                      "id": "n1484",
+                      "name": "Result",
+                      "of": "Search row",
+                      "props": {
+                        "label": "Dépenses",
+                        "where": "Mobile"
+                      },
+                      "variant": {
+                        "State": "Selected"
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n1485",
+                      "name": "Result",
+                      "of": "Search row",
+                      "props": {
+                        "label": "Dépenses · vide",
+                        "where": "Mobile"
+                      },
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "variant": {
+                        "State": "Default"
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n1486",
+                      "name": "Result",
+                      "of": "Search row",
+                      "props": {
+                        "label": "Dépenses · vide · sans ami",
+                        "where": "Mobile"
+                      },
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "variant": {
+                        "State": "Default"
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n1487",
+                      "name": "Result",
+                      "of": "Search row",
+                      "props": {
+                        "label": "Dépenses",
+                        "where": "Desktop"
+                      },
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "variant": {
+                        "State": "Default"
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n1488",
+                      "name": "Result",
+                      "of": "Search row",
+                      "props": {
+                        "label": "Dépenses",
+                        "where": "Tablet"
+                      },
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "variant": {
+                        "State": "Default"
+                      },
+                      "w": "fill"
+                    }
+                  ],
+                  "clip": true,
+                  "id": "n1483",
+                  "layout": "column",
+                  "name": "Results",
+                  "radius": "$radius.control",
+                  "stroke": "1 $color.line",
+                  "w": "fill"
+                }
+              ],
+              "fill": "$color.ui",
+              "gap": 12,
+              "id": "n1480",
+              "layout": "column",
+              "name": "Search",
+              "note": "Search stays near the top (18% of the window): its results grow downwards. A scrim dims the rest.",
+              "padding": 16,
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "w": 440,
+              "x": "center",
+              "y": 162
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1473",
+          "name": "Search",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n1936",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "bottom": 12,
+              "children": [
+                {
+                  "id": "n1938",
+                  "name": "Activity · Claude",
+                  "of": "Activity",
+                  "overrides": {
+                    "Info/Logo": {
+                      "variant": {
+                        "Agent": "Claude"
+                      }
+                    }
+                  },
+                  "props": {
+                    "text": "Claude Code is working"
+                  },
+                  "variant": {
+                    "State": "Working"
+                  }
+                },
+                {
+                  "id": "n1939",
+                  "name": "Activity · Codex",
+                  "of": "Activity",
+                  "overrides": {
+                    "Info/Logo": {
+                      "variant": {
+                        "Agent": "Codex"
+                      }
+                    }
+                  },
+                  "props": {
+                    "text": "Codex is working"
+                  },
+                  "variant": {
+                    "State": "Working"
+                  }
+                },
+                {
+                  "id": "n1940",
+                  "name": "Activity · Cursor",
+                  "of": "Activity",
+                  "overrides": {
+                    "Info/Logo": {
+                      "variant": {
+                        "Agent": "Cursor"
+                      }
+                    }
+                  },
+                  "props": {
+                    "text": "Cursor is working"
+                  },
+                  "variant": {
+                    "State": "Working"
+                  }
+                },
+                {
+                  "id": "n2041",
+                  "name": "Activity · Gemini",
+                  "of": "Activity",
+                  "overrides": {
+                    "Info/Logo": {
+                      "variant": {
+                        "Agent": "Gemini"
+                      }
+                    }
+                  },
+                  "props": {
+                    "text": "Gemini is working"
+                  },
+                  "variant": {
+                    "State": "Working"
+                  }
+                },
+                {
+                  "id": "n2042",
+                  "name": "Activity · GitHub Copilot",
+                  "of": "Activity",
+                  "overrides": {
+                    "Info/Logo": {
+                      "variant": {
+                        "Agent": "GitHub Copilot"
+                      }
+                    }
+                  },
+                  "props": {
+                    "text": "GitHub Copilot is working"
+                  },
+                  "variant": {
+                    "State": "Working"
+                  }
+                },
+                {
+                  "id": "n2043",
+                  "name": "Activity · Windsurf",
+                  "of": "Activity",
+                  "overrides": {
+                    "Info/Logo": {
+                      "variant": {
+                        "Agent": "Windsurf"
+                      }
+                    }
+                  },
+                  "props": {
+                    "text": "Windsurf is working"
+                  },
+                  "variant": {
+                    "State": "Working"
+                  }
+                },
+                {
+                  "id": "n2044",
+                  "name": "Activity · Zed",
+                  "of": "Activity",
+                  "overrides": {
+                    "Info/Logo": {
+                      "variant": {
+                        "Agent": "Zed"
+                      }
+                    }
+                  },
+                  "props": {
+                    "text": "Zed is working"
+                  },
+                  "variant": {
+                    "State": "Working"
+                  }
+                },
+                {
+                  "id": "n1941",
+                  "name": "Activity · Other",
+                  "of": "Activity",
+                  "overrides": {
+                    "Info/Logo": {
+                      "variant": {
+                        "Agent": "Other"
+                      }
+                    }
+                  },
+                  "props": {
+                    "text": "Opencode is working"
+                  },
+                  "variant": {
+                    "State": "Working"
+                  }
+                }
+              ],
+              "gap": 10,
+              "id": "n1937",
+              "layout": "column",
+              "name": "Agents",
+              "note": "One button at a time: the agent working now. Its logo comes from its MCP client name (Claude Code, Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed); any other agent gets the generic bot and its own name.",
+              "x": 12
+            },
+            {
+              "id": "n1942",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1943",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1944",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1945",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1935",
+          "name": "Agent activity · agents",
+          "w": 1440.0
+        }
+      ],
+      "gap": 80,
+      "id": "n1425",
+      "layout": "row",
+      "name": "Menus",
+      "padding": 0,
+      "type": "section",
+      "x": 0.0,
+      "y": 3180
+    },
+    {
+      "align": "start",
+      "children": [
+        {
+          "children": [
+            {
+              "align": "start",
+              "children": [
+                {
+                  "id": "n1958",
+                  "name": "Direction A",
+                  "of": "Direction card",
+                  "overrides": {
+                    "Sample": {
+                      "variant": {
+                        "Direction": "A"
+                      }
+                    }
+                  },
+                  "props": {
+                    "name": "A · Néo-brutal"
+                  },
+                  "variant": {
+                    "State": "Default"
+                  }
+                },
+                {
+                  "id": "n1959",
+                  "name": "Direction B",
+                  "of": "Direction card",
+                  "overrides": {
+                    "Sample": {
+                      "variant": {
+                        "Direction": "B"
+                      }
+                    }
+                  },
+                  "props": {
+                    "name": "B · Fintech douce"
+                  },
+                  "variant": {
+                    "State": "Default"
+                  }
+                },
+                {
+                  "id": "n1960",
+                  "name": "Direction C",
+                  "of": "Direction card",
+                  "overrides": {
+                    "Sample": {
+                      "variant": {
+                        "Direction": "C"
+                      }
+                    }
+                  },
+                  "props": {
+                    "name": "C · Pastel joyeux"
+                  },
+                  "variant": {
+                    "State": "Default"
+                  }
+                },
+                {
+                  "id": "n1665",
+                  "name": "Another direction",
+                  "of": "Direction request"
+                }
+              ],
+              "gap": 40,
+              "id": "n1623",
+              "layout": "row",
+              "name": "Directions",
+              "x": "center",
+              "y": 72
+            },
+            {
+              "id": "n1627",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Moodboard"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1628",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1630",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1619",
+          "name": "Moodboard · directions",
+          "note": "Start of a project: the agent proposes directions from the brief (palette, fonts, keywords, an example screen); the user chooses one in the app.",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "align": "start",
+              "children": [
+                {
+                  "id": "n1961",
+                  "name": "Direction A",
+                  "of": "Direction card",
+                  "overrides": {
+                    "Sample": {
+                      "variant": {
+                        "Direction": "A"
+                      }
+                    }
+                  },
+                  "props": {
+                    "name": "A · Néo-brutal"
+                  },
+                  "variant": {
+                    "State": "Chosen"
+                  }
+                },
+                {
+                  "id": "n1962",
+                  "name": "Direction B",
+                  "of": "Direction card",
+                  "overrides": {
+                    "Sample": {
+                      "variant": {
+                        "Direction": "B"
+                      }
+                    }
+                  },
+                  "props": {
+                    "name": "B · Fintech douce"
+                  },
+                  "variant": {
+                    "State": "Default"
+                  }
+                },
+                {
+                  "id": "n1963",
+                  "name": "Direction C",
+                  "of": "Direction card",
+                  "overrides": {
+                    "Sample": {
+                      "variant": {
+                        "Direction": "C"
+                      }
+                    }
+                  },
+                  "props": {
+                    "name": "C · Pastel joyeux"
+                  },
+                  "variant": {
+                    "State": "Default"
+                  }
+                },
+                {
+                  "id": "n1666",
+                  "name": "Another direction",
+                  "of": "Direction request"
+                }
+              ],
+              "gap": 40,
+              "id": "n1635",
+              "layout": "row",
+              "name": "Directions",
+              "x": "center",
+              "y": 72
+            },
+            {
+              "id": "n1639",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Moodboard"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n1640",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1641",
+              "name": "Activity",
+              "note": "Opens the agent activity: what agents changed, with a shortcut to each change.",
+              "of": "Activity",
+              "props": {
+                "text": "Claude Code is working"
+              },
+              "variant": {
+                "State": "Working"
+              },
+              "x": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n1642",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n1631",
+          "name": "Moodboard · direction chosen",
+          "w": 1440.0
+        }
+      ],
+      "gap": 80,
+      "id": "n1618",
+      "layout": "row",
+      "name": "Directions",
+      "padding": 0,
+      "type": "section",
+      "x": 0.0,
+      "y": 4240
+    },
+    {
+      "align": "start",
+      "children": [
+        {
+          "children": [
+            {
+              "id": "n2128",
+              "of": "Top bar",
+              "variant": {
+                "View": "Moodboard"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n2129",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "align": "stretch",
+              "as": "section",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "header",
+                  "children": [
+                    {
+                      "as": "h2",
+                      "color": "$color.fixed-ink",
+                      "id": "n2132",
+                      "name": "Title",
+                      "text": "Start with the brief",
+                      "textStyle": "Strong",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.fixed-ink",
+                          "icon": "x",
+                          "id": "n2134",
+                          "name": "Icon",
+                          "size": 16,
+                          "strokeWidth": 2
+                        }
+                      ],
+                      "id": "n2133",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Close",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "type": "frame"
+                    }
+                  ],
+                  "fill": "$color.orange",
+                  "gap": 12,
+                  "id": "n2131",
+                  "layout": "row",
+                  "minH": 40,
+                  "name": "Header",
+                  "padding": [
+                    8,
+                    8,
+                    8,
+                    18
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "children": [
+                    {
+                      "id": "n2136",
+                      "lineHeight": 1.5,
+                      "name": "Text",
+                      "spans": [
+                        {
+                          "text": "Tell your agent what this app is for. It writes the brief and its plan in "
+                        },
+                        {
+                          "text": "botgma/brief/",
+                          "weight": 700
+                        },
+                        {
+                          "text": ", then proposes three graphic directions here, on the Moodboard."
+                        }
+                      ],
+                      "textStyle": "Body",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "id": "n2138",
+                          "lineHeight": 1.5,
+                          "name": "Text",
+                          "text": "Ask me what this app is for, then write botgma/brief/brief.md and plan.md, and propose three graphic directions.",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        }
+                      ],
+                      "fill": "$color.subtle",
+                      "id": "n2137",
+                      "layout": "row",
+                      "name": "Prompt",
+                      "padding": [
+                        8,
+                        10
+                      ],
+                      "radius": "$radius.control",
+                      "stroke": "1 $color.line",
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "id": "n2140",
+                          "name": "Copy the prompt",
+                          "of": "Button",
+                          "props": {
+                            "icon": "copy",
+                            "label": "Copy the prompt",
+                            "showIcon": true
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Primary"
+                          }
+                        },
+                        {
+                          "id": "n2141",
+                          "name": "Open brief.md",
+                          "note": "For a user who prefers to write it: opens the template in their editor.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "external-link",
+                            "label": "Open brief.md",
+                            "showIcon": true
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2139",
+                      "layout": "row",
+                      "name": "Buttons",
+                      "type": "frame",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 10,
+                  "id": "n2135",
+                  "layout": "column",
+                  "name": "Body",
+                  "padding": [
+                    14,
+                    18
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n2130",
+              "layout": "column",
+              "name": "Start",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "type": "frame",
+              "w": 520,
+              "x": "center",
+              "y": "center"
+            },
+            {
+              "bottom": 12,
+              "id": "n2142",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n2127",
+          "name": "Moodboard · new project",
+          "note": "A project folder just opened, nothing designed yet: it opens on the Moodboard with the first step, what to tell the agent. The card shows while brief.md is still the template; × hides it for this project.",
+          "source": "crates/botgma-core/src/viewer.html",
+          "type": "frame",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 720,
+              "id": "n2067",
+              "name": "Page",
+              "src": "asset:kwitzy-moodboard.png",
+              "type": "image",
+              "w": 729,
+              "x": "center",
+              "y": 100
+            },
+            {
+              "id": "n2068",
+              "of": "Top bar",
+              "variant": {
+                "View": "Moodboard"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "align": "stretch",
+              "children": [
+                {
+                  "fill": "$color.orange",
+                  "id": "n2070",
+                  "name": "Plan",
+                  "note": "Opens the Brief and plan panel (P). Its color is the Moodboard's, where the brief shows.",
+                  "of": "Segment",
+                  "props": {
+                    "label": "Plan"
+                  },
+                  "variant": {
+                    "State": "Active"
+                  }
+                },
+                {
+                  "id": "n2071",
+                  "name": "Annotate",
+                  "of": "Segment",
+                  "props": {
+                    "label": "Annotate"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "left"
+                    ],
+                    "width": 1
+                  }
+                },
+                {
+                  "id": "n2072",
+                  "name": "Copy",
+                  "of": "Dropdown",
+                  "props": {
+                    "label": "Copy"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "left"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "State": "Disabled"
+                  }
+                },
+                {
+                  "id": "n2073",
+                  "name": "Export",
+                  "of": "Dropdown",
+                  "props": {
+                    "label": "Export"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "left"
+                    ],
+                    "width": 1
+                  }
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "h": 40,
+              "id": "n2069",
+              "layout": "row",
+              "name": "Actions",
+              "radius": "$radius.block",
+              "right": 12,
+              "stroke": "1 $color.line",
+              "type": "frame",
+              "y": 12
+            },
+            {
+              "align": "stretch",
+              "as": "aside",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "header",
+                  "children": [
+                    {
+                      "as": "h2",
+                      "color": "$color.fixed-ink",
+                      "id": "n2076",
+                      "name": "Title",
+                      "text": "Brief and plan",
+                      "textStyle": "Strong",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.fixed-ink",
+                          "icon": "x",
+                          "id": "n2078",
+                          "name": "Icon",
+                          "size": 16,
+                          "strokeWidth": 2
+                        }
+                      ],
+                      "id": "n2077",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Close",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "type": "frame"
+                    }
+                  ],
+                  "fill": "$color.orange",
+                  "gap": 12,
+                  "id": "n2075",
+                  "layout": "row",
+                  "minH": 40,
+                  "name": "Header",
+                  "padding": [
+                    6,
+                    6,
+                    6,
+                    14
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "children": [
+                    {
+                      "align": "stretch",
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "id": "n2082",
+                              "name": "Name",
+                              "text": "Design",
+                              "textStyle": "Strong"
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2083",
+                              "name": "Count",
+                              "text": "18 of 24 done · 4 to review",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "id": "n2081",
+                          "justify": "space-between",
+                          "layout": "row",
+                          "name": "Label",
+                          "type": "frame",
+                          "w": "fill"
+                        },
+                        {
+                          "children": [
+                            {
+                              "fill": "$color.lime",
+                              "h": "fill",
+                              "id": "n2085",
+                              "name": "Done",
+                              "type": "rect",
+                              "w": 234
+                            },
+                            {
+                              "fill": "$color.handle",
+                              "h": "fill",
+                              "id": "n2086",
+                              "name": "Review",
+                              "type": "rect",
+                              "w": 52
+                            },
+                            {
+                              "fill": "$color.blue",
+                              "h": "fill",
+                              "id": "n2087",
+                              "name": "Doing",
+                              "type": "rect",
+                              "w": 13
+                            }
+                          ],
+                          "clip": true,
+                          "fill": "$color.subtle",
+                          "h": 10,
+                          "id": "n2084",
+                          "layout": "row",
+                          "name": "Bar",
+                          "radius": 4,
+                          "stroke": "1 $color.line",
+                          "type": "frame",
+                          "w": "fill"
+                        }
+                      ],
+                      "gap": 6,
+                      "id": "n2080",
+                      "layout": "column",
+                      "name": "Design",
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "stretch",
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "id": "n2090",
+                              "name": "Name",
+                              "text": "Build",
+                              "textStyle": "Strong"
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2091",
+                              "name": "Count",
+                              "text": "10 of 24 done · 2 in progress",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "id": "n2089",
+                          "justify": "space-between",
+                          "layout": "row",
+                          "name": "Label",
+                          "type": "frame",
+                          "w": "fill"
+                        },
+                        {
+                          "children": [
+                            {
+                              "fill": "$color.lime",
+                              "h": "fill",
+                              "id": "n2093",
+                              "name": "Done",
+                              "type": "rect",
+                              "w": 130
+                            },
+                            {
+                              "fill": "$color.blue",
+                              "h": "fill",
+                              "id": "n2094",
+                              "name": "Doing",
+                              "type": "rect",
+                              "w": 26
+                            }
+                          ],
+                          "clip": true,
+                          "fill": "$color.subtle",
+                          "h": 10,
+                          "id": "n2092",
+                          "layout": "row",
+                          "name": "Bar",
+                          "radius": 4,
+                          "stroke": "1 $color.line",
+                          "type": "frame",
+                          "w": "fill"
+                        }
+                      ],
+                      "gap": 6,
+                      "id": "n2088",
+                      "layout": "column",
+                      "name": "Build",
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "fill": "$color.lime",
+                              "h": 10,
+                              "id": "n2097",
+                              "name": "Swatch",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2098",
+                              "name": "Label",
+                              "text": "done",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 4,
+                          "id": "n2096",
+                          "layout": "row",
+                          "name": "Done",
+                          "type": "frame"
+                        },
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "fill": "$color.handle",
+                              "h": 10,
+                              "id": "n2100",
+                              "name": "Swatch",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2101",
+                              "name": "Label",
+                              "text": "review",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 4,
+                          "id": "n2099",
+                          "layout": "row",
+                          "name": "Review",
+                          "type": "frame"
+                        },
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "fill": "$color.blue",
+                              "h": 10,
+                              "id": "n2103",
+                              "name": "Swatch",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2104",
+                              "name": "Label",
+                              "text": "doing",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 4,
+                          "id": "n2102",
+                          "layout": "row",
+                          "name": "Doing",
+                          "type": "frame"
+                        },
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "fill": "$color.subtle",
+                              "h": 10,
+                              "id": "n2106",
+                              "name": "Swatch",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2107",
+                              "name": "Label",
+                              "text": "todo",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 4,
+                          "id": "n2105",
+                          "layout": "row",
+                          "name": "Todo",
+                          "type": "frame"
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2095",
+                      "layout": "row",
+                      "name": "Legend",
+                      "type": "frame",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 10,
+                  "id": "n2079",
+                  "layout": "column",
+                  "name": "Progress",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "children": [
+                    {
+                      "id": "n2109",
+                      "name": "Title",
+                      "text": "2 questions for you",
+                      "textStyle": "Strong"
+                    },
+                    {
+                      "id": "n2110",
+                      "name": "Question 1",
+                      "text": "Apple and Google side by side on the sign-in screen?",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n2111",
+                      "name": "Question 2",
+                      "text": "Dark mode in the first version?",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n2112",
+                      "name": "Hint",
+                      "text": "Answer in the chat or in plan.md, under Questions.",
+                      "textStyle": "Small",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n2108",
+                  "layout": "column",
+                  "name": "Questions",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "as": "ul",
+                  "children": [
+                    {
+                      "align": "center",
+                      "as": "li",
+                      "children": [
+                        {
+                          "color": "$color.muted",
+                          "icon": "file-text",
+                          "id": "n2115",
+                          "name": "Icon",
+                          "size": 14
+                        },
+                        {
+                          "children": [
+                            {
+                              "id": "n2117",
+                              "name": "Name",
+                              "text": "brief.md",
+                              "textStyle": "Strong"
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2118",
+                              "maxLines": 1,
+                              "name": "When",
+                              "text": "what to build · 2 h ago",
+                              "textStyle": "Small",
+                              "w": "fill"
+                            }
+                          ],
+                          "id": "n2116",
+                          "layout": "column",
+                          "name": "Text",
+                          "type": "frame",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2119",
+                          "name": "Open",
+                          "note": "Opens the file in the user's editor (the system's default app for .md).",
+                          "of": "Button",
+                          "props": {
+                            "icon": "external-link",
+                            "label": "Open",
+                            "showIcon": true
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2114",
+                      "layout": "row",
+                      "name": "brief.md",
+                      "padding": [
+                        8,
+                        8,
+                        8,
+                        14
+                      ],
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "li",
+                      "children": [
+                        {
+                          "color": "$color.muted",
+                          "icon": "file-text",
+                          "id": "n2121",
+                          "name": "Icon",
+                          "size": 14
+                        },
+                        {
+                          "children": [
+                            {
+                              "id": "n2123",
+                              "name": "Name",
+                              "text": "plan.md",
+                              "textStyle": "Strong"
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2124",
+                              "maxLines": 1,
+                              "name": "When",
+                              "text": "the agent's plan · 5 min ago",
+                              "textStyle": "Small",
+                              "w": "fill"
+                            }
+                          ],
+                          "id": "n2122",
+                          "layout": "column",
+                          "name": "Text",
+                          "type": "frame",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2125",
+                          "name": "Open",
+                          "of": "Button",
+                          "props": {
+                            "icon": "external-link",
+                            "label": "Open",
+                            "showIcon": true
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2120",
+                      "layout": "row",
+                      "name": "plan.md",
+                      "padding": [
+                        8,
+                        8,
+                        8,
+                        14
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    }
+                  ],
+                  "id": "n2113",
+                  "layout": "column",
+                  "name": "Files",
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n2074",
+              "layout": "column",
+              "name": "Plan panel",
+              "radius": "$radius.block",
+              "right": 12,
+              "stroke": "1 $color.line",
+              "type": "frame",
+              "w": 340,
+              "y": 64
+            },
+            {
+              "bottom": 12,
+              "id": "n2126",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n2066",
+          "name": "Moodboard · plan",
+          "note": "Plan (P) opens this panel: how far the design and the build are (statuses of plan.md), the agent's open questions (the items under ## Questions), and the two files, opened in the user's editor.",
+          "source": "crates/botgma-core/src/viewer.html",
+          "type": "frame",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n2144",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "type": "image",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "id": "n2146",
+                  "name": "Pin 1",
+                  "of": "Pin",
+                  "props": {
+                    "n": "1"
+                  }
+                }
+              ],
+              "h": 32,
+              "id": "n2145",
+              "justify": "center",
+              "layout": "row",
+              "name": "Pin 1 · in progress",
+              "note": "The ring pulses while the agent works on this note (still with prefers-reduced-motion: no pulse).",
+              "radius": 16,
+              "stroke": "2 $color.lavender",
+              "type": "frame",
+              "w": 32,
+              "x": 154,
+              "y": 284
+            },
+            {
+              "id": "n2147",
+              "name": "Pin 2",
+              "of": "Pin",
+              "props": {
+                "n": "2"
+              },
+              "x": 318,
+              "y": 508
+            },
+            {
+              "id": "n2148",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n2149",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Annotating"
+              },
+              "y": 12
+            },
+            {
+              "align": "stretch",
+              "as": "aside",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "header",
+                  "children": [
+                    {
+                      "as": "h2",
+                      "color": "$color.fixed-ink",
+                      "id": "n2152",
+                      "name": "Title",
+                      "text": "Annotations",
+                      "textStyle": "Strong",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.fixed-ink",
+                          "icon": "x",
+                          "id": "n2154",
+                          "name": "Icon",
+                          "size": 16,
+                          "strokeWidth": 2
+                        }
+                      ],
+                      "id": "n2153",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Close",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "type": "frame"
+                    }
+                  ],
+                  "fill": "$color.handle",
+                  "gap": 12,
+                  "id": "n2151",
+                  "layout": "row",
+                  "minH": 40,
+                  "name": "Header",
+                  "padding": [
+                    6,
+                    6,
+                    6,
+                    14
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "as": "ul",
+                  "children": [
+                    {
+                      "align": "stretch",
+                      "as": "li",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "id": "n2159",
+                              "name": "Logo",
+                              "of": "Agent logo",
+                              "variant": {
+                                "Agent": "Gemini"
+                              }
+                            },
+                            {
+                              "color": "$color.ink",
+                              "id": "n2160",
+                              "name": "Text",
+                              "text": "Gemini is on it",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "n2158",
+                          "layout": "row",
+                          "name": "Status",
+                          "padding": [
+                            10,
+                            14,
+                            0,
+                            14
+                          ],
+                          "type": "frame",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2157",
+                          "name": "Row",
+                          "of": "Note row",
+                          "props": {
+                            "on": "1 · on Continuer avec Apple",
+                            "text": "Mettre Apple et Google côte à côte ?"
+                          },
+                          "w": "fill"
+                        }
+                      ],
+                      "id": "n2156",
+                      "layout": "column",
+                      "name": "Note 1",
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n2161",
+                      "name": "Note 2",
+                      "of": "Note row",
+                      "props": {
+                        "on": "2 · on Dépenses · vide",
+                        "text": "Raccourcir le texte : une ligne suffit."
+                      },
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    }
+                  ],
+                  "id": "n2155",
+                  "layout": "column",
+                  "name": "Notes",
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n2150",
+              "layout": "column",
+              "name": "Annotations panel",
+              "radius": "$radius.block",
+              "right": 12,
+              "stroke": "1 $color.line",
+              "type": "frame",
+              "w": 320,
+              "y": 64
+            },
+            {
+              "bottom": 12,
+              "id": "n2162",
+              "name": "Activity",
+              "note": "The action and its target come from the agent's last tool call (update, add, render… on a page or a screen).",
+              "of": "Activity",
+              "overrides": {
+                "Info/Logo": {
+                  "variant": {
+                    "Agent": "Gemini"
+                  }
+                }
+              },
+              "props": {
+                "text": "Gemini · updating Mobile / Connexion"
+              },
+              "variant": {
+                "State": "Working"
+              },
+              "x": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n2163",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n2164",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n2143",
+          "name": "Agent at work",
+          "note": "The activity button names the action and its target; the note the agent is fixing (annotations action=start) gets a pulsing lavender ring and “Gemini is on it”, while the agent works.",
+          "source": "crates/botgma-core/src/viewer.html",
+          "type": "frame",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n2166",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "type": "image",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "id": "n2167",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n2168",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n2169",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n2170",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "fill": "$color.fixed-ink/32",
+              "h": 900,
+              "id": "n2171",
+              "name": "Scrim",
+              "type": "rect",
+              "w": 1440
+            },
+            {
+              "align": "stretch",
+              "as": "section",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "header",
+                  "children": [
+                    {
+                      "as": "h2",
+                      "id": "n2174",
+                      "name": "Title",
+                      "text": "Keyboard shortcuts",
+                      "textStyle": "Strong",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.ink",
+                          "icon": "x",
+                          "id": "n2176",
+                          "name": "Icon",
+                          "size": 16,
+                          "strokeWidth": 2
+                        }
+                      ],
+                      "id": "n2175",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Close",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "type": "frame"
+                    }
+                  ],
+                  "fill": "$color.subtle",
+                  "gap": 12,
+                  "id": "n2173",
+                  "layout": "row",
+                  "minH": 40,
+                  "name": "Header",
+                  "padding": [
+                    8,
+                    8,
+                    8,
+                    18
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "as": "ul",
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2179",
+                          "name": "Action",
+                          "text": "Search screens, components, pages",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2180",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "props": {
+                            "keys": "K"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2178",
+                      "layout": "row",
+                      "name": "Search",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2182",
+                          "name": "Action",
+                          "text": "Mockups",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2183",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "M"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2181",
+                      "layout": "row",
+                      "name": "Mockups",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2185",
+                          "name": "Action",
+                          "text": "Annotate (again: close)",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2186",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "N"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2184",
+                      "layout": "row",
+                      "name": "Annotate",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2188",
+                          "name": "Action",
+                          "text": "Light / dark",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2189",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "T"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2187",
+                      "layout": "row",
+                      "name": "Theme",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2191",
+                          "name": "Action",
+                          "text": "Zoom in / out, fit, 100%",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2192",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "+ - 0 1"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2190",
+                      "layout": "row",
+                      "name": "Zoom",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2194",
+                          "name": "Action",
+                          "text": "Previous / next frame",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2195",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "[ ]"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2193",
+                      "layout": "row",
+                      "name": "Frames",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2197",
+                          "name": "Action",
+                          "text": "Copy the selection as PNG",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2198",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "props": {
+                            "keys": "C"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2196",
+                      "layout": "row",
+                      "name": "Copy",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2200",
+                          "name": "Action",
+                          "text": "Next layer beside it (Shift: previous)",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2201",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "Tab"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2199",
+                      "layout": "row",
+                      "name": "Layers",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2203",
+                          "name": "Action",
+                          "text": "Close, clear the selection",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2204",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "Esc"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2202",
+                      "layout": "row",
+                      "name": "Close",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    }
+                  ],
+                  "id": "n2177",
+                  "layout": "column",
+                  "name": "Keys",
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n2172",
+              "layout": "column",
+              "name": "Dialog",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "type": "frame",
+              "w": 520,
+              "x": "center",
+              "y": "center"
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n2165",
+          "name": "Shortcuts",
+          "note": "? lists the keys; Esc, ? or a click on the scrim closes it.",
+          "source": "crates/botgma-core/src/viewer.html",
+          "type": "frame",
+          "w": 1440.0
+        }
+      ],
+      "gap": 80,
+      "id": "n2065",
+      "layout": "row",
+      "name": "Plan, start and help",
+      "padding": 0,
+      "type": "section",
+      "x": 0,
+      "y": 5300
+    }
+  ]
+}

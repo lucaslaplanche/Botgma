@@ -100,7 +100,7 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
                 .pointer("/clientInfo/name")
                 .and_then(Value::as_str)
                 .unwrap_or("agent");
-            let _ = AGENT.set((agent_label(client), agent_logo(client)));
+            let _ = AGENT.set(agent(client));
             let version = params
                 .get("protocolVersion")
                 .and_then(Value::as_str)
@@ -187,6 +187,11 @@ fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult 
     catch_panic(|| call(store, name, args))
 }
 
+/// The agent's name, as the app shows it.
+pub(super) fn agent_name() -> String {
+    AGENT.get().map_or("Agent", |a| a.0.as_str()).to_string()
+}
+
 fn set_agent(store: &Store, tool: &str) {
     store.set_state(
         "agent",
@@ -208,35 +213,45 @@ fn catch_panic(f: impl FnOnce() -> ToolResult) -> ToolResult {
 /// The agent using this server, from the MCP client name: its name and its logo in the app.
 static AGENT: std::sync::OnceLock<(String, &'static str)> = std::sync::OnceLock::new();
 
-/// The logo the app shows before the agent's name (`logo-<key>` in the viewer page): the known
-/// agents' own, a generic one for the others.
-fn agent_logo(client: &str) -> &'static str {
-    match client.to_ascii_lowercase().as_str() {
-        c if c.starts_with("claude") => "claude",
-        c if c.contains("codex") => "codex",
-        c if c.contains("cursor") => "cursor",
-        _ => "agent",
-    }
+/// Agents the app knows by a word of their MCP client name: their name, and their logo in the
+/// app (`logo-<key>` in the viewer page). The first match wins (Cursor's client name may also
+/// say VS Code).
+const AGENTS: &[(&[&str], &str, &str)] = &[
+    (&["codex"], "Codex", "codex"),
+    (&["cursor"], "Cursor", "cursor"),
+    (&["gemini"], "Gemini", "gemini"),
+    (&["windsurf"], "Windsurf", "windsurf"),
+    // VS Code's own client: its agent is Copilot (an extension's client name says its own).
+    (&["copilot", "visual studio code"], "GitHub Copilot", "copilot"),
+    (&["zed"], "Zed", "zed"),
+];
+
+/// The known agent a client name is, if any: a word of the name starts with one of its keys.
+fn known_agent(client: &str) -> Option<(&'static str, &'static str)> {
+    let c = client.to_lowercase();
+    let words: Vec<&str> = c.split(|ch: char| !ch.is_alphanumeric()).collect();
+    AGENTS
+        .iter()
+        .find(|(keys, ..)| keys.iter().any(|k| if k.contains(' ') { c.contains(k) } else { words.iter().any(|w| w.starts_with(k)) }))
+        .map(|(_, label, logo)| (*label, *logo))
 }
 
-fn agent_label(client: &str) -> String {
-    match client.to_ascii_lowercase().as_str() {
-        "claude-code" | "claude" => "Claude Code".into(),
-        "claude-ai" => "Claude".into(),
-        c if c.contains("codex") => "Codex".into(),
-        c if c.contains("cursor") => "Cursor".into(),
-        _ => {
-            let mut words: Vec<String> = client
-                .split(['-', '_', ' '])
-                .filter(|w| !w.is_empty())
-                .map(|w| w[..1].to_uppercase() + &w[1..])
-                .collect();
-            if words.is_empty() {
-                words.push("Agent".into());
-            }
-            words.join(" ")
-        }
+/// The agent's name and its logo in the app (`logo-<key>`; a generic bot for an unknown agent). A Claude client keeps Claude's logo and is never named after another
+/// agent.
+fn agent(client: &str) -> (String, &'static str) {
+    let lower = client.to_ascii_lowercase();
+    match lower.as_str() {
+        "claude-code" | "claude" => return ("Claude Code".into(), "claude"),
+        "claude-ai" => return ("Claude".into(), "claude"),
+        _ => {}
     }
+    let claude = lower.starts_with("claude");
+    if let Some((label, logo)) = known_agent(client).filter(|_| !claude) {
+        return (label.into(), logo);
+    }
+    let words: Vec<&str> = client.split(['-', '_', ' ']).filter(|w| !w.is_empty()).collect();
+    let label = if words.is_empty() { "Agent".into() } else { botgma_core::text::apply_transform(&words.join(" "), Some("capitalize")) };
+    (label, if claude { "claude" } else { "agent" })
 }
 
 fn content_json(c: Content) -> Value {
@@ -301,6 +316,22 @@ fn page_idx(store: &Store, p: &Project, a: &Map<String, Value>) -> Result<usize,
         return Ok(i);
     }
     Ok(0)
+}
+
+/// A view the app no longer has, which older agents and skills still show: `all` (the overview
+/// of every screen) is the first device page with screens, `brief` (the documents' view) the
+/// Moodboard, where the structured brief is.
+fn removed_view(p: &Project, name: &str) -> Option<usize> {
+    match name.to_ascii_lowercase().as_str() {
+        "all" => p
+            .pages
+            .iter()
+            .position(|pg| pg.device.is_some() && !pg.children.is_empty())
+            .or_else(|| p.pages.iter().position(|pg| pg.device.is_some()))
+            .or(Some(0)),
+        "brief" => p.pages.iter().position(|pg| pg.kind.as_deref() == Some("moodboard")).or(Some(0)),
+        _ => None,
+    }
 }
 
 fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
@@ -383,27 +414,15 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
         "show" => {
             let p = load_project(store, a)?;
             let id = s(a, "id");
-            // The Brief view: the documents, e.g. after writing the plan for the user to check.
-            if id.is_none() && s(a, "page").is_some_and(|pg| pg.eq_ignore_ascii_case("brief")) {
-                store.set_state("show", json!({"project": p.id, "page": "brief:docs", "t": now_ms()}));
-                return Ok(vec![Content::Text(format!("suggested the brief documents of {} in the user's Botgma app", p.id))]);
-            }
-            // `page: "all"` (the overview of every screen, which the app no longer has) shows the
-            // first device page with screens, so older agents and skills keep working.
-            let all = id.is_none()
-                && s(a, "page").is_some_and(|pg| pg.eq_ignore_ascii_case("all"))
-                && p.page_index(Some("all")).is_err();
+            let removed = s(a, "page").filter(|pg| p.page_index(Some(pg)).is_err()).and_then(|pg| removed_view(&p, pg));
             let idx = match id {
                 Some(id) => p
                     .page_of(id)
                     .ok_or_else(|| format!("node '{id}' not found"))?,
-                None if all => p
-                    .pages
-                    .iter()
-                    .position(|pg| pg.device.is_some() && !pg.children.is_empty())
-                    .or_else(|| p.pages.iter().position(|pg| pg.device.is_some()))
-                    .unwrap_or(0),
-                None => page_idx(store, &p, a)?,
+                None => match removed {
+                    Some(i) => i,
+                    None => page_idx(store, &p, a)?,
+                },
             };
             let bounds = id.and_then(|id| render::bounds(store, &p, id));
             let page_id = p.pages[idx].id.clone();
@@ -495,15 +514,30 @@ mod tests {
 
     #[test]
     fn agent_names() {
-        assert_eq!(agent_label("claude-code"), "Claude Code");
-        assert_eq!(agent_label("codex-mcp-client"), "Codex");
-        assert_eq!(agent_label("my_agent"), "My Agent");
-        assert_eq!(agent_label(""), "Agent");
-        assert_eq!(agent_logo("claude-code"), "claude");
-        assert_eq!(agent_logo("claude-ai"), "claude");
-        assert_eq!(agent_logo("codex-mcp-client"), "codex");
-        assert_eq!(agent_logo("Cursor-VSCode"), "cursor");
-        assert_eq!(agent_logo("my_agent"), "agent");
+        for (client, label, logo) in [
+            ("claude-code", "Claude Code", "claude"),
+            ("claude-ai", "Claude", "claude"),
+            ("codex-mcp-client", "Codex", "codex"),
+            ("Cursor-VSCode", "Cursor", "cursor"),
+            ("my_agent", "My Agent", "agent"),
+            ("", "Agent", "agent"),
+            // By character, not byte: a name may start with "é".
+            ("éclair-agent", "Éclair Agent", "agent"),
+            // Other agents that can use Botgma, by a word of their client name.
+            ("gemini-cli-mcp-client", "Gemini", "gemini"),
+            ("Visual Studio Code", "GitHub Copilot", "copilot"),
+            ("github-copilot", "GitHub Copilot", "copilot"),
+            ("windsurf-client", "Windsurf", "windsurf"),
+            ("Zed", "Zed", "zed"),
+            ("opencode", "Opencode", "agent"),
+            ("continue-vscode", "Continue Vscode", "agent"),
+            // A Claude client is never named after another agent.
+            ("claude-vscode", "Claude Vscode", "claude"),
+            // A word must start with the key: "authorized" is not Zed.
+            ("authorized-client", "Authorized Client", "agent"),
+        ] {
+            assert_eq!(agent(client), (label.to_string(), logo), "{client}");
+        }
     }
 
     #[test]
@@ -771,6 +805,9 @@ mod tests {
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
         assert!(list.contains("a1 · user · page Mobile at 120,80: More air"), "{list}");
         assert!(list.contains("a2 · user · the whole maquette: Darker overall"), "{list}");
+        // The note being fixed: marked as the agent's work in progress until it is resolved.
+        assert!(tool(&store, "annotations", json!({"action": "start", "ids": "a1"})).0.contains("started 1"));
+        assert!(botgma_core::annotations::list(&store, "demo")[0].working.is_some());
         assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": ["a1", "a2"]})).0.contains("resolved 2"));
         let (err, failed) = tool(&store, "annotations", json!({"action": "add", "text": "More air", "x": 120}));
         assert!(failed && err.contains("both x and y"), "{err}");
@@ -779,9 +816,11 @@ mod tests {
         assert!(tool(&store, "history", json!({"project": "demo"})).0.contains("undid 1"));
         assert!(store.load("demo").unwrap().find(&id).is_none());
 
-        // Show the brief documents (the app's Brief view).
+        // The removed Brief view falls back to the Moodboard, where the structured brief is.
         assert!(!tool(&store, "show", json!({"page": "brief"})).1);
-        assert_eq!(store.state()["show"]["page"], "brief:docs");
+        let moodboard = store.load("demo").unwrap().pages.iter().find(|pg| pg.kind.as_deref() == Some("moodboard")).map(|pg| pg.id.clone());
+        assert!(moodboard.is_some());
+        assert_eq!(store.state()["show"]["page"].as_str(), moodboard.as_deref());
         // The removed overview of every screen falls back to the device page with screens.
         assert!(!tool(&store, "show", json!({"page": "all"})).1);
         assert_eq!(store.state()["show"]["page"], mobile.id.as_str());
