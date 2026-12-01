@@ -25,7 +25,8 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     let on = match (&n.node, &n.node_name) {
                         (Some(id), Some(name)) => format!(" on {name} ({id}{})", inside_instance(id)),
                         (Some(id), None) => format!(" on {id}{}", inside_instance(id)),
-                        _ => String::new(),
+                        _ if n.general => " (the whole page)".into(),
+                        _ => format!(" at {},{}", n.x.round(), n.y.round()),
                     };
                     format!("{} · page {page}{on}: {}", n.id, n.text)
                 })
@@ -48,9 +49,10 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 Some((id, _)) => p.page_of(id.split('/').next().unwrap_or(id)).ok_or_else(|| format!("node '{id}' not found"))?,
                 None => page_idx(store, &p, a)?,
             };
+            // On a layer (pinned at its top right corner), at a spot, or on the whole page.
             let at = match node.as_ref().and_then(|(id, _)| render::bounds(store, &p, id)) {
-                Some(b) => ((b.0 + b.2) as f64, b.1 as f64),
-                None => (a.get("x").and_then(Value::as_f64).unwrap_or(0.0), a.get("y").and_then(Value::as_f64).unwrap_or(0.0)),
+                Some(b) => (Some((b.0 + b.2) as f64), Some(b.1 as f64)),
+                None => (a.get("x").and_then(Value::as_f64), a.get("y").and_then(Value::as_f64)),
             };
             let n = botgma_core::annotations::add(store, &p.id, &p.pages[idx].id, node, text, at)?;
             Ok(vec![Content::Text(format!("added annotation {} on page {}", n.id, p.pages[idx].name))])
@@ -226,7 +228,13 @@ pub(super) fn skills(a: &Map<String, Value>) -> ToolResult {
         }
         "install" => {
             let target = s(a, "path").map(botgma_core::store::shellexpand);
-            let lines = crate::skills::install(&dir, target)?;
+            let custom = target.is_some();
+            let mut lines = crate::skills::install(&dir, target)?;
+            // With the skills, the hook that keeps the maquette in step with new code (not for a
+            // custom skills folder: another tool than Claude Code).
+            if !custom {
+                lines.push(crate::skills::install_hook(None).unwrap_or_else(|e| format!("Claude Code hook: not added, {e}")));
+            }
             format!(
                 "{}\nThey take effect in the next Claude Code session.",
                 lines.join("\n")
@@ -1226,11 +1234,13 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
 
 pub(super) fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
+    let mut warnings = vec![];
     if let Some(Value::Object(text)) = a.get("text") {
         for (k, v) in text {
             if v.is_null() {
                 p.styles.text.remove(k);
             } else if v.is_object() {
+                warnings.extend(botgma_core::layout::text_style_warnings(k, v));
                 p.styles.text.insert(k.clone(), v.clone());
             } else {
                 return Err(format!("text style '{k}' must be an object"));
@@ -1238,9 +1248,11 @@ pub(super) fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         store.save(&p)?;
     }
-    Ok(vec![Content::Text(
-        serde_json::to_string(&p.styles.text).unwrap_or_default(),
-    )])
+    let mut text = serde_json::to_string(&p.styles.text).unwrap_or_default();
+    if !warnings.is_empty() {
+        text += &format!("\nWarnings:\n- {}", warnings.join("\n- "));
+    }
+    Ok(vec![Content::Text(text)])
 }
 
 /// HTML or JSX + Tailwind for a screen, a component or any layer.
@@ -1248,7 +1260,9 @@ pub(super) fn code(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = load_project(store, a)?;
     let id = s(a, "id").ok_or("missing `id`: a screen, a component or any layer (ids from get_tree)")?;
     let format = botgma_core::codegen::Format::parse(s(a, "format"))?;
-    Ok(vec![Content::Text(botgma_core::codegen::generate(store, &p, id, format)?)])
+    // A screen with other device versions gives one mobile-first markup unless told not to.
+    let responsive = a.get("responsive").and_then(Value::as_bool).unwrap_or(true);
+    Ok(vec![Content::Text(botgma_core::codegen::generate(store, &p, id, format, responsive)?)])
 }
 
 pub(super) fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {

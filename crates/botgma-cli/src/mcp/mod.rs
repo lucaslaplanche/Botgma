@@ -629,6 +629,17 @@ mod tests {
     }
 
     #[test]
+    fn styles_warn_about_bad_device_values() {
+        let (dir, store) = store("styles");
+        assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);
+        let (text, failed) = tool(&store, "styles", json!({"text": {"title": {"size": 28, "desktop": {"size": 48}}}}));
+        assert!(!failed && !text.contains("Warnings"), "{text}");
+        let (text, _) = tool(&store, "styles", json!({"text": {"lead": {"size": 18, "tablet": 20}}}));
+        assert!(text.contains("Warnings:") && text.contains("lead"), "{text}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn selection_annotations_and_undo() {
         let (dir, store) = store("flow");
         assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);
@@ -644,7 +655,7 @@ mod tests {
         assert!(tool(&store, "selection", json!({})).0.contains(&format!("Home ({id})")));
 
         // Annotations: listed for the agent, removed once fixed.
-        botgma_core::annotations::add(&store, "demo", &mobile.id, Some((id.clone(), "Home".into())), "Use the brand color", (390.0, 0.0)).unwrap();
+        botgma_core::annotations::add(&store, "demo", &mobile.id, Some((id.clone(), "Home".into())), "Use the brand color", (Some(390.0), Some(0.0))).unwrap();
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
         assert!(list.contains("a1") && list.contains("Use the brand color"), "{list}");
         assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": ["a1"]})).0.contains("resolved 1"));
@@ -655,10 +666,19 @@ mod tests {
         assert_eq!((note.node_name.as_deref(), note.x), (Some("Home"), 390.0));
         assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a1"})).0.contains("resolved 1"));
         // A layer inside a component instance, annotated in the app: the agent learns where to change it.
-        botgma_core::annotations::add(&store, "demo", &mobile.id, Some((format!("{id}/n9"), "Label".into())), "Shorter", (0.0, 0.0)).unwrap();
+        botgma_core::annotations::add(&store, "demo", &mobile.id, Some((format!("{id}/n9"), "Label".into())), "Shorter", (Some(0.0), Some(0.0))).unwrap();
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
         assert!(list.contains(&format!("on Label ({id}/n9, a layer of instance {id}: override it there")), "{list}");
         assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a1"})).0.contains("resolved 1"));
+        // Notes at a spot and on the whole page say where they are.
+        botgma_core::annotations::add(&store, "demo", &mobile.id, None, "More air", (Some(120.4), Some(80.0))).unwrap();
+        botgma_core::annotations::add(&store, "demo", &mobile.id, None, "Darker overall", (None, None)).unwrap();
+        let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
+        assert!(list.contains("a1 · page Mobile at 120,80: More air"), "{list}");
+        assert!(list.contains("a2 · page Mobile (the whole page): Darker overall"), "{list}");
+        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": ["a1", "a2"]})).0.contains("resolved 2"));
+        let (err, failed) = tool(&store, "annotations", json!({"action": "add", "text": "More air", "x": 120}));
+        assert!(failed && err.contains("both x and y"), "{err}");
 
         // Undo is the agent's (the app has none).
         assert!(tool(&store, "history", json!({"project": "demo"})).0.contains("undid 1"));

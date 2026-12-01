@@ -19,21 +19,28 @@ Questions.
 project's version (`package.json`); copy the file into the CSS entry point. Variables become
 utilities: `color.text` → `text-text`, `space.4` → `p-4`, `radius.md` → `rounded-md`, text
 style `h1` → `text-h1`, `breakpoint.md` → `md:`. Mode-dependent colors switch with `.dark` /
-`[data-theme="dark"]` on an ancestor.
+`[data-theme="dark"]` on an ancestor. Responsive tokens (a device-mode collection, a text
+style with `tablet` / `desktop` values) change in the exported media queries: `text-title` or
+`py-section` alone follows the screen width, with no `md:` / `lg:` class for them.
 
 ## 3. Code from the design
 
 `code {id: "<screen or component id>", format: "jsx"}` (or `"html"`, e.g. for Liquid) gives
 markup with those utilities (auto-layout → flex/grid, `as` → elements, `link` → anchors,
 `scroll` → `fixed`/`sticky`); on a component, a React function with its props and variants.
-Its header lists what is left:
+A screen drawn on several devices comes merged, mobile first: what changes on tablet has
+`md:`, on desktop `lg:`, and a layer of one device only is `hidden` elsewhere. Its header
+lists what is left:
 
-- **Also designed for**: the same screen on other devices; get their code and merge them
-  mobile first with `md:` / `lg:`.
-- **Components**: generate each one, or reuse the project's own when they exist.
+- **Code** and **Components** `→ file`: the project already draws them (`source`); edit and
+  reuse those files. Generate the other components, or reuse the project's own.
+- **Not merged**: what kept the mobile version (a different text, instance props, the
+  order of children): handle it by hand, e.g. with `order-*` or a prop per breakpoint.
 - **Notes**: what is not translated (gradients, image fills, overrides): read it with
   `get_tree {id}` (authored props, instances with their variant / props / overrides) and
   `render {id}`.
+
+Check the result at each width against `render` of each device version.
 
 It is a faithful start: adapt it to the project (routing, data, state, existing components).
 

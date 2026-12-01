@@ -936,7 +936,7 @@ mod tests {
         assert_eq!(get(&store, "/api/node", &format!("project=demo&id={screen}")).0, 404);
 
         let mobile = store.load("demo").unwrap().page(Some("Mobile")).unwrap().id.clone();
-        crate::annotations::add(&store, "demo", &mobile, Some((screen.clone(), "Home".into())), "Bigger title", (390.0, 0.0)).unwrap();
+        crate::annotations::add(&store, "demo", &mobile, Some((screen.clone(), "Home".into())), "Bigger title", (Some(390.0), Some(0.0))).unwrap();
         let (_, notes) = get(&store, "/api/annotations", "project=demo");
         assert_eq!(notes["annotations"][0]["text"], "Bigger title");
         // Each project with its folder.
@@ -1116,7 +1116,7 @@ mod tests {
         let events = names(changes.poll(&store));
         assert_eq!(events, vec![("change", json!({"project": "demo", "page": mobile}))]);
 
-        crate::annotations::add(&store, "demo", &mobile, None, "Note", (0.0, 0.0)).unwrap();
+        crate::annotations::add(&store, "demo", &mobile, None, "Note", (Some(0.0), Some(0.0))).unwrap();
         store.set_state("agent", json!({"name": "Codex", "tool": "add", "t": 1}));
         store.set_state("show", json!({"project": "demo", "page": mobile, "t": 2}));
         let events: Vec<&str> = changes.poll(&store).iter().map(|e| e.name).collect();

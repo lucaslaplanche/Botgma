@@ -40,6 +40,18 @@ variables {action: "set", collection: "Theme", modes: ["light", "dark"], vars: {
   "color.primary": "$brand.600", "color.on-primary": "#ffffff", "color.danger": "$red.600"}}
 ```
 
+When the maquette has several device pages (Mobile, Tablet, Desktop), make what changes with
+the screen size responsive in a third collection whose modes are the devices: titles are the
+typical case, then section spacing. Each device page uses its own mode, and the export turns it
+into media queries, so `text-title` needs no `md:` class in code:
+
+```
+variables {action: "set", collection: "Responsive", modes: ["mobile", "tablet", "desktop"], vars: {
+  "font-size.display": {"mobile": 32, "tablet": 40, "desktop": 56},
+  "font-size.h1":      {"mobile": 28, "tablet": 32, "desktop": 40},
+  "space.section":     {"mobile": 24, "tablet": 48, "desktop": 64}}}
+```
+
 - Name by category prefix (`color.`, `radius.`, `font.`…): the Tailwind export maps them
   (`reference {topic: "variables"}`).
 - Install the font first if needed: `fonts {action: "add", family: "Inter"}`.
@@ -50,11 +62,14 @@ variables {action: "set", collection: "Theme", modes: ["light", "dark"], vars: {
 ```
 styles {text: {
   "default": {"font": "$font.sans", "color": "$color.text"},
-  "display": {"size": 40, "weight": 800, "lineHeight": 1.1, "letterSpacing": "-2%"},
-  "h1": {"size": 28, "weight": 700, "lineHeight": 1.2}, "h2": {"size": 20, "weight": 600, "lineHeight": 1.3},
+  "display": {"size": "$font-size.display", "weight": 800, "lineHeight": 1.1, "letterSpacing": "-2%"},
+  "h1": {"size": "$font-size.h1", "weight": 700, "lineHeight": 1.2}, "h2": {"size": 20, "weight": 600, "lineHeight": 1.3},
   "body": {"size": 15, "lineHeight": 1.5}, "small": {"size": 13, "lineHeight": 1.4, "color": "$color.muted"},
   "label": {"size": 14, "weight": 600}}}
 ```
+
+A style can also change on larger screens by itself (mobile first: Desktop also gets the
+tablet values): `"h2": {"size": 20, "lineHeight": 1.3, "tablet": {"size": 24}, "desktop": {"size": 28, "lineHeight": 1.2}}`.
 
 ## 3. Components
 

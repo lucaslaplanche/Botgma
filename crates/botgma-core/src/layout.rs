@@ -8,7 +8,7 @@ use crate::text::{self, LineHeight, RunStyle, TextLayout};
 use crate::vars::{Modes, Vars};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -21,6 +21,8 @@ pub struct Ctx {
     pub components: Library,
     pub assets_dir: PathBuf,
     pub warnings: RefCell<Vec<String>>,
+    /// Text styles already checked for problems (`text_style_warnings`).
+    checked_styles: RefCell<HashSet<String>>,
 }
 
 impl Ctx {
@@ -33,12 +35,24 @@ impl Ctx {
             components: p.components(),
             assets_dir,
             warnings: RefCell::new(vec![]),
+            checked_styles: RefCell::new(HashSet::new()),
         }
     }
     pub fn warn(&self, msg: String) {
         let mut w = self.warnings.borrow_mut();
         if !w.contains(&msg) && w.len() < 50 {
             w.push(msg);
+        }
+    }
+    /// Warns about the problems of text style `name` the first time a text uses it.
+    fn check_text_style(&self, name: &str) {
+        let Some(style) = self.text_styles.get(name) else { return };
+        if self.checked_styles.borrow().contains(name) {
+            return;
+        }
+        self.checked_styles.borrow_mut().insert(name.to_string());
+        for w in text_style_warnings(name, style) {
+            self.warn(w);
         }
     }
 }
@@ -70,31 +84,40 @@ impl N {
     pub fn name(&self) -> &str {
         self.str("name").unwrap_or("")
     }
-    pub fn layout_kind(&self) -> Option<&str> {
-        match self.p.get("layout") {
-            Some(Value::String(s)) => match s.as_str() {
-                "row" | "horizontal" | "h" | "x" => Some("row"),
-                "column" | "col" | "vertical" | "v" | "y" => Some("column"),
-                "grid" => Some("grid"),
-                _ => None,
-            },
-            _ if self.p.contains_key("columns") && self.ty == Ty::Frame => Some("grid"),
-            _ => None,
-        }
-    }
-    fn default_dim(&self, horizontal: bool) -> Dim {
-        match self.ty {
-            Ty::Icon => Dim::Fixed(self.num("size").unwrap_or(24.0)),
-            Ty::Rect | Ty::Ellipse | Ty::Polygon | Ty::Star => Dim::Fixed(100.0),
-            Ty::Line if horizontal && !self.p.contains_key("x2") => Dim::Fixed(100.0),
-            _ => Dim::Hug,
-        }
+    pub fn layout_kind(&self) -> Option<&'static str> {
+        layout_kind(&self.p, self.ty)
     }
     pub fn dim_w(&self) -> Dim {
-        parse_dim(self.p.get("w")).unwrap_or_else(|| self.default_dim(true))
+        parse_dim(self.p.get("w")).unwrap_or_else(|| default_dim(self.ty, &self.p, true))
     }
     pub fn dim_h(&self) -> Dim {
-        parse_dim(self.p.get("h")).unwrap_or_else(|| self.default_dim(false))
+        parse_dim(self.p.get("h")).unwrap_or_else(|| default_dim(self.ty, &self.p, false))
+    }
+}
+
+/// Auto-layout of a node: "row", "column" or "grid", from `layout` and its aliases; a frame
+/// with `columns` and no `layout` is a grid. None: children at fixed positions.
+pub fn layout_kind(p: &Props, ty: Ty) -> Option<&'static str> {
+    match p.get("layout") {
+        Some(Value::String(s)) => match s.as_str() {
+            "row" | "horizontal" | "h" | "x" => Some("row"),
+            "column" | "col" | "vertical" | "v" | "y" => Some("column"),
+            "grid" => Some("grid"),
+            _ => None,
+        },
+        _ if p.contains_key("columns") && ty == Ty::Frame => Some("grid"),
+        _ => None,
+    }
+}
+
+/// Width (`horizontal`) or height of a node that does not set it: an icon its `size` (24),
+/// a shape 100, a line 100 wide; anything else hugs its content.
+pub fn default_dim(ty: Ty, p: &Props, horizontal: bool) -> Dim {
+    match ty {
+        Ty::Icon => Dim::Fixed(p.get("size").and_then(as_num).unwrap_or(24.0)),
+        Ty::Rect | Ty::Ellipse | Ty::Polygon | Ty::Star => Dim::Fixed(100.0),
+        Ty::Line if horizontal && !p.contains_key("x2") => Dim::Fixed(100.0),
+        _ => Dim::Hug,
     }
 }
 
@@ -116,7 +139,8 @@ const NO_VARS: &[&str] = &[
     "modes",
 ];
 
-fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, depth: usize) -> Option<N> {
+/// `styles`: the text styles as they apply on the page (its device's overrides).
+fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, styles: &PageStyles, depth: usize) -> Option<N> {
     let obj = v.as_object()?;
     let id = obj
         .get("id")
@@ -135,7 +159,7 @@ fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, depth: usize) -
             ctx.warn(w);
         }
         return match expanded {
-            Some(root) => build_depth(&root, ctx, vars, modes, depth + 1),
+            Some(root) => build_depth(&root, ctx, vars, modes, styles, depth + 1),
             None => {
                 let of = obj.get("of").and_then(Value::as_str).unwrap_or("");
                 ctx.warn(format!("{id}: component '{of}' not found"));
@@ -171,7 +195,7 @@ fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, depth: usize) -
         if let Some(o) = filled.as_object_mut() {
             o.remove("props");
         }
-        return build_depth(&filled, ctx, vars, modes, depth + 1);
+        return build_depth(&filled, ctx, vars, modes, styles, depth + 1);
     }
     let mut p = obj.clone();
     let ty = Ty::parse(&ty_name).unwrap_or_else(|| {
@@ -211,7 +235,7 @@ fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, depth: usize) -
     };
 
     if ty == Ty::Text {
-        apply_text_style(&mut p, ctx, &id);
+        apply_text_style(&mut p, ctx, &id, styles);
     }
     let children = p.remove("children");
     for (k, v) in p.iter_mut() {
@@ -229,7 +253,7 @@ fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, depth: usize) -
     let children = match children {
         Some(Value::Array(kids)) => kids
             .iter()
-            .filter_map(|k| build_depth(k, ctx, vars, modes, depth))
+            .filter_map(|k| build_depth(k, ctx, vars, modes, styles, depth))
             .collect(),
         _ => vec![],
     };
@@ -241,26 +265,115 @@ fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, depth: usize) -
     })
 }
 
-fn apply_text_style(p: &mut Props, ctx: &Ctx, id: &str) {
-    let mut styles = vec![];
-    if let Some(d) = ctx.text_styles.get("default") {
-        styles.push(d.clone());
+/// Keys of a text style that hold the props of a larger screen, smallest first: the device
+/// pages above mobile (`{"size":28,"tablet":{"size":36},"desktop":{"size":48}}`).
+pub fn style_devices() -> impl Iterator<Item = &'static str> {
+    crate::vars::devices().filter(|d| crate::vars::breakpoint(d).is_some())
+}
+
+/// A text style as it applies on a page of `device`: its own props, then, mobile first as in
+/// CSS media queries, the overrides of each device up to that one (Desktop gets tablet's too).
+pub fn text_style_for(style: &Map<String, Value>, device: Option<&str>) -> Map<String, Value> {
+    let mut out = Map::new();
+    extend_text_style(&mut out, style, device);
+    out
+}
+
+/// Adds `style` as it applies on a page of `device` to `out` (see [`text_style_for`]).
+fn extend_text_style(out: &mut Map<String, Value>, style: &Map<String, Value>, device: Option<&str>) {
+    let rank = device.and_then(crate::vars::device_rank).unwrap_or(0);
+    let devices: Vec<&str> = style_devices().collect();
+    for (k, v) in style.iter().filter(|(k, _)| !devices.contains(&k.as_str())) {
+        out.insert(k.clone(), v.clone());
     }
-    if let Some(name) = p.get("textStyle").and_then(Value::as_str) {
-        match ctx.text_styles.get(name) {
-            Some(s) => styles.push(s.clone()),
-            None => ctx.warn(format!("{id}: unknown textStyle '{name}'")),
+    for d in devices.iter().filter(|d| crate::vars::device_rank(d).is_some_and(|r| r <= rank)) {
+        if let Some(Value::Object(o)) = style.get(*d) {
+            for (k, v) in o {
+                out.insert(k.clone(), v.clone());
+            }
         }
+    }
+}
+
+/// What a text gets from its styles on a page of `device`: the `default` style, then style
+/// `name`, each as it applies there. The text's own props win over these.
+pub fn effective_text_style(styles: &BTreeMap<String, Value>, name: Option<&str>, device: Option<&str>) -> Map<String, Value> {
+    let mut out = Map::new();
+    for s in std::iter::once("default").chain(name) {
+        if let Some(Value::Object(o)) = styles.get(s) {
+            extend_text_style(&mut out, o, device);
+        }
+    }
+    out
+}
+
+/// Problems in a text style: unknown props, and device overrides that are not objects of props.
+pub fn text_style_warnings(name: &str, style: &Value) -> Vec<String> {
+    let Some(o) = style.as_object() else {
+        return vec![format!("text style '{name}' must be an object")];
+    };
+    let devices: Vec<&str> = style_devices().collect();
+    let mut out = vec![];
+    let unknown: Vec<String> = unknown_keys(o).into_iter().filter(|k| !devices.contains(&k.as_str())).collect();
+    if !unknown.is_empty() {
+        out.push(format!("text style '{name}': unknown props {} (ignored)", unknown.join(", ")));
+    }
+    for d in devices {
+        match o.get(d) {
+            None => {}
+            Some(Value::Object(props)) => {
+                let unknown = unknown_keys(props);
+                if !unknown.is_empty() {
+                    out.push(format!("text style '{name}': unknown props {} in {d} (ignored)", unknown.join(", ")));
+                }
+                // The exported text utility only carries the props its base sets: a value set
+                // for one device alone would be lost in code.
+                let unset: Vec<&str> = crate::tokens_export::TEXT_PROPS
+                    .iter()
+                    .map(|(k, _, _)| *k)
+                    .filter(|k| props.contains_key(*k) && !o.contains_key(*k))
+                    .collect();
+                if !unset.is_empty() {
+                    out.push(format!("text style '{name}': {} set in {d} only: give the style a base value too, or the exported class drops it", unset.join(", ")));
+                }
+            }
+            Some(_) => out.push(format!("text style '{name}': {d} must be an object of props, e.g. {{\"size\":36}}")),
+        }
+    }
+    out
+}
+
+/// The text styles as they apply on one page, resolved once for its device: the `default`
+/// style alone, and each style over it (see [`effective_text_style`]).
+struct PageStyles {
+    default: Map<String, Value>,
+    named: HashMap<String, Map<String, Value>>,
+}
+
+impl PageStyles {
+    fn new(styles: &BTreeMap<String, Value>, device: Option<&str>) -> PageStyles {
+        PageStyles {
+            default: effective_text_style(styles, None, device),
+            named: styles.keys().map(|n| (n.clone(), effective_text_style(styles, Some(n), device))).collect(),
+        }
+    }
+}
+
+fn apply_text_style(p: &mut Props, ctx: &Ctx, id: &str, styles: &PageStyles) {
+    let name = p.get("textStyle").and_then(Value::as_str);
+    if let Some(n) = name.filter(|n| !ctx.text_styles.contains_key(*n)) {
+        ctx.warn(format!("{id}: unknown textStyle '{n}'"));
+    }
+    ctx.check_text_style("default");
+    if let Some(n) = name {
+        ctx.check_text_style(n);
     }
     // Later styles win, node props win over all.
-    let mut merged = Map::new();
-    for s in styles {
-        if let Value::Object(o) = s {
-            merged.extend(o);
-        }
-    }
+    let merged = name.and_then(|n| styles.named.get(n)).unwrap_or(&styles.default);
     for (k, v) in merged {
-        p.entry(k).or_insert(v);
+        if !p.contains_key(k) {
+            p.insert(k.clone(), v.clone());
+        }
     }
 }
 
@@ -613,21 +726,52 @@ fn anchor(v: Option<&Value>, end: Option<f32>, parent: f32, size: f32) -> f32 {
 
 // --- flex ------------------------------------------------------------------------------------
 
+/// Where auto-layout children sit on the cross axis (`align`, `alignSelf`).
 #[derive(Clone, Copy, PartialEq)]
-enum Align {
+pub enum Align {
     Start,
     Center,
     End,
     Stretch,
 }
 
-fn parse_align_items(s: Option<&str>) -> Align {
-    match s.unwrap_or("start") {
+/// `align` / `alignSelf` and their aliases; None for another value (drawn as start).
+pub fn align_of(s: &str) -> Option<Align> {
+    Some(match s {
+        "start" | "top" | "left" | "flex-start" => Align::Start,
         "center" | "middle" => Align::Center,
         "end" | "bottom" | "right" | "flex-end" => Align::End,
         "stretch" | "fill" => Align::Stretch,
-        _ => Align::Start,
-    }
+        _ => return None,
+    })
+}
+
+fn parse_align_items(s: Option<&str>) -> Align {
+    s.and_then(align_of).unwrap_or(Align::Start)
+}
+
+/// How auto-layout children share the main axis (`justify`).
+#[derive(Clone, Copy, PartialEq)]
+pub enum Justify {
+    Start,
+    Center,
+    End,
+    Between,
+    Around,
+    Evenly,
+}
+
+/// `justify` and its aliases; None for another value (drawn as start).
+pub fn justify_of(s: &str) -> Option<Justify> {
+    Some(match s {
+        "start" | "left" | "top" | "flex-start" => Justify::Start,
+        "center" | "middle" => Justify::Center,
+        "end" | "right" | "bottom" | "flex-end" => Justify::End,
+        "between" | "space-between" => Justify::Between,
+        "around" | "space-around" => Justify::Around,
+        "evenly" | "space-evenly" => Justify::Evenly,
+        _ => return None,
+    })
 }
 
 fn gap_value(n: &N, key: &str) -> Option<f32> {
@@ -661,9 +805,9 @@ fn flex_layout<'a>(
     let wrap = n.bool("wrap") && inner_main.is_some();
     let align = parse_align_items(n.str("align"));
     let justify = if auto_gap {
-        "between"
+        Justify::Between
     } else {
-        n.str("justify").unwrap_or("start")
+        n.str("justify").and_then(justify_of).unwrap_or(Justify::Start)
     };
 
     let items: Vec<&N> = n
@@ -759,12 +903,12 @@ fn flex_layout<'a>(
             line.iter().map(|&i| main_of(&laid[i])).sum::<f32>() + gap * (k - 1.0).max(0.0);
         let free = inner_main.map(|m| m - used).unwrap_or(0.0);
         let (mut pos, spacing) = match justify {
-            "center" | "middle" => (free / 2.0, gap),
-            "end" | "right" | "bottom" | "flex-end" => (free, gap),
-            "between" | "space-between" if k > 1.0 => (0.0, gap + free / (k - 1.0)),
-            "around" | "space-around" => (free / k / 2.0, gap + free / k),
-            "evenly" | "space-evenly" => (free / (k + 1.0), gap + free / (k + 1.0)),
-            _ => (0.0, gap),
+            Justify::Center => (free / 2.0, gap),
+            Justify::End => (free, gap),
+            Justify::Between if k > 1.0 => (0.0, gap + free / (k - 1.0)),
+            Justify::Around => (free / k / 2.0, gap + free / k),
+            Justify::Evenly => (free / (k + 1.0), gap + free / (k + 1.0)),
+            Justify::Start | Justify::Between => (0.0, gap),
         };
         content_main = content_main.max(used);
         for &i in line {
@@ -1077,14 +1221,11 @@ pub fn page_root(p: &Project, page_idx: usize, ctx: &Ctx) -> N {
 pub fn page_root_from(p: &Project, page_idx: usize, ctx: &Ctx, nodes: &[Value]) -> N {
     let page = &p.pages[page_idx];
     let vars = Vars::new(&ctx.variables);
-    let modes: Modes = page
-        .modes
-        .iter()
-        .map(|(k, v)| (k.to_ascii_lowercase(), v.clone()))
-        .collect();
+    let modes = crate::vars::page_modes(&ctx.variables, page);
+    let styles = PageStyles::new(&ctx.text_styles, page.kind.as_deref());
     let children = nodes
         .iter()
-        .filter_map(|c| build_depth(c, ctx, &vars, &modes, 0))
+        .filter_map(|c| build_depth(c, ctx, &vars, &modes, &styles, 0))
         .collect();
     let mut props = Map::new();
     props.insert("name".into(), Value::String(page.name.clone()));
@@ -1132,5 +1273,97 @@ pub fn page_bounds(l: &Laid) -> (f32, f32, f32, f32) {
         (0.0, 0.0, 0.0, 0.0)
     } else {
         (x0, y0, x1 - x0, y1 - y0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A maquette with a device-mode collection, a text style with device overrides, and
+    /// `layers` on each device page and on the Components page.
+    fn project(layers: &[Value]) -> Project {
+        let mut p = Project::new("demo", "Demo");
+        p.variables = vec![Collection {
+            name: "Responsive".into(),
+            modes: vec!["mobile".into(), "tablet".into(), "desktop".into()],
+            vars: serde_json::from_value(json!({"font-size.title": {"mobile": 28, "tablet": 36, "desktop": 48}})).unwrap(),
+        }];
+        p.styles.text.insert(
+            "lead".into(),
+            json!({"size": 18, "lineHeight": 1.5, "tablet": {"size": 20}, "desktop": {"size": 22, "lineHeight": 1.4}}),
+        );
+        for page in ["Mobile", "Tablet", "Desktop", "Components"] {
+            let idx = p.page_index(Some(page)).unwrap();
+            p.pages[idx].children = layers.to_vec();
+        }
+        p
+    }
+
+    /// Props of the first layer on `page` after styles and variables are resolved.
+    fn built(p: &Project, page: &str) -> (Props, Vec<String>) {
+        let ctx = Ctx::new(p, std::env::temp_dir());
+        let root = page_root(p, p.page_index(Some(page)).unwrap(), &ctx);
+        let props = root.children[0].p.clone();
+        let warnings = ctx.warnings.borrow().clone();
+        (props, warnings)
+    }
+
+    fn sizes(p: &Project) -> Vec<Value> {
+        ["Mobile", "Tablet", "Desktop", "Components"].iter().map(|pg| built(p, pg).0["size"].clone()).collect()
+    }
+
+    #[test]
+    fn device_pages_use_their_mode_of_responsive_collections() {
+        let p = project(&[json!({"id": "t", "type": "text", "text": "Title", "size": "$font-size.title"})]);
+        // The Components page is no device: the collection's first mode.
+        assert_eq!(sizes(&p), [json!(28), json!(36), json!(48), json!(28)]);
+    }
+
+    #[test]
+    fn modes_set_on_the_page_or_a_frame_win_over_the_device() {
+        let text = json!({"id": "t", "type": "text", "text": "Title", "size": "$font-size.title"});
+        let mut p = project(std::slice::from_ref(&text));
+        let tablet = p.page_index(Some("Tablet")).unwrap();
+        p.pages[tablet].modes.insert("Responsive".into(), "desktop".into());
+        assert_eq!(built(&p, "Tablet").0["size"], 48);
+
+        let p = project(&[json!({"id": "f", "type": "frame", "modes": {"Responsive": "mobile"}, "children": [text]})]);
+        let ctx = Ctx::new(&p, std::env::temp_dir());
+        let root = page_root(&p, p.page_index(Some("Desktop")).unwrap(), &ctx);
+        assert_eq!(root.children[0].children[0].p["size"], 28);
+    }
+
+    #[test]
+    fn text_style_device_overrides_cascade_mobile_first() {
+        let p = project(&[json!({"id": "t", "type": "text", "text": "Lead", "textStyle": "lead"})]);
+        assert_eq!(sizes(&p), [json!(18), json!(20), json!(22), json!(18)]);
+        let (desktop, warnings) = built(&p, "Desktop");
+        assert_eq!(desktop["lineHeight"], 1.4);
+        assert_eq!(built(&p, "Tablet").0["lineHeight"], 1.5);
+        assert!(!desktop.contains_key("tablet") && !desktop.contains_key("desktop"));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        // The node's own props still win.
+        let p = project(&[json!({"id": "t", "type": "text", "text": "Lead", "textStyle": "lead", "size": 30})]);
+        assert_eq!(built(&p, "Desktop").0["size"], 30);
+    }
+
+    #[test]
+    fn bad_device_overrides_warn() {
+        let mut p = project(&[json!({"id": "t", "type": "text", "text": "Lead", "textStyle": "lead"})]);
+        p.styles.text.insert("lead".into(), json!({"size": 18, "tablet": {"sise": 20}, "desktop": 22}));
+        let (props, warnings) = built(&p, "Tablet");
+        assert_eq!(props["size"], 18);
+        assert_eq!(
+            warnings,
+            [
+                "text style 'lead': unknown props sise in tablet (ignored)",
+                "text style 'lead': desktop must be an object of props, e.g. {\"size\":36}",
+            ]
+        );
+        p.styles.text.insert("lead".into(), json!({"size": 18, "desktop": {"lineHeight": 1.4}}));
+        let (_, warnings) = built(&p, "Desktop");
+        assert_eq!(warnings, ["text style 'lead': lineHeight set in desktop only: give the style a base value too, or the exported class drops it"]);
     }
 }

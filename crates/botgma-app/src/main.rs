@@ -289,7 +289,8 @@ impl Shell {
                     let name = arg("nodeName").unwrap_or_else(|| id.clone());
                     (id, name)
                 });
-                let at = (args["x"].as_f64().unwrap_or(0.), args["y"].as_f64().unwrap_or(0.));
+                // Without a layer or a spot: a note on the whole page.
+                let at = (args["x"].as_f64(), args["y"].as_f64());
                 let a = botgma_core::annotations::add(&store, &need("project")?, &need("page")?, node, &need("text")?, at)?;
                 serde_json::to_value(a).map_err(|e| e.to_string())
             })(),

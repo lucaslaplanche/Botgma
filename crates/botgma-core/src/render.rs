@@ -134,18 +134,29 @@ pub fn node(
     mode: Mode,
     background: Option<&str>,
 ) -> Result<Rendered, String> {
+    node_in(&ctx(store, p), p, node_id, mode, background)
+}
+
+/// [`node`] with the context of maquette `p`, for several renders of one maquette (its
+/// warnings add up).
+pub fn node_in(
+    ctx: &Ctx,
+    p: &Project,
+    node_id: &str,
+    mode: Mode,
+    background: Option<&str>,
+) -> Result<Rendered, String> {
     let page_idx = page_holding(p, node_id).ok_or_else(|| format!("node '{node_id}' not found"))?;
-    let ctx = ctx(store, p);
-    let (mut root, alone) = root_for(p, page_idx, &ctx, node_id);
+    let (mut root, alone) = root_for(p, page_idx, ctx, node_id);
     // A backdrop blur shows what is below the layer, other top-level layers included.
     if alone && has_backdrop(&root) {
-        root = layout::page_root(p, page_idx, &ctx);
+        root = layout::page_root(p, page_idx, ctx);
     }
-    let laid = layout::layout_page(&root, &ctx);
+    let laid = layout::layout_page(&root, ctx);
     let (target, ax, ay, px, py) = find_with_parent(&laid, node_id, 0.0, 0.0).ok_or_else(|| {
         format!("node '{node_id}' is not rendered (hidden or inside a hidden parent?)")
     })?;
-    let mut e = Emitter::new(&ctx, mode);
+    let mut e = Emitter::new(ctx, mode);
     e.emit(target, &laid, px, py);
     // The node is emitted relative to its parent: place it at the parent's absolute position.
     e.out = format!("<g transform=\"translate({px} {py})\">{}</g>", e.out);
@@ -154,7 +165,7 @@ pub fn node(
     Ok(Rendered {
         svg,
         bounds: vb,
-        warnings: finish_warnings(&ctx),
+        warnings: finish_warnings(ctx),
     })
 }
 

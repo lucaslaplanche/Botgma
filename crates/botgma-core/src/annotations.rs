@@ -16,9 +16,12 @@ pub struct Annotation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node_name: Option<String>,
     pub text: String,
-    /// Where the pin sits on the canvas.
+    /// Where the pin sits on the canvas (0, 0 for a note on the whole page).
     pub x: f64,
     pub y: f64,
+    /// A note on the whole page: no layer, no pin (listed in the app's Annotations panel).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub general: bool,
     pub created: u64,
 }
 
@@ -41,20 +44,23 @@ fn save(store: &Store, project: &str, list: &[Annotation]) -> Result<(), String>
         return Ok(());
     }
     let body = serde_json::to_vec_pretty(list).map_err(|e| e.to_string())?;
-    let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, body).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &file).map_err(|e| e.to_string())
+    crate::store::write_atomic(&file, &body)
 }
 
-/// Add a note; returns it with its id.
+/// Add a note on a layer (`node`), at a spot (`x` and `y`), or on the whole page (neither);
+/// returns it with its id.
 pub fn add(
     store: &Store,
     project: &str,
     page: &str,
     node: Option<(String, String)>,
     text: &str,
-    at: (f64, f64),
+    (x, y): (Option<f64>, Option<f64>),
 ) -> Result<Annotation, String> {
+    if x.is_some() != y.is_some() {
+        return Err("a note at a spot needs both x and y".into());
+    }
+    let at = x.zip(y);
     if !store.exists(project) {
         return Err(format!("maquette '{project}' not found"));
     }
@@ -69,6 +75,8 @@ pub fn add(
         .max()
         .unwrap_or(0)
         + 1;
+    let general = node.is_none() && at.is_none();
+    let (x, y) = at.unwrap_or_default();
     let (node, node_name) = match node {
         Some((id, name)) => (Some(id), Some(name)),
         None => (None, None),
@@ -79,8 +87,9 @@ pub fn add(
         node,
         node_name,
         text: text.to_string(),
-        x: at.0,
-        y: at.1,
+        x,
+        y,
+        general,
         created: now_ms(),
     };
     all.push(a.clone());
@@ -126,10 +135,12 @@ mod tests {
         let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
         let p = crate::store::Project::new("demo", "Demo");
         store.write(&p).unwrap();
-        let a = add(&store, "demo", "p4", Some(("n12".into(), "Button".into())), "Make it red", (10.0, 20.0)).unwrap();
-        let b = add(&store, "demo", "p4", None, "More spacing here", (0.0, 0.0)).unwrap();
+        let a = add(&store, "demo", "p4", Some(("n12".into(), "Button".into())), "Make it red", (Some(10.0), Some(20.0))).unwrap();
+        let b = add(&store, "demo", "p4", None, "More spacing here", (Some(0.0), Some(0.0))).unwrap();
         assert_eq!((a.id.as_str(), b.id.as_str()), ("a1", "a2"));
-        assert!(add(&store, "demo", "p4", None, "  ", (0.0, 0.0)).is_err());
+        assert!(!a.general && !b.general);
+        assert!(add(&store, "demo", "p4", None, "  ", (None, None)).is_err());
+        assert!(add(&store, "demo", "p4", None, "Half a spot", (Some(1.0), None)).is_err());
         assert_eq!(list(&store, "demo").len(), 2);
         let edited = update(&store, "demo", "a2", " Even more spacing ").unwrap();
         assert_eq!((edited.text.as_str(), edited.x), ("Even more spacing", 0.0));
@@ -140,6 +151,21 @@ mod tests {
         assert_eq!(list(&store, "demo"), vec![b]);
         assert_eq!(remove(&store, "demo", &["a2".into()]).unwrap(), 1);
         assert!(!dir.join("workspace/demo/annotations.json").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_note_on_the_whole_page() {
+        let dir = std::env::temp_dir().join(format!("botgma-annotations-general-{}", std::process::id()));
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        store.write(&crate::store::Project::new("demo", "Demo")).unwrap();
+        let a = add(&store, "demo", "p4", None, "Darker overall", (None, None)).unwrap();
+        assert!(a.general && a.node.is_none());
+        let saved = std::fs::read_to_string(dir.join("workspace/demo/annotations.json")).unwrap();
+        assert!(saved.contains("\"general\": true"), "{saved}");
+        // Notes written before `general` existed read as pinned ones.
+        std::fs::write(dir.join("workspace/demo/annotations.json"), r#"[{"id":"a1","page":"p4","text":"x","x":1,"y":2,"created":3}]"#).unwrap();
+        assert!(!list(&store, "demo")[0].general);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

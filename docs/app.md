@@ -67,7 +67,9 @@ An annotation is a note pinned on the maquette for the agent ("more spacing here
 
 - **Annotate** (or `N`) opens the list of every annotation of the maquette (its count shows on
   the button), page by page, with **Show** (goes to it), **Edit** and **Delete**, and turns on
-  annotate mode: click a layer, or an empty spot, then type the note and **Add** (⌘↩).
+  annotate mode: click a layer, or an empty spot, then type the note and **Add** (⌘↩). ⇧ click
+  notes a spot without taking the layer under it; **Note on the page…** (top of the list) notes
+  the whole page, without a pin.
 - The layer outlined under the pointer is the deepest one, with its name: a button inside a
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
 - `Esc`, × or **Annotate** again leaves annotate mode. Right click › **Add annotation…** works
@@ -75,7 +77,8 @@ An annotation is a note pinned on the maquette for the agent ("more spacing here
 - Numbered pins show the notes. Click a pin to read, **Edit** or **Delete** it. A deleted note
   can be brought back with **Undo** for 10 seconds (it waits while the pointer is on it).
 - The agent lists them with the MCP tool `annotations` and removes each one once it has made
-  the change, so the pins disappear as the work gets done.
+  the change, so the pins disappear as the work gets done. In Claude Code, `/botgma-annotations`
+  asks it to do them all.
 - Notes live in `<maquette>/annotations.json`.
 
 ## Brief
@@ -88,7 +91,8 @@ key flows, scope, content and data, rules, platforms, constraints, look and feel
 writes its plan in `plan.md`, the design then the build, with the status of every component
 and screen, and reads them all before it works. Edit the plan to change the priorities.
 **New file…** adds a document, in the current document's folder (`research/notes.md` puts it in
-`research`); **New folder…** adds a folder. Changes save with **Save** (⌘S; it reads **Saved** once they
+`research`); **New folder…** adds a folder. The view has no canvas: it neither scrolls nor zooms as a whole,
+only the list and the text do. Changes save with **Save** (⌘S; it reads **Saved** once they
 are), when you leave the text, and when you open another file or view; when the agent
 changes a document, the view shows it (an edit in progress stays, with a message). A maquette
 without documents shows the two templates, saved the first time you save.
@@ -135,6 +139,9 @@ A click on the logo opens its menu, kept on this Mac:
 - **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to
   bring the buttons back. Keyboard shortcuts keep working.
+- **Views in the bar**: uncheck a view (Brief, Moodboard, Design system, Icons, Components,
+  Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
+  (from search or a suggestion of the agent), and one view at least stays.
 
 ## Updates
 

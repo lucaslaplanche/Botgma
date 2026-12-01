@@ -58,7 +58,7 @@ needs a **Removed** line, or a level given to `mise run release` (below).
 Releases are built and published from a Mac (Apple silicon), when you decide to: merging into
 `main` publishes nothing by itself. You need the update signing key
 (`~/.tauri/botgma-updater.key`, [Install › Release key](install.md#release-key)), Docker for
-the Linux build and `gh` signed in with write access to the tap. Docker with Colima, once:
+the Linux build and `gh` signed in with write access to the tap and to the Botgma repository. Docker with Colima, once:
 `softwareupdate --install-rosetta --agree-to-license`, then
 `colima start --vm-type vz --vz-rosetta`: the x86_64 container then runs through Rosetta (the
 Linux build takes about 5 minutes the first time, less with its cache) instead of QEMU, several
@@ -71,8 +71,10 @@ start it again.
    `target/release-dist/vX.Y.Z/` (installers, signed update archive, release notes, cask and
    update manifest).
 2. It ends with three commands, run in order: the release commit `🔖 Release vX.Y.Z` and its
-   tag pushed to `main`; the release `botgma-vX.Y.Z` in the tap with the installers; the cask
-   and `latest.json` pushed to the tap ([Install › Release](install.md#release-a-version)).
+   tag pushed to `main`; the release `botgma-vX.Y.Z` in the tap with the installers, and the
+   release `vX.Y.Z` of the Botgma repository with the `.dmg` and the `.deb` (the README links
+   there); the cask and `latest.json` pushed to the tap
+   ([Install › Release](install.md#release-a-version)).
 
 A failed build changes nothing but the version files: fix the cause, then
 `mise run release -- current` builds the same version again. Nothing is published before the

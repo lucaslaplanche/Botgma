@@ -1,6 +1,8 @@
 //! Export variables and text styles as Tailwind CSS v4 (@theme), Tailwind v3
 //! (tailwind.config.js + CSS variables), plain CSS variables, or W3C design tokens JSON.
 //! Tailwind namespaces: https://tailwindcss.com/docs/theme#theme-variable-namespaces
+//! Theme modes (light / dark) become selectors; device modes (mobile / tablet / desktop) and the
+//! text styles' device overrides become `@media (width >= …)` blocks, mobile first.
 
 use crate::model::{Tokens, parse_color};
 use crate::store::{Collection, Project};
@@ -253,8 +255,7 @@ fn css_lengths(s: &str) -> String {
         .join(", ")
 }
 
-fn collect(p: &Project) -> Vec<Token> {
-    let vars = Vars::new(&p.variables);
+fn collect(p: &Project, vars: &Vars) -> Vec<Token> {
     let mut tokens: Vec<Token> = vec![];
     let mut keys: BTreeMap<String, String> = BTreeMap::new(); // name -> css var (for aliases)
     let mut pending: Vec<(Token, &Collection, &Value)> = vec![];
@@ -277,7 +278,7 @@ fn collect(p: &Project) -> Vec<Token> {
         }
     }
     for (mut t, c, def) in pending {
-        for mode in &c.modes {
+        for mode in ordered_modes(c) {
             let mut modes = Modes::new();
             modes.insert(c.name.to_ascii_lowercase(), mode.clone());
             let raw = Vars::raw(def, c, mode);
@@ -308,52 +309,182 @@ fn collect(p: &Project) -> Vec<Token> {
     tokens
 }
 
-/// Text styles: (key, size, line-height, letter-spacing, weight, family).
-fn text_styles(p: &Project) -> Vec<(String, BTreeMap<&'static str, String>, Option<String>)> {
-    let vars = Vars::new(&p.variables);
-    let mut out = vec![];
-    for (name, style) in &p.styles.text {
-        let mut s = style.clone();
-        vars.apply(&mut s, &Modes::new());
-        let mut props = BTreeMap::new();
-        if let Some(v) = s.get("size").and_then(|v| format_value(v, Some(Cat::Text))) {
-            props.insert("size", v);
+/// Modes of a collection in export order: a responsive one smallest screen first (its base
+/// value, then the media queries that override it), any other as defined.
+fn ordered_modes(c: &Collection) -> Vec<&String> {
+    let mut modes: Vec<&String> = c.modes.iter().collect();
+    if crate::vars::is_responsive(c) {
+        modes.sort_by_key(|m| crate::vars::device_rank(m));
+    }
+    modes
+}
+
+/// Screen width where a device mode starts: tablet → "48rem", from `$breakpoint.md`
+/// (Tailwind's default in rem, or the maquette's own value). None for mobile, the base.
+fn min_width(vars: &Vars, mode: &str) -> Option<String> {
+    let name = format!("breakpoint.{}", crate::vars::breakpoint(mode)?);
+    let v = vars.resolve(&name, &Modes::new())?;
+    match v.as_f64() {
+        Some(px) if crate::tailwind::is_default(&name, &v) => Some(format!("{}rem", px / 16.0)),
+        _ => format_value(&v, Some(Cat::Breakpoint)),
+    }
+}
+
+/// Order and media query of a device mode: tablet → (2, "@media (width >= 48rem)").
+fn media_query(vars: &Vars, mode: &str) -> Option<(u8, String)> {
+    Some((crate::vars::device_rank(mode)?, format!("@media (width >= {})", min_width(vars, mode)?)))
+}
+
+/// `@media` blocks overriding `:root` variables, smallest screen first so that each one wins
+/// over the ones before, as Tailwind's `md:` / `lg:` variants do.
+#[derive(Default)]
+struct Media(BTreeMap<u8, (String, String)>);
+
+impl Media {
+    fn add(&mut self, (rank, query): (u8, String), name: &str, value: &str) {
+        let block = self.0.entry(rank).or_insert((query, String::new()));
+        let _ = writeln!(block.1, "    {name}: {value};");
+    }
+    fn css(&self) -> String {
+        self.0
+            .values()
+            .map(|(query, body)| format!("\n{query} {{\n  :root {{\n{body}  }}\n}}\n"))
+            .collect()
+    }
+}
+
+/// A text style prop: a value, or the CSS variable of a token that changes with the mode
+/// (`--text-title`; `--v-text-title` in Tailwind v4).
+#[derive(Clone, PartialEq)]
+enum Prop {
+    Value(String),
+    Var(String),
+}
+
+impl Prop {
+    fn css(&self, v4: bool) -> String {
+        match self {
+            Prop::Value(v) => v.clone(),
+            Prop::Var(name) if v4 => format!("var(--v-{})", &name[2..]),
+            Prop::Var(name) => format!("var({name})"),
         }
-        match s.get("lineHeight") {
-            Some(Value::String(x)) => {
-                props.insert(
-                    "line-height",
-                    if x.ends_with('%') {
-                        format!(
-                            "{}",
-                            x.trim_end_matches('%').parse::<f64>().unwrap_or(100.0) / 100.0
-                        )
-                    } else {
-                        x.clone()
-                    },
-                );
-            }
-            Some(v) => {
-                if let Some(x) = format_value(v, Some(Cat::Leading)) {
-                    props.insert("line-height", x);
+    }
+}
+
+/// Props of a text style keyed by their CSS variable suffix (see TEXT_PROPS).
+type Props = BTreeMap<&'static str, Prop>;
+
+/// The text style props the `text-<style>` utility carries: (style key, CSS variable suffix,
+/// Tailwind v3 `fontSize` key). The size is the utility's own value.
+pub const TEXT_PROPS: [(&str, &str, &str); 4] = [
+    ("size", "size", "fontSize"),
+    ("lineHeight", "line-height", "lineHeight"),
+    ("letterSpacing", "letter-spacing", "letterSpacing"),
+    ("weight", "font-weight", "fontWeight"),
+];
+
+/// Variables whose value changes with the mode, with their CSS variable: a text style that
+/// names one keeps the reference.
+type Multi<'a> = BTreeMap<&'a str, String>;
+
+fn multi_vars(tokens: &[Token]) -> Multi<'_> {
+    tokens.iter().filter(|t| t.multi()).map(|t| (t.name.as_str(), t.css_var())).collect()
+}
+
+/// The variable of `multi` that `raw` is a whole-value reference to (`$font-size.title`).
+fn multi_ref<'v>(raw: &'v Value, multi: &Multi) -> Option<&'v str> {
+    raw.as_str()?.strip_prefix('$').filter(|n| multi.contains_key(n))
+}
+
+struct TextStyle {
+    key: String,
+    props: Props,
+    family: Option<String>,
+    /// Device overrides, smallest screen first: (media query, props).
+    devices: Vec<((u8, String), Props)>,
+}
+
+impl TextStyle {
+    /// CSS variable of a prop: `--text-title`, `--text-title--line-height`.
+    fn var(&self, sub: &str) -> String {
+        match sub {
+            "size" => format!("--text-{}", self.key),
+            _ => format!("--text-{}--{sub}", self.key),
+        }
+    }
+    /// The prop changes with the screen size or the mode (so it is a CSS variable in v3).
+    fn dynamic(&self, sub: &str) -> bool {
+        matches!(self.props.get(sub), Some(Prop::Var(_))) || self.overridden(sub)
+    }
+    fn overridden(&self, sub: &str) -> bool {
+        self.devices.iter().any(|(_, d)| d.contains_key(sub))
+    }
+    /// The device overrides, in their media queries.
+    fn add_devices(&self, media: &mut Media, v4: bool) {
+        for (query, props) in &self.devices {
+            for (_, sub, _) in TEXT_PROPS {
+                let Some(prop) = props.get(sub) else { continue };
+                let name = self.var(sub);
+                // `--text-title: var(--text-title)` would be a cycle: the variable it names
+                // already changes with the screen size.
+                if v4 || *prop != Prop::Var(name.clone()) {
+                    media.add(query.clone(), &name, &prop.css(v4));
                 }
             }
-            None => {}
         }
-        if let Some(v) = s.get("letterSpacing").and_then(|v| match v {
-            Value::String(x) if x.ends_with("em") => Some(x.clone()),
-            other => format_value(other, Some(Cat::Tracking)),
-        }) {
-            props.insert("letter-spacing", v);
+    }
+}
+
+/// Size, line height, letter spacing and weight of a text style (or of a device override).
+/// A whole-value reference to a variable that changes with the mode stays a reference.
+fn style_props(style: &Map<String, Value>, vars: &Vars, multi: &Multi) -> Props {
+    let mut props = Props::new();
+    for (k, sub, _) in TEXT_PROPS {
+        let Some(raw) = style.get(k) else { continue };
+        if let Some(name) = multi_ref(raw, multi) {
+            props.insert(sub, Prop::Var(multi[name].clone()));
+            continue;
         }
-        if let Some(w) = s.get("weight") {
-            props.insert(
-                "font-weight",
-                crate::model::parse_weight(Some(w)).to_string(),
-            );
+        let mut v = raw.clone();
+        vars.apply(&mut v, &Modes::new());
+        let css = match (k, &v) {
+            ("size", v) => format_value(v, Some(Cat::Text)),
+            ("lineHeight", Value::String(x)) => Some(match x.strip_suffix('%') {
+                Some(pct) => format!("{}", pct.parse::<f64>().unwrap_or(100.0) / 100.0),
+                None => x.clone(),
+            }),
+            ("lineHeight", v) => format_value(v, Some(Cat::Leading)),
+            ("letterSpacing", Value::String(x)) if x.ends_with("em") => Some(x.clone()),
+            ("letterSpacing", v) => format_value(v, Some(Cat::Tracking)),
+            (_, v) => Some(crate::model::parse_weight(Some(v)).to_string()),
+        };
+        if let Some(css) = css {
+            props.insert(sub, Prop::Value(css));
         }
-        let family = s.get("font").and_then(Value::as_str).map(str::to_string);
-        out.push((slug(name), props, family));
+    }
+    props
+}
+
+fn text_styles(p: &Project, vars: &Vars, tokens: &[Token]) -> Vec<TextStyle> {
+    let multi = multi_vars(tokens);
+    // The devices a style can override, with their media queries.
+    let queries: Vec<(&str, (u8, String))> = crate::layout::style_devices().filter_map(|d| Some((d, media_query(vars, d)?))).collect();
+    let mut out = vec![];
+    for (name, style) in &p.styles.text {
+        let Some(o) = style.as_object() else { continue };
+        let mut font = o.get("font").cloned().unwrap_or(Value::Null);
+        vars.apply(&mut font, &Modes::new());
+        let devices = queries
+            .iter()
+            .filter_map(|(d, query)| Some((query.clone(), style_props(o.get(*d)?.as_object()?, vars, &multi))))
+            .filter(|(_, props)| !props.is_empty())
+            .collect();
+        out.push(TextStyle {
+            key: slug(name),
+            props: style_props(o, vars, &multi),
+            family: font.as_str().map(str::to_string),
+            devices,
+        });
     }
     out
 }
@@ -384,8 +515,9 @@ pub fn files(p: &Project, format: &str) -> Result<Vec<(&'static str, String)>, S
 }
 
 pub fn tailwind_v4(p: &Project) -> String {
-    let tokens = collect(p);
-    let styles = text_styles(p);
+    let vars = Vars::new(&p.variables);
+    let tokens = collect(p, &vars);
+    let styles = text_styles(p, &vars, &tokens);
     let mut s = header(p, "Tailwind CSS v4 theme");
     s += "@import \"tailwindcss\";\n";
     let has_dark = p
@@ -395,22 +527,29 @@ pub fn tailwind_v4(p: &Project) -> String {
     if has_dark {
         s += "@custom-variant dark (&:where(.dark, .dark *, [data-theme=\"dark\"], [data-theme=\"dark\"] *));\n";
     }
+    // Variables first in each media query, then the text styles' overrides.
+    let mut media = Media::default();
+    let blocks = mode_blocks(p, &vars, &tokens, true, &mut media);
     s += "\n@theme {\n";
     // Values equal to Tailwind's defaults are left out: the theme lists only the changes.
     for t in tokens.iter().filter(|t| t.cat.is_some() && !t.multi() && !t.is_tailwind_default()) {
         let _ = writeln!(s, "  {}: {};", t.css_var(), t.values[0].1);
     }
     let mut families: BTreeMap<String, String> = BTreeMap::new();
-    for (key, props, family) in &styles {
-        if let Some(size) = props.get("size") {
-            let _ = writeln!(s, "  --text-{key}: {size};");
-        }
-        for sub in ["line-height", "letter-spacing", "font-weight"] {
-            if let Some(v) = props.get(sub) {
-                let _ = writeln!(s, "  --text-{key}--{sub}: {v};");
+    // Props that point to a mode-dependent variable go to `@theme inline` (the utility then
+    // reads the variable itself), unless a device override changes them on :root.
+    let mut inline: Vec<String> = vec![];
+    for st in &styles {
+        for (_, sub, _) in TEXT_PROPS {
+            let Some(prop) = st.props.get(sub) else { continue };
+            let line = format!("  {}: {};", st.var(sub), prop.css(true));
+            match prop {
+                Prop::Var(_) if !st.overridden(sub) => inline.push(line),
+                _ => s += &(line + "\n"),
             }
         }
-        if let Some(f) = family {
+        st.add_devices(&mut media, true);
+        if let Some(f) = &st.family {
             families.insert(slug(f), f.clone());
         }
     }
@@ -428,26 +567,42 @@ pub fn tailwind_v4(p: &Project) -> String {
     }
     s += "}\n";
 
-    let multi: Vec<&Token> = tokens.iter().filter(|t| t.multi()).collect();
-    if !multi.is_empty() {
-        s +=
-            "\n/* Variables that change with the mode (light/dark, brand...) */\n@theme inline {\n";
-        for t in multi.iter().filter(|t| t.cat.is_some()) {
-            let _ = writeln!(s, "  {}: var(--v-{});", t.css_var(), &t.css_var()[2..]);
+    let mut lines: Vec<String> = tokens
+        .iter()
+        .filter(|t| t.multi() && t.cat.is_some())
+        .map(|t| format!("  {}: var(--v-{});", t.css_var(), &t.css_var()[2..]))
+        .collect();
+    for line in inline {
+        if !lines.contains(&line) {
+            lines.push(line);
+        }
+    }
+    if !lines.is_empty() {
+        s += "\n/* Variables that change with the mode (light/dark, screen size...) */\n@theme inline {\n";
+        for line in lines {
+            s += &(line + "\n");
         }
         s += "}\n";
     }
-    s += &mode_blocks(p, &tokens, true);
+    s += &blocks;
+    s += &media.css();
     s
 }
 
-/// :root + one block per extra mode. `only_dynamic`: in v4, single-mode themed tokens already
-/// live in @theme, so only multi-mode and uncategorised ones are needed here.
-fn mode_blocks(p: &Project, tokens: &[Token], v4: bool) -> String {
+/// :root + one block per extra theme mode; the device modes go to `media`. In v4,
+/// single-mode themed tokens already live in @theme, so only multi-mode and uncategorised ones
+/// are needed here.
+fn mode_blocks(p: &Project, vars: &Vars, tokens: &[Token], v4: bool, media: &mut Media) -> String {
     let mut s = String::new();
     let mut root = String::new();
     let mut per_mode: BTreeMap<String, String> = BTreeMap::new();
     for c in &p.variables {
+        // A responsive collection's modes go to media queries.
+        let queries: BTreeMap<&str, (u8, String)> = if crate::vars::is_responsive(c) {
+            c.modes.iter().filter_map(|m| Some((m.as_str(), media_query(vars, m)?))).collect()
+        } else {
+            BTreeMap::new()
+        };
         for t in tokens
             .iter()
             .filter(|t| c.vars.contains_key(&t.name) && t.ty != "boolean")
@@ -463,6 +618,12 @@ fn mode_blocks(p: &Project, tokens: &[Token], v4: bool) -> String {
             let _ = writeln!(root, "  {name}: {};", t.values[0].1);
             if t.multi() {
                 for (mode, v) in t.values.iter().skip(1) {
+                    if crate::vars::is_responsive(c) {
+                        if let Some(query) = queries.get(mode.as_str()) {
+                            media.add(query.clone(), &name, v);
+                        }
+                        continue;
+                    }
                     let sel = mode_selector(c, mode);
                     let _ = writeln!(per_mode.entry(sel).or_default(), "  {name}: {v};");
                 }
@@ -479,39 +640,45 @@ fn mode_blocks(p: &Project, tokens: &[Token], v4: bool) -> String {
 }
 
 pub fn css(p: &Project) -> String {
-    let tokens = collect(p);
+    let vars = Vars::new(&p.variables);
+    let tokens = collect(p, &vars);
     let mut s = header(p, "CSS variables");
-    s += &mode_blocks(p, &tokens, false);
-    let styles = text_styles(p);
+    let mut media = Media::default();
+    s += &mode_blocks(p, &vars, &tokens, false, &mut media);
+    let styles = text_styles(p, &vars, &tokens);
     if !styles.is_empty() {
         s += "\n/* Text styles */\n:root {\n";
-        for (key, props, family) in &styles {
-            let mut ordered: Vec<(&&str, &String)> = props.iter().collect();
+        for st in &styles {
+            let mut ordered: Vec<(&&str, &Prop)> = st.props.iter().collect();
             ordered.sort_by_key(|(k, _)| **k != "size");
-            for (sub, v) in ordered {
-                let name = if *sub == "size" {
-                    format!("--text-{key}")
-                } else {
-                    format!("--text-{key}--{sub}")
-                };
-                let _ = writeln!(s, "  {name}: {v};");
+            for (sub, prop) in ordered {
+                let name = st.var(sub);
+                // A style named like the variable it uses (`title` and `$font-size.title`,
+                // both `--text-title`): the variable already declares it.
+                if *prop != Prop::Var(name.clone()) {
+                    let _ = writeln!(s, "  {name}: {};", prop.css(false));
+                }
             }
-            if let Some(f) = family {
+            if let Some(f) = &st.family {
                 let _ = writeln!(
                     s,
-                    "  --text-{key}--font-family: {};",
+                    "  --text-{}--font-family: {};",
+                    st.key,
                     format_value(&json!(f), Some(Cat::Font)).unwrap_or_default()
                 );
             }
+            st.add_devices(&mut media, false);
         }
         s += "}\n";
     }
+    s += &media.css();
     s
 }
 
 pub fn tailwind_v3(p: &Project) -> String {
-    let tokens = collect(p);
-    let styles = text_styles(p);
+    let vars = Vars::new(&p.variables);
+    let tokens = collect(p, &vars);
+    let styles = text_styles(p, &vars, &tokens);
     let mut groups: BTreeMap<&'static str, Map<String, Value>> = BTreeMap::new();
     for t in tokens.iter().filter(|t| t.cat.is_some()) {
         let cat = t.cat.unwrap();
@@ -535,24 +702,28 @@ pub fn tailwind_v3(p: &Project) -> String {
             .or_default()
             .insert(t.key.clone(), v);
     }
-    for (key, props, family) in &styles {
-        if let Some(size) = props.get("size") {
+    // Props that change with the screen size or the mode point to the CSS variables of
+    // tokens.css, which holds the media queries.
+    let v3_prop = |st: &TextStyle, sub: &str| -> Option<Value> {
+        if st.dynamic(sub) {
+            return Some(Value::String(format!("var({})", st.var(sub))));
+        }
+        st.props.get(sub).map(|p| Value::String(p.css(false)))
+    };
+    for st in &styles {
+        if let Some(size) = v3_prop(st, "size") {
             let mut extra = Map::new();
-            for (sub, js) in [
-                ("line-height", "lineHeight"),
-                ("letter-spacing", "letterSpacing"),
-                ("font-weight", "fontWeight"),
-            ] {
-                if let Some(v) = props.get(sub) {
-                    extra.insert(js.into(), Value::String(v.clone()));
+            for (_, sub, js) in &TEXT_PROPS[1..] {
+                if let Some(v) = v3_prop(st, sub) {
+                    extra.insert((*js).into(), v);
                 }
             }
             groups
                 .entry("fontSize")
                 .or_default()
-                .insert(key.clone(), json!([size, extra]));
+                .insert(st.key.clone(), json!([size, extra]));
         }
-        if let Some(f) = family {
+        if let Some(f) = &st.family {
             groups
                 .entry("fontFamily")
                 .or_default()
@@ -561,11 +732,12 @@ pub fn tailwind_v3(p: &Project) -> String {
         }
     }
     let extend = serde_json::to_string_pretty(&groups).unwrap_or_default();
-    let has_modes = tokens.iter().any(|t| t.multi());
+    let has_modes = tokens.iter().any(|t| t.multi())
+        || styles.iter().any(|st| TEXT_PROPS.iter().any(|(_, sub, _)| st.dynamic(sub)));
     let mut s = String::from("/** Tailwind CSS v3 config — generated by Botgma");
     let _ = write!(s, " from project \"{}\".", p.name);
     if has_modes {
-        s += " Mode-dependent tokens use CSS variables: import tokens.css (export format \"css\") in your global stylesheet.";
+        s += " Tokens that change with the mode or the screen size use CSS variables: import tokens.css (export format \"css\") in your global stylesheet.";
     }
     s += " */\n/** @type {import('tailwindcss').Config} */\nmodule.exports = {\n";
     if p.variables
@@ -580,9 +752,18 @@ pub fn tailwind_v3(p: &Project) -> String {
     s
 }
 
-/// W3C Design Tokens (DTCG) JSON. Modes go in $extensions.modes, aliases use {name}.
+/// W3C Design Tokens (DTCG) JSON. Modes go in $extensions.modes, aliases use {name}; the
+/// device modes and text style overrides also give their `breakpoints` (min widths).
 pub fn dtcg_json(p: &Project) -> String {
-    let tokens = collect(p);
+    let vars = Vars::new(&p.variables);
+    let tokens = collect(p, &vars);
+    /// Min width of each device mode.
+    fn breakpoints<'m>(vars: &Vars, modes: impl IntoIterator<Item = &'m str>) -> Map<String, Value> {
+        modes
+            .into_iter()
+            .filter_map(|m| Some((m.to_string(), Value::String(min_width(vars, m)?))))
+            .collect()
+    }
     let mut root = Map::new();
     fn insert(root: &mut Map<String, Value>, path: &[&str], leaf: Value) {
         if path.len() == 1 {
@@ -630,15 +811,18 @@ pub fn dtcg_json(p: &Project) -> String {
                 .enumerate()
                 .map(|(i, (m, _))| (m.clone(), val(i)))
                 .collect();
-            leaf.insert("$extensions".into(), json!({"modes": modes}));
+            let mut ext = json!({"modes": modes});
+            if p.variables.iter().any(|c| c.vars.contains_key(&t.name) && crate::vars::is_responsive(c)) {
+                ext["breakpoints"] = Value::Object(breakpoints(&vars, t.resolved.iter().map(|(m, _)| m.as_str())));
+            }
+            leaf.insert("$extensions".into(), ext);
         }
         let path: Vec<&str> = t.name.split(['.', '/']).collect();
         insert(&mut root, &path, Value::Object(leaf));
     }
-    let vars = Vars::new(&p.variables);
-    for (name, style) in &p.styles.text {
-        let mut s = style.clone();
-        vars.apply(&mut s, &Modes::new());
+    let multi = multi_vars(&tokens);
+    // A whole-value reference to a variable that changes with the mode stays an alias.
+    let typography = |style: &Map<String, Value>| -> Map<String, Value> {
         let mut v = Map::new();
         for (k, out) in [
             ("font", "fontFamily"),
@@ -647,23 +831,37 @@ pub fn dtcg_json(p: &Project) -> String {
             ("lineHeight", "lineHeight"),
             ("letterSpacing", "letterSpacing"),
         ] {
-            if let Some(x) = s.get(k) {
-                let x = match (k, x) {
-                    ("size" | "letterSpacing", Value::Number(n)) => Value::String(format!("{n}px")),
-                    _ => x.clone(),
-                };
-                v.insert(out.into(), x);
+            let Some(raw) = style.get(k) else { continue };
+            if let Some(name) = multi_ref(raw, &multi) {
+                v.insert(out.into(), Value::String(format!("{{{name}}}")));
+                continue;
             }
+            let mut x = raw.clone();
+            vars.apply(&mut x, &Modes::new());
+            let x = match (k, x) {
+                ("size" | "letterSpacing", Value::Number(n)) => Value::String(format!("{n}px")),
+                (_, x) => x,
+            };
+            v.insert(out.into(), x);
+        }
+        v
+    };
+    for (name, style) in &p.styles.text {
+        let Some(o) = style.as_object() else { continue };
+        let mut leaf = json!({"$type": "typography", "$value": typography(&crate::layout::text_style_for(o, None))});
+        let devices: Vec<&str> = crate::layout::style_devices().filter(|d| o.get(*d).is_some_and(Value::is_object)).collect();
+        if !devices.is_empty() {
+            let modes: Map<String, Value> = devices
+                .iter()
+                .map(|d| (d.to_string(), Value::Object(typography(&crate::layout::text_style_for(o, Some(d))))))
+                .collect();
+            leaf["$extensions"] = json!({"modes": modes, "breakpoints": breakpoints(&vars, devices.iter().copied())});
         }
         let path: Vec<String> = std::iter::once("typography".to_string())
             .chain(name.split(['.', '/']).map(str::to_string))
             .collect();
         let refs: Vec<&str> = path.iter().map(String::as_str).collect();
-        insert(
-            &mut root,
-            &refs,
-            json!({"$type": "typography", "$value": v}),
-        );
+        insert(&mut root, &refs, leaf);
     }
     serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default()
 }
@@ -752,5 +950,142 @@ mod tests {
         assert_eq!(v3, ["tailwind.config.js", "tokens.css"]);
         assert_eq!(files(&p, "json").unwrap().len(), 1);
         assert!(files(&p, "scss").unwrap_err().contains("unknown format 'scss'"));
+    }
+
+    /// A type scale and a section spacing that change with the screen size: a device-mode
+    /// collection, a text style that uses it and one with per-device overrides.
+    fn responsive(modes: [&str; 3]) -> Project {
+        let mut p = Project::new("t", "Test");
+        p.variables = vec![Collection {
+            name: "Responsive".into(),
+            modes: modes.iter().map(|m| m.to_string()).collect(),
+            vars: serde_json::from_value(json!({
+                "font-size.title": {"mobile": 28, "tablet": 36, "desktop": 48},
+                "space.section": {"mobile": 24, "tablet": 48, "desktop": 64}
+            }))
+            .unwrap(),
+        }];
+        p.styles.text.insert("title".into(), json!({"size": "$font-size.title", "weight": 700, "lineHeight": 1.2}));
+        p.styles.text.insert(
+            "lead".into(),
+            json!({"size": 18, "lineHeight": 1.5, "tablet": {"size": 20}, "desktop": {"size": 22, "lineHeight": 1.4}}),
+        );
+        p
+    }
+
+    /// Tailwind v4's `md` and `lg` breakpoints are 48rem and 64rem, and its variants are
+    /// mobile first `@media (width >= …)` queries: https://tailwindcss.com/docs/responsive-design
+    const MEDIA: &str = "
+@media (width >= 48rem) {
+  :root {
+    VAR-title: 36px;
+    VAR-section: 48px;
+    --text-lead: 20px;
+  }
+}
+
+@media (width >= 64rem) {
+  :root {
+    VAR-title: 48px;
+    VAR-section: 64px;
+    --text-lead: 22px;
+    --text-lead--line-height: 1.4;
+  }
+}
+";
+
+    #[test]
+    fn v4_responsive_tokens_and_text_styles() {
+        let s = tailwind_v4(&responsive(["mobile", "tablet", "desktop"]));
+        let body = s.split_once("@import \"tailwindcss\";\n").unwrap().1;
+        let expected = "
+@theme {
+  --text-lead: 18px;
+  --text-lead--line-height: 1.5;
+  --text-title--line-height: 1.2;
+  --text-title--font-weight: 700;
+}
+
+/* Variables that change with the mode (light/dark, screen size...) */
+@theme inline {
+  --text-title: var(--v-text-title);
+  --spacing-section: var(--v-spacing-section);
+}
+
+:root {
+  --v-text-title: 28px;
+  --v-spacing-section: 24px;
+}
+"
+        .to_string()
+            + &MEDIA.replace("VAR-title", "--v-text-title").replace("VAR-section", "--v-spacing-section");
+        assert_eq!(body, expected);
+    }
+
+    #[test]
+    fn css_responsive_tokens_and_text_styles() {
+        let s = css(&responsive(["mobile", "tablet", "desktop"]));
+        let body = s.split_once("*/\n").unwrap().1;
+        // `title` and `$font-size.title` are both --text-title: the variable declares it.
+        let expected = "
+:root {
+  --text-title: 28px;
+  --spacing-section: 24px;
+}
+
+/* Text styles */
+:root {
+  --text-lead: 18px;
+  --text-lead--line-height: 1.5;
+  --text-title--font-weight: 700;
+  --text-title--line-height: 1.2;
+}
+"
+        .to_string()
+            + &MEDIA.replace("VAR-title", "--text-title").replace("VAR-section", "--spacing-section");
+        assert_eq!(body, expected);
+    }
+
+    #[test]
+    fn v3_responsive_values_point_to_tokens_css() {
+        let s = tailwind_v3(&responsive(["mobile", "tablet", "desktop"]));
+        assert!(s.contains("import tokens.css"), "{s}");
+        let extend = s.split_once("extend: ").unwrap().1.rsplit_once(",\n  },").unwrap().0;
+        let extend: Value = serde_json::from_str(extend).unwrap();
+        assert_eq!(extend["spacing"]["section"], "var(--spacing-section)");
+        assert_eq!(extend["fontSize"]["title"], json!(["var(--text-title)", {"lineHeight": "1.2", "fontWeight": "700"}]));
+        assert_eq!(extend["fontSize"]["lead"], json!(["var(--text-lead)", {"lineHeight": "var(--text-lead--line-height)"}]));
+    }
+
+    #[test]
+    fn device_modes_sorted_and_redefined_breakpoints() {
+        // Modes listed largest first still give the mobile value as the base.
+        let mut p = responsive(["desktop", "tablet", "mobile"]);
+        p.variables.push(Collection {
+            name: "Primitives".into(),
+            modes: vec!["default".into()],
+            vars: serde_json::from_value(json!({"breakpoint.md": 800, "breakpoint.lg": 1024})).unwrap(),
+        });
+        let s = css(&p);
+        assert!(s.contains(":root {\n  --text-title: 28px;\n  --spacing-section: 24px;\n"), "{s}");
+        // md redefined (800px); lg is Tailwind's default (1024px = 64rem).
+        let md = s.find("@media (width >= 800px) {\n  :root {\n    --text-title: 36px;").expect(&s);
+        let lg = s.find("@media (width >= 64rem) {\n  :root {\n    --text-title: 48px;").expect(&s);
+        assert!(md < lg);
+    }
+
+    #[test]
+    fn json_responsive_breakpoints_and_text_style_devices() {
+        let j: Value = serde_json::from_str(&dtcg_json(&responsive(["mobile", "tablet", "desktop"]))).unwrap();
+        let title = &j["font-size"]["title"];
+        assert_eq!(title["$value"], "28px");
+        assert_eq!(title["$extensions"]["modes"]["desktop"], "48px");
+        assert_eq!(title["$extensions"]["breakpoints"], json!({"tablet": "48rem", "desktop": "64rem"}));
+        assert_eq!(j["typography"]["title"]["$value"]["fontSize"], "{font-size.title}");
+        let lead = &j["typography"]["lead"];
+        assert_eq!(lead["$value"], json!({"fontSize": "18px", "lineHeight": 1.5}));
+        assert_eq!(lead["$extensions"]["modes"]["tablet"], json!({"fontSize": "20px", "lineHeight": 1.5}));
+        assert_eq!(lead["$extensions"]["modes"]["desktop"], json!({"fontSize": "22px", "lineHeight": 1.4}));
+        assert_eq!(lead["$extensions"]["breakpoints"], json!({"tablet": "48rem", "desktop": "64rem"}));
     }
 }

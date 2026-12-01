@@ -149,7 +149,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "styles",
-            "description": "Text styles: no args reads them; `text` {name: {font, size, weight, lineHeight, letterSpacing, color…} | null} merges. Used with \"textStyle\"; \"default\" applies to all text.",
+            "description": "Text styles: no args reads them; `text` {name: {font, size, weight, lineHeight, letterSpacing, color…, tablet?: {…}, desktop?: {…}} | null} merges. Used with \"textStyle\"; \"default\" applies to all text.",
             "inputSchema": {"type": "object", "properties": {"project": project, "text": {"type": "object"}}}
         },
         {
@@ -163,11 +163,12 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "code",
-            "description": "Code of a screen, a component or any layer: JSX (default; a component gives a React function with its props and variants) or HTML, with Tailwind classes from the theme of export_tokens (auto-layout → flex/grid, $variables → utilities, text styles → text-<style>, `as` → element, `link` → anchor, `scroll` → fixed/sticky, vectors → inline SVG). The header lists the other device versions of a screen, the components used and what is not translated. A faithful start: then adapt it to the project (its components, routing, accessibility) and compare with render.",
+            "description": "Code of a screen, a component or any layer: JSX (default; a component gives a React function with its props and variants) or HTML, with Tailwind classes from the theme of export_tokens (auto-layout → flex/grid, $variables → utilities, text styles → text-<style>, `as` → element, `link` → anchor, `scroll` → fixed/sticky, vectors → inline SVG). A screen designed on several devices (same name on Mobile / Tablet / Desktop) gives one mobile-first markup: what changes gets md: (tablet) / lg: (desktop), layers of one device only are hidden elsewhere. The header gives the project file of the screen and of each component (`source`: edit or reuse it), what could not be merged and what is not translated. A faithful start: then adapt it to the project (its components, routing, accessibility) and compare with render.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
                 "id": {"type": "string", "description": "Screen, component or layer id (from get_tree)"},
-                "format": {"type": "string", "enum": ["jsx", "html"]}
+                "format": {"type": "string", "enum": ["jsx", "html"]},
+                "responsive": {"type": "boolean", "description": "Merge the device versions of a screen (default true); false gives this version only"}
             }, "required": ["id"]}
         },
         {
@@ -231,7 +232,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "annotations",
-            "description": "Notes the user pinned in the app. list; resolve `ids` as soon as each one is fixed, not all at the end (the user sees its pin go); add a note for the user (`text` on layer `id`, or at `x`,`y`); update the `text` of note `ids[0]` (the user can edit notes too).",
+            "description": "Notes the user pinned in the app. list; resolve `ids` as soon as each one is fixed, not all at the end (the user sees its pin go); add a note for the user (`text` on layer `id`, at `x`,`y`, or on the whole `page`); update the `text` of note `ids[0]` (the user can edit notes too).",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "action": {"type": "string", "enum": ["list", "resolve", "add", "update"]},
@@ -248,7 +249,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "skills",
-            "description": "Botgma skills for Claude Code: list, or install them into ~/.claude/skills (or `path`) when the user asks.",
+            "description": "Botgma skills for Claude Code: list, or install them into ~/.claude/skills (or `path`) when the user asks; install also adds the Claude Code hook that, after each edit of UI code, says which layers of the maquette to update.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "install"]},
                 "path": {"type": "string"}
