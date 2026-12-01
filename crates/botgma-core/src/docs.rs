@@ -14,15 +14,18 @@ const MUTED: &str = "#6b7280";
 const COLOR_ROWS: usize = 16;
 const LINE: &str = "#ececec";
 
-struct Ids(std::cell::Cell<u32>);
+/// Ids of a generated page's layers, `g<page><n>`: one letter per page (`d` Design system, `i`
+/// Icons, `m` Moodboard), so that the app's Library, which shows the Design system and the
+/// Icons on one canvas, never gets the same id twice.
+struct Ids(char, std::cell::Cell<u32>);
 
 impl Ids {
-    fn new() -> Ids {
-        Ids(std::cell::Cell::new(0))
+    fn new(page: char) -> Ids {
+        Ids(page, std::cell::Cell::new(0))
     }
     fn next(&self) -> String {
-        self.0.set(self.0.get() + 1);
-        format!("g{}", self.0.get())
+        self.1.set(self.1.get() + 1);
+        format!("g{}{}", self.0, self.1.get())
     }
 }
 
@@ -70,7 +73,7 @@ fn show(v: &Value) -> String {
 }
 
 pub fn design_system(p: &Project) -> Vec<Value> {
-    let ids = Ids::new();
+    let ids = Ids::new('d');
     let vars = Vars::new(&p.variables);
     let modes_of = |c: &crate::store::Collection, m: &str| {
         let mut modes = Modes::new();
@@ -279,7 +282,7 @@ fn used_icons(p: &Project) -> BTreeSet<String> {
 }
 
 pub fn icons(p: &Project) -> Vec<Value> {
-    let ids = Ids::new();
+    let ids = Ids::new('i');
     let used = used_icons(p);
     let lib = p.components();
     let icon_mains: Vec<(String, String)> = lib
@@ -349,7 +352,7 @@ const TILE: f32 = 300.0;
 /// Generated "Moodboard" page: the brief (goal, audience, flows, rules), the design direction,
 /// palette and fonts, and the inspiration images in columns.
 pub fn moodboard(p: &Project) -> Vec<Value> {
-    let ids = Ids::new();
+    let ids = Ids::new('m');
     let b = &p.brief;
     if b.is_empty() {
         return vec![json!({"id": ids.next(), "type": "text", "name": "Moodboard", "x": 0, "y": 0, "w": 520, "size": 15,

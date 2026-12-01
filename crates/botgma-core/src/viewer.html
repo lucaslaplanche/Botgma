@@ -67,9 +67,7 @@
   body.thin { --edge-w: 1px; --line: var(--line-soft); }
   body.compact { --bar-h: 32px; --pad: 9px; --round: 11px; font-size: 11px; }
   body[data-view="moodboard"] { --view: var(--orange); }
-  body[data-view="design-system"] { --view: var(--lavender); }
-  body[data-view="icons"] { --view: var(--lime); }
-  body[data-view="components"] { --view: var(--blue); }
+  body[data-view="library"] { --view: var(--lavender); }
   /* Titles and dots on the canvas follow the page's background (data-page, set per page). */
   body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dot: rgba(0, 0, 0, 0.16); }
   body[data-page="dark"] { --label: #d6d1c6; --label-strong: #f4f1ea; --accent: #fdba74; --dot: rgba(255, 255, 255, 0.12); }
@@ -397,7 +395,7 @@
   .thread { list-style: none; margin: 2px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; white-space: pre-wrap; }
   .thread b { font-weight: 700; }
 
-  /* Media of the Screens view (and groups of Components): a block at the bottom center. */
+  /* Media of the Screens view: a block at the bottom center. */
   #media-nav { bottom: 12px; left: 50%; transform: translateX(-50%); }
   #media-nav button { color: var(--muted); padding: 6px calc(var(--pad) + 2px); }
   #media-nav button[aria-pressed="true"] { color: var(--on-pastel); }
@@ -801,8 +799,7 @@
 
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
   let projects = [];
-  // group: on the Components view, "" = all, or the id of a media section.
-  let current = { project: null, page: null, group: "" };
+  let current = { project: null, page: null };
   let data = null; // last /api/page payload
   // Camera: screen = (world - cam.x) * cam.z
   let cam = { x: 0, y: 0, z: 1 };
@@ -815,13 +812,11 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   };
 
-  // --- views, in the order a design is built: Moodboard · Design system · Icons · Components ·
-  // Screens ----------------------------------------------------------------------------------
+  // --- views, in the order a design is built: Moodboard · Library (Design system, Icons and
+  // Components on one canvas) · Screens ------------------------------------------------------
   const VIEWS = [
     { id: "moodboard", label: "Moodboard" },
-    { id: "design-system", label: "Design system" },
-    { id: "icons", label: "Icons" },
-    { id: "components", label: "Components" },
+    { id: "library", label: "Library" },
     { id: "screens", label: "Screens" },
   ];
   // The views hidden from the bar (kept on this Mac), without the ids of views the app no longer
@@ -832,7 +827,11 @@
   }
   const KIND_LABEL = { moodboard: "Moodboard", components: "Components", "design-system": "Design system", icons: "Icons", mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
   const MEDIA = ["mobile", "tablet", "desktop"];
-  const viewOf = (pg) => (["moodboard", "components", "design-system", "icons"].includes(pg.kind) ? pg.kind : "screens");
+  const LIBRARY = ["design-system", "icons", "components"];
+  const viewOf = (pg) => (pg.kind === "moodboard" ? "moodboard" : LIBRARY.includes(pg.kind) ? "library" : "screens");
+  // Where a page sits on the canvas shown ([dx, dy]); null when it is not shown. The Library
+  // moves the Design system and the Icons beside the Components, which keep their place.
+  const offsetOf = (pageId) => (data && data.offsets && data.offsets[pageId]) || null;
   const pageLabel = (pg) => KIND_LABEL[pg.kind] || pg.name;
   function pagesOf(project, view) {
     const pages = project ? project.pages.filter((pg) => viewOf(pg) === view) : [];
@@ -882,8 +881,7 @@
     fillVariant(cur, view);
   }
 
-  // The bar at the bottom center: the media of the Screens view (Mobile, Tablet, Desktop), the
-  // groups of the Components page (Shared, then its media).
+  // The bar at the bottom center: the media of the Screens view (Mobile, Tablet, Desktop).
   function fillVariant(cur, view) {
     const bar = $("media-nav");
     bar.innerHTML = "";
@@ -900,86 +898,12 @@
       const pages = pagesOf(cur, "screens");
       for (const pg of pages) add(pageLabel(pg), pg.id === current.page, () => select(current.project, pg.id), pg.empty && pg.id !== current.page);
       bar.setAttribute("aria-label", "Media");
-    } else if (view === "components" && data) {
-      const groups = componentGroups();
-      const on = activeGroup();
-      if (groups.media.length) {
-        if (groups.shared) add("Shared", on === SHARED, () => setGroup(SHARED, true));
-        for (const g of groups.media) add(g.name, on === g.id, () => setGroup(g.id, true));
-      }
-      bar.setAttribute("aria-label", "Group");
     }
     bar.hidden = bar.children.length < 2;
     document.body.classList.toggle("has-media-nav", !bar.hidden);
   }
 
-  // Groups of the Components page, one shown at a time, from its layer tree (the page
-  // payload's `groups`): its media sections (Mobile, Tablet, Desktop) and Shared, the top-level
-  // layers outside them (`shared` is their box, null when there are none). A page without media
-  // sections has none.
-  const SHARED = "shared";
-  const NO_GROUPS = { media: [], shared: null };
-  function componentGroups() {
-    return (data && data.groups) || NO_GROUPS;
-  }
-  // The group shown: the one chosen, else Shared when there is one, else the first media.
-  function activeGroup() {
-    const page = currentPage();
-    if (!data || !page || page.kind !== "components") return "";
-    const g = componentGroups();
-    if (!g.media.length) return "";
-    if (current.group === SHARED && g.shared) return SHARED;
-    if (g.media.some((s) => s.id === current.group)) return current.group;
-    return g.shared ? SHARED : g.media[0].id;
-  }
-  // The box of a group's frames (null for no group); kept per page payload and group: the
-  // camera limits ask for it on every pan and zoom.
-  function groupBox(on) {
-    if (!on) return null;
-    const memo = groupBox.memo;
-    if (memo && memo.data === data && memo.on === on) return memo.box;
-    groupBox.memo = { data, on, box: computeGroupBox(on) };
-    return groupBox.memo.box;
-  }
-  function computeGroupBox(on) {
-    const g = componentGroups();
-    if (on === SHARED) return g.shared;
-    const section = g.media.find((s) => s.id === on);
-    return section ? section.box : null;
-  }
-  // Whether a top-level layer belongs to the group shown.
-  function inGroup(id, on, groups) {
-    if (!on) return true;
-    return on === SHARED ? !groups.media.some((s) => s.id === id) : id === on;
-  }
-
-  // Show one group of the Components page: hide the other top-level layers and labels.
-  function applyGroup() {
-    if (!svgEl || !data) return null;
-    const on = activeGroup();
-    // Kept for the Components page only: another view must not forget the group chosen there.
-    if (currentPage() && currentPage().kind === "components") current.group = on;
-    const groups = componentGroups();
-    const tops = [...svgEl.querySelectorAll("[data-id]")].filter((el) => !el.parentElement.closest("[data-id]"));
-    for (const el of tops) el.style.display = inGroup(el.getAttribute("data-id"), on, groups) ? "" : "none";
-    data.frames.forEach((f, i) => {
-      const el = labelsEl.children[i];
-      if (!el || !on) return el && el.classList.remove("hidden");
-      // A title belongs to its section's group (`section`), else to Shared.
-      const inMedia = groups.media.some((s) => f.id === s.id || f.section === s.id);
-      el.classList.toggle("hidden", on === SHARED ? inMedia : f.id !== on && f.section !== on);
-    });
-    return groupBox(on) || data.bounds;
-  }
-  function setGroup(group, refit) {
-    current.group = group;
-    store.set(`group:${current.project}`, group);
-    fillVariant(currentProject(), currentView());
-    const bounds = applyGroup();
-    updateHash();
-    if (refit) fit(bounds);
-  }
-  const visibleBounds = () => applyGroup() || (data && data.bounds);
+  const visibleBounds = () => data && data.bounds;
 
   // Page backgrounds are any CSS color: let the browser parse it, then check luminance.
   function isDark(color) {
@@ -1002,7 +926,7 @@
   const EDGE = 48, ABOVE = 56 + 24;
   function contentBounds() {
     if (!data || data.empty) return null;
-    const b = groupBox(activeGroup()) || data.bounds;
+    const b = data.bounds;
     return b && b[2] > 0 && b[3] > 0 ? b : null;
   }
   function minZoom() {
@@ -1080,7 +1004,7 @@
   // Big pages: top-level layers far outside the view are not drawn, so the
   // browser repaints what is on screen (plus a margin of one screen around) after each move.
   function cull() {
-    if (!svgEl || !data || data.frames.length < 40 || (currentPage() && currentPage().kind === "components")) return;
+    if (!svgEl || !data || data.frames.length < 40) return;
     const { w, h } = viewSize();
     const vw = w / cam.z, vh = h / cam.z;
     const [x0, y0, x1, y1] = [cam.x - vw, cam.y - vh, cam.x + 2 * vw, cam.y + 2 * vh];
@@ -1143,7 +1067,7 @@
   }
 
   function updateHash() {
-    const parts = [current.project, current.page].concat(current.group ? [current.group] : []);
+    const parts = [current.project, current.page];
     history.replaceState(null, "", "#" + parts.map(encodeURIComponent).join("/"));
   }
 
@@ -1241,8 +1165,7 @@
   async function select(project, page, opts) {
     const p = projects.find((x) => x.id === project);
     if (page && !(p && p.pages.some((pg) => pg.id === page))) page = null;
-    const group = project === current.project ? current.group : store.get(`group:${project}`) || "";
-    current = { project, page: page || null, group };
+    current = { project, page: page || null };
     await loadPage(opts);
   }
 
@@ -1533,10 +1456,8 @@
     if (!el) return false;
     const holder = (x) => x.parentElement && x.parentElement.closest("#layer [data-id]");
     const inside = (p) => [...p.querySelectorAll("[data-id]")].filter((x) => holder(x) === p);
-    // Top-level layers of the view (one media group of the Components page when one is shown).
-    const page = currentPage();
-    const group = page && page.kind === "components" ? current.group : "";
-    const tops = () => [...svgEl.querySelectorAll("[data-id]")].filter((x) => !holder(x) && (!group || x.getAttribute("data-id") === group));
+    // Top-level layers of the view.
+    const tops = () => [...svgEl.querySelectorAll("[data-id]")].filter((x) => !holder(x));
     let next = null;
     if (dir === "in") next = inside(el)[0];
     else if (dir === "out") next = holder(el);
@@ -1927,7 +1848,7 @@
     pins.innerHTML = "";
     notes.forEach((n, i) => {
       // A note on the whole maquette has no pin: it is in the Annotations panel.
-      if (n.general || n.page !== current.page) return;
+      if (n.general || !offsetOf(n.page)) return;
       const b = document.createElement("button");
       b.className = (byAgent(n) ? "pin agent" : "pin") + (onIt(n) ? " working" : "");
       b.textContent = i + 1;
@@ -1943,9 +1864,10 @@
   function placePins() {
     for (const b of $("pins").children) {
       const n = notes.find((x) => x.id === b.dataset.id);
-      if (!n) continue;
-      b.style.left = (n.x - cam.x) * cam.z + "px";
-      b.style.top = (n.y - cam.y) * cam.z + "px";
+      const off = n && offsetOf(n.page);
+      if (!off) continue;
+      b.style.left = (n.x + off[0] - cam.x) * cam.z + "px";
+      b.style.top = (n.y + off[1] - cam.y) * cam.z + "px";
     }
   }
   let openNoteId = null;
@@ -2022,7 +1944,8 @@
         await app.invoke("update_annotation", { project: current.project, id: note.id, text });
       } else {
         // Without a layer or a spot (a note on the whole maquette), the app keeps no page.
-        const spot = at.general ? {} : { page: current.page, node: at.node || null, x: at.x, y: at.y };
+        const [dx, dy] = offsetOf(current.page) || [0, 0];
+        const spot = at.general ? {} : { page: current.page, node: at.node || null, x: at.x - dx, y: at.y - dy };
         await app.invoke("add_annotation", { project: current.project, nodeName: at.name || null, text, ...spot });
         toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
       }
@@ -2156,8 +2079,9 @@
       const button = (label, run) => { const b = document.createElement("button"); b.textContent = label; b.onclick = run; row.appendChild(b); };
       if (!n.general) {
         button("Show", async () => {
-          if (n.page !== current.page) await select(current.project, n.page);
-          fit([n.x - 320, n.y - 200, 640, 400]);
+          if (!offsetOf(n.page)) await select(current.project, n.page);
+          const [dx, dy] = offsetOf(n.page) || [0, 0];
+          fit([n.x + dx - 320, n.y + dy - 200, 640, 400]);
         });
       }
       if (answerable(n)) button("Reply", () => replyTo(n));
@@ -2415,11 +2339,8 @@
     if (!r) return;
     if (r.project) return select(r.project, null);
     if (r.page) return select(current.project, r.page);
-    // A frame of another page: open that page first (on the Components page, every group).
-    if (r.frame.page && r.frame.page !== current.page) {
-      current.group = "";
-      await select(current.project, r.frame.page, { keepCamera: true });
-    }
+    // A frame of a page not shown: open that page first.
+    if (r.frame.page && !offsetOf(r.frame.page)) await select(current.project, r.frame.page, { keepCamera: true });
     const f = data && data.frames.find((x) => x.id === r.frame.id);
     const el = svgEl && svgEl.querySelector(`[data-id="${CSS.escape(r.frame.id)}"]`);
     if (!f && !el) return;
@@ -2617,8 +2538,9 @@
     label: "Show",
     run: async () => {
       if (t.mode !== undefined && t.mode !== null) setMode(t.mode);
-      if (t.project !== current.project || (t.page && t.page !== current.page)) await select(t.project, t.page, { keepCamera: !!t.bounds });
-      if (t.bounds) fit(t.bounds, 64);
+      if (t.project !== current.project || (t.page && !offsetOf(t.page))) await select(t.project, t.page, { keepCamera: !!t.bounds });
+      const [dx, dy] = offsetOf(t.page) || [0, 0];
+      if (t.bounds) fit([t.bounds[0] + dx, t.bounds[1] + dy, t.bounds[2], t.bounds[3]], 64);
     },
   });
   function notifyClaude(text, target) { logActivity(text, target ? goTo(target) : null); }
@@ -2757,7 +2679,7 @@
     if (!currentProject()) {
       const next = projects.find((p) => p.id === d.project) || projects[0];
       const edited = next && [...changes].reverse().find((c) => c.project === next.id && c.page);
-      current = { project: next ? next.id : null, page: edited ? edited.page : null, group: "" };
+      current = { project: next ? next.id : null, page: edited ? edited.page : null };
       return loadPage();
     }
     if (changes.some((c) => c.project === current.project)) {
@@ -2777,14 +2699,13 @@
     // The last agent that used Botgma on this Mac (shown idle at the bottom left).
     if (state.agent) { agent = state.agent; agentSeen = true; renderActivity(); }
     const decode = (part) => { try { return decodeURIComponent(part); } catch { return ""; } };
-    const [hp, hpg, hgroup] = location.hash.slice(1).split("/").map(decode);
+    const [hp, hpg] = location.hash.slice(1).split("/").map(decode);
     const project = projects.find((p) => p.id === hp) ? hp : state.project && projects.find((p) => p.id === state.project) ? state.project : projects[0] && projects[0].id;
     const wanted = project === hp ? hpg : project === state.project ? state.page : null;
     const known = projects.find((p) => p.id === project);
     current = {
       project: project || null,
       page: known && known.pages.some((pg) => pg.id === wanted) ? wanted : null,
-      group: (project === hp && hgroup) || store.get(`group:${project}`) || "",
     };
     await loadPage();
     stage.focus();
