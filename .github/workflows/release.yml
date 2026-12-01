@@ -1,0 +1,103 @@
+# Publishes a version of Botgma after each merge into main that has lines under Unreleased in
+# CHANGELOG.md (docs/versioning.md#release-a-version), with the same scripts as a release from a
+# Mac: the .deb is built on Linux, then the macOS job runs `mise run release` (tests, version
+# bump, macOS installers, notes, cask, manifest) and `mise run publish`.
+# Secrets: TAURI_SIGNING_PRIVATE_KEY (the update signing key, docs/install.md#release-key) and
+# TAP_TOKEN (a fine-grained token, Contents: read and write on lucaslaplanche/homebrew-tap).
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, never cancelled mid-release; a newer push replaces a waiting run (its
+# commit holds the waiting one's changes too).
+concurrency:
+  group: release
+
+jobs:
+  # What to release: `auto` (the Unreleased lines pick the number), `current` (a pull request
+  # already set an untagged version), or nothing.
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      level: ${{ steps.next.outputs.level }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - id: next
+        run: |
+          current="$(cargo xtask version show)"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v$current" >/dev/null; then
+            echo "level=current" >> "$GITHUB_OUTPUT"
+          elif cargo xtask version notes Unreleased >/dev/null 2>&1; then
+            echo "level=auto" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Nothing under Unreleased in CHANGELOG.md: no release."
+          fi
+
+  linux:
+    needs: version
+    if: needs.version.outputs.level != ''
+    runs-on: ubuntu-24.04
+    env:
+      LEVEL: ${{ needs.version.outputs.level }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      # Before the bump: the new version in Cargo.lock would change the cache key each release.
+      - uses: Swatinem/rust-cache@v2
+      - name: GTK 4 and WebKitGTK 6.0
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: .deb
+        run: |
+          if [ "$LEVEL" != current ]; then cargo xtask version bump "$LEVEL"; fi
+          scripts/build-installers.sh --target x86_64-unknown-linux-gnu
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+          if-no-files-found: error
+
+  macos:
+    needs: [version, linux]
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      LEVEL: ${{ needs.version.outputs.level }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # bun, which runs the Tauri CLI that signs the update archive
+      - uses: jdx/mise-action@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+          path: ${{ runner.temp }}/deb
+      - name: Build
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          printf '%s' "$KEY" > "$RUNNER_TEMP/updater.key"
+          debs=("$RUNNER_TEMP"/deb/*.deb)
+          BOTGMA_SIGNING_KEY="$RUNNER_TEMP/updater.key" BOTGMA_DEB="${debs[0]}" mise run release -- "$LEVEL"
+          rm "$RUNNER_TEMP/updater.key"
+      - name: Publish
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "::notice::main moved on during the build: the run of the newer commit releases it."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mise run publish
