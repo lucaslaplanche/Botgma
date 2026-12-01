@@ -32,6 +32,9 @@ For each note:
      layer's `source` (or find it), and keep the maquette in step;
    - both, when the note asks for a new behavior (a button, a view): draw it, then code it if
      the project has code.
+   A note about the look ("cramped", "hard to read", "looks cheap") gets the Polish checks of
+   the `botgma` skill, and a fix that applies to every screen goes in a variable, a text style
+   or a main component.
 3. Check: `render` the screen (and run the project's tests when you changed code).
 4. Resolve it right away: `annotations` action=resolve `ids:[id]`. Not all at the end.
 

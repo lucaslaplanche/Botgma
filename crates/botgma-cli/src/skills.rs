@@ -1,85 +1,123 @@
-//! Botgma skills for Claude Code (SKILL.md files): shipped as a folder next to the binary and
-//! installed into ~/.claude/skills when the user asks Claude for them (`skills` MCP tool).
+//! Botgma's skills (`skills/*/SKILL.md`): built into the binary, so every MCP client gets the
+//! workflows that match its tools, with nothing to install. The server instructions list them
+//! (`index`), the `skills` MCP tool reads them (action=read) and the MCP prompts serve them as
+//! commands; action=install adds pointers to them in ~/.claude/skills for Claude Code.
 
 use std::path::{Path, PathBuf};
 
-/// The skills folder: `BOTGMA_SKILLS`, the app bundle (Botgma.app/Contents/Resources/skills,
-/// or /usr/lib/Botgma/skills on Linux), a Homebrew-style share folder, or the source checkout
-/// this binary was built from.
-pub fn dir() -> Option<PathBuf> {
-    if let Some(d) = botgma_core::env_var("SKILLS") {
-        return Some(PathBuf::from(d));
+pub struct Skill {
+    /// The folder name in `skills/` (`botgma-annotations`).
+    pub name: &'static str,
+    /// Its MCP prompt name: Claude Code shows it as `/botgma:annotations`.
+    pub prompt: &'static str,
+    /// The tasks it is for, as the server instructions list them.
+    pub when: &'static str,
+    /// The whole SKILL.md, front matter included.
+    text: &'static str,
+}
+
+macro_rules! skills {
+    ($(($name:literal, $prompt:literal, $when:literal)),* $(,)?) => {
+        &[$(Skill {
+            name: $name,
+            prompt: $prompt,
+            when: $when,
+            text: include_str!(concat!("../../../skills/", $name, "/SKILL.md")),
+        }),*]
+    };
+}
+
+/// Every skill of `skills/` (a test checks that none is missing).
+pub const ALL: &[Skill] = skills!(
+    ("botgma", "design", "design or change screens, polish or restyle them"),
+    ("botgma-annotations", "annotations", "fix the user's annotations"),
+    ("botgma-design-system", "design-system", "variables, text styles, components, dark mode, tokens"),
+    ("botgma-figma", "figma", "a Figma link or .fig file"),
+    ("botgma-from-code", "from-code", "mockups of an existing app from its code"),
+    ("botgma-handoff", "handoff", "code a screen or component, Tailwind"),
+    ("botgma-reorganize", "reorganize", "tidy a maquette's pages and components"),
+);
+
+impl Skill {
+    /// The `description:` line of the front matter.
+    pub fn description(&self) -> &'static str {
+        self.parts()
+            .0
+            .lines()
+            .find_map(|l| l.strip_prefix("description:"))
+            .unwrap_or("")
+            .trim()
     }
-    let exe = std::env::current_exe().ok()?;
-    let exe = exe.canonicalize().unwrap_or(exe);
-    let bin = exe.parent()?;
-    [
-        bin.join("../Resources/skills"),
-        // The Linux package keeps them in /usr/lib/Botgma (scripts/build-installers.sh).
-        bin.join("../lib/Botgma/skills"),
-        bin.join("../share/botgma/skills"),
-        PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../skills")),
-    ]
-    .into_iter()
-    .find(|d| d.join("botgma/SKILL.md").is_file())
-    .map(|d| d.canonicalize().unwrap_or(d))
+
+    /// The instructions, without the front matter.
+    pub fn body(&self) -> &'static str {
+        self.parts().1
+    }
+
+    /// (front matter, body).
+    fn parts(&self) -> (&'static str, &'static str) {
+        match self.text.strip_prefix("---\n").and_then(|rest| rest.split_once("\n---\n")) {
+            Some((front, body)) => (front, body.trim()),
+            None => ("", self.text.trim()),
+        }
+    }
 }
 
-/// (name, first line of the description) of each skill.
-pub fn list(dir: &Path) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let text = std::fs::read_to_string(e.path().join("SKILL.md")).ok()?;
-            let desc = text
-                .lines()
-                .find_map(|l| l.strip_prefix("description:"))
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            Some((e.file_name().to_string_lossy().into_owned(), desc))
-        })
-        .collect();
-    out.sort();
-    out
+/// A skill by its name or its prompt name, case ignored.
+pub fn find(name: &str) -> Option<&'static Skill> {
+    let name = name.trim();
+    ALL.iter()
+        .find(|s| s.name.eq_ignore_ascii_case(name) || s.prompt.eq_ignore_ascii_case(name))
 }
 
-/// Copies every skill into `target` (default ~/.claude/skills). A skill linked there by a
-/// source install (`scripts/install.sh`) is left as is. Returns one line per skill.
-pub fn install(dir: &Path, target: Option<PathBuf>) -> Result<Vec<String>, String> {
+/// The task → skill list of the server instructions; `read` says how to read one there.
+pub fn index(read: &str) -> String {
+    let lines: Vec<String> = ALL.iter().map(|k| format!("- {}: `{}`", k.when, k.name)).collect();
+    format!("Skills: before one of these tasks, read its workflow once with {read}:\n{}", lines.join("\n"))
+}
+
+/// ~/.claude, Claude Code's user folder.
+fn claude_dir() -> Result<PathBuf, String> {
+    Ok(PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?).join(".claude"))
+}
+
+/// Adds every skill to `target` (default ~/.claude/skills) as a pointer: its front matter, for
+/// Claude Code to pick it by itself, and a line that reads the workflow from the server, so an
+/// installed skill never lags behind the app. A skill linked there by a source install
+/// (`scripts/install.sh`) is left as is. Returns one line per skill.
+pub fn install(target: Option<PathBuf>) -> Result<Vec<String>, String> {
     let target = match target {
         Some(t) => t,
-        None => {
-            PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?).join(".claude/skills")
-        }
+        None => claude_dir()?.join("skills"),
     };
     let mut lines = vec![];
-    for (name, _) in list(dir) {
-        let dest = target.join(&name);
+    for skill in ALL {
+        let dest = target.join(skill.name);
         if dest.is_symlink() {
             lines.push(format!(
-                "{name}: linked to {}, left as is",
+                "{}: linked to {}, left as is",
+                skill.name,
                 std::fs::read_link(&dest)
                     .map(|p| p.display().to_string())
                     .unwrap_or_default()
             ));
             continue;
         }
-        std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
-        for file in std::fs::read_dir(dir.join(&name))
-            .map_err(|e| e.to_string())?
-            .flatten()
-        {
-            if file.path().is_file() {
-                std::fs::copy(file.path(), dest.join(file.file_name()))
-                    .map_err(|e| e.to_string())?;
-            }
-        }
-        lines.push(format!("{name}: installed in {}", dest.display()));
+        std::fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+        botgma_core::store::write_atomic(&dest.join("SKILL.md"), pointer(skill).as_bytes())?;
+        lines.push(format!("{}: installed in {}", skill.name, dest.display()));
     }
     Ok(lines)
+}
+
+/// The SKILL.md `install` writes.
+fn pointer(skill: &Skill) -> String {
+    format!(
+        "---\nname: {name}\ndescription: {}\n---\n\nThis workflow comes from the Botgma MCP server, in the version of the installed app: \
+         call its `skills` tool with `{{\"action\": \"read\", \"name\": \"{name}\"}}` and follow what it returns.\n",
+        skill.description(),
+        name = skill.name,
+    )
 }
 
 /// The command Claude Code runs for the hook: the absolute path of this binary, as found on
@@ -105,7 +143,7 @@ fn hook_command() -> Result<String, String> {
 pub fn install_hook(settings: Option<PathBuf>) -> Result<String, String> {
     let path = match settings {
         Some(p) => p,
-        None => PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?).join(".claude/settings.json"),
+        None => claude_dir()?.join("settings.json"),
     };
     add_hook(&path, &hook_command()?)
 }
@@ -163,6 +201,70 @@ fn add_hook(path: &Path, command: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_skill_folder_is_built_in() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().join("SKILL.md").is_file())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        on_disk.sort();
+        // Only SKILL.md is built in: another file in a skill's folder would be lost.
+        for name in &on_disk {
+            for file in std::fs::read_dir(dir.join(name)).unwrap().flatten() {
+                assert_eq!(file.file_name(), "SKILL.md", "{name}: only SKILL.md is built into the binary");
+            }
+        }
+        let mut built_in: Vec<&str> = ALL.iter().map(|k| k.name).collect();
+        built_in.sort();
+        assert_eq!(on_disk, built_in, "add the new skill to `ALL`");
+    }
+
+    #[test]
+    fn skills_split_into_description_and_body() {
+        let k = find("botgma-annotations").unwrap();
+        assert!(k.description().starts_with("Work through every open Botgma annotation"), "{}", k.description());
+        assert!(k.body().starts_with("# Fix the annotations"), "{}", k.body());
+        for k in ALL {
+            assert!(!k.description().is_empty(), "{} has no description", k.name);
+            assert!(k.body().starts_with("# ") && !k.body().contains("\ndescription:"), "{}", k.name);
+        }
+        // By its name or its prompt name, case ignored.
+        assert_eq!(find("Annotations").map(|k| k.name), Some("botgma-annotations"));
+        assert_eq!(find("design").map(|k| k.name), Some("botgma"));
+        assert!(find("nope").is_none());
+        let index = index("`skills` action=read");
+        assert!(index.contains("- fix the user's annotations: `botgma-annotations`"), "{index}");
+    }
+
+    #[test]
+    fn install_writes_pointers_and_keeps_links() {
+        let dir = std::env::temp_dir().join(format!("botgma-skills-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let linked = std::env::temp_dir().join(format!("botgma-skills-src-{}", std::process::id()));
+        std::fs::create_dir_all(&linked).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&linked, dir.join("botgma-figma")).unwrap();
+        let lines = install(Some(dir.clone())).unwrap();
+        assert_eq!(lines.len(), ALL.len());
+        // Claude Code picks it by the source's front matter, then reads the text from the server.
+        let installed = std::fs::read_to_string(dir.join("botgma-handoff/SKILL.md")).unwrap();
+        let source = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/botgma-handoff/SKILL.md")).unwrap();
+        let front = |t: &str| t.split("\n---\n").next().unwrap().to_string();
+        assert_eq!(front(&installed), front(&source));
+        assert!(installed.contains(r#"{"action": "read", "name": "botgma-handoff"}"#), "{installed}");
+        #[cfg(unix)]
+        {
+            assert!(lines.iter().any(|l| l.starts_with("botgma-figma: linked to")), "{lines:?}");
+            assert!(!linked.join("SKILL.md").exists());
+        }
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(linked);
+    }
 
     #[test]
     fn the_hook_joins_existing_settings_once() {

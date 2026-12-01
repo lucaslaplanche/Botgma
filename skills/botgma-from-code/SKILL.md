@@ -66,8 +66,8 @@ Compare with the running app (screenshots from the user, or run it) and fix the 
 
 The maquette follows the code from now on: after you (or another agent) change a file, update
 the layers whose `source` is that file, or add the new screen or component with its
-`source`, in the same session. In Claude Code, the hook installed with the skills
-(`botgma hook`) says which layers right after each edit.
+`source`, in the same session. In Claude Code, the Botgma hook (`botgma hook install`)
+says which layers right after each edit.
 
 ## 7. Hand over
 

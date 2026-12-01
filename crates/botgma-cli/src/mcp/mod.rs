@@ -22,6 +22,20 @@ use std::io::{BufRead, Write};
 pub const INSTRUCTIONS: &str = include_str!("../instructions.md");
 pub const REFERENCE: &str = include_str!("../reference.md");
 
+/// The instructions sent at `initialize`, ending with the task → skill list.
+fn instructions(code_mode: bool) -> String {
+    if code_mode {
+        let read = "`await botgma.skills({action: \"read\", name})`";
+        format!("{}\n{}", code_mode::INSTRUCTIONS, crate::skills::index(read))
+    } else {
+        format!("{}\n\n{}", INSTRUCTIONS.trim_end(), crate::skills::index("`skills` action=read `name`"))
+    }
+}
+
+fn rpc_error(id: Value, code: i64, message: impl std::fmt::Display) -> Value {
+    json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message.to_string()}})
+}
+
 /// Sections of the reference by topic ("## node — …"), or the topics list.
 fn reference(topics: &[String]) -> Result<String, String> {
     let sections: Vec<(&str, &str)> = REFERENCE
@@ -63,11 +77,7 @@ pub fn run(store: Store, code_mode: bool) {
             continue;
         }
         let Ok(msg) = serde_json::from_str::<Value>(&line) else {
-            let _ = writeln!(
-                stdout,
-                "{}",
-                json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error"}})
-            );
+            let _ = writeln!(stdout, "{}", rpc_error(Value::Null, -32700, "parse error"));
             let _ = stdout.flush();
             continue;
         };
@@ -97,13 +107,9 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
                 .unwrap_or("2025-06-18");
             json!({
                 "protocolVersion": version,
-                "capabilities": {"tools": {}},
+                "capabilities": {"tools": {}, "prompts": {}},
                 "serverInfo": {"name": "botgma", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": if code_mode {
-                    code_mode::INSTRUCTIONS.to_string()
-                } else {
-                    INSTRUCTIONS.to_string()
-                },
+                "instructions": instructions(code_mode),
             })
         }
         "ping" => json!({}),
@@ -135,14 +141,44 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
             }
         }
         "resources/list" => json!({"resources": []}),
-        "prompts/list" => json!({"prompts": []}),
+        "prompts/list" => prompts(),
+        "prompts/get" => match prompt(&params, code_mode) {
+            Ok(result) => result,
+            Err(e) => return Some(rpc_error(id, -32602, e)),
+        },
         _ => {
-            return Some(
-                json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":format!("unknown method {method}")}}),
-            );
+            return Some(rpc_error(id, -32601, format!("unknown method {method}")));
         }
     };
     Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
+}
+
+/// The skills as MCP prompts: commands the user runs (`/botgma:annotations` in Claude Code)
+/// that put the skill's workflow in the conversation.
+fn prompts() -> Value {
+    let list: Vec<Value> = crate::skills::ALL
+        .iter()
+        .map(|k| json!({"name": k.prompt, "description": k.description()}))
+        .collect();
+    json!({"prompts": list})
+}
+
+fn prompt(params: &Value, code_mode: bool) -> Result<Value, String> {
+    let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+    let skill = crate::skills::find(name).ok_or_else(|| format!("unknown prompt '{name}'"))?;
+    let tools = if code_mode {
+        "; each tool it names is `await botgma.<tool>(args)` inside `execute`"
+    } else {
+        ", using the `botgma` MCP tools"
+    };
+    Ok(json!({
+        "description": skill.description(),
+        "messages": [{"role": "user", "content": {"type": "text", "text": format!(
+            "Follow the Botgma workflow below (skill {}){tools}.\n\n{}",
+            skill.name,
+            skill.body()
+        )}}]
+    }))
 }
 
 /// Runs one tool for the agent; the app shows it as working.
@@ -484,6 +520,46 @@ mod tests {
             let (text, _) = tool(&store, name, json!({}));
             assert!(!text.contains("unknown tool"), "{name} is listed but not handled");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn skills_come_through_the_server() {
+        let (dir, store) = store("skills");
+        let rpc = |method: &str, params: Value| handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}), false).unwrap();
+        // The server says it has prompts, and its instructions, in both modes, end with the
+        // task → skill list and how to read one.
+        let init = rpc("initialize", json!({"clientInfo": {"name": "test"}}));
+        assert!(init["result"]["capabilities"]["prompts"].is_object());
+        let text = init["result"]["instructions"].as_str().unwrap();
+        assert!(text.contains("read its workflow once with `skills` action=read `name`:\n- design or change screens"), "{text}");
+        assert!(text.ends_with("- tidy a maquette's pages and components: `botgma-reorganize`"), "{text}");
+        let code = handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}), true).unwrap();
+        let code = code["result"]["instructions"].as_str().unwrap();
+        assert!(code.contains("once with `await botgma.skills({action: \"read\", name})`:\n- design or change screens"), "{code}");
+
+        // The tool: list, read (by name or prompt name), errors that say what exists.
+        let (list, _) = tool(&store, "skills", json!({}));
+        assert!(list.contains("- botgma-figma: Bring a Figma design into Botgma"), "{list}");
+        let (body, failed) = tool(&store, "skills", json!({"action": "read", "name": "botgma-reorganize"}));
+        assert!(!failed && body.starts_with("# Reorganizing a maquette") && !body.contains("description:"), "{body}");
+        assert_eq!(tool(&store, "skills", json!({"action": "read", "name": "reorganize"})).0, body);
+        let (missing, failed) = tool(&store, "skills", json!({"action": "read", "name": "nope"}));
+        assert!(failed && missing.contains("botgma-handoff"), "{missing}");
+        assert!(tool(&store, "skills", json!({"action": "read"})).1);
+
+        // The prompts: one per skill, short names; get returns the workflow as a user message.
+        let prompts = rpc("prompts/list", json!({}));
+        let names: Vec<&str> = prompts["result"]["prompts"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["design", "annotations", "design-system", "figma", "from-code", "handoff", "reorganize"]);
+        let got = rpc("prompts/get", json!({"name": "annotations"}));
+        let text = got["result"]["messages"][0]["content"]["text"].as_str().unwrap();
+        assert_eq!(got["result"]["messages"][0]["role"], "user");
+        assert!(text.contains("skill botgma-annotations") && text.contains("# Fix the annotations"), "{text}");
+        let in_code_mode = handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": "prompts/get", "params": {"name": "annotations"}}), true).unwrap();
+        assert!(in_code_mode["result"]["messages"][0]["content"]["text"].as_str().unwrap().contains("inside `execute`"));
+        let bad = rpc("prompts/get", json!({"name": "nope"}));
+        assert_eq!(bad["error"]["code"], -32602);
         let _ = std::fs::remove_dir_all(dir);
     }
 
