@@ -302,12 +302,6 @@
   #activity-wrap { bottom: 12px; left: 12px; }
   #activity-wrap[hidden] { display: none; }
   #activity .agent-logo { width: 16px; height: 16px; flex: none; }
-  /* An agent without a logo of its own: its initial on a block of one of the logo's colors. */
-  .agent-mono {
-    width: 16px; height: 16px; flex: none; display: grid; place-items: center; box-sizing: border-box;
-    border: 1.5px solid var(--fixed-ink); border-radius: 4px;
-    color: var(--on-pastel); font-size: 9px; font-weight: 800; line-height: 1;
-  }
   #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: stretch; }
   #activity > span { display: flex; align-items: center; gap: 8px; }
   #activity .status { width: calc(var(--bar-h) - 4px); justify-content: center; background: var(--subtle); }
@@ -449,8 +443,7 @@
   <symbol id="icon-folder-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g></symbol>
   <!-- The agents' logos (activity button): Claude Code's mascot and Codex from LobeHub Icons
        (MIT, github.com/lobehub/lobe-icons); Cursor, Gemini, GitHub Copilot (MIT, from Primer),
-       Windsurf and Zed from Simple Icons 15.0.0 (CC0); Lucide's bot (ISC) for an agent without a
-       name. Any other agent gets a monogram block (.agent-mono). -->
+       Windsurf and Zed from Simple Icons 15.0.0 (CC0); Lucide's bot (ISC) for any other agent. -->
   <linearGradient id="codex-gradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B1A7FF"/><stop offset=".5" stop-color="#7A9DFF"/><stop offset="1" stop-color="#3941FF"/></linearGradient>
   <symbol id="logo-claude" viewBox="0 0 24 24"><path fill="#D97757" fill-rule="evenodd" d="M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z"/></symbol>
   <symbol id="logo-cursor" viewBox="0 0 24 24"><path fill="currentColor" d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></symbol>
@@ -556,7 +549,7 @@
 <div id="toast"><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden>×</button></div>
 <div id="activity-wrap" class="float" hidden>
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
-    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="info"><svg class="agent-logo" aria-hidden="true" focusable="false"><use id="activity-logo" href="#logo-agent"/></svg><span id="activity-mono" class="agent-mono" aria-hidden="true" style="display: none"></span><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
+    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="info"><svg class="agent-logo" aria-hidden="true" focusable="false"><use id="activity-logo" href="#logo-agent"/></svg><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
   </button>
   <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
 </div>
@@ -2301,14 +2294,6 @@
   // The button shows while an agent works (its logo and name) and while its panel is open.
   // Redrawn on events, then again only while something can change on its own: "working" ends
   // 10 s after the agent's last call, and the open panel's "… ago" times age.
-  const MONO_COLORS = ["--orange", "--lavender", "--lime", "--blue", "--pink"];
-  // The monogram of an agent without a logo: its initial, on a color that its name always gets.
-  function agentMono(name) {
-    const letter = (name.match(/[\p{L}\p{N}]/u) || [""])[0].toUpperCase();
-    let h = 0;
-    for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
-    return { letter, color: `var(${MONO_COLORS[h % MONO_COLORS.length]})` };
-  }
   let activityTimer = 0;
   function renderActivity() {
     clearTimeout(activityTimer);
@@ -2317,14 +2302,9 @@
     const open = panel.classList.contains("open");
     $("activity-wrap").hidden = !working && !open;
     $("activity").classList.toggle("working", !!working);
-    // The agent's own logo when the page has it; otherwise its monogram, or the bot without a name.
-    const known = agent.logo && agent.logo !== "agent" && document.getElementById(`logo-${agent.logo}`);
-    const mono = known ? null : agentMono(agent.name || "");
-    const showMono = !!(mono && mono.letter);
+    // The agent's own logo when the page has it, the generic bot otherwise.
+    const known = agent.logo && document.getElementById(`logo-${agent.logo}`);
     $("activity-logo").setAttribute("href", `#logo-${known ? agent.logo : "agent"}`);
-    $("activity-logo").parentNode.style.display = showMono ? "none" : "";
-    $("activity-mono").style.display = showMono ? "" : "none";
-    if (showMono) { $("activity-mono").textContent = mono.letter; $("activity-mono").style.background = mono.color; }
     $("activity-text").textContent = working ? `${agentName()} is working` : agentName();
     setCount($("activity-count"), unseen);
     if (working || open) activityTimer = setTimeout(renderActivity, working ? agent.t + 10000 - Date.now() + 50 : 30000);

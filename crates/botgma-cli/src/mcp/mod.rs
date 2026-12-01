@@ -231,8 +231,7 @@ fn known_agent(client: &str) -> Option<(&'static str, &'static str)> {
         .map(|(_, label, logo)| (*label, *logo))
 }
 
-/// The agent's name and its logo in the app (`logo-<key>`; for an unknown agent the app draws a
-/// monogram from the name). A Claude client keeps Claude's logo and is never named after another
+/// The agent's name and its logo in the app (`logo-<key>`; a generic bot for an unknown agent). A Claude client keeps Claude's logo and is never named after another
 /// agent.
 fn agent(client: &str) -> (String, &'static str) {
     let lower = client.to_ascii_lowercase();

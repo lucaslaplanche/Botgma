@@ -10,8 +10,7 @@ the Homebrew tap and in the update manifest.
 ### Added
 
 - The activity button recognizes more agents: Gemini, GitHub Copilot (VS Code), Windsurf and
-  Zed show their own logo; any other agent gets a monogram, its initial on one of Botgma's
-  colors, always the same for the same name.
+  Zed show their own logo.
 - In the Mockups dialog, a project on GitHub shows GitHub's mark before its folder and branch
   (another git repository shows a branch icon).
 

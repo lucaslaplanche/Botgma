@@ -109,7 +109,7 @@ for your agent: describe a style or a reference, or leave it as is to get its ow
 
 While an agent works, a button at the bottom left shows its logo and name ("Claude Code is
 working"; Claude, Codex, Cursor, Gemini, GitHub Copilot, Windsurf and Zed have their own logo,
-other agents a monogram: their initial on one of the logo's colors) and its dot
+other agents a generic one) and its dot
 pulses; it hides 10 seconds after the agent's last call. Click it to open the activity panel:
 what the agent edited or suggested, with a link to go there.
 
