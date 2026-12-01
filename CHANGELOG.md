@@ -7,6 +7,8 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
 ### Added
 
 - Each project is a folder of its own, with its mockups, brief and plan in `botgma/`, next to the
@@ -288,7 +290,8 @@ First release.
   signed with the release key.
 - `botgma --version`.
 
-[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/lucaslaplanche/Botgma/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/lucaslaplanche/Botgma/compare/v0.4.0...v0.4.1
