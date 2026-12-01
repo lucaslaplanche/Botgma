@@ -3,6 +3,10 @@
 The app shows your maquettes. It never edits them: changes come from the agent (Claude, Codex,
 Cursor… through MCP). You look, select, annotate and export.
 
+The window has no title bar on macOS: the page fills it, the window buttons sit left of the top
+bar, and the empty parts of the top edge (above and between the bars) move the window; a
+double click there zooms it. Linux keeps its standard title bar.
+
 ## First launch
 
 The mockups folder is `~/Maquettes` until you choose another one. A welcome card shows its

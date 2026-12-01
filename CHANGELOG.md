@@ -22,6 +22,8 @@ the Homebrew tap and in the update manifest.
 
 ### Changed
 
+- The window has no title bar on macOS: the page fills it, the window buttons sit beside the top
+  bar, and the empty top edge moves the window.
 - Images stay sharp at any zoom and large pictures keep pages light: the app loads each image
   at the size it draws it at.
 - The Botgma skills start a project with graphic directions and steer away from generic

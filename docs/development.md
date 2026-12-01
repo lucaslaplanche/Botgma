@@ -32,6 +32,13 @@ Homebrew tap: [Versioning › Release a version](versioning.md#release-a-version
 Environment: `BOTGMA_WORKSPACE` (mockups folder), `BOTGMA_DATA` (machine state, default
 `~/.botgma`), `BOTGMA_SKILLS` (skills folder).
 
+## Window
+
+The macOS window has no title bar (`WindowChrome::Custom`, traffic lights at 16, 25). The page
+asks the room they take (`window_chrome`) to place its bars, and reports the empty parts of its
+top edge (`drag_regions`): the app lays transparent `.window_drag()` views over the web view
+there, which move and zoom the window.
+
 ## How the app stays live
 
 - The app polls the mockups folder every 250 ms (`viewer::Changes`): file stamps of each

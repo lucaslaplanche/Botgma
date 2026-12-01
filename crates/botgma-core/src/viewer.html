@@ -164,7 +164,9 @@
   .dialog .row button:not(.primary), #pin-pop .row button { border: var(--edge); border-radius: 10px; }
 
   /* The window keeps the system's title bar: the bars start at the top of the page. */
-  #top { top: 12px; left: 12px; max-width: calc(100vw - 140px); }
+  /* Without a title bar, the window buttons sit at the top left (macOS): the bars leave them
+     room (--chrome-left / --chrome-right, from the app). */
+  #top { top: 12px; left: calc(12px + var(--chrome-left, 0px)); max-width: calc(100vw - 140px - var(--chrome-left, 0px)); }
   #nav { min-width: 0; }
   /* The logo opens the settings (and the update, when there is one). */
   #settings { display: flex; }
@@ -203,7 +205,7 @@
   #views { display: flex; align-items: stretch; }
   #views button { color: var(--muted); }
   #views button[aria-pressed="true"] { color: var(--on-pastel); }
-  #actions { top: 12px; right: 12px; }
+  #actions { top: 12px; right: calc(12px + var(--chrome-right, 0px)); }
   /* Bottom right: the theme switch, then the zoom. */
   #corner { bottom: 12px; right: 12px; display: flex; align-items: center; gap: 10px; }
   /* No mockup open (first run, an empty folder): nothing to zoom, theme or export. */
@@ -368,7 +370,8 @@
   body.docs #stage, body.docs #corner, body.docs #media-nav { visibility: hidden; }
   #docs { position: fixed; top: calc(var(--bar-h) + 24px); left: 12px; right: 12px; bottom: calc(var(--bar-h) + 24px); z-index: 2; display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 12px; }
   #docs[hidden] { display: none; }
-  #docs .panel { max-height: none; min-height: 0; }
+  /* In the grid, not placed like the floating panels (the editor is relative, for Save). */
+  #docs .panel { max-height: none; min-height: 0; top: auto; }
   #docs header { background: var(--orange); }
   /* The documents as a tree, like an editor's file explorer: the folders' arrows sit in a
      gutter on the left, so every icon lines up; children are indented by 16 px. */
@@ -611,6 +614,7 @@
   const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl+";
   for (const k of document.querySelectorAll("kbd[data-key]")) k.textContent = MOD + k.dataset.key;
   $("search-btn").title = `Search screens, components and pages (${MOD}K)`;
+
   $("doc-save").title = `Save (${MOD}S)`;
 
   // --- desktop app bridge ------------------------------------------------------------------
@@ -618,6 +622,39 @@
   // updates, file drops, dialogs and the clipboard go through `window.botgma`, the app's bridge
   // (bridge.js, put before this script): commands and events over the web view's messages.
   const app = window.botgma;
+
+  // The window has no title bar: the app says how much room its buttons take, and the page
+  // tells it where the top edge is empty (the band above the bars, around and between them):
+  // pressing there moves the window.
+  let dragKey = "";
+  function reportDragRegions() {
+    const w = window.innerWidth, band = 12, bar = 52;
+    const rects = [[0, 0, w, band]];
+    const top = $("top").getBoundingClientRect();
+    // The actions bar is hidden without a mockup (no width then).
+    const actions = $("actions").getBoundingClientRect();
+    const right = actions.width ? actions.left : w;
+    if (top.left > 4) rects.push([0, 0, top.left - 4, bar]);
+    if (right - top.right > 16) rects.push([top.right + 8, 0, right - top.right - 16, bar]);
+    const key = JSON.stringify(rects.map((r) => r.map(Math.round)));
+    if (key === dragKey) return;
+    dragKey = key;
+    app.invoke("drag_regions", { rects: JSON.parse(key) }).catch(() => {});
+  }
+  // The window reports its buttons once shown, and again in and out of full screen (a resize):
+  // asked at start until known (never on Linux, which keeps its title bar), and on each resize.
+  function placeForChrome(tries = 0) {
+    app.invoke("window_chrome").then(({ left, right }) => {
+      document.body.style.setProperty("--chrome-left", `${left}px`);
+      document.body.style.setProperty("--chrome-right", `${right}px`);
+      reportDragRegions();
+      if (!left && !right && tries < 6) setTimeout(() => placeForChrome(tries + 1), 150 * 2 ** tries);
+    }).catch(() => {});
+  }
+  placeForChrome();
+  new ResizeObserver(reportDragRegions).observe($("top"));
+  new ResizeObserver(reportDragRegions).observe($("actions"));
+  window.addEventListener("resize", () => { reportDragRegions(); placeForChrome(6); });
   const bridge = {
     // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
     //      docs({ project }) when a brief document changed,
