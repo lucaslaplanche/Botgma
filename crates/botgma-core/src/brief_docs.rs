@@ -182,6 +182,45 @@ pub fn folders(store: &Store, project: &str) -> Vec<String> {
     folders
 }
 
+/// Folders of a project never shown in the Brief: dependencies, builds, version control.
+const SKIPPED: &[&str] = &["node_modules", "target", "dist", "build", "vendor", "Pods", "DerivedData", "venv", "__pycache__", crate::store::MAQUETTE_DIR];
+
+/// The project's own Markdown files (README.md, docs/…), for the Brief view to show, read
+/// only: Botgma never changes them. At most 300 files of 1 MB each, outside hidden folders
+/// (`.git`…), dependencies and builds.
+pub fn project_files(store: &Store, project: &str) -> Vec<Doc> {
+    fn walk(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<Doc>) {
+        let mut entries: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            if out.len() >= 300 {
+                return;
+            }
+            let name = e.file_name().to_string_lossy().into_owned();
+            let Ok(kind) = e.file_type() else { continue };
+            if name.starts_with('.') || kind.is_symlink() {
+                continue;
+            }
+            let path = e.path();
+            if kind.is_dir() {
+                if !SKIPPED.contains(&name.as_str()) {
+                    walk(root, &path, out);
+                }
+            } else if name.to_lowercase().ends_with(".md")
+                && e.metadata().is_ok_and(|m| m.len() <= 1_000_000)
+                && let (Ok(rel), Ok(text)) = (path.strip_prefix(root), std::fs::read_to_string(&path))
+            {
+                out.push(Doc { name: rel.to_string_lossy().replace('\\', "/"), text });
+            }
+        }
+    }
+    let mut out = vec![];
+    if let Some(root) = store.project_folder(project) {
+        walk(&root, &root, &mut out);
+    }
+    out
+}
+
 /// Writes (or creates) a document, and its folders; returns its path. The first document
 /// written to a maquette that has none comes with the templates (they are what the app showed).
 pub fn write(store: &Store, project: &str, name: &str, text: &str) -> Result<String, String> {
@@ -319,6 +358,17 @@ mod tests {
         assert!(create_folder(&store, &p.id, "../out").is_err());
         assert!(create_folder(&store, &p.id, ".git").is_err());
         assert!(create_folder(&store, "nope", "a").is_err());
+        // The project's own Markdown files, read only, without its maquette, builds or hidden folders.
+        let root = store.project_folder(&p.id).unwrap();
+        std::fs::write(root.join("README.md"), "# Demo\n").unwrap();
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        std::fs::write(root.join("docs").join("api.md"), "# API\n").unwrap();
+        for skipped in ["node_modules/pkg", ".git", "target"] {
+            std::fs::create_dir_all(root.join(skipped)).unwrap();
+            std::fs::write(root.join(skipped).join("x.md"), "x").unwrap();
+        }
+        let names: Vec<String> = project_files(&store, &p.id).into_iter().map(|d| d.name).collect();
+        assert_eq!(names, ["README.md", "docs/api.md"]);
         // A folder keeps its case; a name ending with "/" is not a document.
         assert_eq!(create(&store, &p.id, "Research/plans.md", "# Plans\n").unwrap(), ("research/plans.md".into(), true));
         assert!(file_name("research/").is_err());

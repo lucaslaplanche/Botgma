@@ -20,8 +20,10 @@ plan disagrees with them, follow them and say so.
 
 ## Workflow
 
-1. **Locate**: `projects {action: "list"}`, then `open` the maquette the user means, or
-   `create` one (it opens on its Brief).
+1. **Locate**: each project is a folder (the app's code, or a new folder) with its maquette in
+   `botgma/`. `projects {action: "list"}`, then `open` the one the user means; for an existing
+   code project, `open` its `folder` (and the `botgma-from-code` skill to draw what exists);
+   for a new app, `create` it (`folder` optional). Only `botgma/` is yours to change.
 2. **Brief**: if `brief.md` is still the template, ask the user what to build (or let them
    write it in the Brief view) and write it with them.
 3. **Plan**: fill `plan.md`: one Screens row per screen of each key flow, empty, error and

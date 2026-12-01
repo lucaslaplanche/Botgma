@@ -186,8 +186,9 @@ impl Shell {
                     .on_select(cx.listener(|this, _, cx| this.pick_and_import(cx))),
             )
             .item(
-                MenuItem::new("Change Mockups Folder…")
-                    .on_select(cx.listener(|this, _, cx| this.change_workspace(cx))),
+                MenuItem::new("Open Folder…")
+                    .shortcut("cmd+shift+o")
+                    .on_select(cx.listener(|this, _, cx| this.open_folder(cx))),
             )
             .item(MenuItem::new("Connect an Agent…").on_select(cx.listener(|_, _, cx| {
                 emit(cx, "welcome", Value::Null);
@@ -320,12 +321,6 @@ impl Shell {
                 store.save(&p)?;
                 Ok(json!(name))
             })(),
-            // A new mockup from the Mockups dialog: the agent works on it next.
-            "create_project" => (|| {
-                let p = store.create(&need("name")?)?;
-                store.set_active(&p.id, None);
-                Ok(json!({"project": p.id}))
-            })(),
             // To Botgma's trash, as the agent's `projects` delete.
             "delete_project" => need("project").and_then(|p| store.trash(&p)).map(|_| Value::Null),
             "check_update" => {
@@ -432,9 +427,10 @@ impl Shell {
                     )?])
                 });
             }
-            "pick_workspace" => {
+            // A project folder: an existing project (its maquette is added) or a new folder.
+            "open_folder" => {
                 cx.spawn(async move |this, cx| {
-                    let r = choose_workspace(&cx, &store).await;
+                    let r = choose_folder(&cx, &store).await;
                     cx.update_entity(&this, |_, cx| reply(cx, &id, r.map(|w| w.unwrap_or(Value::Null))));
                 });
                 return;
@@ -517,19 +513,13 @@ impl Shell {
         });
     }
 
-    /// File › Change Mockups Folder…
-    fn change_workspace(&mut self, cx: &mut Context<Self>) {
+    /// File › Open Folder…: a project folder, then its Brief in the page.
+    fn open_folder(&mut self, cx: &mut Context<Self>) {
         let store = self.store.clone();
         cx.spawn(async move |this, cx| {
-            let r = choose_workspace(&cx, &store).await;
+            let r = choose_folder(&cx, &store).await;
             cx.update_entity(&this, |_, cx| match r {
-                Ok(Some(w)) => alert(
-                    cx,
-                    &format!(
-                        "Mockups folder: {}\n\nEach mockup is a folder in it. Claude uses this folder from its next session.",
-                        w["path"].as_str().unwrap_or("")
-                    ),
-                ),
+                Ok(Some(opened)) => emit(cx, "opened", opened),
                 Ok(None) => {}
                 Err(e) => alert(cx, &e),
             });
@@ -591,20 +581,19 @@ fn import(store: &Store, path: &Path) -> Result<Value, String> {
     Ok(json!({"project": r.project, "report": figma::report_text(&r)}))
 }
 
-/// Asks for the mockups folder and makes it the app's default (the viewer follows through the
-/// change events). None when the user cancels.
-async fn choose_workspace(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, String> {
+/// Asks for a project folder (an existing project, or a new folder made in the panel) and
+/// opens its maquette (`<folder>/botgma/`, made when missing). None when the user cancels.
+async fn choose_folder(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, String> {
     let picked = cx
-        .pick_folder(PickFolder::new().title("Choose the mockups folder"))
+        .pick_folder(PickFolder::new().title("Open a project folder, or make a new one"))
         .await
         .map_err(|e| e.to_string())?;
     let Some(path) = picked.and_then(|f| f.path) else {
         return Ok(None);
     };
-    store
-        .set_workspace(Path::new(&path))
-        .map_err(|e| format!("This folder cannot be used: {e}"))?;
-    Ok(Some(viewer::workspace(store)))
+    let p = store.open_folder(Path::new(&path)).map_err(|e| format!("This folder cannot be opened: {e}"))?;
+    store.set_active(&p.id, None);
+    Ok(Some(json!({"project": p.id})))
 }
 
 /// The MCP server command an agent runs to use Botgma (for the welcome screen): the `botgma`

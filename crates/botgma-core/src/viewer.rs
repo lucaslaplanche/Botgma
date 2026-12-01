@@ -127,7 +127,6 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => thumb(store, &project, q("page")),
             None => Response::error(400, "missing field `project`"),
         },
-        ["api", "workspace"] => Response::json(&workspace(store)),
         ["api", "docs"] => match q("project") {
             Some(project) => docs(store, &project),
             None => Response::error(400, "missing field `project`"),
@@ -159,19 +158,19 @@ pub fn handle(store: &Store, req: &Request) -> Response {
     }
 }
 
-/// The maquettes folder (short label: parent/folder) and whether it is in a git repository.
-pub fn workspace(store: &Store) -> Value {
-    let ws = store.workspace();
-    let name = |p: Option<&Path>| {
-        p.and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().into_owned())
+/// A project's folder for the Mockups dialog: its short label (parent/folder), and its git
+/// branch when it is a repository.
+fn folder_json(store: &Store, id: &str) -> Value {
+    let Some(folder) = store.project_folder(id).or_else(|| Some(store.project_dir(id))) else {
+        return Value::Null;
     };
-    let label = match (name(ws.parent()), name(Some(&ws))) {
-        (Some(parent), Some(folder)) => format!("{parent}/{folder}"),
-        (_, Some(folder)) => folder,
-        _ => ws.display().to_string(),
+    let name = |p: Option<&Path>| p.and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
+    let label = match (name(folder.parent()), name(Some(&folder))) {
+        (Some(parent), Some(f)) => format!("{parent}/{f}"),
+        (_, Some(f)) => f,
+        _ => folder.display().to_string(),
     };
-    json!({"path": ws, "label": label, "git": crate::git::info(&ws)})
+    json!({"path": folder, "label": label, "git": crate::git::info(&folder)})
 }
 
 /// The parts of a view for the viewer: each with its fingerprint, and its markup unless the
@@ -202,7 +201,9 @@ fn docs(store: &Store, project: &str) -> Response {
     let saved = !files.is_empty();
     let files = if saved { files } else { crate::brief_docs::templates() };
     let folders = crate::brief_docs::folders(store, project);
-    Response::json(&json!({"files": files, "folders": folders, "saved": saved}))
+    // The project's own Markdown files, shown read only.
+    let project_files = crate::brief_docs::project_files(store, project);
+    Response::json(&json!({"files": files, "folders": folders, "saved": saved, "project_files": project_files}))
 }
 
 fn projects(store: &Store) -> Response {
@@ -211,14 +212,14 @@ fn projects(store: &Store) -> Response {
         .into_iter()
         .map(|(p, mtime)| {
             json!({
-                "id": p.id, "name": p.name, "updated": mtime,
+                "id": p.id, "name": p.name, "updated": mtime, "folder": folder_json(store, &p.id),
                 "pages": p.pages.iter().map(|pg| json!({"id": pg.id, "name": pg.name, "kind": pg.kind, "empty": !pg.generated() && pg.children.is_empty()})).collect::<Vec<_>>(),
                 "modes": modes(&p),
             })
         })
         .collect();
     Response::json(
-        &json!({"projects": list, "state": store.state(), "workspace": store.workspace()}),
+        &json!({"projects": list, "state": store.state()}),
     )
 }
 
@@ -938,7 +939,9 @@ mod tests {
         crate::annotations::add(&store, "demo", &mobile, Some((screen.clone(), "Home".into())), "Bigger title", (390.0, 0.0)).unwrap();
         let (_, notes) = get(&store, "/api/annotations", "project=demo");
         assert_eq!(notes["annotations"][0]["text"], "Bigger title");
-        assert_eq!(get(&store, "/api/workspace", "").0, 200);
+        // Each project with its folder.
+        let (_, list) = get(&store, "/api/projects", "");
+        assert_eq!(list["projects"][0]["folder"]["label"], "workspace/demo");
 
         // Exports of the selection, in the theme shown.
         crate::text::init(&store.font_dirs());

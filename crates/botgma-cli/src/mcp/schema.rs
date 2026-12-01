@@ -14,7 +14,7 @@ pub(super) fn tools() -> Value {
     json!([
         {
             "name": "workspace",
-            "description": "The maquettes folder (a git repo; .fig files dropped in its inbox are imported). info, or set `path`.",
+            "description": "Where projects are: info lists each project and its folder (its maquette in <folder>/botgma/), the folder new projects go to, the inbox (.fig files dropped there are imported); set `path`: the folder for new projects.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["info", "set"]},
                 "path": {"type": "string"}
@@ -22,10 +22,11 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "projects",
-            "description": "Maquettes: list, create (with the standard pages), open (also returns its brief), rename, duplicate (as `name`), delete (to the trash).",
+            "description": "Projects, each a folder with its maquette in botgma/ (next to the code): list, create (`name`, optional `folder`: a new folder, or an existing project's), open (a maquette, or a project `folder`: an existing code project gets its maquette, its own files untouched; returns its documents and brief), rename, duplicate (as `name`), delete (its botgma/ folder to the trash, never the code).",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "create", "open", "rename", "duplicate", "delete"]},
-                "project": project, "name": {"type": "string"}
+                "project": project, "name": {"type": "string"},
+                "folder": {"type": "string", "description": "create, open: the project's folder, e.g. ~/code/my-app (made when missing)"}
             }, "required": ["action"]}
         },
         {

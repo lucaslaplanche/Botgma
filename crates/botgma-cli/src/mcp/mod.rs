@@ -240,9 +240,11 @@ fn s<'a>(a: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
 fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
     let id = match s(a, "project") {
         Some(p) => p.to_string(),
-        None => store
-            .active_project()
-            .filter(|p| store.exists(p))
+        // The maquette of the folder the agent works in, else the last used.
+        None => std::env::current_dir()
+            .ok()
+            .and_then(|dir| store.project_at(&dir))
+            .or_else(|| store.active_project().filter(|p| store.exists(p)))
             .or_else(|| store.list().first().map(|(p, _)| p.id.clone()))
             .ok_or("no project yet: create one with projects action=create")?,
     };
@@ -561,6 +563,19 @@ mod tests {
         store.save(&old).unwrap();
         let (set, _) = tool(&store, "brief", json!({"action": "set", "goal": "G"}));
         assert!(set.contains("added \"Moodboard\" page"), "{set}");
+        // An existing code project: its maquette goes in its botgma/ folder, its own Markdown
+        // files are listed for context and never changed.
+        let code = dir.join("code-app");
+        std::fs::create_dir_all(&code).unwrap();
+        std::fs::write(code.join("README.md"), "# Code app\n").unwrap();
+        let (opened, failed) = tool(&store, "projects", json!({"action": "open", "folder": code.to_string_lossy()}));
+        assert!(!failed && opened.contains("active project: code-app"), "{opened}");
+        assert!(opened.contains("the project's own Markdown files") && opened.contains("README.md"), "{opened}");
+        assert!(code.join("botgma").join("maquette.json").exists());
+        assert_eq!(std::fs::read_to_string(code.join("README.md")).unwrap(), "# Code app\n");
+        let (list, _) = tool(&store, "projects", json!({"action": "list"}));
+        assert!(list.contains("code-app \"code-app\""), "{list}");
+
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -60,8 +60,8 @@ writes its file).
 | Pick a maquette, change view | `projects` action=open, `show` (a suggestion: the user's view never jumps) |
 | Brief view | `show` page=`brief` |
 | Theme switch (light / dark) | `show`, `render`, `export` with `mode` |
-| Change the mockups folder | `workspace` action=set |
-| Import a `.fig` file | `import_figma` file=… (or a file in `<mockups folder>/inbox`) |
+| Open a project folder (new or existing) | `projects` action=open `folder` (or create with `folder`) |
+| Import a `.fig` file | `import_figma` file=… (or a file in `~/.botgma/inbox`) |
 | Export PNG / PDF / SVG | `export` (format, path, scale, mode) |
 | See a screen | `render` (returns a PNG) |
 | Inspect a layer | `get_tree` (ids, computed sizes, props) |
@@ -117,5 +117,6 @@ all); the rest is paid only when used:
 
 ## Skills
 
-`skills/` ships five skills: `botgma` (designing screens), `botgma-design-system`,
-`botgma-figma` (import), `botgma-handoff` (to code with Tailwind), `botgma-reorganize`.
+`skills/` ships six skills: `botgma` (designing screens), `botgma-design-system`,
+`botgma-figma` (import), `botgma-from-code` (the maquette, brief and plan of an existing app),
+`botgma-handoff` (to code with Tailwind), `botgma-reorganize`.

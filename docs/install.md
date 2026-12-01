@@ -19,7 +19,7 @@ command or settings: see [Botgma for agents](agents.md#setup).
 
 Update: the app updates itself (below), or `brew upgrade --cask botgma`. Uninstall:
 `brew uninstall --cask botgma` (`--zap` also removes `~/.botgma` and the app's caches; your
-mockups folder is never touched).
+projects and their `botgma/` folders are never touched).
 
 ### From the .dmg
 

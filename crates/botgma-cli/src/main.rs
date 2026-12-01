@@ -10,7 +10,8 @@ Usage:
   botgma mcp [--code-mode]   MCP server on stdio (the Botgma app shows the maquettes);
                              --code-mode: two tools, search and execute, that run JavaScript
   botgma render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.svg>]
-  botgma workspace [path]    Show or set the folder holding the maquettes (a future git repo)
+  botgma open <folder>       Open a project folder (new or existing): its maquette is <folder>/botgma/
+  botgma workspace [path]    Show or set the folder where new projects go
   botgma import <file.fig>   Import a Figma .fig file (Figma > File > Save local copy) or a Figma JSON
   botgma figma-token         Save a Figma personal access token (read from stdin)
   botgma import-figma <url> [--name <project name>] [--page <page name>]... [--refresh] [--detach] [--from-file <figma.json>]
@@ -18,7 +19,7 @@ Usage:
   botgma --version
 
 Environment:
-  BOTGMA_WORKSPACE  maquettes folder (default: the one set with `botgma workspace`, else ~/Maquettes)
+  BOTGMA_WORKSPACE  folder for new projects (default: the one set with `botgma workspace`, else ~/Maquettes)
   BOTGMA_DATA   machine state: history, Figma cache and token (default ~/.botgma)";
 
 fn main() {
@@ -91,6 +92,19 @@ fn main() {
             }
             match figma::import(&store, url, &opts) {
                 Ok(r) => println!("{}", figma::report_text(&r)),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some("open") => {
+            let Some(path) = args.get(1) else {
+                eprintln!("usage: botgma open <folder>");
+                std::process::exit(2);
+            };
+            match store.open_folder(&store::shellexpand(path)) {
+                Ok(p) => println!("{} \"{}\": {}", p.id, p.name, store.project_dir(&p.id).display()),
                 Err(e) => {
                     eprintln!("error: {e}");
                     std::process::exit(1);

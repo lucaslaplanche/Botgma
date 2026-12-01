@@ -228,15 +228,15 @@
   .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: var(--void); display: block; border-bottom: var(--edge); }
   .card .name { padding: 8px 10px; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .when { padding: 0 10px 8px; margin-top: -4px; text-align: center; color: var(--muted); font-size: 11px; }
-  .card[aria-current="true"] :is(.name, .when) { background: var(--handle); color: var(--on-pastel); }
+  .card[aria-current="true"] :is(.name, .when, .folder) { background: var(--handle); color: var(--on-pastel); }
   #picker-filter { flex: 1; min-width: 0; max-width: 260px; font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px; padding: 6px 10px; outline: none; user-select: text; -webkit-user-select: text; }
   #picker-filter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   #picker-none { margin: 4px; color: var(--muted); }
   /* The folder button: [git icon] path [branch]. */
-  #folder-change { display: inline-flex; align-items: center; gap: 8px; max-width: 50%; border: var(--edge); border-radius: 10px; }
-  #folder-change .git { width: 14px; height: 14px; flex: none; }
-  #folder-path { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #folder-branch { color: var(--muted); white-space: nowrap; }
+  #open-folder { display: inline-flex; align-items: center; gap: 6px; }
+  #open-folder .icon { width: 14px; height: 14px; flex: none; }
+  /* A card's project folder (and git branch). */
+  .card .folder { padding: 0 10px 8px; margin-top: -4px; text-align: center; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Selection: a thin ink frame with white square handles at its corners, like the logo's
      vector handle; its name and size above. In annotate mode, the layer under the pointer gets
@@ -523,12 +523,7 @@
   <header>
     <h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span>
     <input id="picker-filter" type="search" placeholder="Filter" aria-label="Filter the mockups" autocomplete="off" spellcheck="false" hidden><span class="spacer"></span>
-    <!-- Click to change the mockups folder. Icons: Lucide (ISC). -->
-    <button id="folder-change" title="Change the mockups folder">
-      <svg class="git" id="folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
-      <span id="folder-path"></span>
-      <span id="folder-branch" hidden></span>
-    </button>
+    <button id="open-folder" class="outline" title="Open a project folder: an existing project (code, README…) or a new folder"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-folder-plus"/></svg>Open a folder…</button>
   </header>
   <div id="cards-scroll"><div class="cards" id="cards"></div><p id="picker-none" hidden>No mockup with that name.</p></div>
 </div>
@@ -591,7 +586,7 @@
   <div class="panel" role="region" aria-labelledby="welcome-title">
     <header><h2 id="welcome-title">Welcome to Botgma</h2><button id="welcome-close" aria-label="Close the welcome">×</button></header>
     <ol>
-      <li><div>Your mockups are saved in this folder, one folder per mockup:<code id="welcome-folder-path"></code><button id="welcome-folder" class="outline">Change the folder…</button></div></li>
+      <li><div>Open a project folder: an existing project (code, README…) or a new folder. Botgma keeps its mockups, brief and plan in its <code>botgma/</code> folder, next to the code.<button id="welcome-folder" class="outline">Open a folder…</button></div></li>
       <li><div>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button><span id="welcome-agent" role="status" hidden></span></div></li>
       <li><div>Ask it: “install the Botgma skills”, then “design a sign-in screen”. It shows up here.</div></li>
     </ol>
@@ -667,6 +662,7 @@
       app.on("show", h.show);
       app.on("importing", h.importing);
       app.on("imported", h.imported);
+      app.on("opened", h.opened);
       app.on("import-failed", h.importFailed);
       app.on("agent", h.agent);
       app.on("annotations", h.annotations);
@@ -697,7 +693,6 @@
   };
 
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
-  let workspace = "";
   let projects = [];
   // group: on the Components view, "" = all, or the id of a media section.
   let current = { project: null, page: null, group: "" };
@@ -1037,7 +1032,6 @@
     const r = await fetch("/api/projects");
     const j = await r.json();
     projects = j.projects || [];
-    workspace = j.workspace || "";
     return j.state || {};
   }
 
@@ -1512,8 +1506,8 @@
     // First, a card to create a mockup: it opens on its Brief.
     const add = document.createElement("button");
     add.className = "card new";
-    add.innerHTML = '<span class="plus" aria-hidden="true">+</span><span>New mockup</span>';
-    add.onclick = createProject;
+    add.innerHTML = '<span class="plus" aria-hidden="true">+</span><span>New or existing folder…</span>';
+    add.onclick = openFolder;
     cards.appendChild(add);
     for (const p of shown) {
       const b = document.createElement("button");
@@ -1530,8 +1524,11 @@
       const when = document.createElement("span");
       when.className = "when";
       when.textContent = `Edited ${ago(p.updated)}`;
-      b.title = p.name;
-      b.append(img, name, when);
+      const folder = document.createElement("span");
+      folder.className = "folder";
+      folder.textContent = p.folder ? p.folder.label + (p.folder.git ? ` · ${p.folder.git.branch || "detached"}` : "") : "";
+      b.title = p.folder ? `${p.name} — ${p.folder.path}` : p.name;
+      b.append(img, name, when, folder);
       b.onclick = () => { openPicker(false); select(p.id, null); };
       const del = document.createElement("button");
       del.className = "card-delete";
@@ -1546,25 +1543,28 @@
     }
   }
 
-  // A new mockup (the standard pages and the brief templates), opened on its Brief.
-  async function createProject() {
-    const name = await askName({ title: "New mockup", label: "Name", placeholder: "My app", action: "Create" });
-    if (!name) return;
+  // A project folder, new (made in the panel) or existing (code, README…): its maquette lives
+  // in its botgma/ folder (made with the brief templates when missing), opened on its Brief.
+  async function openFolder() {
     try {
-      const { project } = await app.invoke("create_project", { name });
-      openPicker(false);
-      await loadProjects();
-      await select(project, BRIEF);
-      toast("Describe the app in brief.md: your agent reads it before it designs.", 6000);
+      const opened = await app.invoke("open_folder");
+      if (opened) await showOpened(opened.project);
     } catch (err) {
-      fail(`Could not create the mockup: ${err.message || err}`);
+      fail(`Could not open the folder: ${err.message || err}`);
     }
+  }
+  async function showOpened(project) {
+    openPicker(false);
+    showWelcome(false);
+    await loadProjects();
+    await select(project, BRIEF);
+    toast("Botgma keeps this project's mockups in its botgma/ folder; the brief and the plan are there.", 6000);
   }
   // Moved to Botgma's trash (the agent's `projects` delete does the same), after a confirmation.
   async function deleteProject(p) {
     const ok = await confirmAction({
       title: `Delete ${p.name}?`,
-      message: "Its folder moves to Botgma's trash (~/.botgma/trash), out of your mockups folder.",
+      message: "Its botgma/ folder moves to Botgma's trash (~/.botgma/trash); the project's other files stay.",
       action: "Delete",
     });
     if (!ok) return;
@@ -1653,7 +1653,6 @@
       $("picker-filter").value = "";
       renderCards();
       placePicker();
-      loadFolder();
       // The list may have changed since the last refresh.
       loadProjects().then(() => { if (el.classList.contains("open")) { renderCards(); placePicker(); } });
       const first = el.querySelector(".card[aria-current=true]") || el.querySelector(".card:not(.new)") || el.querySelector("button:not([hidden])");
@@ -1670,35 +1669,7 @@
     if (e.key === "Enter" && first) { e.preventDefault(); first.click(); }
   });
 
-  // Folder of the mockups, and whether it is a git repository.
-  async function loadFolder() {
-    const r = await fetch("/api/workspace");
-    if (!r.ok) return;
-    showFolder(await r.json());
-  }
-  function showFolder(w) {
-    $("folder-path").textContent = w.label;
-    $("folder-change").title = `${w.path} — click to change the mockups folder`;
-
-    // A git repository shows the branch icon and its current branch.
-    const branch = w.git ? w.git.branch || "detached HEAD" : "";
-    $("folder-icon").innerHTML = w.git
-      ? '<path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>'
-      : '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>';
-    $("folder-branch").hidden = !w.git;
-    $("folder-branch").textContent = branch;
-    $("folder-change").setAttribute("aria-label", `Change the mockups folder (now ${w.label}${w.git ? `, git repository on ${branch}` : ""})`);
-    placePicker();
-  }
-  $("folder-change").onclick = async () => {
-    const w = await app.invoke("pick_workspace").catch((err) => { fail(`${err}`); return null; });
-    if (!w) return;
-    showFolder(w);
-    await loadProjects();
-    renderCards();
-    placePicker();
-    if (!currentProject()) select(projects[0] ? projects[0].id : null, null);
-  };
+  $("open-folder").onclick = () => openFolder();
 
   // --- Export and Copy menus ----------------------------------------------------------------
   // The menus of the bars (each in an element with the menu's name: #export holds #export-btn
@@ -2054,7 +2025,7 @@
     }
     // The open document as last read or saved: unchanged on disk, the event was our own save.
     const known = docs.project === project ? docs.files.find((f) => f.name === docName) : null;
-    docs = { project, files: j.files, folders: j.folders || [], saved: j.saved };
+    docs = { project, files: j.files, folders: j.folders || [], projectFiles: j.project_files || [], saved: j.saved };
     const keep = keepText && docDirty;
     const disk = docs.files.find((f) => f.name === docName);
     if (keep && !disk) {
@@ -2066,9 +2037,16 @@
         action: { label: "Show theirs", run: () => { docDirty = false; renderDocs(false); } },
       });
     }
-    if (!docs.files.some((f) => f.name === docName)) docName = docs.files.length ? docs.files[0].name : null;
+    if (!docFor(docName)) docName = docs.files.length ? docs.files[0].name : null;
     renderDocs(keep);
   }
+  // The project's own Markdown files (README.md, docs/…) are listed under the project's name,
+  // read only: their paths start with PROJECT in the tree.
+  const PROJECT = "project:";
+  const isProjectFile = (name) => !!name && name.startsWith(PROJECT);
+  const docFor = (name) => isProjectFile(name)
+    ? docs.projectFiles.find((f) => PROJECT + f.name === name)
+    : docs.files.find((f) => f.name === name);
   // The folder of a document or folder path ("" at the top of brief/).
   const folderOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
   const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
@@ -2076,6 +2054,11 @@
   let openFolders = new Set();
   // Opens the folders holding a document (when it becomes the current one).
   function revealDoc(name) {
+    if (isProjectFile(name)) {
+      openFolders.add(PROJECT);
+      for (let d = folderOf(name.slice(PROJECT.length)); d; d = folderOf(d)) openFolders.add(PROJECT + d);
+      return;
+    }
     for (let d = folderOf(name || ""); d; d = folderOf(d)) openFolders.add(d);
   }
   function setFolderOpen(folder, open) {
@@ -2118,14 +2101,51 @@
       for (const f of files) if (!first.includes(f)) fileItem(f, depth);
     };
     add("", 0);
-    const doc = docs.files.find((f) => f.name === docName);
-    $("doc-editor").setAttribute("aria-label", doc ? doc.name : "Document");
+    addProjectFiles();
+    const doc = docFor(docName);
+    const readOnly = isProjectFile(docName);
+    $("doc-editor").setAttribute("aria-label", doc ? `${doc.name}${readOnly ? " (a file of the project, read only)" : ""}` : "Document");
     if (!keepText) $("doc-text").value = doc ? doc.text : "";
     $("doc-text").disabled = !doc;
+    $("doc-text").readOnly = readOnly;
     docStatus();
+  }
+  // The project's Markdown files, under a folder named after the project (closed at first).
+  function addProjectFiles() {
+    const files = docs.projectFiles || [];
+    if (!files.length) return;
+    const folders = new Set();
+    for (const f of files) for (let d = folderOf(f.name); d; d = folderOf(d)) folders.add(d);
+    const folderItem = (key, label, depth, more) => {
+      const open = openFolders.has(key);
+      const b = treeItem(label, depth, open ? "folder-open" : "folder", () => { setFolderOpen(key, !open); renderDocs(true); });
+      b.setAttribute("aria-expanded", String(open));
+      b.querySelector(".twist").innerHTML = '<use href="#chevron"/>';
+      if (open) more();
+      return b;
+    };
+    const add = (parent, depth) => {
+      for (const folder of [...folders].filter((d) => folderOf(d) === parent).sort()) {
+        folderItem(PROJECT + folder, baseName(folder), depth, () => add(folder, depth + 1));
+      }
+      for (const f of files.filter((f) => folderOf(f.name) === parent)) {
+        const b = treeItem(baseName(f.name), depth, "file-text", () => openDoc(PROJECT + f.name));
+        b.setAttribute("aria-current", String(PROJECT + f.name === docName));
+      }
+    };
+    const page = currentProject();
+    const label = (page && page.folder && page.folder.label.split("/").pop()) || "Project";
+    const root = folderItem(PROJECT, label, 0, () => add("", 1));
+    root.title = "The project's own Markdown files: shown here, never changed by Botgma";
   }
   // The Save button carries the state: "Save" while there is something to save, "Saved" after.
   function docStatus() {
+    if (isProjectFile(docName)) {
+      $("doc-save").textContent = "Read only";
+      $("doc-save").disabled = true;
+      $("doc-status").textContent = "A file of the project, read only";
+      return;
+    }
     const saved = !docDirty && docs.saved;
     $("doc-save").textContent = saved ? "Saved" : "Save";
     $("doc-save").disabled = saved;
@@ -2146,7 +2166,7 @@
   // documents). Returns whether it was saved.
   async function saveDoc() {
     const project = docs.project, name = docName, text = $("doc-text").value;
-    if (!project || !name) return true;
+    if (!project || !name || isProjectFile(name)) return true;
     try {
       await app.invoke("save_doc", { project, name, text });
     } catch (err) {
@@ -2165,7 +2185,7 @@
   $("doc-save").onclick = () => saveDoc();
   $("docs-new").onclick = async () => {
     // In the current document's folder by default (a/b.md puts it in folder a).
-    const folder = folderOf(docName || "");
+    const folder = isProjectFile(docName) ? "" : folderOf(docName || "");
     const name = await askName({ title: "New document", label: "File name", placeholder: "notes.md", action: "Create", value: folder ? `${folder}/` : "" });
     if (!name) return;
     if (!(await flushDoc())) return;
@@ -2299,7 +2319,6 @@
   function showWelcome(on) {
     $("welcome").classList.toggle("on", on);
     if (!on) return;
-    $("welcome-folder-path").textContent = workspace;
     $("welcome-agent").hidden = !agentSeen;
     $("welcome-agent").textContent = agentSeen ? `✓ Connected: ${agentName()}` : "";
     if (!commandShown) {
@@ -2319,7 +2338,7 @@
     stage.focus();
   };
   $("welcome-copy").onclick = () => copyText($("welcome-command").textContent);
-  $("welcome-folder").onclick = () => $("folder-change").click();
+  $("welcome-folder").onclick = () => openFolder();
 
   // --- drop a .fig to import it ------------------------------------------------------------
   // A message at the bottom; `ms` 0 keeps it. An error stays until closed (× or Esc), its text
@@ -2541,6 +2560,8 @@
         toast(`${d.name} imported.`);
       },
       importFailed: (d) => fail(`Import failed: ${d.error}`),
+      // File › Open Folder…
+      opened: (d) => showOpened(d.project),
     });
   }
 

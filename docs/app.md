@@ -9,27 +9,30 @@ double click there zooms it. Linux keeps its standard title bar.
 
 ## First launch
 
-The mockups folder is `~/Maquettes` until you choose another one. A welcome card shows its
-path, the MCP command to give your agent (with a copy button) and, once an agent has used
-Botgma, "✓ Connected" with its name. It stays while there is no mockup, and until an agent
-has used Botgma on this Mac (a new Mac with an existing mockups folder still needs its agent
-connected). Close it with ×; **File › Connect an Agent…** shows it again. While no mockup is
+Each project is a folder of its own: an app you are starting (empty at first, its code comes
+later) or an existing project (its code, its README…). Botgma keeps the project's mockups,
+brief and plan in its `botgma/` folder, next to the code, and never changes the project's other
+files. A welcome card offers to open a folder, gives the MCP command to give your agent (with a
+copy button) and, once an agent has used Botgma, "✓ Connected" with its name. It stays while
+there is no mockup, and until an agent has used Botgma on this Mac (a new Mac still needs its
+agent connected). Close it with ×; **File › Connect an Agent…** shows it again. While no mockup is
 open, only the logo and the Mockups button show (no zoom, theme or export). The first mockup an
 agent makes opens on the page it edited.
 
 ## Mockups
 
-- **Mockups** (`M`, or the maquette name in the bar) lists the maquettes of your mockups
-  folder, most recently edited first, with their first screen and when they were edited; from
-  6 maquettes on, a field filters them by name (↩ opens the first one). The folder button (top
-  right of the dialog) changes the folder and shows its git branch when the folder is a git
-  repository.
-- **New mockup** (the first card) asks for a name and opens the new maquette on its **Brief**:
-  write there what you want, then ask your agent to work on it.
-- **×** on a card (when the pointer is on it) deletes that maquette, after a confirmation: its
-  folder moves to Botgma's trash (`~/.botgma/trash`).
+- **Mockups** (`M`, or the maquette name in the bar) lists your projects, most recently edited
+  first, with their first screen, when they were edited, their folder and its git branch; from
+  6 on, a field filters them by name (↩ opens the first one).
+- **New or existing folder…** (the first card), **Open a folder…** (top right of the dialog) or
+  **File › Open Folder…** (⇧⌘O): pick a project's folder, or make a new one in the panel. A
+  folder without a maquette gets one (`botgma/`, with the brief and plan templates); it opens on
+  its **Brief**, which also shows the project's own Markdown files, read only.
+- **×** on a card (when the pointer is on it) deletes that project's maquette, after a
+  confirmation: its `botgma/` folder moves to Botgma's trash (`~/.botgma/trash`); the project's
+  other files stay.
 - **File › Import .fig File…** (⌘O) or drop a `.fig` file on the window to import a Figma file.
-  The agent can import too (`import_figma`, or a file dropped in `<mockups folder>/inbox`).
+  The agent can import too (`import_figma`, or a file dropped in `~/.botgma/inbox`).
 - Drop images (PNG, JPEG, GIF, WebP, SVG) on an open maquette: they are added to its
   **Moodboard** as references (r1, r2…). Tell the agent what to take from each one.
 
@@ -77,9 +80,10 @@ An annotation is a note pinned on the maquette for the agent ("more spacing here
 
 ## Brief
 
-The **Brief** view lists the maquette's documents, Markdown files in `<maquette>/brief/` and its
+The **Brief** view lists the maquette's documents, Markdown files in `botgma/brief/` and its
 folders, as a tree like an editor's file explorer (open folders are remembered per mockup), and
-edits the one you pick: tell your agent what to build in `brief.md` (problem and goal, users,
+edits the one you pick. Below them, a folder named after the project holds the project's own
+Markdown files (README, docs…), read only: Botgma never changes them. Tell your agent what to build in `brief.md` (problem and goal, users,
 key flows, scope, content and data, rules, platforms, constraints, look and feel); the agent
 writes its plan in `plan.md`, the design then the build, with the status of every component
 and screen, and reads them all before it works. Edit the plan to change the priorities.

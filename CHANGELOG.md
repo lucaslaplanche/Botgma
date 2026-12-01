@@ -9,6 +9,12 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
+- Each project is a folder of its own, with its mockups, brief and plan in `botgma/`, next to the
+  code: open a new or existing project folder (**Open a folder…**, **File › Open Folder…**,
+  `projects` action=open `folder`, `botgma open <folder>`); the Brief view shows the project's
+  own Markdown files, read only. Agents started in a project's folder use its maquette. Older
+  maquettes still open.
+- The `botgma-from-code` skill: the maquette, brief and plan of an existing app, from its code.
 - Graphic directions: at the start of a project, the agent proposes at least three type screens
   of your app at the top of the Moodboard (`brief` action=add `directions`); tick one to choose
   the style, or ask for another one.
@@ -39,6 +45,9 @@ the Homebrew tap and in the update manifest.
 ### Removed
 
 - Layout grids: the `#` button, the `G` shortcut and the `grids` property of frames.
+- The mockups folder and its button in the Mockups dialog (**File › Change Mockups Folder…**):
+  `workspace` action=set now picks where new projects go; fonts and the `.fig` inbox move to
+  `~/.botgma`.
 
 ## [0.5.1] - 2026-11-30
 

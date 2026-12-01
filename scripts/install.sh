@@ -4,7 +4,7 @@
 #   scripts/install.sh [--copy] [--workspace <folder>]
 #
 #   --copy        copy the skills into ~/.claude/skills instead of linking them to this repo
-#   --workspace   folder that holds the maquettes (a git repo of its own, e.g. ~/Maquettes)
+#   --workspace   folder where new projects go (each project a folder, its maquette in botgma/)
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
 
@@ -72,7 +72,7 @@ for dir in "$repo"/skills/*/; do
 done
 
 if [ -n "$workspace" ]; then
-  echo "→ maquettes folder"
+  echo "→ folder for new projects"
   "$bin" workspace "$workspace"
 fi
 

@@ -88,7 +88,19 @@ pub(super) fn docs_text(store: &Store, id: &str) -> String {
         return "no brief documents (brief/): ask the user what to build, then `brief` action=write name=brief.md".into();
     }
     let names: Vec<&str> = docs.iter().map(|d| d.name.as_str()).collect();
-    format!("brief documents (read them first: `brief` action=files): {}", names.join(", "))
+    let mut text = format!("brief documents (read them first: `brief` action=files): {}", names.join(", "));
+    // The project's own Markdown files: the user's, shown in the Brief view, never to change.
+    let own = botgma_core::brief_docs::project_files(store, id);
+    if let Some(folder) = store.project_folder(id).filter(|_| !own.is_empty()) {
+        let names: Vec<&str> = own.iter().map(|d| d.name.as_str()).take(40).collect();
+        text += &format!(
+            "\nthe project's own Markdown files in {} (read them for context, never change them): {}{}",
+            folder.display(),
+            names.join(", "),
+            if own.len() > 40 { "…" } else { "" }
+        );
+    }
+    text
 }
 
 pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -252,7 +264,8 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 } else {
                     ""
                 };
-                out += &format!("{} \"{}\"{mark}: {}\n", p.id, p.name, pages.join(", "));
+                let folder = store.project_folder(&p.id).unwrap_or_else(|| store.project_dir(&p.id));
+                out += &format!("{} \"{}\"{mark} in {}: {}\n", p.id, p.name, folder.display(), pages.join(", "));
             }
             if out.is_empty() {
                 out = "no projects yet".into();
@@ -265,7 +278,19 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let name = s(a, "name")
                 .or(s(a, "project"))
                 .ok_or("'name' is required")?;
-            let p = store.create(name)?;
+            // In the given folder (a new folder, or a project's: its code is left as it is), else
+            // a new folder in the workspace.
+            let p = match s(a, "folder") {
+                Some(folder) => {
+                    let mut p = store.open_folder(&botgma_core::store::shellexpand(folder))?;
+                    if p.name != name {
+                        p.name = name.to_string();
+                        store.save(&p)?;
+                    }
+                    p
+                }
+                None => store.create(name)?,
+            };
             store.set_active(&p.id, Some("p1"));
             store.set_state(
                 "show",
@@ -280,13 +305,18 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} (now active) with the standard pages: {}. Start with the brief: the user describes the app in brief/brief.md (app's Brief view); read it (`brief` action=files), fill plan.md from it (action=write; keep its template: the design, then the build, a status per component and screen), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
+                "created project {} in {} (now active) with the standard pages: {}. Start with the brief: the user describes the app in brief/brief.md (app's Brief view); read it (`brief` action=files), fill plan.md from it (action=write; keep its template: the design, then the build, a status per component and screen), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
                 p.id,
+                store.project_dir(&p.id).display(),
                 pages.join(", ")
             ))])
         }
         "open" => {
-            let p = load_project(store, a)?;
+            // A project folder (an existing code project gets its botgma/ maquette), or a maquette.
+            let p = match s(a, "folder") {
+                Some(folder) => store.open_folder(&botgma_core::store::shellexpand(folder))?,
+                None => load_project(store, a)?,
+            };
             store.set_active(&p.id, Some(&p.pages[0].id));
             store.set_state(
                 "show",
@@ -337,16 +367,16 @@ pub(super) fn workspace(store: &Store, a: &Map<String, Value>) -> ToolResult {
         store.set_workspace(&botgma_core::store::shellexpand(path))?;
         text::reload_with(&store.font_dirs());
     }
-    let ws = store.workspace();
-    let list = store.ids();
+    let list: Vec<String> = store
+        .ids()
+        .into_iter()
+        .map(|(id, _)| format!("{id} in {}", store.project_folder(&id).unwrap_or_else(|| store.project_dir(&id)).display()))
+        .collect();
     Ok(vec![Content::Text(format!(
-        "maquettes folder: {}\n{} maquette(s): {}\ninbox (drop .fig files to import): {}\nfonts: {}\nthe Botgma app shows them (drop a .fig on it to import)\nmachine state (history, Figma cache, token): {}",
-        ws.display(),
+        "{} project(s), each in its own folder (its maquette in botgma/):\n{}\nnew projects go to: {} (projects action=create with `folder` to choose)\ninbox (drop .fig files to import): {}\nfonts: {}\nmachine state (history, Figma cache, token): {}",
         list.len(),
-        list.iter()
-            .map(|(id, _)| id.as_str())
-            .collect::<Vec<_>>()
-            .join(", "),
+        list.join("\n"),
+        store.workspace().display(),
         store.inbox_dir().display(),
         store.fonts_dir().display(),
         store.root.display()
