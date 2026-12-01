@@ -7,6 +7,8 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-01
+
 ### Added
 
 - The skills come with the MCP server: any agent (Claude Code, Codex, Cursor…) reads the
@@ -372,7 +374,8 @@ First release.
   signed with the release key.
 - `botgma --version`.
 
-[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/lucaslaplanche/Botgma/compare/v0.5.0...v0.5.1
