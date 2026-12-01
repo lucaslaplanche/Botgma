@@ -313,12 +313,12 @@ fn component_of(v: &Value) -> Option<&str> {
 }
 
 /// Where each main component belongs on the Components page: the section of the only media
-/// that uses it, or `None` (Shared, outside the sections) when several media use it, a shared
-/// component uses it or nothing does. A component is used on a media by its instances on that
-/// device page, and by the values of instance-swap props (`"of":"{icon}"` in the main) that
-/// name it; one never placed on a device page takes the media of the components that use it.
-/// Tablet joins the other media it is used with: a component of Mobile and Tablet screens
-/// belongs to Mobile.
+/// it appears on, or `None` (Shared, outside the sections) when it appears everywhere (on
+/// Mobile and on Desktop), a shared component uses it or nothing does. A component appears on
+/// a media through its instances on that device page, the values of instance-swap props
+/// (`"of":"{icon}"` in the main) that name it, and the components that use it (a component
+/// inside a Desktop sidebar appears on Desktop). Tablet joins the other media it appears on:
+/// a component of Mobile and Tablet screens belongs to Mobile.
 pub fn component_media(p: &Project) -> BTreeMap<String, Option<&'static str>> {
     let lib = p.components();
     // Instances name a component by its name or by the id of one of its mains.
@@ -389,11 +389,11 @@ pub fn component_media(p: &Project) -> BTreeMap<String, Option<&'static str>> {
     }
     let no_users = BTreeSet::new();
     let users_of = |n: &str| users.get(n).unwrap_or(&no_users);
-    // Media reached through the components that use it, for the components no screen places.
+    // The media each component appears on: its own instances, and those of its users.
     let mut reach: HashMap<&str, BTreeSet<&'static str>> = names.iter().map(|n| (*n, direct.get(n).cloned().unwrap_or_default())).collect();
     loop {
         let mut changed = false;
-        for n in names.iter().filter(|n| !direct.contains_key(*n)) {
+        for n in names.iter() {
             let from: BTreeSet<&'static str> = users_of(n).iter().flat_map(|u| reach.get(u).into_iter().flatten().copied()).collect();
             let mine = reach.entry(n).or_default();
             if !from.is_subset(mine) {
@@ -585,7 +585,7 @@ pub fn reorganize(store: &Store, p: &mut Project, arrange: bool) -> Vec<String> 
     let classified = classify_components(p);
     if classified > 0 {
         changes.push(format!(
-            "moved {classified} component sets to the group of the media that use them (Shared when several media, a shared component or nothing uses them)"
+            "moved {classified} component sets to the group of the media they appear on (Shared when used everywhere, inside a shared component or not used)"
         ));
     }
     let sections = sections_from_titles(p);
@@ -1161,8 +1161,8 @@ mod tests {
         let (_, ids_before) = groups(&p);
         let (dir, store) = temp_store("classify");
         let changes = reorganize(&store, &mut p, false);
-        // All but Tab bar and FAB leave Mobile, and Logo leaves Desktop.
-        assert!(changes.iter().any(|c| c.contains("moved 11 component sets")), "{changes:?}");
+        // All but Tab bar leave Mobile, and Logo leaves Desktop.
+        assert!(changes.iter().any(|c| c.contains("moved 12 component sets")), "{changes:?}");
         let desktop: Vec<&Value> = p.pages[0].children.iter().filter(|c| c["name"] == "Desktop").collect();
         assert_eq!(desktop.len(), 1);
         assert_eq!(desktop[0]["id"], "sd", "the emptied Desktop section receives Sidebar: it stays");
@@ -1174,8 +1174,10 @@ mod tests {
             ("Badge", "Shared"),
             // Used nowhere (a text prop of the same value is not a use).
             ("Status tag", "Shared"),
-            // Mobile and Tablet screens; FAB is also inside Sidebar, which belongs to Desktop.
-            ("Tab bar", "Mobile"), ("FAB", "Mobile"),
+            // Mobile and Tablet screens.
+            ("Tab bar", "Mobile"),
+            // Mobile and Tablet screens, and on Desktop inside Sidebar: everywhere.
+            ("FAB", "Shared"),
             // Desktop screens, or only inside Sidebar (by id, and as an instance-swap value).
             ("Sidebar", "Desktop"), ("Nav item", "Desktop"), ("Nav icon/Home", "Desktop"),
             ("Split view", "Tablet"), ("Tab", "Tablet"), ("Glyph", "Tablet"),
