@@ -9,8 +9,8 @@ JSON files you can version with git.
 
 ## What you can do
 
-- **Design with an agent**: mockups, screens, design systems, from a prompt (MCP server +
-  skills).
+- **Design with an agent**: mockups, screens, design systems, from a prompt (one MCP server,
+  its skills built in).
 - **Follow along**: the view you are on refreshes as the agent works, without moving; a dot at
   the bottom left shows which agent is working and what it did.
 - **Point at things**: select a layer and say "change this"; pin **annotations** on the
@@ -61,5 +61,5 @@ The desktop app is built with [PrismSDK](https://github.com/0xtlt/prismsdk).
 - [Versioning](docs/versioning.md): SemVer, changelog, tags · [Changelog](CHANGELOG.md)
 - [Development](docs/development.md): crates, tests, how the app stays live
 - [MCP reference](crates/botgma-cli/src/reference.md): node types and props, by topic
-- Skills: [`skills/`](skills) (`botgma`, `botgma-annotations`, `botgma-design-system`,
-  `botgma-figma`, `botgma-from-code`, `botgma-handoff`, `botgma-reorganize`)
+- [Skills](docs/agents.md#skills): the agent's workflows, served by the MCP server (nothing to
+  install)

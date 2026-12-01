@@ -17,11 +17,12 @@ full command). Most clients take a JSON config like this one (Cursor, Claude Des
 
 Claude Code, for example: `claude mcp add --scope user botgma -- botgma mcp`.
 
-Then ask the agent to install the Botgma skills (`skills` action=install copies them to
-`~/.claude/skills`).
+That is all: the workflows (skills) come through the server, nothing else to install
+([Skills](#skills)).
 
 The server instructions are short (workflow and rules,
-[`instructions.md`](../crates/botgma-cli/src/instructions.md)); the prop syntax comes from the
+[`instructions.md`](../crates/botgma-cli/src/instructions.md), then the task → skill list built
+from `skills::ALL`); the prop syntax comes from the
 `reference` tool by topic (node, layout, variables, text, style, media, components, brief,
 code, export, figma, or all): [`reference.md`](../crates/botgma-cli/src/reference.md).
 
@@ -44,8 +45,8 @@ arrow function:
 Claude Code: `claude mcp add --scope user botgma -- botgma mcp --code-mode`.
 
 Prefer it when the agent's context is tight or a task chains many calls (build a screen, read
-its tree and render it in one round trip): tools and instructions take about 2.5 kB instead of
-13 kB. Plain `botgma mcp` stays the default: each call shows on its own, and agents that write
+its tree and render it in one round trip): tools and instructions take about 2.7 kB instead of
+17 kB. Plain `botgma mcp` stays the default: each call shows on its own, and agents that write
 little code do better with it.
 
 The code runs in QuickJS without its std/os modules: no file system, network, environment or
@@ -102,7 +103,7 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 
 ## Few tokens
 
-Every session pays for the server instructions and the tool list (about 12 k characters in
+Every session pays for the server instructions and the tool list (about 17 k characters in
 all); the rest is paid only when used:
 
 - the prop syntax comes from `reference` by topic;
@@ -117,10 +118,32 @@ all); the rest is paid only when used:
 
 ## Skills
 
-`skills/` ships seven skills: `botgma` (designing screens), `botgma-annotations` (fix every
-open annotation; in Claude Code, `/botgma-annotations`), `botgma-design-system`,
-`botgma-figma` (import), `botgma-from-code` (the maquette, brief and plan of an existing app),
-`botgma-handoff` (to code with Tailwind), `botgma-reorganize`.
+Seven workflows, written in [`skills/`](../skills) and built into the `botgma` binary, so they
+always match its tools:
+
+| Skill | Prompt | For |
+| --- | --- | --- |
+| `botgma` | `design` | designing and changing screens, and polishing their look against reference products |
+| `botgma-annotations` | `annotations` | fixing every open annotation, resolving each one when done |
+| `botgma-design-system` | `design-system` | variables with modes, text styles, components, tokens |
+| `botgma-figma` | `figma` | importing a `.fig` file or a Figma link |
+| `botgma-from-code` | `from-code` | the maquette, brief and plan of an existing app |
+| `botgma-handoff` | `handoff` | turning screens into code with Tailwind |
+| `botgma-reorganize` | `reorganize` | putting a maquette's pages and components in order |
+
+Every MCP client gets them, with nothing to install:
+
+- **By the agent**: the server instructions map each task to its skill, and the agent reads it
+  with `skills` action=read `name` before starting (`skills` action=list lists them).
+- **By the user**: each skill is also an MCP prompt, a command that puts the workflow in the
+  conversation. Claude Code lists them as `/botgma:annotations (MCP)` (or type
+  `/mcp__botgma__annotations`).
+
+In Claude Code, `skills` action=install also adds them to `~/.claude/skills` (or `path`), so
+Claude Code picks them by itself and shows them as `/botgma-annotations`, and adds the hook
+below. Each installed `SKILL.md` keeps the skill's name and description and reads the
+workflow from the server (`skills` action=read), so it always matches the installed app; a
+skill linked there by a source install (`mise run install`) is left as is.
 
 ## Code and maquette in step
 
@@ -129,8 +152,9 @@ path in the project (`src/components/Button.tsx`). The `code` tool lists those f
 code reuses them, and an agent that changes a project's UI code updates the layers with that
 `source` (or adds the new screen or component) right away (MCP instructions).
 
-In Claude Code, `skills` action=install (or `botgma hook install`, or `mise run install`) also
-adds a `PostToolUse` hook to `~/.claude/settings.json`: after each `Edit` or `Write` of UI code
-(components, templates, styles) in a project that has a maquette, `botgma hook` tells the agent
+In Claude Code, `skills` action=hook (ask the agent to "add the Botgma hook"; also
+`botgma hook install`, `skills` action=install and `mise run install`) adds a `PostToolUse`
+hook to `~/.claude/settings.json`: after each `Edit` or `Write` of UI code (components,
+templates, styles) in a project that has a maquette, `botgma hook` tells the agent
 which layers draw that file, or that the maquette does not show it yet, so the maquette is
 updated in the same turn. It says nothing for other files and never blocks an edit.

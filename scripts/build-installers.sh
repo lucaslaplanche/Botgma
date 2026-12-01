@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the desktop app's installers (used by scripts/release.sh), with the `botgma` CLI (the
-# MCP server for Claude Code) and the skills inside:
+# MCP server, the skills built in) inside:
 #   macOS: Botgma.app (scripts/bundle-macos.sh), Botgma_<version>_aarch64.dmg and, when
 #          TAURI_SIGNING_PRIVATE_KEY is set, the signed update archive Botgma.app.tar.gz(.sig)
 #          that the app's updater (and the Tauri app it replaces) installs;
@@ -59,8 +59,6 @@ case "$target" in
     chmod 755 "$root"
     install -Dm755 "$bin/botgma-app" "$root/usr/bin/botgma-app"
     install -Dm755 "$bin/botgma" "$root/usr/bin/botgma"
-    mkdir -p "$root/usr/lib/Botgma"
-    cp -R skills "$root/usr/lib/Botgma/skills"
     install -Dm644 crates/botgma-app/icons/icon.png "$root/usr/share/icons/hicolor/1024x1024/apps/botgma.png"
     install -Dm644 /dev/stdin "$root/usr/share/applications/botgma.desktop" <<DESKTOP
 [Desktop Entry]

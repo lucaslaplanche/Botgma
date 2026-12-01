@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build Botgma.app: the desktop app (PrismSDK), the `botgma` CLI next to it (the MCP server for
-# Claude Code) and the skills folder (installed by Claude with the `skills` MCP tool). Signed ad
-# hoc: no Apple Developer account, so the cask removes the quarantine flag of a downloaded copy.
+# Build Botgma.app: the desktop app (PrismSDK) and the `botgma` CLI next to it (the MCP server,
+# the skills built in). Signed ad hoc: no Apple Developer account, so the cask removes the
+# quarantine flag of a downloaded copy.
 #
 #   scripts/bundle-macos.sh [--out <folder>] [--target <rust target triple>]
 #   default: target/release/bundle/macos, this Mac's target
@@ -40,7 +40,6 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/botgma-app" "$bin/botgma" "$app/Contents/MacOS/"
 cp crates/botgma-app/icons/icon.icns "$app/Contents/Resources/icon.icns"
-cp -R skills "$app/Contents/Resources/skills"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

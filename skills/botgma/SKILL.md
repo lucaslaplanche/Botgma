@@ -50,7 +50,8 @@ plan disagrees with them, follow them and say so.
    progress. Read them again before each one: the user may add or edit notes while you work.
 9. **Check**: `render` what you changed, fix it with one `update` carrying every patch, then
    `audit` (missing instances, raw values, missing states, symbols written as text).
-10. **Hand over**: `show` the screen, set its Design status to `review` in `plan.md`, and say
+10. **Polish**: score the screens and raise them to the bar (below) before you hand them over.
+11. **Hand over**: `show` the screen, set its Design status to `review` in `plan.md`, and say
     what you made and where. Once the plan's screens are `done`, the build follows its Build
     part (`botgma-handoff` skill).
 
@@ -62,8 +63,8 @@ plan disagrees with them, follow them and say so.
   background with a terracotta accent, near-black with one acid accent, identical rounded
   cards with the same soft shadow, an uppercase label above every heading, meta joined with
   middle dots, a monospace face for small labels, "→" after button text.
-- Spend boldness in one place; keep the rest quiet. Contrast ≥ 4.5:1 for text, visible focus,
-  2–3 type sizes per screen.
+- Spend boldness in one place; keep the rest quiet. Visible focus on everything interactive;
+  the numbers (sizes, contrast, spacing) are under Polish.
 - Words are design: buttons say what happens ("Save changes", not "Submit"), one action keeps
   one name through a flow, labels use the user's words, not the system's.
 - Symbols are icons (`{"icon": "check"}`, Lucide, search with `icons`), never text glyphs:
@@ -71,3 +72,45 @@ plan disagrees with them, follow them and say so.
 - The same screen on several devices keeps the same name; `note` on a layer says what it does
   (the handoff reads it). Prefer `update` over delete + add; never edit the maquette's JSON
   files by hand.
+
+## Polish
+
+Do it before you hand screens over, and when the user asks to polish, restyle or improve the
+look of a maquette.
+
+- **Scope**: the look only: typography, spacing, hierarchy, contrast, radius, borders, color,
+  light / dark. No new screen, feature or copy while polishing; note those for the plan.
+- **The bar**: two to four best-in-class products of the same domain, audience and language:
+  the Moodboard's references, or ones you propose and the user confirms (then add them with
+  `brief {action: "add", references}`). The goal is to beat each of them in every category,
+  not to be better than before.
+- **Look**: `render` each screen in each mode (`mode: "dark"`) and on each device it has, and
+  look at the references at the same widths.
+- **Score**: out of 10 per category, the screen and each reference alike, and list located
+  fixes: screen, layer, current value → new value ("Price: 15 → 17 px, weight 600").
+- **Fix at the source**: a variable, a text style or a main component, so every screen
+  follows; an override only when one screen must differ. One `update` with every patch, then
+  `render` again.
+- **Loop** until every category scores 9 or more and above every reference. After three
+  rounds without gain, stop and tell the user what blocks.
+- **Report** each change numbered and measured (1. body 15 → 16 px, 2. card radius 6 → 12,
+  3. border contrast up), so the ones that are hard to see are named.
+
+What each category checks:
+
+- **Typography**: 2–3 sizes per screen; body 15–17 px on mobile, line height 1.4–1.6, titles
+  tighter (1.1–1.25) with slightly negative tracking; lines of 45–75 characters on desktop.
+- **Spacing**: values from the scale only (`$space.*`); more space between groups than inside
+  them; the same side margins on every screen of a device (16–24 on mobile).
+- **Hierarchy**: one primary action per screen; the one thing the user came for is the
+  largest or heaviest; blurred, the screen still shows its order.
+- **Contrast**: text ≥ 4.5:1 (≥ 3:1 from 24 px, or 19 px bold), icons, borders of fields and
+  focus rings ≥ 3:1, checked in both modes.
+- **Radius and borders**: one radius family; a nested radius is the outer one minus the
+  padding between them; separate with space first, then a border or a shadow, not both.
+- **Color**: one accent for actions; red, orange and green only for states; large surfaces
+  stay neutral.
+- **Dark mode**: not an inversion: surfaces get lighter as they rise, accents a little less
+  saturated, shadows replaced by lighter surfaces or borders; contrast checked again.
+- **Usability**: touch targets at least 44 × 44 on mobile; every state drawn (empty, loading,
+  error, success); each action says what happened next.

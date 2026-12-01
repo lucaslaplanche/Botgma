@@ -7,6 +7,25 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- The skills come with the MCP server: any agent (Claude Code, Codex, Cursor…) reads the
+  workflow of its task (`skills` action=read) without installing anything, and they always
+  match the installed version. The user can also run each one as a command: in Claude Code,
+  `/botgma:design`, `/botgma:annotations`, `/botgma:design-system`…
+- Polish: the `botgma` skill now scores screens against two to four reference products,
+  category by category (typography, spacing, hierarchy, contrast, radius, borders, color, dark
+  mode, usability), and fixes them in the variables, text styles and components until they
+  reach 9/10.
+- In Claude Code, ask the agent to "add the Botgma hook" (`skills` action=hook) to get the
+  hook that keeps the maquette in step with your code, without installing the skills.
+
+### Changed
+
+- Installing the skills in Claude Code (`skills` action=install) is optional, and the welcome
+  screen no longer asks for it. Installed skills now read their workflow from the server, so
+  they follow app updates: install them again once to switch the copies installed before.
+
 ## [0.7.0] - 2026-12-01
 
 ### Added

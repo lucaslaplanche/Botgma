@@ -216,31 +216,44 @@ pub(super) fn selection(store: &Store) -> ToolResult {
 }
 
 pub(super) fn skills(a: &Map<String, Value>) -> ToolResult {
-    let dir =
-        crate::skills::dir().ok_or("the Botgma skills folder was not found (set BOTGMA_SKILLS)")?;
+    use crate::skills;
     let text = match s(a, "action").unwrap_or("list") {
         "list" => {
-            let lines: Vec<String> = crate::skills::list(&dir)
-                .into_iter()
-                .map(|(n, d)| format!("- {n}: {d}"))
+            let lines: Vec<String> = skills::ALL
+                .iter()
+                .map(|k| format!("- {}: {}", k.name, k.description()))
                 .collect();
-            format!("Botgma skills in {}:\n{}", dir.display(), lines.join("\n"))
+            format!(
+                "Botgma skills (read one before its task: action=read name=…):\n{}",
+                lines.join("\n")
+            )
+        }
+        "read" => {
+            let name = s(a, "name").ok_or("'name' is required (action=list gives the skills)")?;
+            let skill = skills::find(name).ok_or_else(|| {
+                format!(
+                    "no skill '{name}' (skills: {})",
+                    skills::ALL.iter().map(|k| k.name).collect::<Vec<_>>().join(", ")
+                )
+            })?;
+            skill.body().to_string()
         }
         "install" => {
             let target = s(a, "path").map(botgma_core::store::shellexpand);
-            let custom = target.is_some();
-            let mut lines = crate::skills::install(&dir, target)?;
             // With the skills, the hook that keeps the maquette in step with new code (not for a
             // custom skills folder: another tool than Claude Code).
-            if !custom {
-                lines.push(crate::skills::install_hook(None).unwrap_or_else(|e| format!("Claude Code hook: not added, {e}")));
+            let claude_code = target.is_none();
+            let mut lines = skills::install(target)?;
+            if claude_code {
+                lines.push(skills::install_hook(None).unwrap_or_else(|e| format!("Claude Code hook: not added, {e}")));
             }
             format!(
                 "{}\nThey take effect in the next Claude Code session.",
                 lines.join("\n")
             )
         }
-        other => return Err(format!("unknown action '{other}'")),
+        "hook" => skills::install_hook(None)?,
+        other => return Err(format!("unknown action '{other}' (list, read, install, hook)")),
     };
     Ok(vec![Content::Text(text)])
 }
