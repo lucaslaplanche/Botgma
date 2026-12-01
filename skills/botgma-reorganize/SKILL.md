@@ -9,7 +9,7 @@ The goal is the structure every Botgma maquette follows, with nothing removed:
 
 | Page | After reorganizing |
 | --- | --- |
-| Components | every main component, in sets: outside the sections (Shared) when it is used everywhere, else in the section of the media it is specific to (Mobile, Tablet, Desktop) |
+| Components | every main component, in sets: in the section of the device it is specific to (Mobile, Tablet, Desktop), else outside the sections (Shared) |
 | Moodboard · Design system · Icons | generated from the brief and the data (never edited) |
 | brief/ | the brief documents and their folders: kept as they are (the user's) |
 | Mobile · Tablet · Desktop | screens only, grouped in titled scenario sections |
@@ -25,10 +25,9 @@ The goal is the structure every Botgma maquette follows, with nothing removed:
    - moves the main components drawn inside screens to the Components page and leaves an
      instance in their place (same position and size);
    - puts each component set in the group of the media it appears on (directly, or inside
-     other components), whatever page it was drawn on: Shared, outside the sections, when it
-     is used everywhere (on Mobile and on Desktop), inside a shared component or not used yet;
-     else the section of its media (Tablet joins the other one: Mobile and Tablet → Mobile);
-     a media section left empty goes;
+     other components), whatever page it was drawn on: the section of the device it is
+     specific to, else Shared, outside the sections (used on several devices, inside a shared
+     component, or not used yet); a media section left empty goes;
    - turns the row titles of the device pages (a loose text above a row of screens, as in
      Figma files) into scenario sections named after them;
    - arranges the component sets (shared ones in rows, each section as wide as its widest

@@ -10,10 +10,10 @@ the Homebrew tap and in the update manifest.
 ### Changed
 
 - `pages` action=reorganize (and ensure_standard when it moves components) puts each main
-  component in the group of the media it appears on, directly or inside other components: a
-  component used everywhere (on Mobile and on Desktop), inside a shared component, or not used
-  yet goes to **Shared**; one specific to a media goes to that media's section (Mobile and
-  Tablet only → Mobile). It used to follow the page the component was drawn on.
+  component in the group of the media it appears on, directly or inside other components: one
+  specific to a device goes to that device's section (Mobile, Tablet or Desktop); one used on
+  several devices, inside a shared component, or not used yet goes to **Shared**. It used to
+  follow the page the component was drawn on.
 - The Components page arrangement lays the shared sets out in rows instead of one tall column,
   and widens a media section to its widest set.
 

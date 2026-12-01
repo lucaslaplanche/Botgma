@@ -313,12 +313,11 @@ fn component_of(v: &Value) -> Option<&str> {
 }
 
 /// Where each main component belongs on the Components page: the section of the only media
-/// it appears on, or `None` (Shared, outside the sections) when it appears everywhere (on
-/// Mobile and on Desktop), a shared component uses it or nothing does. A component appears on
-/// a media through its instances on that device page, the values of instance-swap props
-/// (`"of":"{icon}"` in the main) that name it, and the components that use it (a component
-/// inside a Desktop sidebar appears on Desktop). Tablet joins the other media it appears on:
-/// a component of Mobile and Tablet screens belongs to Mobile.
+/// it appears on, or `None` (Shared, outside the sections) when it appears on several media,
+/// a shared component uses it or nothing does. A component appears on a media through its
+/// instances on that device page, the values of instance-swap props (`"of":"{icon}"` in the
+/// main) that name it, and the components that use it (a component inside a Desktop sidebar
+/// appears on Desktop).
 pub fn component_media(p: &Project) -> BTreeMap<String, Option<&'static str>> {
     let lib = p.components();
     // Instances name a component by its name or by the id of one of its mains.
@@ -409,9 +408,6 @@ pub fn component_media(p: &Project) -> BTreeMap<String, Option<&'static str>> {
         .iter()
         .map(|n| {
             let mut media = reach.remove(n).unwrap_or_default();
-            if media.len() == 2 {
-                media.remove("Tablet");
-            }
             (*n, if media.len() == 1 { media.pop_first() } else { None })
         })
         .collect();
@@ -585,7 +581,7 @@ pub fn reorganize(store: &Store, p: &mut Project, arrange: bool) -> Vec<String> 
     let classified = classify_components(p);
     if classified > 0 {
         changes.push(format!(
-            "moved {classified} component sets to the group of the media they appear on (Shared when used everywhere, inside a shared component or not used)"
+            "moved {classified} component sets to the group of the media they appear on (Shared when several media, a shared component or nothing uses them)"
         ));
     }
     let sections = sections_from_titles(p);
@@ -1129,7 +1125,7 @@ mod tests {
         p.pages = vec![
             Page { kind: Some("components".into()), ..Page::new("p0", "Components") },
             device("p1", "mobile", "Mobile", (390.0, 844.0), vec![json!({"id": "m1", "type": "frame", "name": "Home", "children": [
-                inst("Button"), inst("Card"), inst("Tab bar"), inst("FAB"), inst("Logo"),
+                inst("Button"), inst("Card"), inst("Tab bar"), inst("FAB"), inst("Logo"), inst("Status bar"),
             ]})]),
             device("p2", "tablet", "Tablet", (768.0, 1024.0), vec![json!({"id": "t1", "type": "frame", "name": "Home", "children": [
                 inst("Button"), inst("Tab bar"), inst("FAB"), inst("Split view"),
@@ -1153,16 +1149,18 @@ mod tests {
             set("s8", "Nav icon/Home", json!([main("c8", "Nav icon/Home", json!([]))])),
             set("s9", "Status tag", json!([main("c9", "Status tag", json!([]))])),
             set("s10", "Split view", json!([main("c10", "Split view", json!([]))])),
-            // Tab passes its swap prop on to the Nav item inside it.
-            set("s12", "Tab", json!([main("c12", "Tab", json!([{"name": "Nav item", "of": "Nav item", "props": {"Icon": "{glyph}"}}]))])),
+            // Tab passes its swap prop on to the Slot inside it.
+            set("s12", "Tab", json!([main("c12", "Tab", json!([{"name": "Slot", "of": "Slot", "props": {"Icon": "{glyph}"}}]))])),
+            set("s15", "Slot", json!([main("c15", "Slot", json!([{"name": "Icon", "of": "{Icon}"}]))])),
             set("s13", "Glyph", json!([main("c13", "Glyph", json!([]))])),
+            set("s14", "Status bar", json!([main("c14", "Status bar", json!([]))])),
         ]})];
         p.next_id = 100;
         let (_, ids_before) = groups(&p);
         let (dir, store) = temp_store("classify");
         let changes = reorganize(&store, &mut p, false);
-        // All but Tab bar leave Mobile, and Logo leaves Desktop.
-        assert!(changes.iter().any(|c| c.contains("moved 12 component sets")), "{changes:?}");
+        // All but Status bar leave Mobile, and Logo leaves Desktop.
+        assert!(changes.iter().any(|c| c.contains("moved 14 component sets")), "{changes:?}");
         let desktop: Vec<&Value> = p.pages[0].children.iter().filter(|c| c["name"] == "Desktop").collect();
         assert_eq!(desktop.len(), 1);
         assert_eq!(desktop[0]["id"], "sd", "the emptied Desktop section receives Sidebar: it stays");
@@ -1174,13 +1172,15 @@ mod tests {
             ("Badge", "Shared"),
             // Used nowhere (a text prop of the same value is not a use).
             ("Status tag", "Shared"),
-            // Mobile and Tablet screens.
-            ("Tab bar", "Mobile"),
-            // Mobile and Tablet screens, and on Desktop inside Sidebar: everywhere.
+            // Mobile and Tablet screens: two media.
+            ("Tab bar", "Shared"),
+            // Mobile and Tablet screens, and on Desktop inside Sidebar.
             ("FAB", "Shared"),
+            // Mobile screens only.
+            ("Status bar", "Mobile"),
             // Desktop screens, or only inside Sidebar (by id, and as an instance-swap value).
             ("Sidebar", "Desktop"), ("Nav item", "Desktop"), ("Nav icon/Home", "Desktop"),
-            ("Split view", "Tablet"), ("Tab", "Tablet"), ("Glyph", "Tablet"),
+            ("Split view", "Tablet"), ("Tab", "Tablet"), ("Slot", "Tablet"), ("Glyph", "Tablet"),
         ]
         .into_iter()
         .map(|(c, g)| (c.to_string(), g.to_string()))
