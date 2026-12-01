@@ -829,7 +829,7 @@
       const groups = componentGroups();
       const on = activeGroup();
       if (groups.media.length) {
-        if (groups.shared.length) add("Shared", on === SHARED, () => setGroup(SHARED, true));
+        if (groups.shared) add("Shared", on === SHARED, () => setGroup(SHARED, true));
         for (const g of groups.media) add(g.name, on === g.id, () => setGroup(g.id, true));
       }
       bar.setAttribute("aria-label", "Group");
@@ -838,18 +838,14 @@
     document.body.classList.toggle("has-media-nav", !bar.hidden);
   }
 
-  // Groups of the Components page, one shown at a time: its media sections (Mobile, Tablet,
-  // Desktop) and Shared, the components outside them. A page without media sections has none.
+  // Groups of the Components page, one shown at a time, from its layer tree (the page
+  // payload's `groups`): its media sections (Mobile, Tablet, Desktop) and Shared, the top-level
+  // layers outside them (`shared` is their box, null when there are none). A page without media
+  // sections has none.
   const SHARED = "shared";
-  // Computed once per page payload (they only depend on its frames).
+  const NO_GROUPS = { media: [], shared: null };
   function componentGroups() {
-    if (componentGroups.data === data) return componentGroups.value;
-    const sections = data.frames.filter((f) => f.kind === "section");
-    const inside = (f, s) => f.x >= s.x && f.y >= s.y && f.x + f.w <= s.x + s.w + 0.5 && f.y + f.h <= s.y + s.h + 0.5;
-    const shared = data.frames.filter((f) => f.kind !== "section" && !sections.some((s) => inside(f, s)));
-    componentGroups.data = data;
-    componentGroups.value = { media: sections, shared, inside };
-    return componentGroups.value;
+    return (data && data.groups) || NO_GROUPS;
   }
   // The group shown: the one chosen, else Shared when there is one, else the first media.
   function activeGroup() {
@@ -857,9 +853,9 @@
     if (!data || !page || page.kind !== "components") return "";
     const g = componentGroups();
     if (!g.media.length) return "";
-    if (current.group === SHARED && g.shared.length) return SHARED;
+    if (current.group === SHARED && g.shared) return SHARED;
     if (g.media.some((s) => s.id === current.group)) return current.group;
-    return g.shared.length ? SHARED : g.media[0].id;
+    return g.shared ? SHARED : g.media[0].id;
   }
   // The box of a group's frames (null for no group); kept per page payload and group: the
   // camera limits ask for it on every pan and zoom.
@@ -872,11 +868,9 @@
   }
   function computeGroupBox(on) {
     const g = componentGroups();
-    const boxes = on === SHARED ? g.shared : g.media.filter((s) => s.id === on);
-    if (!boxes.length) return null;
-    const x0 = Math.min(...boxes.map((f) => f.x)), y0 = Math.min(...boxes.map((f) => f.y));
-    const x1 = Math.max(...boxes.map((f) => f.x + f.w)), y1 = Math.max(...boxes.map((f) => f.y + f.h));
-    return [x0, y0, x1 - x0, y1 - y0];
+    if (on === SHARED) return g.shared;
+    const section = g.media.find((s) => s.id === on);
+    return section ? section.box : null;
   }
   // Whether a top-level layer belongs to the group shown.
   function inGroup(id, on, groups) {
@@ -891,14 +885,14 @@
     // Kept for the Components page only: another view must not forget the group chosen there.
     if (currentPage() && currentPage().kind === "components") current.group = on;
     const groups = componentGroups();
-    const section = groups.media.find((s) => s.id === on);
     const tops = [...svgEl.querySelectorAll("[data-id]")].filter((el) => !el.parentElement.closest("[data-id]"));
     for (const el of tops) el.style.display = inGroup(el.getAttribute("data-id"), on, groups) ? "" : "none";
     data.frames.forEach((f, i) => {
       const el = labelsEl.children[i];
       if (!el || !on) return el && el.classList.remove("hidden");
-      const inMedia = groups.media.some((s) => f.id === s.id || groups.inside(f, s));
-      el.classList.toggle("hidden", on === SHARED ? inMedia : f.id !== section.id && !groups.inside(f, section));
+      // A title belongs to its section's group (`section`), else to Shared.
+      const inMedia = groups.media.some((s) => f.id === s.id || f.section === s.id);
+      el.classList.toggle("hidden", on === SHARED ? inMedia : f.id !== on && f.section !== on);
     });
     return groupBox(on) || data.bounds;
   }

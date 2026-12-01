@@ -40,7 +40,8 @@ On a 429 error, tell the user how long Figma asks to wait and suggest the .fig r
 4. `components {action: "list"}` to see the imported mains, variants and props, so new screens
    can reuse them.
 5. Pages named after a device (Mobile, Tablet, Desktop) become device pages; the components
-   found on them move to the Components page, in one section per media. The other Figma pages
+   found on them move to the Components page: the section of the device they are specific to,
+   else Shared (outside the sections) when several devices use them. The other Figma pages
    are kept as they are, and the missing standard pages are added: Moodboard, Design system and
    Icons (generated), Mobile / Tablet / Desktop. An import has screens, not their purpose:
    write `brief.md` with the user (`brief {action: "write"}`, or they write it in the app's

@@ -478,9 +478,10 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let mut changes = p.ensure_standard_pages();
             let moved = botgma_core::rules::consolidate_components(&mut p);
             if moved > 0 {
+                botgma_core::rules::classify_components(&mut p);
                 let i = botgma_core::rules::components_page(&p).ok_or("no Components page")?;
                 botgma_core::rules::arrange_components(store, &mut p, i);
-                changes.push(format!("moved {moved} component layers from the device pages to the Components page (one section per media)"));
+                changes.push(format!("moved {moved} component layers from the device pages to the Components page (in the section of the media that uses them, else Shared)"));
             }
             if changes.is_empty() {
                 "the standard pages are in place".into()

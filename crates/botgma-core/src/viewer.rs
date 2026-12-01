@@ -272,13 +272,15 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
         let shared = themed(store.load_shared(project)?, mode);
         let p = shared;
         let idx = p.page_index(page)?;
-        let (bounds, frames, parts) = render::page_parts(store, &p, idx);
+        let view = render::page_parts(store, &p, idx);
+        let (x, y, w, h) = view.bounds;
         Ok(json!({
             "project": p.id,
             "page": p.pages[idx].id,
-            "parts": parts_json(&parts, have),
-            "bounds": [bounds.0, bounds.1, bounds.2, bounds.3],
-            "frames": frames,
+            "parts": parts_json(&view.parts, have),
+            "bounds": [x, y, w, h],
+            "frames": view.frames,
+            "groups": view.groups,
             "background": p.pages[idx].background.clone().unwrap_or_else(|| render::CANVAS_BG.to_string()),
             "empty": !p.pages[idx].generated() && p.pages[idx].children.is_empty(),
         }))
@@ -872,6 +874,49 @@ mod tests {
             },
         );
         assert_eq!(post.status, 405);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn components_groups_follow_the_layer_tree() {
+        let (dir, store, _) = demo("viewer-groups");
+        crate::text::init(&store.font_dirs());
+        let mut p = store.load("demo").unwrap();
+        let comps = p.page_index(Some("Components")).unwrap();
+        // A set wider than its section (2 × 1200 + 3 × 40 = 2520 in an 1800 section) still
+        // belongs to the section, not to Shared.
+        p.pages[comps].children = vec![json!({"id": "sm", "type": "section", "name": "Mobile", "x": 0, "y": 0, "w": 1800,
+            "layout": "row", "padding": 80, "children": [
+            {"id": "wide", "type": "frame", "name": "Wide card", "set": "Wide card", "layout": "grid", "columns": 2, "gap": 40, "padding": 40, "children": [
+                {"id": "w1", "type": "frame", "name": "a", "component": "Wide card", "variant": {"Size": "a"}, "w": 1200, "h": 300},
+                {"id": "w2", "type": "frame", "name": "b", "component": "Wide card", "variant": {"Size": "b"}, "w": 1200, "h": 300},
+            ]},
+        ]})];
+        store.save(&p).unwrap();
+        let (status, page) = get(&store, "/api/page", "project=demo&page=Components");
+        assert_eq!(status, 200);
+        assert_eq!(page["groups"]["media"][0]["id"], "sm");
+        assert_eq!(page["groups"]["media"][0]["name"], "Mobile");
+        assert_eq!(page["groups"]["shared"], Value::Null, "no Shared group without a layer outside the sections: {}", page["groups"]);
+        let set = page["frames"].as_array().unwrap().iter().find(|f| f["id"] == "wide").unwrap();
+        assert_eq!(set["section"], "sm");
+        assert!(set["w"].as_f64().unwrap() > 1800.0, "the set overflows its section: {set}");
+
+        // A lone title outside the sections makes no Shared group.
+        p.pages[comps].children.push(json!({"id": "t1", "type": "text", "name": "Title", "text": "Components", "x": -600, "y": 0}));
+        store.save(&p).unwrap();
+        let (_, page) = get(&store, "/api/page", "project=demo&page=Components");
+        assert_eq!(page["groups"]["shared"], Value::Null);
+        p.pages[comps].children.pop();
+
+        // A main outside the sections: Shared, boxed around it.
+        p.pages[comps].children.push(json!({"id": "b1", "type": "frame", "name": "Button", "component": "Button", "x": -600, "y": 100, "w": 120, "h": 40}));
+        store.save(&p).unwrap();
+        let (_, page) = get(&store, "/api/page", "project=demo&page=Components");
+        assert_eq!(page["groups"]["shared"], json!([-600.0, 100.0, 120.0, 40.0]));
+        // Other pages have no groups.
+        let (_, mobile) = get(&store, "/api/page", "project=demo&page=Mobile");
+        assert_eq!(mobile["groups"], Value::Null);
         let _ = std::fs::remove_dir_all(dir);
     }
 

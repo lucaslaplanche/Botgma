@@ -109,21 +109,31 @@ fn part(ctx: &Ctx, c: &Laid, root: &Laid, dx: f32) -> Part {
     Part { id: c.n.id.clone(), svg }
 }
 
-/// A page split into parts (see [`Part`]), with its bounds and viewer titles, from a single
-/// layout pass: the app's view of a page.
-pub fn page_parts(store: &Store, p: &Project, page_idx: usize) -> ((f32, f32, f32, f32), Vec<Value>, Vec<Part>) {
+/// The app's view of a page, from a single layout pass.
+pub struct PageParts {
+    pub bounds: (f32, f32, f32, f32),
+    /// Viewer titles (see `frames_of`).
+    pub frames: Vec<Value>,
+    /// Groups of the Components page (see `groups_of`).
+    pub groups: Value,
+    pub parts: Vec<Part>,
+}
+
+/// A page split into parts (see [`Part`]), with its bounds, viewer titles and groups.
+pub fn page_parts(store: &Store, p: &Project, page_idx: usize) -> PageParts {
     let ctx = ctx(store, p);
     let generated = layout::generated_nodes(p, page_idx);
     let nodes = generated.as_deref().unwrap_or(&p.pages[page_idx].children);
     let root = layout::page_root_from(p, page_idx, &ctx, nodes);
     let laid = layout::layout_page(&root, &ctx);
     let frames = frames_of(&laid, nodes, &p.pages[page_idx]);
+    let groups = groups_of(&laid, nodes, &p.pages[page_idx]);
     let parts = laid.children.iter().map(|c| part(&ctx, c, &laid, 0.0)).collect();
     // The viewer shows no warnings: fonts found missing here must not be reported later by
     // another render.
     text::take_missing();
     let (x, y, w, h) = layout::page_bounds(&laid);
-    ((x, y, w.max(1.0), h.max(1.0)), frames, parts)
+    PageParts { bounds: (x, y, w.max(1.0), h.max(1.0)), frames, groups, parts }
 }
 
 /// Render one node (and its subtree), cropped to its box.
@@ -314,6 +324,7 @@ fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value
             if !generic_section(c.n.name()) {
                 out.push(label("section", c, c.x, c.y, c.n.name().to_string()));
             }
+            let first = out.len();
             for k in c.children.iter().filter(|k| k.n.visible() && k.n.ty == crate::model::Ty::Frame) {
                 if is_set(&k.n.id) {
                     set_labels(k, c.x + k.x, c.y + k.y, &mut out);
@@ -321,12 +332,46 @@ fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value
                     out.push(label("screen", k, c.x + k.x, c.y + k.y, k.n.name().to_string()));
                 }
             }
+            // The titles inside a section name it: the viewer shows them with its group.
+            for f in &mut out[first..] {
+                f["section"] = json!(c.n.id);
+            }
         } else {
             let kind = if page.is_device() { "screen" } else { "frame" };
             out.push(label(kind, c, c.x, c.y, c.n.name().to_string()));
         }
     }
     out
+}
+
+/// The groups the viewer shows one at a time on the Components page, from the layer tree: its
+/// titled top-level sections (Mobile, Tablet, Desktop…) with their box, and `shared`, the box of
+/// the other shown top-level layers, null unless one of them holds a main component (a lone
+/// title is no group). Null on other pages and on a Components page without titled sections.
+fn groups_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Value {
+    if page.kind.as_deref() != Some("components") {
+        return Value::Null;
+    }
+    let by_id = index_by_id(raw);
+    let mut media = vec![];
+    let mut shared: Option<(f32, f32, f32, f32)> = None;
+    let mut has_component = false;
+    for c in laid.children.iter().filter(|c| c.n.visible()) {
+        let v = by_id.get(c.n.id.as_str()).copied();
+        let section = v.and_then(|v| v.get("type")).and_then(Value::as_str) == Some("section");
+        if section && !generic_section(c.n.name()) {
+            media.push(json!({"id": c.n.id, "name": c.n.name(), "box": [c.x, c.y, c.w, c.h]}));
+        } else {
+            has_component |= v.is_some_and(crate::rules::contains_component);
+            let (x0, y0, x1, y1) = shared.unwrap_or((c.x, c.y, c.x + c.w, c.y + c.h));
+            shared = Some((x0.min(c.x), y0.min(c.y), x1.max(c.x + c.w), y1.max(c.y + c.h)));
+        }
+    }
+    if media.is_empty() {
+        return Value::Null;
+    }
+    let shared = shared.filter(|_| has_component).map(|(x0, y0, x1, y1)| [x0, y0, x1 - x0, y1 - y0]);
+    json!({"media": media, "shared": shared})
 }
 
 /// Page showing a node: its own page, the page of the instance it belongs to ("n12/n3" is a

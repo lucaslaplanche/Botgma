@@ -51,7 +51,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "pages",
-            "description": "Pages: list, create, rename, delete, set_background, set_modes, set_device (screen w×h), ensure_standard (add missing standard pages), reorganize (also move components to Components and rows into scenario sections; deletes nothing).",
+            "description": "Pages: list, create, rename, delete, set_background, set_modes, set_device (screen w×h), ensure_standard (add missing standard pages), reorganize (also move components to Components, in the section of the device they are specific to, else Shared, and rows into scenario sections; deletes nothing).",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "create", "rename", "delete", "set_background", "set_modes", "set_device", "ensure_standard", "reorganize"]},
                 "kind": {"type": "string", "description": "create: components, mobile, tablet, desktop…"},

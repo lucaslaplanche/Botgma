@@ -25,6 +25,18 @@ the Homebrew tap and in the update manifest.
 - Installing the skills in Claude Code (`skills` action=install) is optional, and the welcome
   screen no longer asks for it. Installed skills now read their workflow from the server, so
   they follow app updates: install them again once to switch the copies installed before.
+- `pages` action=reorganize (and ensure_standard when it moves components) puts each main
+  component in the group of the media it appears on, directly or inside other components: one
+  specific to a device goes to that device's section (Mobile, Tablet or Desktop); one used on
+  several devices, inside a shared component, or not used yet goes to **Shared**. It used to
+  follow the page the component was drawn on.
+- The Components page arrangement lays the shared sets out in rows instead of one tall column,
+  and widens a media section to its widest set.
+
+### Fixed
+
+- The Components view no longer shows a **Shared** button with an empty group when a set is
+  wider than its section: groups follow the layers' sections, not their position.
 
 ## [0.7.0] - 2026-12-01
 
