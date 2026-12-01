@@ -318,18 +318,6 @@ impl Shell {
                 serde_json::to_value(gone).map_err(|e| e.to_string())
             })(),
             "cli_command" => Ok(json!(cli_command())),
-            // The Brief view's documents (brief/*.md); answers the file name written.
-            "save_doc" => (|| {
-                botgma_core::brief_docs::write(&store, &need("project")?, &need("name")?, &need("text")?).map(|name| json!(name))
-            })(),
-            // New file… in the Brief view: answers the document to open (an existing one is kept).
-            "new_doc" => (|| {
-                botgma_core::brief_docs::create(&store, &need("project")?, &need("name")?, &need("text")?).map(|(name, _)| json!(name))
-            })(),
-            // New folder… in the Brief view: answers the folder (an existing one is kept).
-            "new_folder" => (|| {
-                botgma_core::brief_docs::create_folder(&store, &need("project")?, &need("name")?).map(|name| json!(name))
-            })(),
             // A direction ticked in the Moodboard: the agent builds the design system from it.
             "choose_direction" => (|| {
                 let mut p = store.load(&need("project")?)?;
@@ -529,7 +517,7 @@ impl Shell {
         });
     }
 
-    /// File › Open Folder…: a project folder, then its Brief in the page.
+    /// File › Open Folder…: a project folder, then its maquette in the page.
     fn open_folder(&mut self, cx: &mut Context<Self>) {
         let store = self.store.clone();
         cx.spawn(async move |this, cx| {

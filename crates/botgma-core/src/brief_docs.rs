@@ -1,10 +1,9 @@
 //! A maquette's brief documents: Markdown files in `<maquette>/brief/` (`brief.md`, `plan.md`,
-//! and any other the user or the agent adds). The user writes what the app is for in the app's
-//! Brief view; the agent reads them before designing, keeps the plan there, and fills the
-//! Moodboard's structured brief from them.
+//! and any other the user or the agent adds). The user says what the app is for in `brief.md`
+//! (in their editor, or by asking the agent to write it); the agent reads them before designing,
+//! keeps the plan there, and fills the Moodboard's structured brief from them.
 
 use crate::store::Store;
-use serde::Serialize;
 use std::path::PathBuf;
 
 /// The folder of the documents, in the maquette's folder.
@@ -78,7 +77,7 @@ const TEMPLATES: &[(&str, &str)] = &[
 ];
 
 /// One document.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Doc {
     /// File name, e.g. `plan.md`.
     pub name: String,
@@ -131,11 +130,6 @@ pub fn seed(store: &Store, project: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The documents a new maquette starts with (shown, unsaved, for a maquette that has none).
-pub fn templates() -> Vec<Doc> {
-    TEMPLATES.iter().map(|(name, text)| Doc { name: name.to_string(), text: text.to_string() }).collect()
-}
-
 /// Every file and folder under `dir`, with its path relative to `root` (`/` separated).
 fn walk(root: &std::path::Path, dir: &std::path::Path, files: &mut Vec<(String, PathBuf)>, folders: &mut Vec<String>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -182,11 +176,11 @@ pub fn folders(store: &Store, project: &str) -> Vec<String> {
     folders
 }
 
-/// Folders of a project never shown in the Brief: dependencies, builds, version control.
+/// Folders of a project never read for its Markdown files: dependencies, builds, version control.
 const SKIPPED: &[&str] = &["node_modules", "target", "dist", "build", "vendor", "Pods", "DerivedData", "venv", "__pycache__", crate::store::MAQUETTE_DIR];
 
-/// The project's own Markdown files (README.md, docs/…), for the Brief view to show, read
-/// only: Botgma never changes them. At most 300 files of 1 MB each, outside hidden folders
+/// The project's own Markdown files (README.md, docs/…), for the agent to read: Botgma never
+/// changes them. At most 300 files of 1 MB each, outside hidden folders
 /// (`.git`…), dependencies and builds.
 pub fn project_files(store: &Store, project: &str) -> Vec<Doc> {
     fn walk(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<Doc>) {
@@ -222,7 +216,7 @@ pub fn project_files(store: &Store, project: &str) -> Vec<Doc> {
 }
 
 /// Writes (or creates) a document, and its folders; returns its path. The first document
-/// written to a maquette that has none comes with the templates (they are what the app showed).
+/// written to a maquette that has none comes with the templates.
 pub fn write(store: &Store, project: &str, name: &str, text: &str) -> Result<String, String> {
     if !store.exists(project) {
         return Err(format!("no maquette \"{project}\""));
@@ -241,7 +235,7 @@ pub fn write(store: &Store, project: &str, name: &str, text: &str) -> Result<Str
 }
 
 /// The path with its folders spelled as on disk: `Research/x.md` is `research/x.md` when
-/// `research` exists (APFS ignores case, so the app would not find the document otherwise).
+/// `research` exists (APFS ignores case: two spellings would be one folder there, two on Linux).
 fn existing_case(store: &Store, project: &str, path: &str) -> String {
     let folders = folders(store, project);
     let mut out = String::new();
@@ -255,16 +249,6 @@ fn existing_case(store: &Store, project: &str, path: &str) -> String {
         };
     }
     out
-}
-
-/// Creates a document unless one of that path exists (any case: APFS ignores it), which is
-/// kept as it is. Returns the path, and whether it was created.
-pub fn create(store: &Store, project: &str, name: &str, text: &str) -> Result<(String, bool), String> {
-    let name = existing_case(store, project, &file_name(name)?);
-    if let Some(d) = list(store, project).into_iter().find(|d| d.name.eq_ignore_ascii_case(&name)) {
-        return Ok((d.name, false));
-    }
-    Ok((write(store, project, &name, text)?, true))
 }
 
 /// Creates a folder in `brief/` (an existing one is kept); returns its path.
@@ -284,19 +268,6 @@ pub fn create_folder(store: &Store, project: &str, name: &str) -> Result<String,
     Ok(name)
 }
 
-/// Changes when a document or a folder is added, edited or removed (the app refreshes its
-/// Brief view).
-pub fn stamp(store: &Store, project: &str) -> u128 {
-    let root = dir(store, project);
-    let (mut files, mut folders) = (vec![], vec![]);
-    walk(&root, &root, &mut files, &mut folders);
-    files
-        .iter()
-        .map(|(_, p)| crate::store::mtime(p))
-        .chain(folders.iter().map(|f| crate::store::mtime(&root.join(f))))
-        .fold(crate::store::mtime(&root), |a, b| a.max(b).wrapping_add(1))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -313,10 +284,8 @@ mod tests {
         assert_eq!(docs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["brief.md", "plan.md"]);
         assert!(docs[0].text.starts_with("# Brief"));
 
-        let before = stamp(&store, &p.id);
         assert_eq!(write(&store, &p.id, "research", "# Research\n").unwrap(), "research.md");
         assert_eq!(write(&store, &p.id, "plan.md", "# Plan\n\n- Sign in\n").unwrap(), "plan.md");
-        assert_ne!(stamp(&store, &p.id), before);
         let docs = list(&store, &p.id);
         assert_eq!(docs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["brief.md", "plan.md", "research.md"]);
         assert_eq!(docs[1].text, "# Plan\n\n- Sign in\n");
@@ -326,10 +295,6 @@ mod tests {
             assert!(write(&store, &p.id, bad, "x").is_err(), "{bad:?}");
         }
         assert!(write(&store, "nope", "a.md", "x").is_err());
-        // Creating never replaces a document, whatever its case: it gives the existing one.
-        assert_eq!(create(&store, &p.id, "Plan", "# x").unwrap(), ("plan.md".into(), false));
-        assert_eq!(list(&store, &p.id)[1].text, "# Plan\n\n- Sign in\n");
-        assert_eq!(create(&store, &p.id, "notes", "# Notes\n").unwrap(), ("notes.md".into(), true));
         // A maquette without documents gets the templates with its first one.
         std::fs::remove_dir_all(store.project_dir(&p.id).join(DIR)).unwrap();
         write(&store, &p.id, "brief.md", "# Brief\n\nSplit expenses.\n").unwrap();
@@ -348,9 +313,8 @@ mod tests {
         assert_eq!(folders(&store, &p.id), ["copy", "research", "research/2026"]);
         let docs = list(&store, &p.id);
         assert_eq!(docs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["brief.md", "plan.md", "research/interviews.md"]);
-        let before = stamp(&store, &p.id);
         write(&store, &p.id, "research/2026/notes.md", "# Notes\n").unwrap();
-        assert_ne!(stamp(&store, &p.id), before);
+        assert!(list(&store, &p.id).iter().any(|d| d.name == "research/2026/notes.md"));
         for bad in ["research/../x", "research/.hidden", "a//b.md", "research/.md", "../copy"] {
             assert!(file_name(bad).is_err(), "{bad:?}");
         }
@@ -370,7 +334,7 @@ mod tests {
         let names: Vec<String> = project_files(&store, &p.id).into_iter().map(|d| d.name).collect();
         assert_eq!(names, ["README.md", "docs/api.md"]);
         // A folder keeps its case; a name ending with "/" is not a document.
-        assert_eq!(create(&store, &p.id, "Research/plans.md", "# Plans\n").unwrap(), ("research/plans.md".into(), true));
+        assert_eq!(write(&store, &p.id, "Research/plans.md", "# Plans\n").unwrap(), "research/plans.md");
         assert!(file_name("research/").is_err());
         // Links are not followed.
         #[cfg(unix)]

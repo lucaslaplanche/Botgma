@@ -10,8 +10,7 @@ it does, so the user can change the design and the plan in Botgma; the code then
 (`botgma-handoff` skill).
 
 Botgma writes only in the project's `botgma/` folder. The project's code and its own Markdown
-files (README, docs, AGENTS.md…) are the user's: read them, never change them. The app shows
-those files in the Brief view, read only.
+files (README, docs, AGENTS.md…) are the user's: read them, never change them.
 
 ## 1. Open the project
 
@@ -43,7 +42,8 @@ In `botgma/brief/` (`brief {action: "write"}`), never in the project's own files
   state (empty, error, loading). Build is `done` (the code exists), Design is `todo` until the
   screen is drawn. Gaps and doubts go under Questions.
 
-Then `show {page: "brief"}` and ask the user to check both before you draw.
+Then give the user their paths (`botgma/brief/brief.md`, `plan.md`) and ask them to check both
+before you draw.
 
 ## 4. Foundations from the code
 

@@ -22,12 +22,13 @@ agent makes opens on the page it edited.
 ## Mockups
 
 - **Mockups** (`M`, or the maquette name in the bar) lists your projects, most recently edited
-  first, with their first screen, when they were edited, their folder and its git branch; from
+  first, with their first screen, when they were edited, their folder and its git branch (after
+  GitHub's mark when the repository is on GitHub, a branch icon for another one); from
   6 on, a field filters them by name (↩ opens the first one).
 - **New or existing folder…** (the first card), **Open a folder…** (top right of the dialog) or
   **File › Open Folder…** (⇧⌘O): pick a project's folder, or make a new one in the panel. A
   folder without a maquette gets one (`botgma/`, with the brief and plan templates); it opens on
-  its **Brief**, which also shows the project's own Markdown files, read only.
+  its first page.
 - **×** on a card (when the pointer is on it) deletes that project's maquette, after a
   confirmation: its `botgma/` folder moves to Botgma's trash (`~/.botgma/trash`); the project's
   other files stay.
@@ -42,7 +43,6 @@ In the order a design is built:
 
 | View | Shows |
 | --- | --- |
-| **Brief** | the maquette's documents (`brief/`, with folders): `brief.md`, what you want to build, and `plan.md`, the agent's plan, plus any other one; edit them here (below) |
 | **Moodboard** | the graphic directions to choose from, the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
 | **Design system** | variables and text styles (generated) |
 | **Icons** | the icons the maquette uses (generated) |
@@ -88,21 +88,14 @@ agent's for you (a proposal, a question), which you answer.
   asks it to do them all.
 - Notes live in `<maquette>/annotations.json`.
 
-## Brief
+## Brief and plan
 
-The **Brief** view lists the maquette's documents, Markdown files in `botgma/brief/` and its
-folders, as a tree like an editor's file explorer (open folders are remembered per mockup), and
-edits the one you pick. Below them, a folder named after the project holds the project's own
-Markdown files (README, docs…), read only: Botgma never changes them. Tell your agent what to build in `brief.md` (problem and goal, users,
-key flows, scope, content and data, rules, platforms, constraints, look and feel); the agent
-writes its plan in `plan.md`, the design then the build, with the status of every component
-and screen, and reads them all before it works. Edit the plan to change the priorities.
-**New file…** adds a document, in the current document's folder (`research/notes.md` puts it in
-`research`); **New folder…** adds a folder. The view has no canvas: it neither scrolls nor zooms as a whole,
-only the list and the text do. Changes save with **Save** (⌘S; it reads **Saved** once they
-are), when you leave the text, and when you open another file or view; when the agent
-changes a document, the view shows it (an edit in progress stays, with a message). A maquette
-without documents shows the two templates, saved the first time you save.
+A maquette's documents are Markdown files in `botgma/brief/` (folders allowed): `brief.md`
+says what to build (problem and goal, users, key flows, scope, content and data, rules,
+platforms, constraints, look and feel), `plan.md` is the agent's plan, the design then the
+build, with the status of every component and screen. Your agent writes and reads them all
+before it works; tell it what to change, or edit them in your editor. The **Moodboard** shows
+the brief they lead to.
 
 ## Graphic directions
 
@@ -115,7 +108,8 @@ for your agent: describe a style or a reference, or leave it as is to get its ow
 ## Agent activity
 
 While an agent works, a button at the bottom left shows its logo and name ("Claude Code is
-working"; Claude, Codex and Cursor have their own logo, other agents a generic one) and its dot
+working"; Claude, Codex, Cursor, Gemini, GitHub Copilot, Windsurf and Zed have their own logo,
+other agents a monogram: their initial on one of the logo's colors) and its dot
 pulses; it hides 10 seconds after the agent's last call. Click it to open the activity panel:
 what the agent edited or suggested, with a link to go there.
 
@@ -146,7 +140,7 @@ A click on the logo opens its menu, kept on this Mac:
 - **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to
   bring the buttons back. Keyboard shortcuts keep working.
-- **Views in the bar**: uncheck a view (Brief, Moodboard, Design system, Icons, Components,
+- **Views in the bar**: uncheck a view (Moodboard, Design system, Icons, Components,
   Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
   (from search or a suggestion of the agent), and one view at least stays.
 
@@ -179,7 +173,6 @@ MCP tool `history`.
 | `T` | light / dark |
 | `N` | annotate: the Annotations panel, and a click annotates a layer or a spot (again: close) |
 | ⌘K | search |
-| ⌘S | in the Brief view: save the document |
 | ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |
 | `Tab` / ⇧`Tab` | with a layer selected: the next / previous layer beside it |
 | ⌘C, ⇧⌘C | copy the selection as PNG, choose the format |

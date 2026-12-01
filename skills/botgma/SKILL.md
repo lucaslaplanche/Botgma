@@ -11,8 +11,8 @@ with annotations and the brief. The server instructions give the pages and the n
 
 ## The brief documents come first
 
-Every maquette has Markdown documents in `brief/` (folders allowed), which the user edits in
-the app's **Brief** view: `brief.md` says what to build, `plan.md` is your plan (its template:
+Every maquette has Markdown documents in `botgma/brief/` (folders allowed), which you write
+with the user (they may also edit them in their editor): `brief.md` says what to build, `plan.md` is your plan (its template:
 the design, then the build, with a status per component and screen), and any other document
 either of you adds. Read them all before designing (`brief {action: "files"}`) and again when
 the user says they changed something. They win: when the structured brief, a screen or your
@@ -24,11 +24,12 @@ plan disagrees with them, follow them and say so.
    `botgma/`. `projects {action: "list"}`, then `open` the one the user means; for an existing
    code project, `open` its `folder` (and the `botgma-from-code` skill to draw what exists);
    for a new app, `create` it (`folder` optional). Only `botgma/` is yours to change.
-2. **Brief**: if `brief.md` is still the template, ask the user what to build (or let them
-   write it in the Brief view) and write it with them.
+2. **Brief**: if `brief.md` is still the template, ask the user what to build and write it with
+   them.
 3. **Plan**: fill `plan.md`: one Screens row per screen of each key flow, empty, error and
    confirmation states included, on the devices the brief asks for; the components they need;
-   the open questions. `show {page: "brief"}` and ask the user to check it before you design.
+   the open questions. Give the user its path (`botgma/brief/plan.md`) and ask them to check it
+   before you design.
    Keep it current: a status per row, answers under Questions, choices under Decisions.
 4. **Moodboard**: fill the structured brief from `brief.md` (`brief {action: "set"}`) and
    gather inspiration (`brief {action: "add", references}`).

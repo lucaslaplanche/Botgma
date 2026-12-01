@@ -16,11 +16,11 @@ JSON files you can version with git.
 - **Point at things**: select a layer and say "change this"; pin **annotations** on the
   maquette, the agent reads them and removes each one once fixed. Its own proposals come as
   notes you answer in the app.
-- **Start from a brief**: in the **Brief** view, tell your agent what to build (`brief.md`); it
-  writes its plan in `plan.md`, reads both before designing, and turns them into the design
+- **Start from a brief**: tell your agent what to build; it writes it in `botgma/brief/brief.md`
+  and its plan in `plan.md` (open them in your editor to change them), reads both before designing, and turns them into the design
   direction the **Moodboard** view shows with the palette, fonts and inspiration images (drop
   images on it, or let the agent add them).
-- **Browse a maquette** by view: **Brief**, **Moodboard**, **Design system**, **Icons**,
+- **Browse a maquette** by view: **Moodboard**, **Design system**, **Icons**,
   **Components**, **Screens** (Mobile, Tablet, Desktop); ⌘K search, light / dark switch.
 - **Create, delete** maquettes from the Mockups dialog; **export or copy** the selection as PNG,
   vector PDF or SVG.

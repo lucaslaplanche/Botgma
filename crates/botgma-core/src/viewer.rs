@@ -127,10 +127,6 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => thumb(store, &project, q("page")),
             None => Response::error(400, "missing field `project`"),
         },
-        ["api", "docs"] => match q("project") {
-            Some(project) => docs(store, &project),
-            None => Response::error(400, "missing field `project`"),
-        },
         ["api", "annotations"] => match q("project") {
             Some(project) => Response::json(&json!({"annotations": crate::annotations::list(store, &project)})),
             None => Response::error(400, "missing field `project`"),
@@ -159,7 +155,7 @@ pub fn handle(store: &Store, req: &Request) -> Response {
 }
 
 /// A project's folder for the Mockups dialog: its short label (parent/folder), and its git
-/// branch when it is a repository.
+/// branch and whether it is on GitHub when it is a repository.
 fn folder_json(store: &Store, id: &str) -> Value {
     let Some(folder) = store.project_folder(id).or_else(|| Some(store.project_dir(id))) else {
         return Value::Null;
@@ -189,21 +185,6 @@ fn parts_json(parts: &[render::Part], have: &str) -> Vec<Value> {
             }
         })
         .collect()
-}
-
-/// The maquette's brief documents (`brief/*.md`) for the app's Brief view; the templates, not
-/// saved yet, for a maquette that has none.
-fn docs(store: &Store, project: &str) -> Response {
-    if !store.exists(project) {
-        return Response::error(404, "maquette not found");
-    }
-    let files = crate::brief_docs::list(store, project);
-    let saved = !files.is_empty();
-    let files = if saved { files } else { crate::brief_docs::templates() };
-    let folders = crate::brief_docs::folders(store, project);
-    // The project's own Markdown files, shown read only.
-    let project_files = crate::brief_docs::project_files(store, project);
-    Response::json(&json!({"files": files, "folders": folders, "saved": saved, "project_files": project_files}))
 }
 
 fn projects(store: &Store) -> Response {
@@ -654,7 +635,6 @@ pub struct Event {
 pub struct Changes {
     snapshot: BTreeMap<String, u64>,
     notes: BTreeMap<String, u128>,
-    docs: BTreeMap<String, u128>,
     shown: u64,
     agent: u64,
 }
@@ -678,7 +658,6 @@ impl Changes {
         let state = store.state();
         Changes {
             notes: snapshot.keys().map(|id| (id.clone(), crate::annotations::stamp(store, id))).collect(),
-            docs: snapshot.keys().map(|id| (id.clone(), crate::brief_docs::stamp(store, id))).collect(),
             snapshot,
             shown: show_t(&state),
             agent: agent_t(&state),
@@ -706,16 +685,12 @@ impl Changes {
         if !changed.is_empty() {
             self.snapshot = now;
         }
-        // Files beside the maquette's own: its annotations and its brief documents.
+        // The annotations, in a file beside the maquette's own.
         for id in self.snapshot.keys() {
-            for (name, stamps, stamp) in [
-                ("annotations", &mut self.notes, crate::annotations::stamp(store, id)),
-                ("docs", &mut self.docs, crate::brief_docs::stamp(store, id)),
-            ] {
-                if stamps.get(id) != Some(&stamp) {
-                    stamps.insert(id.clone(), stamp);
-                    events.push(Event { name, data: json!({"project": id}) });
-                }
+            let stamp = crate::annotations::stamp(store, id);
+            if self.notes.get(id) != Some(&stamp) {
+                self.notes.insert(id.clone(), stamp);
+                events.push(Event { name: "annotations", data: json!({"project": id}) });
             }
         }
         let t = show_t(&state);
@@ -946,7 +921,7 @@ mod tests {
     }
 
     #[test]
-    fn theme_docs_and_annotations() {
+    fn theme_and_annotations() {
         let (dir, store, screen) = demo("viewer-views");
         let (_, list) = get(&store, "/api/projects", "");
         assert_eq!(list["projects"][0]["modes"], json!(["Light", "Dark"]));
@@ -959,26 +934,11 @@ mod tests {
         assert!(light.contains("#ffffff") && !light.contains("#123456"));
         assert!(dark.contains("#123456"));
 
-        // The brief documents: the new maquette's templates, saved.
-        let (status, docs) = get(&store, "/api/docs", "project=demo");
-        assert_eq!((status, docs["saved"].as_bool()), (200, Some(true)));
-        assert_eq!(docs["files"][0]["name"], "brief.md");
-        assert!(docs["files"][1]["text"].as_str().unwrap().starts_with("# Plan"));
-        // Documents in folders, and empty folders, for the tree.
-        crate::brief_docs::write(&store, "demo", "research/interviews.md", "# Interviews\n").unwrap();
-        crate::brief_docs::create_folder(&store, "demo", "copy").unwrap();
-        let (_, docs) = get(&store, "/api/docs", "project=demo");
-        assert_eq!(docs["files"][2]["name"], "research/interviews.md");
-        assert_eq!(docs["folders"], json!(["copy", "research"]));
-        // A maquette without documents gets the templates to start from, unsaved.
-        std::fs::remove_dir_all(store.project_dir("demo").join(crate::brief_docs::DIR)).unwrap();
-        let (_, docs) = get(&store, "/api/docs", "project=demo");
-        assert_eq!((docs["saved"].as_bool(), docs["files"].as_array().unwrap().len()), (Some(false), 2));
-        assert_eq!(get(&store, "/api/docs", "project=nope").0, 404);
-        assert_eq!(get(&store, "/api/docs", "").0, 400);
-        // No composite page of every device, no node route.
+        // No composite page of every device, no node route, no brief documents (agents read and
+        // write them over MCP).
         assert_eq!(get(&store, "/api/page", "project=demo&page=screens:all").0, 404);
         assert_eq!(get(&store, "/api/node", &format!("project=demo&id={screen}")).0, 404);
+        assert_eq!(get(&store, "/api/docs", "project=demo").0, 404);
 
         let mobile = store.load("demo").unwrap().page(Some("Mobile")).unwrap().id.clone();
         crate::annotations::add(&store, "demo", crate::annotations::Author::User, Some(&mobile), Some((screen.clone(), "Home".into())), "Bigger title", (Some(390.0), Some(0.0))).unwrap();
@@ -1175,9 +1135,9 @@ mod tests {
         let events: Vec<&str> = changes.poll(&store).iter().map(|e| e.name).collect();
         assert_eq!(events, vec!["annotations", "show", "agent"]);
         assert!(changes.poll(&store).is_empty());
-        // The agent writes the plan: the Brief view refreshes.
+        // The agent writes the plan: nothing to refresh in the app.
         crate::brief_docs::write(&store, "demo", "plan.md", "# Plan\n\n- Home\n").unwrap();
-        assert_eq!(names(changes.poll(&store)), vec![("docs", json!({"project": "demo"}))]);
+        assert!(changes.poll(&store).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

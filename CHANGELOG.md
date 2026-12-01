@@ -7,6 +7,24 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- The activity button recognizes more agents: Gemini, GitHub Copilot (VS Code), Windsurf and
+  Zed show their own logo; any other agent gets a monogram, its initial on one of Botgma's
+  colors, always the same for the same name.
+- In the Mockups dialog, a project on GitHub shows GitHub's mark before its folder and branch
+  (another git repository shows a branch icon).
+
+### Removed
+
+- The Brief view. Your agent writes the brief and the plan (`botgma/brief/brief.md` and
+  `plan.md`) and reads them before it designs: tell it what to change, or open them in your
+  editor. The Moodboard still shows the brief. `show` page=`brief` now suggests the Moodboard.
+
+### Fixed
+
+- An agent whose MCP client name starts with an accented letter no longer stops the server.
+
 ## [0.8.0] - 2026-12-01
 
 ### Added
