@@ -71,7 +71,7 @@ Each project is a folder of its own (an app's repository, or a new folder): its 
     maquette.json        name, pages, variables, text styles, brief (Moodboard)
     brief/               the brief documents (brief.md, plan.md, folders of .md): the Brief view
     pages/<page>.json    the layers of each page
-    annotations.json     the user's notes for the agent (while there are any)
+    annotations.json     the notes of the user and of the agent, with their replies (while there are any)
     assets/  exports/
 ```
 

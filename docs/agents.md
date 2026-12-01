@@ -68,7 +68,7 @@ writes its file).
 | Inspect a layer | `get_tree` (ids, computed sizes, props) |
 | Search | `projects` action=list, `pages`, `get_tree` |
 | Select a layer | `selection` reads what the user selected |
-| Annotations | `annotations` list / resolve / add / update; the `botgma-annotations` skill does them all |
+| Annotations (yours, and the agent's notes you answer) | `annotations` list / resolve / add / update / reply; the `botgma-annotations` skill does them all |
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Brief view (brief/, with folders) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`) |
@@ -92,7 +92,11 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
   change, and resolve it (`annotations` action=resolve) as soon as it is done, not all at the
-  end: its pin goes away, so the user sees the progress live.
+  end: its pin goes away, so the user sees the progress live. The agent leaves its own
+  proposals and questions as notes (`annotations` action=add, on a layer, a spot or the whole
+  maquette); the app lists them in a tab of their own, where the user answers them. The
+  answers show under each note in `annotations` list: the agent acts on them (or answers with
+  action=reply), then resolves the note.
 - **Show, don't move**: `show` offers the user a shortcut ("<agent> suggests …"); the app never
   moves the view by itself.
 - **Undo**: only through `history`.

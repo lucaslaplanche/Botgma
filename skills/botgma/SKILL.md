@@ -48,6 +48,8 @@ plan disagrees with them, follow them and say so.
 8. **Annotations**: fix the user's notes one at a time and resolve each right after its fix
    (`annotations {action: "resolve", ids}`): its pin disappears, so the user follows your
    progress. Read them again before each one: the user may add or edit notes while you work.
+   Your own proposals and questions go in notes too (`annotations {action: "add"}`); act on the
+   user's answers listed under them, then resolve them.
 9. **Check**: `render` what you changed, fix it with one `update` carrying every patch, then
    `audit` (missing instances, raw values, missing states, symbols written as text).
 10. **Polish**: score the screens and raise them to the bar (below) before you hand them over.

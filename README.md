@@ -14,7 +14,8 @@ JSON files you can version with git.
 - **Follow along**: the view you are on refreshes as the agent works, without moving; a dot at
   the bottom left shows which agent is working and what it did.
 - **Point at things**: select a layer and say "change this"; pin **annotations** on the
-  maquette, the agent reads them and removes each one once fixed.
+  maquette, the agent reads them and removes each one once fixed. Its own proposals come as
+  notes you answer in the app.
 - **Start from a brief**: in the **Brief** view, tell your agent what to build (`brief.md`); it
   writes its plan in `plan.md`, reads both before designing, and turns them into the design
   direction the **Moodboard** view shows with the palette, fonts and inspiration images (drop

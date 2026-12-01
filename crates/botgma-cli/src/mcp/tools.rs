@@ -11,7 +11,12 @@ fn inside_instance(id: &str) -> String {
 }
 
 pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    use botgma_core::annotations::Author;
     let p = load_project(store, a)?;
+    let who = |author: Author| match author {
+        Author::User => "user",
+        Author::Agent => "you",
+    };
     match s(a, "action").unwrap_or("list") {
         "list" => {
             let notes = botgma_core::annotations::list(store, &p.id);
@@ -21,45 +26,65 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let lines: Vec<String> = notes
                 .iter()
                 .map(|n| {
-                    let page = p.page(Some(&n.page)).map(|pg| pg.name.clone()).unwrap_or_else(|_| n.page.clone());
-                    let on = match (&n.node, &n.node_name) {
-                        (Some(id), Some(name)) => format!(" on {name} ({id}{})", inside_instance(id)),
-                        (Some(id), None) => format!(" on {id}{}", inside_instance(id)),
-                        _ if n.general => " (the whole page)".into(),
-                        _ => format!(" at {},{}", n.x.round(), n.y.round()),
+                    let place = if n.general {
+                        "the whole maquette".to_string()
+                    } else {
+                        let id = n.page.clone().unwrap_or_default();
+                        let page = p.page(Some(&id)).map(|pg| pg.name.clone()).unwrap_or(id);
+                        let on = match (&n.node, &n.node_name) {
+                            (Some(id), Some(name)) => format!(" on {name} ({id}{})", inside_instance(id)),
+                            (Some(id), None) => format!(" on {id}{}", inside_instance(id)),
+                            _ => format!(" at {},{}", n.x.round(), n.y.round()),
+                        };
+                        format!("page {page}{on}")
                     };
-                    format!("{} · page {page}{on}: {}", n.id, n.text)
+                    let mut line = format!("{} · {} · {place}: {}", n.id, who(n.author), n.text);
+                    for r in &n.replies {
+                        line.push_str(&format!("\n  ↳ {}: {}", who(r.author), r.text));
+                    }
+                    if n.replies.last().is_some_and(|r| r.author == Author::User) {
+                        line.push_str("\n  (the user answered: act on it)");
+                    }
+                    line
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "{} annotation(s) on {} — resolve each one as soon as it is fixed:\n{}",
+                "{} annotation(s) on {} — the user's notes: resolve each one as soon as it is fixed; yours: act on the user's answers, then resolve them:\n{}",
                 notes.len(),
                 p.id,
                 lines.join("\n")
             ))])
         }
         "add" => {
-            // Notes for the user too: the app shows them as pins.
+            // Notes for the user: the app lists them apart, with pins, and the user answers them.
             let text = s(a, "text").ok_or("'text' is required")?;
             let node = s(a, "id").map(|id| {
                 let name = p.find(id).and_then(|n| n.get("name")).and_then(Value::as_str).unwrap_or(id);
                 (id.to_string(), name.to_string())
             });
-            let idx = match node.as_ref() {
-                Some((id, _)) => p.page_of(id.split('/').next().unwrap_or(id)).ok_or_else(|| format!("node '{id}' not found"))?,
-                None => page_idx(store, &p, a)?,
-            };
-            // On a layer (pinned at its top right corner), at a spot, or on the whole page.
+            // On a layer (pinned at its top right corner), at a spot of a page, or on the whole maquette.
             let at = match node.as_ref().and_then(|(id, _)| render::bounds(store, &p, id)) {
                 Some(b) => (Some((b.0 + b.2) as f64), Some(b.1 as f64)),
                 None => (a.get("x").and_then(Value::as_f64), a.get("y").and_then(Value::as_f64)),
             };
-            let n = botgma_core::annotations::add(store, &p.id, &p.pages[idx].id, node, text, at)?;
-            Ok(vec![Content::Text(format!("added annotation {} on page {}", n.id, p.pages[idx].name))])
+            let idx = match node.as_ref() {
+                Some((id, _)) => Some(p.page_of(id.split('/').next().unwrap_or(id)).ok_or_else(|| format!("node '{id}' not found"))?),
+                None if at.0.is_some() || at.1.is_some() => Some(page_idx(store, &p, a)?),
+                None => None,
+            };
+            let page = idx.map(|i| &p.pages[i]);
+            let n = botgma_core::annotations::add(store, &p.id, Author::Agent, page.map(|pg| pg.id.as_str()), node, text, at)?;
+            let place = match page {
+                Some(pg) => format!("page {}", pg.name),
+                // Said, so that an agent that meant one page learns it needs a layer or a spot.
+                None if s(a, "page").is_some() => "the whole maquette (`page` alone is ignored: give a layer `id` or `x`,`y` to note one page)".into(),
+                None => "the whole maquette".into(),
+            };
+            Ok(vec![Content::Text(format!("added annotation {} on {place}: the user answers it in the app", n.id))])
         }
         "resolve" => {
             let ids = id_list(a)?;
-            let n = botgma_core::annotations::remove(store, &p.id, &ids)?;
+            let n = botgma_core::annotations::remove(store, &p.id, &ids)?.len();
             Ok(vec![Content::Text(format!("resolved {n} annotation(s)"))])
         }
         "update" => {
@@ -67,6 +92,12 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let text = s(a, "text").ok_or("'text' is required")?;
             let n = botgma_core::annotations::update(store, &p.id, &id, text)?;
             Ok(vec![Content::Text(format!("{}: {}", n.id, n.text))])
+        }
+        "reply" => {
+            let id = id_list(a)?.into_iter().next().ok_or("'ids' needs the note to answer")?;
+            let text = s(a, "text").ok_or("'text' is required")?;
+            let n = botgma_core::annotations::reply(store, &p.id, &id, Author::Agent, text)?;
+            Ok(vec![Content::Text(format!("replied to {} ({} repl(ies)): the user reads it in the app", n.id, n.replies.len()))])
         }
         other => Err(format!("unknown action '{other}'")),
     }
