@@ -880,6 +880,7 @@ mod tests {
     #[test]
     fn components_groups_follow_the_layer_tree() {
         let (dir, store, _) = demo("viewer-groups");
+        crate::text::init(&store.font_dirs());
         let mut p = store.load("demo").unwrap();
         let comps = p.page_index(Some("Components")).unwrap();
         // A set wider than its section (2 × 1200 + 3 × 40 = 2520 in an 1800 section) still
@@ -900,6 +901,13 @@ mod tests {
         let set = page["frames"].as_array().unwrap().iter().find(|f| f["id"] == "wide").unwrap();
         assert_eq!(set["section"], "sm");
         assert!(set["w"].as_f64().unwrap() > 1800.0, "the set overflows its section: {set}");
+
+        // A lone title outside the sections makes no Shared group.
+        p.pages[comps].children.push(json!({"id": "t1", "type": "text", "name": "Title", "text": "Components", "x": -600, "y": 0}));
+        store.save(&p).unwrap();
+        let (_, page) = get(&store, "/api/page", "project=demo&page=Components");
+        assert_eq!(page["groups"]["shared"], Value::Null);
+        p.pages[comps].children.pop();
 
         // A main outside the sections: Shared, boxed around it.
         p.pages[comps].children.push(json!({"id": "b1", "type": "frame", "name": "Button", "component": "Button", "x": -600, "y": 100, "w": 120, "h": 40}));

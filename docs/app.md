@@ -46,7 +46,7 @@ In the order a design is built:
 | **Moodboard** | the graphic directions to choose from, the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
 | **Design system** | variables and text styles (generated) |
 | **Icons** | the icons the maquette uses (generated) |
-| **Components** | the main components, one group at a time (bar at the bottom): **Shared** (those used by several media or inside a shared component), then Mobile, Tablet, Desktop (those used by that media only) |
+| **Components** | the main components, one group at a time (bar at the bottom): **Shared** (the components on the screens of several media, inside a shared component, or not used yet), then Mobile, Tablet, Desktop (those of that media's screens only) |
 | **Screens** | the Mobile, Tablet or Desktop page (bar at the bottom) |
 
 The view you are on refreshes when the agent edits it, without moving your camera.

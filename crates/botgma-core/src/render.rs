@@ -346,8 +346,8 @@ fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value
 
 /// The groups the viewer shows one at a time on the Components page, from the layer tree: its
 /// titled top-level sections (Mobile, Tablet, Desktop…) with their box, and `shared`, the box of
-/// the other shown top-level layers (null when there are none). Null on other pages and on a
-/// Components page without titled sections.
+/// the other shown top-level layers, null unless one of them holds a main component (a lone
+/// title is no group). Null on other pages and on a Components page without titled sections.
 fn groups_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Value {
     if page.kind.as_deref() != Some("components") {
         return Value::Null;
@@ -355,11 +355,14 @@ fn groups_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Value {
     let by_id = index_by_id(raw);
     let mut media = vec![];
     let mut shared: Option<(f32, f32, f32, f32)> = None;
+    let mut has_component = false;
     for c in laid.children.iter().filter(|c| c.n.visible()) {
-        let section = by_id.get(c.n.id.as_str()).and_then(|v| v.get("type")).and_then(Value::as_str) == Some("section");
+        let v = by_id.get(c.n.id.as_str()).copied();
+        let section = v.and_then(|v| v.get("type")).and_then(Value::as_str) == Some("section");
         if section && !generic_section(c.n.name()) {
             media.push(json!({"id": c.n.id, "name": c.n.name(), "box": [c.x, c.y, c.w, c.h]}));
         } else {
+            has_component |= v.is_some_and(crate::rules::contains_component);
             let (x0, y0, x1, y1) = shared.unwrap_or((c.x, c.y, c.x + c.w, c.y + c.h));
             shared = Some((x0.min(c.x), y0.min(c.y), x1.max(c.x + c.w), y1.max(c.y + c.h)));
         }
@@ -367,7 +370,8 @@ fn groups_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Value {
     if media.is_empty() {
         return Value::Null;
     }
-    json!({"media": media, "shared": shared.map(|(x0, y0, x1, y1)| [x0, y0, x1 - x0, y1 - y0])})
+    let shared = shared.filter(|_| has_component).map(|(x0, y0, x1, y1)| [x0, y0, x1 - x0, y1 - y0]);
+    json!({"media": media, "shared": shared})
 }
 
 /// Page showing a node: its own page, the page of the instance it belongs to ("n12/n3" is a

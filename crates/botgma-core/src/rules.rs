@@ -126,7 +126,8 @@ pub fn place_new(store: &Store, p: &mut Project, page_idx: usize, new_ids: &[Str
     }
 }
 
-fn contains_component(v: &Value) -> bool {
+/// Whether a layer is or holds a main component.
+pub(crate) fn contains_component(v: &Value) -> bool {
     v.get("component").is_some() || v.get("children").and_then(Value::as_array).map(|k| k.iter().any(contains_component)).unwrap_or(false)
 }
 
@@ -299,8 +300,12 @@ fn media_section(v: &Value) -> Option<&'static str> {
     MEDIA.iter().find(|m| **m == name).copied()
 }
 
-/// The component a layer of the Components page holds: a set, a main, or a frame of variants.
+/// The component a layer of the Components page holds: a set, a main, or a frame of variants
+/// (never a section, even one holding only the variants of a component).
 fn component_of(v: &Value) -> Option<&str> {
+    if v.get("type").and_then(Value::as_str) == Some("section") {
+        return None;
+    }
     v.get("set")
         .and_then(Value::as_str)
         .or_else(|| v.get("component").and_then(Value::as_str))
@@ -322,10 +327,14 @@ pub fn component_media(p: &Project) -> BTreeMap<String, Option<&'static str>> {
         .filter_map(|(key, mains)| Some((key.as_str(), mains.first()?.get("component")?.as_str()?)))
         .collect();
     let names: BTreeSet<&str> = name_of.values().copied().collect();
-    // The instance-swap props of each component: the `{prop}` placeholders of `of` in its mains.
+    // The instance-swap props of each component: the `{prop}` placeholders of `of` in its mains,
+    // and those passed on to a nested instance's props (it may swap with them).
     fn swaps<'v>(v: &'v Value, out: &mut BTreeSet<&'v str>) {
-        if let Some(prop) = v.get("of").and_then(Value::as_str).and_then(|s| s.strip_prefix('{')?.strip_suffix('}')) {
-            out.insert(prop);
+        let nested = v.get("props").filter(|_| v.get("of").is_some()).and_then(Value::as_object).into_iter().flat_map(|o| o.values());
+        for s in v.get("of").into_iter().chain(nested).filter_map(Value::as_str) {
+            if let Some(prop) = s.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+                out.insert(prop);
+            }
         }
         v.get("children").and_then(Value::as_array).into_iter().flatten().for_each(|k| swaps(k, out));
     }
@@ -434,8 +443,8 @@ pub fn classify_components(p: &mut Project) -> usize {
     let place = component_media(p);
     let belongs = |v: &Value| component_of(v).and_then(|c| place.get(c)).copied();
     let mut moved: Vec<(Option<&'static str>, Value)> = vec![];
-    let mut emptied: Vec<&'static str> = vec![];
-    let mut kept = vec![];
+    // Each layer kept, with the media of the section when this empties it.
+    let mut kept: Vec<(Value, Option<&'static str>)> = vec![];
     for mut node in std::mem::take(&mut p.pages[target].children) {
         if let Some(media) = media_section(&node) {
             let kids = node.get_mut("children").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default();
@@ -447,20 +456,18 @@ pub fn classify_components(p: &mut Project) -> usize {
                     _ => stay.push(k),
                 }
             }
-            if stay.is_empty() && before > 0 {
-                emptied.push(media);
-            }
+            let emptied = (stay.is_empty() && before > 0).then_some(media);
             node["children"] = Value::Array(stay);
-            kept.push(node);
+            kept.push((node, emptied));
         } else if let Some(Some(to)) = belongs(&node) {
             moved.push((Some(to), node));
         } else {
-            kept.push(node);
+            kept.push((node, None));
         }
     }
-    // A section that receives components keeps its id and place, even if it was emptied.
-    kept.retain(|n| media_section(n).is_none_or(|m| !emptied.contains(&m) || moved.iter().any(|(to, _)| *to == Some(m))));
-    p.pages[target].children = kept;
+    // A section emptied here goes, unless it receives components (it keeps its id and place).
+    let receives = |m: &str| moved.iter().any(|(to, _)| *to == Some(m));
+    p.pages[target].children = kept.into_iter().filter(|(_, emptied)| emptied.is_none_or(receives)).map(|(n, _)| n).collect();
     let count = moved.len();
     for (media, node) in moved {
         add_to_components(p, target, media, vec![node]);
@@ -1126,6 +1133,7 @@ mod tests {
             ]})]),
             device("p2", "tablet", "Tablet", (768.0, 1024.0), vec![json!({"id": "t1", "type": "frame", "name": "Home", "children": [
                 inst("Button"), inst("Tab bar"), inst("FAB"), inst("Split view"),
+                {"name": "Tab", "of": "Tab", "props": {"glyph": "Glyph"}},
             ]})]),
             device("p3", "desktop", "Desktop", (1440.0, 900.0), vec![json!({"id": "d1", "type": "frame", "name": "Home", "children": [
                 inst("Button"), inst("Card"), inst("Sidebar"), inst("Logo"),
@@ -1145,13 +1153,16 @@ mod tests {
             set("s8", "Nav icon/Home", json!([main("c8", "Nav icon/Home", json!([]))])),
             set("s9", "Status tag", json!([main("c9", "Status tag", json!([]))])),
             set("s10", "Split view", json!([main("c10", "Split view", json!([]))])),
+            // Tab passes its swap prop on to the Nav item inside it.
+            set("s12", "Tab", json!([main("c12", "Tab", json!([{"name": "Nav item", "of": "Nav item", "props": {"Icon": "{glyph}"}}]))])),
+            set("s13", "Glyph", json!([main("c13", "Glyph", json!([]))])),
         ]})];
         p.next_id = 100;
         let (_, ids_before) = groups(&p);
         let (dir, store) = temp_store("classify");
         let changes = reorganize(&store, &mut p, false);
         // All but Tab bar and FAB leave Mobile, and Logo leaves Desktop.
-        assert!(changes.iter().any(|c| c.contains("moved 9 component sets")), "{changes:?}");
+        assert!(changes.iter().any(|c| c.contains("moved 11 component sets")), "{changes:?}");
         let desktop: Vec<&Value> = p.pages[0].children.iter().filter(|c| c["name"] == "Desktop").collect();
         assert_eq!(desktop.len(), 1);
         assert_eq!(desktop[0]["id"], "sd", "the emptied Desktop section receives Sidebar: it stays");
@@ -1167,7 +1178,7 @@ mod tests {
             ("Tab bar", "Mobile"), ("FAB", "Mobile"),
             // Desktop screens, or only inside Sidebar (by id, and as an instance-swap value).
             ("Sidebar", "Desktop"), ("Nav item", "Desktop"), ("Nav icon/Home", "Desktop"),
-            ("Split view", "Tablet"),
+            ("Split view", "Tablet"), ("Tab", "Tablet"), ("Glyph", "Tablet"),
         ]
         .into_iter()
         .map(|(c, g)| (c.to_string(), g.to_string()))
@@ -1196,6 +1207,17 @@ mod tests {
         assert_eq!(classify_components(&mut p), 1);
         assert_eq!(p.pages[0].children.len(), 1);
         assert_eq!(p.pages[0].children[0]["id"], "b1", "Button is shared, the empty Tablet section is gone");
+
+        // Two Tablet sections, one emptied: the other one stays with its layers. A section of
+        // the user's that only holds Button variants stays a section, where it is.
+        p.pages[0].children = vec![
+            json!({"id": "st1", "type": "section", "name": "Tablet", "children": [{"id": "b1", "type": "frame", "name": "Button", "component": "Button"}]}),
+            json!({"id": "st2", "type": "section", "name": "Tablet", "children": [{"id": "n1", "type": "text", "name": "Note", "text": "Tablet only"}]}),
+            json!({"id": "sb", "type": "section", "name": "Buttons", "children": [{"id": "b2", "type": "frame", "name": "Button", "component": "Button", "variant": {"Size": "lg"}}]}),
+        ];
+        assert_eq!(classify_components(&mut p), 1);
+        let ids: Vec<&str> = p.pages[0].children.iter().filter_map(|c| c["id"].as_str()).collect();
+        assert_eq!(ids, ["st2", "sb", "b1"]);
     }
 
     #[test]
