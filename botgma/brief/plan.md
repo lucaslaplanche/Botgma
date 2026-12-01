@@ -65,10 +65,10 @@ Desktop seulement (1440 × 900).
 | Menus | Search | Desktop | review | done |
 | Directions | Moodboard · directions | Desktop | review | done |
 | Directions | Moodboard · direction chosen | Desktop | review | done |
-| Propositions | Moodboard · new project (accueil d'un projet vide : le prompt à donner à l'agent) | Desktop | review | todo |
-| Propositions | Moodboard · plan (bouton Plan, P : avancement design / réalisation, questions, brief.md et plan.md ouverts dans l'éditeur) | Desktop | review | todo |
-| Propositions | Agent at work (action et cible de l'agent, note en cours avec un anneau lavande et « Gemini is on it ») | Desktop | review | todo |
-| Propositions | Shortcuts (?, la liste des raccourcis) | Desktop | review | todo |
+| Plan et aide | Moodboard · new project (accueil d'un projet vide : le prompt à donner à l'agent) | Desktop | done | done |
+| Plan et aide | Moodboard · plan (bouton Plan, P : avancement design / réalisation, questions, brief.md et plan.md ouverts dans l'éditeur) | Desktop | done | done |
+| Plan et aide | Agent at work (action et cible de l'agent, note en cours avec un anneau lavande et « Gemini is on it ») | Desktop | done | done |
+| Plan et aide | Shortcuts (?, la liste des raccourcis) | Desktop | done | done |
 
 ### Revue
 
@@ -101,14 +101,14 @@ Chaque étape marche seule ; les colonnes Réalisation ci-dessus suivent le dét
 
 ## Questions
 
-- Les quatre écrans de la section « Proposals (to validate) » : lesquels garder pour le code ?
-  Annote-les (N) pour les changer ; ceux que tu valides passent en doing, puis sont codés.
-- Hors maquette, à coder sans écran : le × des cartes, du toast et du Welcome devient une icône
-  (comme dans la maquette) ; la liste des maquettes garde en mémoire l'état git de chaque
-  dossier au lieu de lancer git à chaque modification de l'agent.
+Aucune pour l'instant.
 
 ## Décisions
 
+- 2026-12-01 (5e série) : les quatre propositions sont validées et codées : carte « Start with
+  the brief » sur le Moodboard d'un nouveau projet, panneau Plan (P), activité détaillée et note
+  en cours (`annotations` action=start), raccourcis (?). Les × de l'app sont des icônes ; l'état
+  git des dossiers est gardé 30 s.
 - 2026-12-01 (4e série) : la vue Brief est retirée (ses documents étaient écrits par l'agent, pas
   dans l'app) ; brief.md et plan.md restent dans `botgma/brief/`, lus et écrits par MCP, et le
   Moodboard montre le brief. La pastille d'activité reconnaît aussi Gemini, GitHub Copilot,

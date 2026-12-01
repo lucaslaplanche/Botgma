@@ -3342,11 +3342,27 @@
           "align": "stretch",
           "children": [
             {
+              "id": "n2205",
+              "name": "Plan",
+              "note": "Opens the Brief and plan panel (P).",
+              "of": "Segment",
+              "props": {
+                "label": "Plan"
+              }
+            },
+            {
               "id": "n211",
               "name": "Annotate",
               "of": "Segment",
               "props": {
                 "label": "Annotate"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
               }
             },
             {
@@ -3399,6 +3415,15 @@
           "align": "stretch",
           "children": [
             {
+              "id": "n2206",
+              "name": "Plan",
+              "note": "Opens the Brief and plan panel (P); annotating closes it.",
+              "of": "Segment",
+              "props": {
+                "label": "Plan"
+              }
+            },
+            {
               "align": "center",
               "as": "button",
               "children": [
@@ -3439,7 +3464,14 @@
               "padding": [
                 6,
                 12
-              ]
+              ],
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
             },
             {
               "id": "n219",

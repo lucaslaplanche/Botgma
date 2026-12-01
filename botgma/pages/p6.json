@@ -2909,7 +2909,8 @@
           "h": 900,
           "id": "n2127",
           "name": "Moodboard · new project",
-          "note": "Proposal: a project folder just opened, nothing designed yet. It opens on the Moodboard (not on an empty page) with the first step: what to tell the agent. The card goes once brief.md is no longer the template.",
+          "note": "A project folder just opened, nothing designed yet: it opens on the Moodboard with the first step, what to tell the agent. The card shows while brief.md is still the template; × hides it for this project.",
+          "source": "crates/botgma-core/src/viewer.html",
           "type": "frame",
           "w": 1440.0
         },
@@ -3573,7 +3574,8 @@
           "h": 900,
           "id": "n2066",
           "name": "Moodboard · plan",
-          "note": "Proposal: with the Brief view gone, the brief and the plan stay one click away. Plan (in the actions bar, P) opens this panel: how far the design and the build are (from the statuses of plan.md), the agent's open questions, and the two files, opened in the user's editor.",
+          "note": "Plan (P) opens this panel: how far the design and the build are (statuses of plan.md), the agent's open questions (the items under ## Questions), and the two files, opened in the user's editor.",
+          "source": "crates/botgma-core/src/viewer.html",
           "type": "frame",
           "w": 1440.0
         },
@@ -3845,7 +3847,8 @@
           "h": 900,
           "id": "n2143",
           "name": "Agent at work",
-          "note": "Proposal: the user sees what the agent is doing, not only that it works. The activity button names the action and its target (from the tool it calls), and the note it is fixing gets a pulsing lavender ring and “Gemini is on it” in the Annotations panel, until it is resolved.",
+          "note": "The activity button names the action and its target; the note the agent is fixing (annotations action=start) gets a pulsing lavender ring and “Gemini is on it”, while the agent works.",
+          "source": "crates/botgma-core/src/viewer.html",
           "type": "frame",
           "w": 1440.0
         },
@@ -4372,7 +4375,8 @@
           "h": 900,
           "id": "n2165",
           "name": "Shortcuts",
-          "note": "Proposal: ? (or Help › Keyboard Shortcuts) lists the keys, so they can be found without the docs. Esc or a click on the scrim closes it.",
+          "note": "? lists the keys; Esc, ? or a click on the scrim closes it.",
+          "source": "crates/botgma-core/src/viewer.html",
           "type": "frame",
           "w": 1440.0
         }
@@ -4380,7 +4384,7 @@
       "gap": 80,
       "id": "n2065",
       "layout": "row",
-      "name": "Proposals (to validate)",
+      "name": "Plan, start and help",
       "padding": 0,
       "type": "section",
       "x": 0,

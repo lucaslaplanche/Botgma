@@ -138,12 +138,12 @@
     "goal": "Regarder, annoter et piloter les maquettes qu'un agent IA dessine, de l'idée au code, sans quitter l'app.",
     "audience": "Un développeur ou un designer qui travaille avec un agent (Claude Code, Codex, Cursor), sur macOS ou Linux.",
     "flows": [
-      "1. Ouvrir un projet et dire à l'agent quoi construire",
-      "2. Relire le brief et le plan de l'agent (botgma/brief/)",
-      "3. Suivre le travail de l'agent vue par vue",
-      "4. Annoter un écran",
-      "5. Exporter les tokens ou la sélection",
-      "6. Changer, ouvrir ou supprimer une maquette"
+      "Ouvrir un projet et dire à l'agent quoi construire",
+      "Relire le brief et le plan de l'agent (Plan, P)",
+      "Suivre le travail de l'agent vue par vue",
+      "Annoter un écran",
+      "Exporter les tokens ou la sélection",
+      "Changer, ouvrir ou supprimer une maquette"
     ],
     "rules": [
       "La vue ne bouge jamais toute seule",
@@ -244,5 +244,5 @@
       "kind": "moodboard"
     }
   ],
-  "next_id": 2204
+  "next_id": 2206
 }
