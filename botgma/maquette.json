@@ -1,0 +1,248 @@
+{
+  "id": "botgma",
+  "name": "Botgma",
+  "variables": [
+    {
+      "name": "Theme",
+      "modes": [
+        "light",
+        "dark"
+      ],
+      "vars": {
+        "color.agent.claude": "#d97757",
+        "color.agent.mark": "#111111",
+        "color.bad": {
+          "dark": "#f87171",
+          "light": "#b91c1c"
+        },
+        "color.bad-hover": "#a81919",
+        "color.blue": "#bfdbfe",
+        "color.fixed-ink": "#181611",
+        "color.focus": {
+          "dark": "#60a5fa",
+          "light": "#2563eb"
+        },
+        "color.handle": "#feef84",
+        "color.idle": "#9ca3af",
+        "color.ink": {
+          "dark": "#f4f1ea",
+          "light": "#181611"
+        },
+        "color.label": {
+          "dark": "#d6d1c6",
+          "light": "#57534e"
+        },
+        "color.lavender": "#e9d5ff",
+        "color.lime": "#d8f999",
+        "color.lime-hover": "#cfee92",
+        "color.line": {
+          "dark": "#f4f1ea73",
+          "light": "#18161185"
+        },
+        "color.line-strong": {
+          "dark": "#f4f1ea",
+          "light": "#181611"
+        },
+        "color.muted": {
+          "dark": "#b3ad9f",
+          "light": "#5b574f"
+        },
+        "color.ok": {
+          "dark": "#4ade80",
+          "light": "#16a34a"
+        },
+        "color.on-bad": "#ffffff",
+        "color.orange": "#ffb86a",
+        "color.pink": "#fbcfe8",
+        "color.subtle": {
+          "dark": "#2a2722",
+          "light": "#f0ede5"
+        },
+        "color.ui": {
+          "dark": "#1e1c18",
+          "light": "#fbfaf7"
+        },
+        "color.void": {
+          "dark": "#100f0c",
+          "light": "#e9e6df"
+        },
+        "color.white": "#ffffff",
+        "radius.block": {
+          "scope": "radius",
+          "value": 14
+        },
+        "radius.card": {
+          "scope": "radius",
+          "value": 12
+        },
+        "radius.control": {
+          "scope": "radius",
+          "value": 10
+        },
+        "radius.small": {
+          "scope": "radius",
+          "value": 6
+        },
+        "size.bar": {
+          "scope": "size",
+          "value": 40
+        }
+      }
+    }
+  ],
+  "styles": {
+    "text": {
+      "Body": {
+        "color": "$color.ink",
+        "font": "JetBrains Mono",
+        "lineHeight": 1.35,
+        "size": 12
+      },
+      "Editor": {
+        "color": "$color.ink",
+        "font": "JetBrains Mono",
+        "lineHeight": 1.6,
+        "size": 13
+      },
+      "Overline": {
+        "color": "$color.muted",
+        "font": "JetBrains Mono",
+        "letterSpacing": "0.06em",
+        "lineHeight": 1.35,
+        "size": 11,
+        "transform": "uppercase"
+      },
+      "Small": {
+        "color": "$color.muted",
+        "font": "JetBrains Mono",
+        "lineHeight": 1.35,
+        "size": 11
+      },
+      "Strong": {
+        "color": "$color.ink",
+        "font": "JetBrains Mono",
+        "lineHeight": 1.35,
+        "size": 12,
+        "weight": 700
+      },
+      "Title": {
+        "color": "$color.ink",
+        "font": "JetBrains Mono",
+        "lineHeight": 1.35,
+        "size": 13,
+        "weight": 700
+      }
+    }
+  },
+  "brief": {
+    "goal": "Regarder, annoter et piloter les maquettes qu'un agent IA dessine, de l'idée au code, sans quitter l'app.",
+    "audience": "Un développeur ou un designer qui travaille avec un agent (Claude Code, Codex, Cursor), sur macOS ou Linux.",
+    "flows": [
+      "1. Ouvrir un projet et dire à l'agent quoi construire",
+      "2. Relire le brief et le plan de l'agent (botgma/brief/)",
+      "3. Suivre le travail de l'agent vue par vue",
+      "4. Annoter un écran",
+      "5. Exporter les tokens ou la sélection",
+      "6. Changer, ouvrir ou supprimer une maquette"
+    ],
+    "rules": [
+      "La vue ne bouge jamais toute seule",
+      "Pas d'annuler dans l'app : l'agent annule",
+      "Le brief et le plan sont des fichiers que l'agent écrit, pas une vue de l'app",
+      "Supprimer = corbeille, après confirmation"
+    ],
+    "direction": "Blocs + poignées : des barres en blocs de segments sous un seul contour encre, le segment actif dans une couleur du logo, les poignées jaunes pour la sélection et les épingles. Pas d'ombres.",
+    "keywords": [
+      "outil",
+      "net",
+      "coloré",
+      "monospace"
+    ],
+    "avoid": [
+      "ombres",
+      "dégradés",
+      "cartes dans des cartes"
+    ],
+    "colors": [
+      {
+        "color": "#FBFAF7"
+      },
+      {
+        "color": "#181611"
+      },
+      {
+        "color": "#FFB86A"
+      },
+      {
+        "color": "#E9D5FF"
+      },
+      {
+        "color": "#D8F999"
+      },
+      {
+        "color": "#BFDBFE"
+      },
+      {
+        "color": "#FBCFE8"
+      },
+      {
+        "color": "#FEEF84"
+      }
+    ],
+    "fonts": [
+      {
+        "family": "JetBrains Mono"
+      }
+    ]
+  },
+  "pages": [
+    {
+      "id": "p1",
+      "name": "Components",
+      "kind": "components"
+    },
+    {
+      "id": "p2",
+      "name": "Design system",
+      "kind": "design-system"
+    },
+    {
+      "id": "p3",
+      "name": "Icons",
+      "kind": "icons"
+    },
+    {
+      "id": "p4",
+      "name": "Mobile",
+      "kind": "mobile",
+      "device": [
+        390.0,
+        844.0
+      ]
+    },
+    {
+      "id": "p5",
+      "name": "Tablet",
+      "kind": "tablet",
+      "device": [
+        768.0,
+        1024.0
+      ]
+    },
+    {
+      "id": "p6",
+      "name": "Desktop",
+      "kind": "desktop",
+      "device": [
+        1440.0,
+        900.0
+      ]
+    },
+    {
+      "id": "p7",
+      "name": "Moodboard",
+      "kind": "moodboard"
+    }
+  ],
+  "next_id": 2062
+}

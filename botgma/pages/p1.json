@@ -1,0 +1,5651 @@
+{
+  "children": [
+    {
+      "children": [
+        {
+          "color": "$color.ink",
+          "component": "Logo",
+          "h": 23,
+          "id": "n8",
+          "name": "Logo",
+          "svg": "<svg viewBox='-3 -3 92 106'><g stroke='currentColor' stroke-width='5' stroke-linejoin='round'><path fill='#FFB86A' d='M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z'/><path fill='#E9D5FF' d='M0 33.2 H28 V66.8 H0 Z'/><path fill='#D8F999' d='M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z'/><path fill='#BFDBFE' d='M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z'/><path fill='#FBCFE8' d='M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z'/></g><g stroke='currentColor' stroke-width='3'><path d='M80.6 56 V88'/><circle cx='80.6' cy='56' r='4.5' fill='#FEEF84'/><circle cx='80.6' cy='88' r='4.5' fill='#FEEF84'/><rect x='75.6' y='67' width='10' height='10' fill='#fff'/></g></svg>",
+          "w": 20
+        }
+      ],
+      "clip": false,
+      "columns": 1,
+      "gap": 40,
+      "id": "n131",
+      "layout": "grid",
+      "name": "Logo",
+      "padding": 40,
+      "radius": 16,
+      "set": "Logo",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 0.0
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n10",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            }
+          ],
+          "component": "Segment",
+          "gap": 8,
+          "h": 40,
+          "id": "n9",
+          "justify": "center",
+          "layout": "row",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "label": "Label"
+          },
+          "variant": {
+            "State": "Default"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n12",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            }
+          ],
+          "component": "Segment",
+          "fill": "$color.subtle",
+          "gap": 8,
+          "h": 40,
+          "id": "n11",
+          "justify": "center",
+          "layout": "row",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "label": "Label"
+          },
+          "variant": {
+            "State": "Hover"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.fixed-ink",
+              "id": "n14",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Strong"
+            }
+          ],
+          "component": "Segment",
+          "fill": "$color.pink",
+          "gap": 8,
+          "h": 40,
+          "id": "n13",
+          "justify": "center",
+          "layout": "row",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "label": "Label"
+          },
+          "variant": {
+            "State": "Active"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n16",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            }
+          ],
+          "component": "Segment",
+          "gap": 8,
+          "h": 40,
+          "id": "n15",
+          "justify": "center",
+          "layout": "row",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "label": "Label"
+          },
+          "stroke": "2 $color.focus inside",
+          "variant": {
+            "State": "Focus"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n18",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            }
+          ],
+          "component": "Segment",
+          "gap": 8,
+          "h": 40,
+          "id": "n17",
+          "justify": "center",
+          "layout": "row",
+          "opacity": 0.45,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "label": "Label"
+          },
+          "variant": {
+            "State": "Disabled"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 5,
+      "gap": 40,
+      "id": "n132",
+      "layout": "grid",
+      "name": "Segment",
+      "padding": 40,
+      "radius": 16,
+      "set": "Segment",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 223.0
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n20",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "color": "$color.ink",
+              "icon": "chevron-down",
+              "id": "n21",
+              "name": "Chevron",
+              "size": 14
+            }
+          ],
+          "component": "Dropdown",
+          "gap": 8,
+          "h": 40,
+          "id": "n19",
+          "justify": "center",
+          "layout": "row",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "label": "Export"
+          },
+          "variant": {
+            "State": "Default"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n23",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "color": "$color.ink",
+              "icon": "chevron-down",
+              "id": "n24",
+              "name": "Chevron",
+              "size": 14
+            }
+          ],
+          "component": "Dropdown",
+          "fill": "$color.subtle",
+          "gap": 8,
+          "h": 40,
+          "id": "n22",
+          "justify": "center",
+          "layout": "row",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "label": "Export"
+          },
+          "variant": {
+            "State": "Open"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n26",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "color": "$color.ink",
+              "icon": "chevron-down",
+              "id": "n27",
+              "name": "Chevron",
+              "size": 14
+            }
+          ],
+          "component": "Dropdown",
+          "gap": 8,
+          "h": 40,
+          "id": "n25",
+          "justify": "center",
+          "layout": "row",
+          "opacity": 0.45,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "label": "Export"
+          },
+          "variant": {
+            "State": "Disabled"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n938",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "color": "$color.ink",
+              "icon": "chevron-down",
+              "id": "n939",
+              "name": "Chevron",
+              "size": 14
+            }
+          ],
+          "component": "Dropdown",
+          "fill": "$color.subtle",
+          "gap": 8,
+          "h": 40,
+          "id": "n937",
+          "justify": "center",
+          "layout": "row",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "label": "Export"
+          },
+          "variant": {
+            "State": "Hover"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n941",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "color": "$color.ink",
+              "icon": "chevron-down",
+              "id": "n942",
+              "name": "Chevron",
+              "size": 14
+            }
+          ],
+          "component": "Dropdown",
+          "gap": 8,
+          "h": 40,
+          "id": "n940",
+          "justify": "center",
+          "layout": "row",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "label": "Export"
+          },
+          "stroke": "2 $color.focus inside",
+          "variant": {
+            "State": "Focus"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 5,
+      "gap": 40,
+      "id": "n133",
+      "layout": "grid",
+      "name": "Dropdown",
+      "padding": 40,
+      "radius": 16,
+      "set": "Dropdown",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 463.0
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.fixed-ink",
+              "icon": "{icon}",
+              "id": "n1853",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.fixed-ink",
+              "id": "n29",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Strong"
+            },
+            {
+              "id": "n1973",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "fill": "$color.lime",
+          "gap": 6,
+          "id": "n28",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Default",
+            "Type": "Primary"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "{icon}",
+              "id": "n1861",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.ink",
+              "id": "n37",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "id": "n1977",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "gap": 6,
+          "id": "n36",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Default",
+            "Type": "Outline"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.on-bad",
+              "icon": "{icon}",
+              "id": "n1869",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.on-bad",
+              "id": "n45",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Strong"
+            },
+            {
+              "id": "n1981",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "fill": "$color.bad",
+          "gap": 6,
+          "id": "n44",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Default",
+            "Type": "Danger"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.fixed-ink",
+              "icon": "{icon}",
+              "id": "n1855",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.fixed-ink",
+              "id": "n31",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Strong"
+            },
+            {
+              "id": "n1974",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "fill": "$color.lime-hover",
+          "gap": 6,
+          "id": "n30",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Hover",
+            "Type": "Primary"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "{icon}",
+              "id": "n1863",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.ink",
+              "id": "n39",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "id": "n1978",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "fill": "$color.subtle",
+          "gap": 6,
+          "id": "n38",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Hover",
+            "Type": "Outline"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.on-bad",
+              "icon": "{icon}",
+              "id": "n1871",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.on-bad",
+              "id": "n47",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Strong"
+            },
+            {
+              "id": "n1982",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "fill": "$color.bad-hover",
+          "gap": 6,
+          "id": "n46",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Hover",
+            "Type": "Danger"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.fixed-ink",
+              "icon": "{icon}",
+              "id": "n1857",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.fixed-ink",
+              "id": "n33",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Strong"
+            },
+            {
+              "id": "n1975",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "fill": "$color.lime",
+          "gap": 6,
+          "id": "n32",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": [
+            "1 $color.line",
+            "2 $color.focus outside"
+          ],
+          "variant": {
+            "State": "Focus",
+            "Type": "Primary"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "{icon}",
+              "id": "n1865",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.ink",
+              "id": "n41",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "id": "n1979",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "gap": 6,
+          "id": "n40",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": [
+            "1 $color.line",
+            "2 $color.focus outside"
+          ],
+          "variant": {
+            "State": "Focus",
+            "Type": "Outline"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.on-bad",
+              "icon": "{icon}",
+              "id": "n1873",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.on-bad",
+              "id": "n49",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Strong"
+            },
+            {
+              "id": "n1983",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "fill": "$color.bad",
+          "gap": 6,
+          "id": "n48",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": [
+            "1 $color.line",
+            "2 $color.focus outside"
+          ],
+          "variant": {
+            "State": "Focus",
+            "Type": "Danger"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.fixed-ink",
+              "icon": "{icon}",
+              "id": "n1859",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.fixed-ink",
+              "id": "n35",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Strong"
+            },
+            {
+              "id": "n1976",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "fill": "$color.lime",
+          "gap": 6,
+          "id": "n34",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "opacity": 0.45,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Disabled",
+            "Type": "Primary"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "{icon}",
+              "id": "n1867",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.ink",
+              "id": "n43",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "id": "n1980",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "gap": 6,
+          "id": "n42",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "opacity": 0.45,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Disabled",
+            "Type": "Outline"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.on-bad",
+              "icon": "{icon}",
+              "id": "n1875",
+              "name": "Icon",
+              "size": 14,
+              "visible": "{showIcon}"
+            },
+            {
+              "color": "$color.on-bad",
+              "id": "n51",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Strong"
+            },
+            {
+              "id": "n1984",
+              "name": "Shortcut",
+              "of": "Kbd",
+              "variant": {
+                "Key": "Enter"
+              },
+              "visible": "{showShortcut}"
+            }
+          ],
+          "component": "Button",
+          "fill": "$color.bad",
+          "gap": 6,
+          "id": "n50",
+          "justify": "center",
+          "layout": "row",
+          "minH": 28,
+          "opacity": 0.45,
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Save",
+            "shortcut": "⌘↩",
+            "showIcon": false,
+            "showShortcut": false
+          },
+          "radius": "$radius.control",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Disabled",
+            "Type": "Danger"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 3,
+      "gap": 40,
+      "id": "n134",
+      "layout": "grid",
+      "name": "Button",
+      "padding": 40,
+      "radius": 16,
+      "set": "Button",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 703.0
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n53",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "id": "n54",
+              "name": "Hint",
+              "text": "{hint}",
+              "textStyle": "Small"
+            }
+          ],
+          "component": "Menu item",
+          "gap": 12,
+          "id": "n52",
+          "justify": "between",
+          "layout": "row",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "hint": "hint",
+            "label": "Label"
+          },
+          "variant": {
+            "Kind": "Item"
+          },
+          "w": 280
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n56",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "color": "$color.fixed-ink",
+                  "icon": "check",
+                  "id": "n1808",
+                  "name": "Icon",
+                  "size": 10,
+                  "strokeWidth": 2.5
+                }
+              ],
+              "fill": "$color.lime",
+              "h": 14,
+              "id": "n57",
+              "justify": "center",
+              "layout": "row",
+              "name": "Box",
+              "radius": 4,
+              "stroke": "1 $color.line",
+              "w": 14
+            }
+          ],
+          "component": "Menu item",
+          "gap": 12,
+          "id": "n55",
+          "justify": "between",
+          "layout": "row",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "hint": "hint",
+            "label": "Label"
+          },
+          "variant": {
+            "Kind": "Checked"
+          },
+          "w": 280
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n60",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "align": "center",
+              "children": [],
+              "h": 14,
+              "id": "n61",
+              "justify": "center",
+              "layout": "row",
+              "name": "Box",
+              "radius": 4,
+              "stroke": "1 $color.line",
+              "w": 14
+            }
+          ],
+          "component": "Menu item",
+          "gap": 12,
+          "id": "n59",
+          "justify": "between",
+          "layout": "row",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "hint": "hint",
+            "label": "Label"
+          },
+          "variant": {
+            "Kind": "Unchecked"
+          },
+          "w": 280
+        },
+        {
+          "align": "center",
+          "as": "div",
+          "children": [
+            {
+              "id": "n63",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Overline"
+            }
+          ],
+          "component": "Menu item",
+          "fill": "$color.subtle",
+          "gap": 12,
+          "id": "n62",
+          "justify": "between",
+          "layout": "row",
+          "padding": [
+            8,
+            12,
+            6,
+            12
+          ],
+          "props": {
+            "hint": "hint",
+            "label": "Label"
+          },
+          "variant": {
+            "Kind": "Title"
+          },
+          "w": 280
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.fixed-ink",
+              "id": "n65",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Strong"
+            },
+            {
+              "fill": "$color.handle",
+              "h": 12,
+              "id": "n66",
+              "name": "Dot",
+              "stroke": "1.5 $color.fixed-ink",
+              "type": "ellipse",
+              "w": 12
+            }
+          ],
+          "component": "Menu item",
+          "fill": "$color.handle",
+          "gap": 12,
+          "id": "n64",
+          "justify": "between",
+          "layout": "row",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "hint": "hint",
+            "label": "Label"
+          },
+          "variant": {
+            "Kind": "Update"
+          },
+          "w": 280
+        }
+      ],
+      "clip": false,
+      "columns": 5,
+      "gap": 40,
+      "id": "n135",
+      "layout": "grid",
+      "name": "Menu item",
+      "padding": 40,
+      "radius": 16,
+      "set": "Menu item",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 1135.7999877929688
+    },
+    {
+      "children": [
+        {
+          "align": "stretch",
+          "as": "button",
+          "children": [
+            {
+              "fill": "$color.void",
+              "fit": "cover",
+              "h": 137,
+              "id": "n72",
+              "name": "Thumbnail",
+              "src": "asset:kwitzy-mobile.png",
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "bottom"
+                ],
+                "width": 1
+              },
+              "w": "fill"
+            },
+            {
+              "align": "stretch",
+              "children": [
+                {
+                  "align": "center",
+                  "id": "n2001",
+                  "maxLines": 1,
+                  "name": "Name",
+                  "text": "{name}",
+                  "textStyle": "Strong",
+                  "type": "text",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "id": "n2002",
+                  "name": "When",
+                  "text": "{when}",
+                  "textStyle": "Small",
+                  "type": "text",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "$color.muted",
+                      "h": 12,
+                      "id": "n2046",
+                      "name": "GitHub",
+                      "note": "GitHub's mark (Simple Icons, CC0) when the folder is a repository on GitHub; another repository gets a branch icon (Lucide git-branch).",
+                      "svg": "<svg viewBox='0 0 24 24'><path fill='currentColor' d='M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12'/></svg>",
+                      "type": "svg",
+                      "visible": "{github}",
+                      "w": 12
+                    },
+                    {
+                      "id": "n2047",
+                      "maxLines": 1,
+                      "name": "Path",
+                      "text": "{folder}",
+                      "textStyle": "Small"
+                    }
+                  ],
+                  "gap": 5,
+                  "id": "n2045",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Folder",
+                  "note": "The project's folder (parent/folder) and its git branch, after GitHub's mark when it is on GitHub.",
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "gap": 2,
+              "id": "n73",
+              "layout": "column",
+              "name": "Meta",
+              "padding": [
+                8,
+                10
+              ],
+              "w": "fill"
+            }
+          ],
+          "clip": true,
+          "component": "Mockup card",
+          "fill": "$color.ui",
+          "id": "n71",
+          "layout": "column",
+          "props": {
+            "folder": "Perso/kwitzy · main",
+            "github": true,
+            "name": "Kwitzy",
+            "when": "Edited 2 min ago"
+          },
+          "radius": "$radius.card",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Default"
+          },
+          "w": 220
+        },
+        {
+          "align": "stretch",
+          "as": "button",
+          "children": [
+            {
+              "fill": "$color.void",
+              "fit": "cover",
+              "h": 137,
+              "id": "n77",
+              "name": "Thumbnail",
+              "src": "asset:kwitzy-mobile.png",
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "bottom"
+                ],
+                "width": 1
+              },
+              "w": "fill"
+            },
+            {
+              "align": "stretch",
+              "children": [
+                {
+                  "align": "center",
+                  "id": "n2004",
+                  "maxLines": 1,
+                  "name": "Name",
+                  "text": "{name}",
+                  "textStyle": "Strong",
+                  "type": "text",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "id": "n2005",
+                  "name": "When",
+                  "text": "{when}",
+                  "textStyle": "Small",
+                  "type": "text",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "$color.muted",
+                      "h": 12,
+                      "id": "n2049",
+                      "name": "GitHub",
+                      "svg": "<svg viewBox='0 0 24 24'><path fill='currentColor' d='M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12'/></svg>",
+                      "type": "svg",
+                      "visible": "{github}",
+                      "w": 12
+                    },
+                    {
+                      "id": "n2050",
+                      "maxLines": 1,
+                      "name": "Path",
+                      "text": "{folder}",
+                      "textStyle": "Small"
+                    }
+                  ],
+                  "gap": 5,
+                  "id": "n2048",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Folder",
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "gap": 2,
+              "id": "n78",
+              "layout": "column",
+              "name": "Meta",
+              "padding": [
+                8,
+                10
+              ],
+              "w": "fill"
+            },
+            {
+              "absolute": true,
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "color": "$color.ink",
+                  "icon": "x",
+                  "id": "n1809",
+                  "name": "Icon",
+                  "size": 16,
+                  "strokeWidth": 2
+                }
+              ],
+              "fill": "$color.ui",
+              "h": 28,
+              "id": "n81",
+              "justify": "center",
+              "layout": "row",
+              "name": "Delete",
+              "note": "Deletes the mockup (to Botgma's trash), after a confirmation.",
+              "radius": 8,
+              "right": 6,
+              "stroke": "1 $color.line",
+              "w": 28,
+              "y": 6
+            }
+          ],
+          "clip": true,
+          "component": "Mockup card",
+          "fill": "$color.subtle",
+          "id": "n76",
+          "layout": "column",
+          "props": {
+            "folder": "Perso/kwitzy · main",
+            "github": true,
+            "name": "Kwitzy",
+            "when": "Edited 2 min ago"
+          },
+          "radius": "$radius.card",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Hover"
+          },
+          "w": 220
+        },
+        {
+          "align": "stretch",
+          "as": "button",
+          "children": [
+            {
+              "fill": "$color.void",
+              "fit": "cover",
+              "h": 137,
+              "id": "n84",
+              "name": "Thumbnail",
+              "src": "asset:kwitzy-mobile.png",
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "bottom"
+                ],
+                "width": 1
+              },
+              "w": "fill"
+            },
+            {
+              "align": "stretch",
+              "children": [
+                {
+                  "align": "center",
+                  "color": "$color.fixed-ink",
+                  "id": "n2007",
+                  "maxLines": 1,
+                  "name": "Name",
+                  "text": "{name}",
+                  "textStyle": "Strong",
+                  "type": "text",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "color": "$color.fixed-ink",
+                  "id": "n2008",
+                  "name": "When",
+                  "text": "{when}",
+                  "textStyle": "Small",
+                  "type": "text",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "$color.fixed-ink",
+                      "h": 12,
+                      "id": "n2052",
+                      "name": "GitHub",
+                      "svg": "<svg viewBox='0 0 24 24'><path fill='currentColor' d='M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12'/></svg>",
+                      "type": "svg",
+                      "visible": "{github}",
+                      "w": 12
+                    },
+                    {
+                      "color": "$color.fixed-ink",
+                      "id": "n2053",
+                      "maxLines": 1,
+                      "name": "Path",
+                      "text": "{folder}",
+                      "textStyle": "Small"
+                    }
+                  ],
+                  "gap": 5,
+                  "id": "n2051",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Folder",
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "fill": "$color.handle",
+              "gap": 2,
+              "id": "n85",
+              "layout": "column",
+              "name": "Meta",
+              "padding": [
+                8,
+                10
+              ],
+              "w": "fill"
+            }
+          ],
+          "clip": true,
+          "component": "Mockup card",
+          "fill": "$color.ui",
+          "id": "n83",
+          "layout": "column",
+          "props": {
+            "folder": "Perso/kwitzy · main",
+            "github": true,
+            "name": "Kwitzy",
+            "when": "Edited 2 min ago"
+          },
+          "radius": "$radius.card",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Current"
+          },
+          "w": 220
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.muted",
+              "icon": "plus",
+              "id": "n1810",
+              "name": "Icon",
+              "size": 24,
+              "strokeWidth": 2
+            },
+            {
+              "color": "$color.muted",
+              "id": "n90",
+              "name": "Name",
+              "text": "{name}",
+              "textStyle": "Body"
+            }
+          ],
+          "component": "Mockup card",
+          "fill": "$color.ui",
+          "gap": 6,
+          "h": 190,
+          "id": "n88",
+          "justify": "center",
+          "layout": "column",
+          "note": "Opens the system's folder panel: a project's folder, existing or new; a folder without a maquette gets one (botgma/) and opens on its Brief.",
+          "props": {
+            "folder": "",
+            "github": false,
+            "name": "New or existing folder…",
+            "when": ""
+          },
+          "radius": "$radius.card",
+          "stroke": "1 dashed $color.line",
+          "variant": {
+            "State": "New"
+          },
+          "w": 220
+        }
+      ],
+      "clip": false,
+      "columns": 4,
+      "gap": 40,
+      "id": "n137",
+      "layout": "grid",
+      "name": "Mockup card",
+      "padding": 40,
+      "radius": 16,
+      "set": "Mockup card",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 1369.999984741211
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "children": [
+            {
+              "id": "n92",
+              "name": "Text",
+              "text": "{text}",
+              "textStyle": "Body"
+            }
+          ],
+          "component": "Toast",
+          "fill": "$color.ui",
+          "gap": 12,
+          "id": "n91",
+          "layout": "row",
+          "padding": [
+            10,
+            14
+          ],
+          "props": {
+            "text": "Kwitzy imported."
+          },
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "Kind": "Message"
+          }
+        },
+        {
+          "align": "center",
+          "children": [
+            {
+              "id": "n94",
+              "name": "Text",
+              "text": "{text}",
+              "textStyle": "Body"
+            },
+            {
+              "as": "button",
+              "children": [
+                {
+                  "id": "n96",
+                  "text": "{action}",
+                  "textStyle": "Strong"
+                }
+              ],
+              "id": "n95",
+              "layout": "row",
+              "name": "Action",
+              "padding": [
+                3,
+                10
+              ],
+              "radius": 8,
+              "stroke": "1 $color.line"
+            }
+          ],
+          "component": "Toast",
+          "fill": "$color.ui",
+          "gap": 12,
+          "id": "n93",
+          "layout": "row",
+          "padding": [
+            10,
+            14
+          ],
+          "props": {
+            "action": "Show theirs",
+            "text": "Your agent changed plan.md while you were editing it. Save keeps yours."
+          },
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "Kind": "Action"
+          }
+        },
+        {
+          "align": "center",
+          "children": [
+            {
+              "id": "n98",
+              "name": "Text",
+              "text": "{text}",
+              "textStyle": "Body"
+            },
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "color": "$color.ink",
+                  "icon": "x",
+                  "id": "n1811",
+                  "name": "Icon",
+                  "size": 16,
+                  "strokeWidth": 2
+                }
+              ],
+              "id": "n99",
+              "justify": "center",
+              "layout": "row",
+              "name": "Close",
+              "padding": [
+                3,
+                6
+              ]
+            }
+          ],
+          "component": "Toast",
+          "fill": "$color.ui",
+          "gap": 12,
+          "id": "n97",
+          "layout": "row",
+          "padding": [
+            10,
+            14
+          ],
+          "props": {
+            "text": "Could not save plan.md: permission denied"
+          },
+          "radius": "$radius.block",
+          "stroke": "1 $color.bad",
+          "variant": {
+            "Kind": "Error"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 3,
+      "gap": 40,
+      "id": "n138",
+      "layout": "grid",
+      "name": "Toast",
+      "padding": 40,
+      "radius": 16,
+      "set": "Toast",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 1772.8999786376953
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.fixed-ink",
+              "font": "JetBrains Mono",
+              "id": "n102",
+              "size": 11,
+              "text": "{n}",
+              "weight": 700
+            }
+          ],
+          "component": "Pin",
+          "fill": "$color.handle",
+          "h": 24,
+          "id": "n101",
+          "justify": "center",
+          "layout": "row",
+          "props": {
+            "n": "1"
+          },
+          "radius": "full",
+          "stroke": "2 $color.fixed-ink",
+          "w": 24
+        }
+      ],
+      "clip": false,
+      "columns": 1,
+      "gap": 40,
+      "id": "n139",
+      "layout": "grid",
+      "name": "Pin",
+      "padding": 40,
+      "radius": 16,
+      "set": "Pin",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 2015.0999755859375
+    },
+    {
+      "children": [
+        {
+          "align": "stretch",
+          "children": [
+            {
+              "id": "n104",
+              "name": "On",
+              "text": "{on}",
+              "textStyle": "Small",
+              "weight": 600
+            },
+            {
+              "id": "n105",
+              "name": "Text",
+              "text": "{text}",
+              "textStyle": "Body",
+              "w": "fill"
+            },
+            {
+              "children": [
+                {
+                  "align": "center",
+                  "as": "button",
+                  "children": [
+                    {
+                      "id": "n108",
+                      "text": "Edit",
+                      "textStyle": "Body"
+                    }
+                  ],
+                  "id": "n107",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Edit",
+                  "padding": [
+                    3,
+                    8
+                  ],
+                  "radius": "$radius.small"
+                },
+                {
+                  "align": "center",
+                  "as": "button",
+                  "children": [
+                    {
+                      "id": "n110",
+                      "text": "Delete",
+                      "textStyle": "Body"
+                    }
+                  ],
+                  "id": "n109",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Delete",
+                  "padding": [
+                    3,
+                    8
+                  ],
+                  "radius": "$radius.small"
+                }
+              ],
+              "gap": 8,
+              "id": "n106",
+              "justify": "end",
+              "layout": "row",
+              "name": "Actions",
+              "w": "fill"
+            }
+          ],
+          "component": "Note row",
+          "gap": 4,
+          "id": "n103",
+          "layout": "column",
+          "padding": [
+            10,
+            14
+          ],
+          "props": {
+            "on": "1 · on Balance card",
+            "text": "Plus d'espace entre le montant et le badge."
+          },
+          "w": 320
+        }
+      ],
+      "clip": false,
+      "columns": 1,
+      "gap": 40,
+      "id": "n140",
+      "layout": "grid",
+      "name": "Note row",
+      "padding": 40,
+      "radius": 16,
+      "set": "Note row",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 2239.0999755859375
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "children": [
+            {
+              "color": "$color.muted",
+              "id": "n112",
+              "maxLines": 1,
+              "name": "Text",
+              "text": "{text}",
+              "textStyle": "Body",
+              "w": "fill"
+            },
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "id": "n114",
+                  "text": "Show",
+                  "textStyle": "Strong"
+                }
+              ],
+              "id": "n113",
+              "justify": "center",
+              "layout": "row",
+              "name": "Show",
+              "padding": [
+                3,
+                10
+              ],
+              "radius": 8,
+              "stroke": "1 $color.line"
+            }
+          ],
+          "component": "Log row",
+          "gap": 8,
+          "id": "n111",
+          "layout": "row",
+          "padding": [
+            8,
+            12
+          ],
+          "props": {
+            "text": "claude · update · Mobile / Dépenses",
+            "when": "now"
+          },
+          "w": 420
+        }
+      ],
+      "clip": false,
+      "columns": 1,
+      "gap": 40,
+      "id": "n141",
+      "layout": "grid",
+      "name": "Log row",
+      "padding": 40,
+      "radius": 16,
+      "set": "Log row",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 2536.5499725341797
+    },
+    {
+      "children": [
+        {
+          "children": [
+            {
+              "id": "n116",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "id": "n117",
+              "name": "Where",
+              "text": "{where}",
+              "textStyle": "Small"
+            }
+          ],
+          "component": "Search row",
+          "gap": 12,
+          "id": "n115",
+          "justify": "between",
+          "layout": "row",
+          "padding": [
+            8,
+            10
+          ],
+          "props": {
+            "label": "Dépenses",
+            "where": "Mobile · Dépenses"
+          },
+          "variant": {
+            "State": "Default"
+          },
+          "w": 406
+        },
+        {
+          "children": [
+            {
+              "color": "$color.fixed-ink",
+              "id": "n119",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "color": "$color.fixed-ink",
+              "id": "n120",
+              "name": "Where",
+              "text": "{where}",
+              "textStyle": "Small"
+            }
+          ],
+          "component": "Search row",
+          "fill": "$color.pink",
+          "gap": 12,
+          "id": "n118",
+          "justify": "between",
+          "layout": "row",
+          "padding": [
+            8,
+            10
+          ],
+          "props": {
+            "label": "Dépenses",
+            "where": "Mobile · Dépenses"
+          },
+          "variant": {
+            "State": "Selected"
+          },
+          "w": 406
+        }
+      ],
+      "clip": false,
+      "columns": 2,
+      "gap": 40,
+      "id": "n142",
+      "layout": "grid",
+      "name": "Search row",
+      "padding": 40,
+      "radius": 16,
+      "set": "Search row",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 2774.749969482422
+    },
+    {
+      "children": [
+        {
+          "align": "stretch",
+          "as": "button",
+          "children": [
+            {
+              "align": "center",
+              "children": [
+                {
+                  "fill": "$color.ok",
+                  "h": 9,
+                  "id": "n128",
+                  "name": "Dot",
+                  "stroke": "1.5 $color.fixed-ink",
+                  "type": "ellipse",
+                  "w": 9
+                }
+              ],
+              "fill": "$color.lime",
+              "id": "n127",
+              "justify": "center",
+              "layout": "row",
+              "name": "Status",
+              "w": 36
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "id": "n1501",
+                  "name": "Logo",
+                  "of": "Agent logo",
+                  "variant": {
+                    "Agent": "Claude"
+                  }
+                },
+                {
+                  "color": "$color.ink",
+                  "id": "n130",
+                  "name": "Text",
+                  "text": "{text}",
+                  "textStyle": "Body"
+                }
+              ],
+              "gap": 8,
+              "id": "n129",
+              "layout": "row",
+              "name": "Info",
+              "padding": [
+                0,
+                12
+              ],
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            }
+          ],
+          "clip": true,
+          "component": "Activity",
+          "fill": "$color.ui",
+          "h": 36,
+          "id": "n126",
+          "layout": "row",
+          "props": {
+            "text": "Claude Code is working"
+          },
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "State": "Working"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 1,
+      "gap": 40,
+      "id": "n143",
+      "layout": "grid",
+      "name": "Activity",
+      "padding": 40,
+      "radius": 16,
+      "set": "Activity",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 3006.949966430664
+    },
+    {
+      "children": [
+        {
+          "align": "stretch",
+          "as": "nav",
+          "children": [
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "id": "n156",
+                  "of": "Logo"
+                }
+              ],
+              "id": "n155",
+              "justify": "center",
+              "layout": "row",
+              "name": "Settings",
+              "note": "Opens the settings menu (and installs an update when there is one).",
+              "w": 44
+            },
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "color": "$color.ink",
+                  "icon": "search",
+                  "id": "n1921",
+                  "name": "Icon",
+                  "size": 16
+                },
+                {
+                  "id": "n1968",
+                  "name": "Shortcut",
+                  "of": "Kbd",
+                  "props": {
+                    "keys": "K"
+                  },
+                  "variant": {
+                    "Key": "Letter"
+                  }
+                }
+              ],
+              "gap": 6,
+              "id": "n1920",
+              "layout": "row",
+              "name": "Search",
+              "note": "Opens the search: screens, components and pages (⌘K on macOS, Ctrl+K on Linux and Windows).",
+              "padding": [
+                6,
+                12
+              ],
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n157",
+              "name": "Mockup",
+              "note": "Opens the Mockups dialog (M).",
+              "of": "Dropdown",
+              "overrides": {
+                "Label": {
+                  "textStyle": "Strong"
+                }
+              },
+              "props": {
+                "label": "Kwitzy"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "fill": "$color.orange",
+              "id": "n159",
+              "name": "Moodboard",
+              "of": "Segment",
+              "props": {
+                "label": "Moodboard"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              },
+              "variant": {
+                "State": "Active"
+              }
+            },
+            {
+              "id": "n160",
+              "name": "Design system",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Design system"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n161",
+              "name": "Icons",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Icons"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n162",
+              "name": "Components",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Components"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n163",
+              "name": "Screens",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Screens"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            }
+          ],
+          "clip": true,
+          "component": "Top bar",
+          "fill": "$color.ui",
+          "h": 40,
+          "id": "n154",
+          "layout": "row",
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "View": "Moodboard"
+          }
+        },
+        {
+          "align": "stretch",
+          "as": "nav",
+          "children": [
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "id": "n166",
+                  "of": "Logo"
+                }
+              ],
+              "id": "n165",
+              "justify": "center",
+              "layout": "row",
+              "name": "Settings",
+              "note": "Opens the settings menu (and installs an update when there is one).",
+              "w": 44
+            },
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "color": "$color.ink",
+                  "icon": "search",
+                  "id": "n1924",
+                  "name": "Icon",
+                  "size": 16
+                },
+                {
+                  "id": "n1969",
+                  "name": "Shortcut",
+                  "of": "Kbd",
+                  "props": {
+                    "keys": "K"
+                  },
+                  "variant": {
+                    "Key": "Letter"
+                  }
+                }
+              ],
+              "gap": 6,
+              "id": "n1923",
+              "layout": "row",
+              "name": "Search",
+              "note": "Opens the search: screens, components and pages (⌘K on macOS, Ctrl+K on Linux and Windows).",
+              "padding": [
+                6,
+                12
+              ],
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n167",
+              "name": "Mockup",
+              "note": "Opens the Mockups dialog (M).",
+              "of": "Dropdown",
+              "overrides": {
+                "Label": {
+                  "textStyle": "Strong"
+                }
+              },
+              "props": {
+                "label": "Kwitzy"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n169",
+              "name": "Moodboard",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Moodboard"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "fill": "$color.lavender",
+              "id": "n170",
+              "name": "Design system",
+              "of": "Segment",
+              "props": {
+                "label": "Design system"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              },
+              "variant": {
+                "State": "Active"
+              }
+            },
+            {
+              "id": "n171",
+              "name": "Icons",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Icons"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n172",
+              "name": "Components",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Components"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n173",
+              "name": "Screens",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Screens"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            }
+          ],
+          "clip": true,
+          "component": "Top bar",
+          "fill": "$color.ui",
+          "h": 40,
+          "id": "n164",
+          "layout": "row",
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "View": "Design system"
+          }
+        },
+        {
+          "align": "stretch",
+          "as": "nav",
+          "children": [
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "id": "n176",
+                  "of": "Logo"
+                }
+              ],
+              "id": "n175",
+              "justify": "center",
+              "layout": "row",
+              "name": "Settings",
+              "note": "Opens the settings menu (and installs an update when there is one).",
+              "w": 44
+            },
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "color": "$color.ink",
+                  "icon": "search",
+                  "id": "n1927",
+                  "name": "Icon",
+                  "size": 16
+                },
+                {
+                  "id": "n1970",
+                  "name": "Shortcut",
+                  "of": "Kbd",
+                  "props": {
+                    "keys": "K"
+                  },
+                  "variant": {
+                    "Key": "Letter"
+                  }
+                }
+              ],
+              "gap": 6,
+              "id": "n1926",
+              "layout": "row",
+              "name": "Search",
+              "note": "Opens the search: screens, components and pages (⌘K on macOS, Ctrl+K on Linux and Windows).",
+              "padding": [
+                6,
+                12
+              ],
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n177",
+              "name": "Mockup",
+              "note": "Opens the Mockups dialog (M).",
+              "of": "Dropdown",
+              "overrides": {
+                "Label": {
+                  "textStyle": "Strong"
+                }
+              },
+              "props": {
+                "label": "Kwitzy"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n179",
+              "name": "Moodboard",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Moodboard"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n180",
+              "name": "Design system",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Design system"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "fill": "$color.lime",
+              "id": "n181",
+              "name": "Icons",
+              "of": "Segment",
+              "props": {
+                "label": "Icons"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              },
+              "variant": {
+                "State": "Active"
+              }
+            },
+            {
+              "id": "n182",
+              "name": "Components",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Components"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n183",
+              "name": "Screens",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Screens"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            }
+          ],
+          "clip": true,
+          "component": "Top bar",
+          "fill": "$color.ui",
+          "h": 40,
+          "id": "n174",
+          "layout": "row",
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "View": "Icons"
+          }
+        },
+        {
+          "align": "stretch",
+          "as": "nav",
+          "children": [
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "id": "n186",
+                  "of": "Logo"
+                }
+              ],
+              "id": "n185",
+              "justify": "center",
+              "layout": "row",
+              "name": "Settings",
+              "note": "Opens the settings menu (and installs an update when there is one).",
+              "w": 44
+            },
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "color": "$color.ink",
+                  "icon": "search",
+                  "id": "n1930",
+                  "name": "Icon",
+                  "size": 16
+                },
+                {
+                  "id": "n1971",
+                  "name": "Shortcut",
+                  "of": "Kbd",
+                  "props": {
+                    "keys": "K"
+                  },
+                  "variant": {
+                    "Key": "Letter"
+                  }
+                }
+              ],
+              "gap": 6,
+              "id": "n1929",
+              "layout": "row",
+              "name": "Search",
+              "note": "Opens the search: screens, components and pages (⌘K on macOS, Ctrl+K on Linux and Windows).",
+              "padding": [
+                6,
+                12
+              ],
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n187",
+              "name": "Mockup",
+              "note": "Opens the Mockups dialog (M).",
+              "of": "Dropdown",
+              "overrides": {
+                "Label": {
+                  "textStyle": "Strong"
+                }
+              },
+              "props": {
+                "label": "Kwitzy"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n189",
+              "name": "Moodboard",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Moodboard"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n190",
+              "name": "Design system",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Design system"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n191",
+              "name": "Icons",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Icons"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "fill": "$color.blue",
+              "id": "n192",
+              "name": "Components",
+              "of": "Segment",
+              "props": {
+                "label": "Components"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              },
+              "variant": {
+                "State": "Active"
+              }
+            },
+            {
+              "id": "n193",
+              "name": "Screens",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Screens"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            }
+          ],
+          "clip": true,
+          "component": "Top bar",
+          "fill": "$color.ui",
+          "h": 40,
+          "id": "n184",
+          "layout": "row",
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "View": "Components"
+          }
+        },
+        {
+          "align": "stretch",
+          "as": "nav",
+          "children": [
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "id": "n196",
+                  "of": "Logo"
+                }
+              ],
+              "id": "n195",
+              "justify": "center",
+              "layout": "row",
+              "name": "Settings",
+              "note": "Opens the settings menu (and installs an update when there is one).",
+              "w": 44
+            },
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "color": "$color.ink",
+                  "icon": "search",
+                  "id": "n1933",
+                  "name": "Icon",
+                  "size": 16
+                },
+                {
+                  "id": "n1972",
+                  "name": "Shortcut",
+                  "of": "Kbd",
+                  "props": {
+                    "keys": "K"
+                  },
+                  "variant": {
+                    "Key": "Letter"
+                  }
+                }
+              ],
+              "gap": 6,
+              "id": "n1932",
+              "layout": "row",
+              "name": "Search",
+              "note": "Opens the search: screens, components and pages (⌘K on macOS, Ctrl+K on Linux and Windows).",
+              "padding": [
+                6,
+                12
+              ],
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n197",
+              "name": "Mockup",
+              "note": "Opens the Mockups dialog (M).",
+              "of": "Dropdown",
+              "overrides": {
+                "Label": {
+                  "textStyle": "Strong"
+                }
+              },
+              "props": {
+                "label": "Kwitzy"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n199",
+              "name": "Moodboard",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Moodboard"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n200",
+              "name": "Design system",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Design system"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n201",
+              "name": "Icons",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Icons"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n202",
+              "name": "Components",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Components"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "fill": "$color.pink",
+              "id": "n203",
+              "name": "Screens",
+              "of": "Segment",
+              "props": {
+                "label": "Screens"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              },
+              "variant": {
+                "State": "Active"
+              }
+            }
+          ],
+          "clip": true,
+          "component": "Top bar",
+          "fill": "$color.ui",
+          "h": 40,
+          "id": "n194",
+          "layout": "row",
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "View": "Screens"
+          }
+        },
+        {
+          "align": "stretch",
+          "as": "nav",
+          "children": [
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "id": "n206",
+                  "of": "Logo"
+                }
+              ],
+              "id": "n205",
+              "justify": "center",
+              "layout": "row",
+              "name": "Settings",
+              "note": "Opens the settings menu (and installs an update when there is one).",
+              "w": 44
+            },
+            {
+              "id": "n207",
+              "name": "Mockup",
+              "note": "Opens the Mockups dialog (M).",
+              "of": "Dropdown",
+              "overrides": {
+                "Label": {
+                  "textStyle": "Strong"
+                }
+              },
+              "props": {
+                "label": "Mockups"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            }
+          ],
+          "clip": true,
+          "component": "Top bar",
+          "fill": "$color.ui",
+          "h": 40,
+          "id": "n204",
+          "layout": "row",
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "View": "Empty"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 6,
+      "gap": 40,
+      "id": "n239",
+      "layout": "grid",
+      "name": "Top bar",
+      "padding": 40,
+      "radius": 16,
+      "set": "Top bar",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 3242.949966430664
+    },
+    {
+      "children": [
+        {
+          "align": "stretch",
+          "children": [
+            {
+              "id": "n211",
+              "name": "Annotate",
+              "of": "Segment",
+              "props": {
+                "label": "Annotate"
+              }
+            },
+            {
+              "id": "n212",
+              "name": "Copy",
+              "of": "Dropdown",
+              "props": {
+                "label": "Copy"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              },
+              "variant": {
+                "State": "Disabled"
+              }
+            },
+            {
+              "id": "n213",
+              "name": "Export",
+              "of": "Dropdown",
+              "props": {
+                "label": "Export"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            }
+          ],
+          "clip": true,
+          "component": "Actions bar",
+          "fill": "$color.ui",
+          "h": 40,
+          "id": "n210",
+          "layout": "row",
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "Mode": "Canvas"
+          }
+        },
+        {
+          "align": "stretch",
+          "children": [
+            {
+              "align": "center",
+              "as": "button",
+              "children": [
+                {
+                  "color": "$color.fixed-ink",
+                  "id": "n216",
+                  "text": "Annotate",
+                  "textStyle": "Strong"
+                },
+                {
+                  "children": [
+                    {
+                      "color": "$color.handle",
+                      "font": "JetBrains Mono",
+                      "id": "n218",
+                      "lineHeight": "15px",
+                      "size": 11,
+                      "text": "2",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "$color.fixed-ink",
+                  "id": "n217",
+                  "layout": "row",
+                  "name": "Count",
+                  "padding": [
+                    0,
+                    5
+                  ],
+                  "radius": 4
+                }
+              ],
+              "fill": "$color.handle",
+              "gap": 8,
+              "id": "n215",
+              "layout": "row",
+              "name": "Annotate",
+              "padding": [
+                6,
+                12
+              ]
+            },
+            {
+              "id": "n219",
+              "name": "Copy",
+              "of": "Dropdown",
+              "props": {
+                "label": "Copy"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              },
+              "variant": {
+                "State": "Disabled"
+              }
+            },
+            {
+              "id": "n220",
+              "name": "Export",
+              "of": "Dropdown",
+              "props": {
+                "label": "Export"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            }
+          ],
+          "clip": true,
+          "component": "Actions bar",
+          "fill": "$color.ui",
+          "h": 40,
+          "id": "n214",
+          "layout": "row",
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "Mode": "Annotating"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 2,
+      "gap": 40,
+      "id": "n240",
+      "layout": "grid",
+      "name": "Actions bar",
+      "padding": 40,
+      "radius": 16,
+      "set": "Actions bar",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 3482.949966430664
+    },
+    {
+      "children": [
+        {
+          "align": "stretch",
+          "as": "nav",
+          "children": [
+            {
+              "fill": "$color.pink",
+              "id": "n222",
+              "name": "Mobile",
+              "of": "Segment",
+              "props": {
+                "label": "Mobile"
+              },
+              "variant": {
+                "State": "Active"
+              }
+            },
+            {
+              "id": "n223",
+              "name": "Tablet",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Tablet"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n224",
+              "name": "Desktop",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Desktop"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            }
+          ],
+          "clip": true,
+          "component": "Media bar",
+          "fill": "$color.ui",
+          "h": 40,
+          "id": "n221",
+          "layout": "row",
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "Group": "Screens"
+          }
+        },
+        {
+          "align": "stretch",
+          "as": "nav",
+          "children": [
+            {
+              "fill": "$color.blue",
+              "id": "n226",
+              "name": "Shared",
+              "of": "Segment",
+              "props": {
+                "label": "Shared"
+              },
+              "variant": {
+                "State": "Active"
+              }
+            },
+            {
+              "id": "n227",
+              "name": "Mobile",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Mobile"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n228",
+              "name": "Tablet",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Tablet"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n229",
+              "name": "Desktop",
+              "of": "Segment",
+              "overrides": {
+                "Label": {
+                  "color": "$color.muted"
+                }
+              },
+              "props": {
+                "label": "Desktop"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            }
+          ],
+          "clip": true,
+          "component": "Media bar",
+          "fill": "$color.ui",
+          "h": 40,
+          "id": "n225",
+          "layout": "row",
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "variant": {
+            "Group": "Components"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 2,
+      "gap": 40,
+      "id": "n241",
+      "layout": "grid",
+      "name": "Media bar",
+      "padding": 40,
+      "radius": 16,
+      "set": "Media bar",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 3722.949966430664
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "children": [
+            {
+              "align": "stretch",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "button",
+                  "children": [
+                    {
+                      "color": "$color.ink",
+                      "icon": "moon",
+                      "id": "n233",
+                      "size": 16
+                    }
+                  ],
+                  "id": "n232",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Theme button",
+                  "w": 40
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "h": 40,
+              "id": "n231",
+              "layout": "row",
+              "name": "Theme",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line"
+            },
+            {
+              "align": "stretch",
+              "children": [
+                {
+                  "id": "n236",
+                  "name": "Zoom out",
+                  "of": "Segment",
+                  "props": {
+                    "label": "−"
+                  },
+                  "w": 36
+                },
+                {
+                  "id": "n237",
+                  "name": "Zoom",
+                  "of": "Segment",
+                  "props": {
+                    "label": "100%"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "left"
+                    ],
+                    "width": 1
+                  },
+                  "w": "hug"
+                },
+                {
+                  "id": "n238",
+                  "name": "Zoom in",
+                  "of": "Segment",
+                  "props": {
+                    "label": "+"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "left"
+                    ],
+                    "width": 1
+                  },
+                  "w": 36
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "h": 40,
+              "id": "n234",
+              "layout": "row",
+              "name": "Zoom",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line"
+            }
+          ],
+          "component": "Corner",
+          "gap": 10,
+          "id": "n230",
+          "layout": "row"
+        }
+      ],
+      "clip": false,
+      "columns": 1,
+      "gap": 40,
+      "id": "n242",
+      "layout": "grid",
+      "name": "Corner",
+      "padding": 40,
+      "radius": 16,
+      "set": "Corner",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 3962.949966430664
+    },
+    {
+      "children": [
+        {
+          "align": "stretch",
+          "as": "section",
+          "children": [
+            {
+              "align": "center",
+              "children": [
+                {
+                  "as": "h2",
+                  "id": "n1242",
+                  "text": "Mockups",
+                  "textStyle": "Title"
+                },
+                {
+                  "id": "n1243",
+                  "text": "2 mockups",
+                  "textStyle": "Small"
+                },
+                {
+                  "h": 1,
+                  "id": "n1244",
+                  "name": "Spacer",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "as": "button",
+                  "children": [
+                    {
+                      "color": "$color.ink",
+                      "icon": "folder-plus",
+                      "id": "n1990",
+                      "name": "Icon",
+                      "size": 14,
+                      "type": "icon"
+                    },
+                    {
+                      "id": "n1991",
+                      "name": "Label",
+                      "text": "Open a folder…",
+                      "textStyle": "Body",
+                      "type": "text"
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n1245",
+                  "layout": "row",
+                  "name": "Folder",
+                  "note": "Opens a project folder: an existing project (code, README…) or a new folder.",
+                  "padding": [
+                    6,
+                    12
+                  ],
+                  "radius": "$radius.control",
+                  "stroke": "1 $color.line"
+                }
+              ],
+              "gap": 10,
+              "id": "n1241",
+              "layout": "row",
+              "name": "Header",
+              "padding": [
+                2,
+                4,
+                0,
+                4
+              ],
+              "w": "fill"
+            },
+            {
+              "children": [
+                {
+                  "h": "fill",
+                  "id": "n1250",
+                  "name": "New mockup",
+                  "note": "Opens the system's folder panel: a project's folder, existing or new.",
+                  "of": "Mockup card",
+                  "variant": {
+                    "State": "New"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1251",
+                  "name": "Kwitzy",
+                  "of": "Mockup card",
+                  "overrides": {
+                    "Thumbnail": {
+                      "h": 120
+                    }
+                  },
+                  "props": {
+                    "name": "Kwitzy",
+                    "when": "Edited 2 min ago"
+                  },
+                  "variant": {
+                    "State": "Current"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n1252",
+                  "name": "Botgma",
+                  "of": "Mockup card",
+                  "overrides": {
+                    "Thumbnail": {
+                      "h": 120,
+                      "src": "asset:botgma-welcome.png"
+                    }
+                  },
+                  "props": {
+                    "folder": "Perso/Botgma · main",
+                    "name": "Botgma",
+                    "when": "Edited just now"
+                  },
+                  "variant": {
+                    "State": "Hover"
+                  },
+                  "w": "fill"
+                }
+              ],
+              "colGap": 12,
+              "columns": 3,
+              "id": "n1249",
+              "layout": "grid",
+              "name": "Cards",
+              "rowGap": 12,
+              "w": "fill"
+            }
+          ],
+          "component": "Mockups dialog",
+          "fill": "$color.ui",
+          "gap": 12,
+          "id": "n1240",
+          "layout": "column",
+          "padding": 14,
+          "radius": "$radius.block",
+          "stroke": "1 $color.line",
+          "w": 632
+        }
+      ],
+      "clip": false,
+      "columns": 1,
+      "gap": 40,
+      "id": "n1253",
+      "layout": "grid",
+      "name": "Mockups dialog",
+      "padding": 40,
+      "radius": 16,
+      "set": "Mockups dialog",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 4202.949966430664
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "children": [
+            {
+              "h": 16,
+              "id": "n1985",
+              "name": "Mark",
+              "svg": "<svg viewBox='0 0 24 24'><path fill='#D97757' fill-rule='evenodd' d='M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z'/></svg>",
+              "type": "svg",
+              "w": 16
+            }
+          ],
+          "component": "Agent logo",
+          "h": 16,
+          "id": "n1491",
+          "justify": "center",
+          "layout": "row",
+          "note": "Claude Code's mascot (LobeHub Icons, MIT). The app shows the agent's own logo (from its MCP client name).",
+          "variant": {
+            "Agent": "Claude"
+          },
+          "w": 16
+        },
+        {
+          "align": "center",
+          "children": [
+            {
+              "h": 16,
+              "id": "n1986",
+              "name": "Mark",
+              "svg": "<svg viewBox='0 0 24 24'><defs><linearGradient id='codex-g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#B1A7FF'/><stop offset='.5' stop-color='#7A9DFF'/><stop offset='1' stop-color='#3941FF'/></linearGradient></defs><path fill='url(#codex-g)' fill-rule='evenodd' d='M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z'/></svg>",
+              "type": "svg",
+              "w": 16
+            }
+          ],
+          "component": "Agent logo",
+          "h": 16,
+          "id": "n1493",
+          "justify": "center",
+          "layout": "row",
+          "note": "Codex's logo (LobeHub Icons, MIT). The app shows the agent's own logo (from its MCP client name).",
+          "variant": {
+            "Agent": "Codex"
+          },
+          "w": 16
+        },
+        {
+          "align": "center",
+          "children": [
+            {
+              "color": "$color.ink",
+              "h": 16,
+              "id": "n1987",
+              "name": "Mark",
+              "svg": "<svg viewBox='0 0 24 24'><path fill='currentColor' d='M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23'/></svg>",
+              "type": "svg",
+              "w": 16
+            }
+          ],
+          "component": "Agent logo",
+          "h": 16,
+          "id": "n1495",
+          "justify": "center",
+          "layout": "row",
+          "note": "Cursor's logo (Simple Icons, CC0). The app shows the agent's own logo (from its MCP client name).",
+          "variant": {
+            "Agent": "Cursor"
+          },
+          "w": 16
+        },
+        {
+          "align": "center",
+          "children": [
+            {
+              "align": "center",
+              "children": [
+                {
+                  "color": "$color.fixed-ink",
+                  "font": "JetBrains Mono",
+                  "id": "n2040",
+                  "lineHeight": 1,
+                  "name": "Initial",
+                  "size": 9,
+                  "text": "O",
+                  "weight": 800
+                }
+              ],
+              "fill": "$color.lime",
+              "h": 16,
+              "id": "n2039",
+              "justify": "center",
+              "layout": "row",
+              "name": "Monogram",
+              "radius": 4,
+              "stroke": "1.5 $color.fixed-ink",
+              "type": "frame",
+              "w": 16
+            }
+          ],
+          "component": "Agent logo",
+          "h": 16,
+          "id": "n1497",
+          "justify": "center",
+          "layout": "row",
+          "note": "Any other agent (OpenCode, Cline, Amp…): its initial on a block of one of the logo's colors, the same color for the same name, so it stays recognizable.",
+          "variant": {
+            "Agent": "Other"
+          },
+          "w": 16
+        },
+        {
+          "align": "center",
+          "children": [
+            {
+              "h": 16,
+              "id": "n2030",
+              "name": "Mark",
+              "svg": "<svg viewBox='0 0 24 24'><path fill='#8E75B2' d='M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81'/></svg>",
+              "type": "svg",
+              "w": 16
+            }
+          ],
+          "component": "Agent logo",
+          "h": 16,
+          "id": "n2029",
+          "justify": "center",
+          "layout": "row",
+          "name": "Gemini",
+          "note": "Gemini's mark (Simple Icons 15.0.0, CC0). The app shows the agent's own logo (from its MCP client name).",
+          "type": "frame",
+          "variant": {
+            "Agent": "Gemini"
+          },
+          "w": 16
+        },
+        {
+          "align": "center",
+          "children": [
+            {
+              "color": "$color.ink",
+              "h": 16,
+              "id": "n2032",
+              "name": "Mark",
+              "svg": "<svg viewBox='0 0 24 24'><path fill='currentColor' d='M23.922 16.997C23.061 18.492 18.063 22.02 12 22.02 5.937 22.02.939 18.492.078 16.997A.641.641 0 0 1 0 16.741v-2.869a.883.883 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.098 10.098 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952C7.255 2.937 9.248 1.98 11.978 1.98c2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.841.841 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256Zm-11.75-5.992h-.344a4.359 4.359 0 0 1-.355.508c-.77.947-1.918 1.492-3.508 1.492-1.725 0-2.989-.359-3.782-1.259a2.137 2.137 0 0 1-.085-.104L4 11.746v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.359 4.359 0 0 1-.355-.508Zm2.328 3.25c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm-5 0c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm3.313-6.185c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z'/></svg>",
+              "type": "svg",
+              "w": 16
+            }
+          ],
+          "component": "Agent logo",
+          "h": 16,
+          "id": "n2031",
+          "justify": "center",
+          "layout": "row",
+          "name": "GitHub Copilot",
+          "note": "GitHub Copilot's mark (Primer, MIT, via Simple Icons 15.0.0), for VS Code's agent.",
+          "type": "frame",
+          "variant": {
+            "Agent": "GitHub Copilot"
+          },
+          "w": 16
+        },
+        {
+          "align": "center",
+          "children": [
+            {
+              "color": "$color.ink",
+              "h": 16,
+              "id": "n2034",
+              "name": "Mark",
+              "svg": "<svg viewBox='0 0 24 24'><path fill='currentColor' d='M23.55 5.067c-1.2038-.002-2.1806.973-2.1806 2.1765v4.8676c0 .972-.8035 1.7594-1.7597 1.7594-.568 0-1.1352-.286-1.4718-.7659l-4.9713-7.1003c-.4125-.5896-1.0837-.941-1.8103-.941-1.1334 0-2.1533.9635-2.1533 2.153v4.8957c0 .972-.7969 1.7594-1.7596 1.7594-.57 0-1.1363-.286-1.4728-.7658L.4076 5.1598C.2822 4.9798 0 5.0688 0 5.2882v4.2452c0 .2147.0656.4228.1884.599l5.4748 7.8183c.3234.462.8006.8052 1.3509.9298 1.3771.313 2.6446-.747 2.6446-2.0977v-4.893c0-.972.7875-1.7593 1.7596-1.7593h.003a1.798 1.798 0 0 1 1.4718.7658l4.9723 7.0994c.4135.5905 1.05.941 1.8093.941 1.1587 0 2.1515-.9645 2.1515-2.153v-4.8948c0-.972.7875-1.7594 1.7596-1.7594h.194a.22.22 0 0 0 .2204-.2202v-4.622a.22.22 0 0 0-.2203-.2203Z'/></svg>",
+              "type": "svg",
+              "w": 16
+            }
+          ],
+          "component": "Agent logo",
+          "h": 16,
+          "id": "n2033",
+          "justify": "center",
+          "layout": "row",
+          "name": "Windsurf",
+          "note": "Windsurf's mark (Simple Icons 15.0.0, CC0; windsurf.com/brand).",
+          "type": "frame",
+          "variant": {
+            "Agent": "Windsurf"
+          },
+          "w": 16
+        },
+        {
+          "align": "center",
+          "children": [
+            {
+              "color": "$color.ink",
+              "h": 16,
+              "id": "n2036",
+              "name": "Mark",
+              "svg": "<svg viewBox='0 0 24 24'><path fill='currentColor' d='M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z'/></svg>",
+              "type": "svg",
+              "w": 16
+            }
+          ],
+          "component": "Agent logo",
+          "h": 16,
+          "id": "n2035",
+          "justify": "center",
+          "layout": "row",
+          "name": "Zed",
+          "note": "Zed's mark (Simple Icons 15.0.0, CC0, from the Zed repository).",
+          "type": "frame",
+          "variant": {
+            "Agent": "Zed"
+          },
+          "w": 16
+        },
+        {
+          "align": "center",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "bot",
+              "id": "n2038",
+              "name": "Mark",
+              "size": 16
+            }
+          ],
+          "component": "Agent logo",
+          "h": 16,
+          "id": "n2037",
+          "justify": "center",
+          "layout": "row",
+          "name": "Unnamed",
+          "note": "An agent whose MCP client gives no name: a generic bot.",
+          "type": "frame",
+          "variant": {
+            "Agent": "Unnamed"
+          },
+          "w": 16
+        }
+      ],
+      "clip": false,
+      "columns": 9,
+      "gap": 40,
+      "id": "n1499",
+      "layout": "grid",
+      "name": "Agent logo",
+      "padding": 40,
+      "radius": 16,
+      "set": "Agent logo",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 4659.049942016602
+    },
+    {
+      "children": [
+        {
+          "children": [
+            {
+              "color": "#111111",
+              "font": "Bricolage Grotesque",
+              "id": "n1668",
+              "name": "Title",
+              "size": 22,
+              "text": "Dépenses",
+              "weight": 800
+            },
+            {
+              "color": "#5C5C5C",
+              "font": "Inter",
+              "id": "n1669",
+              "size": 10,
+              "text": "Ce que tu dois, et ce qu'on te doit.",
+              "weight": 400
+            },
+            {
+              "children": [
+                {
+                  "color": "#5C5C5C",
+                  "font": "Inter",
+                  "id": "n1671",
+                  "letterSpacing": "0.06em",
+                  "size": 8,
+                  "text": "TU DOIS",
+                  "weight": 700
+                },
+                {
+                  "color": "#111111",
+                  "font": "JetBrains Mono",
+                  "id": "n1672",
+                  "size": 20,
+                  "text": "≈ 278,50 €",
+                  "weight": 800
+                },
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "color": "#111111",
+                          "font": "Inter",
+                          "id": "n1675",
+                          "size": 9,
+                          "text": "✓ Alice M.",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#D8F999",
+                      "id": "n1674",
+                      "layout": "row",
+                      "name": "Badge",
+                      "padding": [
+                        3,
+                        8
+                      ],
+                      "radius": 999
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#111111",
+                          "font": "Inter",
+                          "id": "n1677",
+                          "size": 9,
+                          "text": "Bob D. · en attente",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#DCCBFF",
+                      "id": "n1676",
+                      "layout": "row",
+                      "name": "Badge",
+                      "padding": [
+                        3,
+                        8
+                      ],
+                      "radius": 999
+                    }
+                  ],
+                  "gap": 4,
+                  "id": "n1673",
+                  "layout": "row",
+                  "name": "Badges"
+                }
+              ],
+              "fill": "#FFFFFF",
+              "gap": 6,
+              "id": "n1670",
+              "layout": "column",
+              "name": "Balance",
+              "padding": [
+                10,
+                10
+              ],
+              "radius": 12,
+              "stroke": "1 #DAD4C8",
+              "w": "fill"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "children": [
+                    {
+                      "color": "#111111",
+                      "font": "Inter",
+                      "id": "n1680",
+                      "size": 11,
+                      "text": "🛒 Courses du voyage",
+                      "weight": 600
+                    },
+                    {
+                      "color": "#5C5C5C",
+                      "font": "Inter",
+                      "id": "n1681",
+                      "size": 9,
+                      "text": "Créée le 24 nov.",
+                      "weight": 400
+                    }
+                  ],
+                  "gap": 2,
+                  "id": "n1679",
+                  "layout": "column",
+                  "name": "Left"
+                },
+                {
+                  "color": "#111111",
+                  "font": "JetBrains Mono",
+                  "id": "n1682",
+                  "size": 11,
+                  "text": "120,00 €",
+                  "weight": 700
+                }
+              ],
+              "fill": "#FFFFFF",
+              "gap": 8,
+              "id": "n1678",
+              "justify": "between",
+              "layout": "row",
+              "name": "Expense",
+              "padding": [
+                10,
+                10
+              ],
+              "radius": 12,
+              "stroke": "1 #DAD4C8",
+              "w": "fill"
+            },
+            {
+              "children": [
+                {
+                  "color": "#5C5C5C",
+                  "font": "Inter",
+                  "id": "n1684",
+                  "size": 9,
+                  "text": "Titre",
+                  "weight": 600
+                },
+                {
+                  "children": [
+                    {
+                      "color": "#111111",
+                      "font": "Inter",
+                      "id": "n1686",
+                      "size": 10,
+                      "text": "Courses du voyage",
+                      "weight": 400
+                    }
+                  ],
+                  "fill": "#FFFFFF",
+                  "id": "n1685",
+                  "layout": "row",
+                  "name": "Input",
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "radius": 12,
+                  "stroke": "1 #DAD4C8",
+                  "w": "fill"
+                }
+              ],
+              "gap": 4,
+              "id": "n1683",
+              "layout": "column",
+              "name": "Field",
+              "w": "fill"
+            },
+            {
+              "h": "fill",
+              "id": "n1687",
+              "name": "Spacer",
+              "w": 1
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "color": "#111111",
+                      "font": "Inter",
+                      "id": "n1690",
+                      "size": 10,
+                      "text": "Annuler",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#FFFFFF",
+                  "id": "n1689",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Secondary",
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "radius": 10,
+                  "stroke": "1.5 #111111",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "color": "#111111",
+                      "font": "Inter",
+                      "id": "n1692",
+                      "size": 10,
+                      "text": "+ Dépense",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#D8F999",
+                  "id": "n1691",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Primary",
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "radius": 10,
+                  "shadow": "2 2 0 0 #111111",
+                  "stroke": "1.5 #111111",
+                  "w": "fill"
+                }
+              ],
+              "gap": 6,
+              "id": "n1688",
+              "layout": "row",
+              "name": "Buttons",
+              "w": "fill"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#111111",
+                      "icon": "receipt",
+                      "id": "n1695",
+                      "size": 12
+                    },
+                    {
+                      "color": "#111111",
+                      "font": "Inter",
+                      "id": "n1696",
+                      "size": 10,
+                      "text": "Dépenses",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#DCCBFF",
+                  "gap": 4,
+                  "id": "n1694",
+                  "layout": "row",
+                  "name": "Active",
+                  "padding": [
+                    5,
+                    10
+                  ],
+                  "radius": 999
+                },
+                {
+                  "color": "#5C5C5C",
+                  "icon": "arrow-left-right",
+                  "id": "n1697",
+                  "size": 14
+                },
+                {
+                  "color": "#5C5C5C",
+                  "icon": "user",
+                  "id": "n1698",
+                  "size": 14
+                },
+                {
+                  "h": 1,
+                  "id": "n1699",
+                  "w": 4
+                }
+              ],
+              "fill": "#FFFFFF",
+              "id": "n1693",
+              "justify": "between",
+              "layout": "row",
+              "name": "Nav",
+              "padding": [
+                5,
+                5
+              ],
+              "radius": 999,
+              "stroke": "1 #DAD4C8",
+              "w": "fill"
+            }
+          ],
+          "clip": true,
+          "component": "Direction sample",
+          "fill": "#FCFAF6",
+          "gap": 10,
+          "h": 520,
+          "id": "n1667",
+          "layout": "column",
+          "note": "The type screen of this direction: the project's key screen with every style (made by the agent from the brief).",
+          "padding": [
+            18,
+            14,
+            14,
+            14
+          ],
+          "radius": 20,
+          "stroke": "1 $color.line",
+          "variant": {
+            "Direction": "A"
+          },
+          "w": 240
+        },
+        {
+          "children": [
+            {
+              "color": "#0F172A",
+              "font": "Inter",
+              "id": "n1701",
+              "name": "Title",
+              "size": 22,
+              "text": "Dépenses",
+              "weight": 800
+            },
+            {
+              "color": "#64748B",
+              "font": "Inter",
+              "id": "n1702",
+              "size": 10,
+              "text": "Ce que tu dois, et ce qu'on te doit.",
+              "weight": 400
+            },
+            {
+              "children": [
+                {
+                  "color": "#64748B",
+                  "font": "Inter",
+                  "id": "n1704",
+                  "letterSpacing": "0.06em",
+                  "size": 8,
+                  "text": "TU DOIS",
+                  "weight": 700
+                },
+                {
+                  "color": "#0F172A",
+                  "font": "Inter",
+                  "id": "n1705",
+                  "size": 20,
+                  "text": "≈ 278,50 €",
+                  "weight": 800
+                },
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "color": "#0F172A",
+                          "font": "Inter",
+                          "id": "n1708",
+                          "size": 9,
+                          "text": "✓ Alice M.",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#0F766E",
+                      "id": "n1707",
+                      "layout": "row",
+                      "name": "Badge",
+                      "padding": [
+                        3,
+                        8
+                      ],
+                      "radius": 999
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#0F172A",
+                          "font": "Inter",
+                          "id": "n1710",
+                          "size": 9,
+                          "text": "Bob D. · en attente",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#CCFBF1",
+                      "id": "n1709",
+                      "layout": "row",
+                      "name": "Badge",
+                      "padding": [
+                        3,
+                        8
+                      ],
+                      "radius": 999
+                    }
+                  ],
+                  "gap": 4,
+                  "id": "n1706",
+                  "layout": "row",
+                  "name": "Badges"
+                }
+              ],
+              "fill": "#FFFFFF",
+              "gap": 6,
+              "id": "n1703",
+              "layout": "column",
+              "name": "Balance",
+              "padding": [
+                10,
+                10
+              ],
+              "radius": 16,
+              "shadow": "0 4 12 0 #0F172A14",
+              "w": "fill"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "children": [
+                    {
+                      "color": "#0F172A",
+                      "font": "Inter",
+                      "id": "n1713",
+                      "size": 11,
+                      "text": "🛒 Courses du voyage",
+                      "weight": 600
+                    },
+                    {
+                      "color": "#64748B",
+                      "font": "Inter",
+                      "id": "n1714",
+                      "size": 9,
+                      "text": "Créée le 24 nov.",
+                      "weight": 400
+                    }
+                  ],
+                  "gap": 2,
+                  "id": "n1712",
+                  "layout": "column",
+                  "name": "Left"
+                },
+                {
+                  "color": "#0F172A",
+                  "font": "Inter",
+                  "id": "n1715",
+                  "size": 11,
+                  "text": "120,00 €",
+                  "weight": 700
+                }
+              ],
+              "fill": "#FFFFFF",
+              "gap": 8,
+              "id": "n1711",
+              "justify": "between",
+              "layout": "row",
+              "name": "Expense",
+              "padding": [
+                10,
+                10
+              ],
+              "radius": 16,
+              "shadow": "0 4 12 0 #0F172A14",
+              "w": "fill"
+            },
+            {
+              "children": [
+                {
+                  "color": "#64748B",
+                  "font": "Inter",
+                  "id": "n1717",
+                  "size": 9,
+                  "text": "Titre",
+                  "weight": 600
+                },
+                {
+                  "children": [
+                    {
+                      "color": "#0F172A",
+                      "font": "Inter",
+                      "id": "n1719",
+                      "size": 10,
+                      "text": "Courses du voyage",
+                      "weight": 400
+                    }
+                  ],
+                  "fill": "#FFFFFF",
+                  "id": "n1718",
+                  "layout": "row",
+                  "name": "Input",
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "radius": 12,
+                  "stroke": "1 #64748B",
+                  "w": "fill"
+                }
+              ],
+              "gap": 4,
+              "id": "n1716",
+              "layout": "column",
+              "name": "Field",
+              "w": "fill"
+            },
+            {
+              "h": "fill",
+              "id": "n1720",
+              "name": "Spacer",
+              "w": 1
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "color": "#0F172A",
+                      "font": "Inter",
+                      "id": "n1723",
+                      "size": 10,
+                      "text": "Annuler",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#FFFFFF",
+                  "id": "n1722",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Secondary",
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "radius": 12,
+                  "stroke": "1 #64748B",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "color": "#FFFFFF",
+                      "font": "Inter",
+                      "id": "n1725",
+                      "size": 10,
+                      "text": "+ Dépense",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#0F766E",
+                  "id": "n1724",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Primary",
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "radius": 12,
+                  "shadow": "0 4 10 0 #0F766E33",
+                  "w": "fill"
+                }
+              ],
+              "gap": 6,
+              "id": "n1721",
+              "layout": "row",
+              "name": "Buttons",
+              "w": "fill"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#0F172A",
+                      "icon": "receipt",
+                      "id": "n1728",
+                      "size": 12
+                    },
+                    {
+                      "color": "#0F172A",
+                      "font": "Inter",
+                      "id": "n1729",
+                      "size": 10,
+                      "text": "Dépenses",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#CCFBF1",
+                  "gap": 4,
+                  "id": "n1727",
+                  "layout": "row",
+                  "name": "Active",
+                  "padding": [
+                    5,
+                    10
+                  ],
+                  "radius": 999
+                },
+                {
+                  "color": "#64748B",
+                  "icon": "arrow-left-right",
+                  "id": "n1730",
+                  "size": 14
+                },
+                {
+                  "color": "#64748B",
+                  "icon": "user",
+                  "id": "n1731",
+                  "size": 14
+                },
+                {
+                  "h": 1,
+                  "id": "n1732",
+                  "w": 4
+                }
+              ],
+              "fill": "#FFFFFF",
+              "id": "n1726",
+              "justify": "between",
+              "layout": "row",
+              "name": "Nav",
+              "padding": [
+                5,
+                5
+              ],
+              "radius": 999,
+              "shadow": "0 4 12 0 #0F172A14",
+              "w": "fill"
+            }
+          ],
+          "clip": true,
+          "component": "Direction sample",
+          "fill": "#F4F7F6",
+          "gap": 10,
+          "h": 520,
+          "id": "n1700",
+          "layout": "column",
+          "note": "The type screen of this direction: the project's key screen with every style (made by the agent from the brief).",
+          "padding": [
+            18,
+            14,
+            14,
+            14
+          ],
+          "radius": 20,
+          "stroke": "1 $color.line",
+          "variant": {
+            "Direction": "B"
+          },
+          "w": 240
+        },
+        {
+          "children": [
+            {
+              "color": "#3F3F46",
+              "font": "Bricolage Grotesque",
+              "id": "n1734",
+              "name": "Title",
+              "size": 22,
+              "text": "Dépenses",
+              "weight": 800
+            },
+            {
+              "color": "#71717A",
+              "font": "Inter",
+              "id": "n1735",
+              "size": 10,
+              "text": "Ce que tu dois, et ce qu'on te doit.",
+              "weight": 400
+            },
+            {
+              "children": [
+                {
+                  "color": "#71717A",
+                  "font": "Inter",
+                  "id": "n1737",
+                  "letterSpacing": "0.06em",
+                  "size": 8,
+                  "text": "TU DOIS",
+                  "weight": 700
+                },
+                {
+                  "color": "#3F3F46",
+                  "font": "Bricolage Grotesque",
+                  "id": "n1738",
+                  "size": 20,
+                  "text": "≈ 278,50 €",
+                  "weight": 800
+                },
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "color": "#3F3F46",
+                          "font": "Inter",
+                          "id": "n1741",
+                          "size": 9,
+                          "text": "✓ Alice M.",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#FB7185",
+                      "id": "n1740",
+                      "layout": "row",
+                      "name": "Badge",
+                      "padding": [
+                        3,
+                        8
+                      ],
+                      "radius": 999
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#3F3F46",
+                          "font": "Inter",
+                          "id": "n1743",
+                          "size": 9,
+                          "text": "Bob D. · en attente",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#FDE68A",
+                      "id": "n1742",
+                      "layout": "row",
+                      "name": "Badge",
+                      "padding": [
+                        3,
+                        8
+                      ],
+                      "radius": 999
+                    }
+                  ],
+                  "gap": 4,
+                  "id": "n1739",
+                  "layout": "row",
+                  "name": "Badges"
+                }
+              ],
+              "fill": "#FFFFFF",
+              "gap": 6,
+              "id": "n1736",
+              "layout": "column",
+              "name": "Balance",
+              "padding": [
+                10,
+                10
+              ],
+              "radius": 24,
+              "stroke": "2 #3F3F46",
+              "w": "fill"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "children": [
+                    {
+                      "color": "#3F3F46",
+                      "font": "Inter",
+                      "id": "n1746",
+                      "size": 11,
+                      "text": "🛒 Courses du voyage",
+                      "weight": 600
+                    },
+                    {
+                      "color": "#71717A",
+                      "font": "Inter",
+                      "id": "n1747",
+                      "size": 9,
+                      "text": "Créée le 24 nov.",
+                      "weight": 400
+                    }
+                  ],
+                  "gap": 2,
+                  "id": "n1745",
+                  "layout": "column",
+                  "name": "Left"
+                },
+                {
+                  "color": "#3F3F46",
+                  "font": "Bricolage Grotesque",
+                  "id": "n1748",
+                  "size": 11,
+                  "text": "120,00 €",
+                  "weight": 700
+                }
+              ],
+              "fill": "#FFFFFF",
+              "gap": 8,
+              "id": "n1744",
+              "justify": "between",
+              "layout": "row",
+              "name": "Expense",
+              "padding": [
+                10,
+                10
+              ],
+              "radius": 24,
+              "stroke": "2 #3F3F46",
+              "w": "fill"
+            },
+            {
+              "children": [
+                {
+                  "color": "#71717A",
+                  "font": "Inter",
+                  "id": "n1750",
+                  "size": 9,
+                  "text": "Titre",
+                  "weight": 600
+                },
+                {
+                  "children": [
+                    {
+                      "color": "#3F3F46",
+                      "font": "Inter",
+                      "id": "n1752",
+                      "size": 10,
+                      "text": "Courses du voyage",
+                      "weight": 400
+                    }
+                  ],
+                  "fill": "#FFFFFF",
+                  "id": "n1751",
+                  "layout": "row",
+                  "name": "Input",
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "radius": 12,
+                  "stroke": "2 #3F3F46",
+                  "w": "fill"
+                }
+              ],
+              "gap": 4,
+              "id": "n1749",
+              "layout": "column",
+              "name": "Field",
+              "w": "fill"
+            },
+            {
+              "h": "fill",
+              "id": "n1753",
+              "name": "Spacer",
+              "w": 1
+            },
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "color": "#3F3F46",
+                      "font": "Inter",
+                      "id": "n1756",
+                      "size": 10,
+                      "text": "Annuler",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#FFFFFF",
+                  "id": "n1755",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Secondary",
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "radius": 999,
+                  "stroke": "2 #3F3F46",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "color": "#FFFFFF",
+                      "font": "Inter",
+                      "id": "n1758",
+                      "size": 10,
+                      "text": "+ Dépense",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#FB7185",
+                  "id": "n1757",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Primary",
+                  "padding": [
+                    8,
+                    10
+                  ],
+                  "radius": 999,
+                  "stroke": "2 #3F3F46",
+                  "w": "fill"
+                }
+              ],
+              "gap": 6,
+              "id": "n1754",
+              "layout": "row",
+              "name": "Buttons",
+              "w": "fill"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#3F3F46",
+                      "icon": "receipt",
+                      "id": "n1761",
+                      "size": 12
+                    },
+                    {
+                      "color": "#3F3F46",
+                      "font": "Inter",
+                      "id": "n1762",
+                      "size": 10,
+                      "text": "Dépenses",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#FDE68A",
+                  "gap": 4,
+                  "id": "n1760",
+                  "layout": "row",
+                  "name": "Active",
+                  "padding": [
+                    5,
+                    10
+                  ],
+                  "radius": 999
+                },
+                {
+                  "color": "#71717A",
+                  "icon": "arrow-left-right",
+                  "id": "n1763",
+                  "size": 14
+                },
+                {
+                  "color": "#71717A",
+                  "icon": "user",
+                  "id": "n1764",
+                  "size": 14
+                },
+                {
+                  "h": 1,
+                  "id": "n1765",
+                  "w": 4
+                }
+              ],
+              "fill": "#FFFFFF",
+              "id": "n1759",
+              "justify": "between",
+              "layout": "row",
+              "name": "Nav",
+              "padding": [
+                5,
+                5
+              ],
+              "radius": 999,
+              "stroke": "2 #3F3F46",
+              "w": "fill"
+            }
+          ],
+          "clip": true,
+          "component": "Direction sample",
+          "fill": "#FFF7ED",
+          "gap": 10,
+          "h": 520,
+          "id": "n1733",
+          "layout": "column",
+          "note": "The type screen of this direction: the project's key screen with every style (made by the agent from the brief).",
+          "padding": [
+            18,
+            14,
+            14,
+            14
+          ],
+          "radius": 20,
+          "stroke": "1 $color.line",
+          "variant": {
+            "Direction": "C"
+          },
+          "w": 240
+        }
+      ],
+      "clip": false,
+      "columns": 3,
+      "gap": 40,
+      "id": "n1805",
+      "layout": "grid",
+      "name": "Direction sample",
+      "padding": 40,
+      "radius": 16,
+      "set": "Direction sample",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 4875.049942016602
+    },
+    {
+      "children": [
+        {
+          "align": "stretch",
+          "as": "form",
+          "children": [
+            {
+              "align": "center",
+              "children": [
+                {
+                  "color": "$color.ink",
+                  "icon": "plus",
+                  "id": "n1799",
+                  "size": 16
+                },
+                {
+                  "as": "h3",
+                  "id": "n1800",
+                  "text": "Another direction",
+                  "textStyle": "Strong"
+                }
+              ],
+              "gap": 8,
+              "id": "n1798",
+              "layout": "row",
+              "name": "Title"
+            },
+            {
+              "id": "n1801",
+              "name": "Hint",
+              "text": "Describe a style, a reference or a direction to explore, or leave it empty: your agent proposes one more.",
+              "textStyle": "Small",
+              "w": "fill"
+            },
+            {
+              "as": "textarea",
+              "children": [
+                {
+                  "color": "$color.muted",
+                  "id": "n1803",
+                  "text": "e.g. darker and editorial, like a magazine",
+                  "textStyle": "Body",
+                  "w": "fill"
+                }
+              ],
+              "fill": "$color.ui",
+              "h": 72,
+              "id": "n1802",
+              "layout": "column",
+              "name": "Input",
+              "padding": [
+                9,
+                11
+              ],
+              "radius": "$radius.control",
+              "stroke": "1 $color.line",
+              "w": "fill"
+            },
+            {
+              "id": "n1804",
+              "name": "Ask",
+              "of": "Button",
+              "props": {
+                "label": "Ask your agent"
+              },
+              "variant": {
+                "State": "Default",
+                "Type": "Primary"
+              },
+              "w": "fill"
+            }
+          ],
+          "component": "Direction request",
+          "fill": "$color.ui",
+          "gap": 12,
+          "id": "n1797",
+          "layout": "column",
+          "note": "Pins a note for the agent: propose one more direction, in the style described (or its own idea when empty).",
+          "padding": 14,
+          "radius": "$radius.block",
+          "stroke": "1 dashed $color.line",
+          "w": 320
+        }
+      ],
+      "clip": false,
+      "columns": 1,
+      "gap": 40,
+      "id": "n1807",
+      "layout": "grid",
+      "name": "Direction request",
+      "padding": 40,
+      "radius": 16,
+      "set": "Direction request",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 5595.049942016602
+    },
+    {
+      "children": [
+        {
+          "as": "article",
+          "children": [
+            {
+              "align": "center",
+              "as": "label",
+              "children": [
+                {
+                  "align": "center",
+                  "children": [],
+                  "fill": "$color.ui",
+                  "h": 16,
+                  "id": "n1948",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Checkbox",
+                  "radius": 4,
+                  "stroke": "1.5 $color.line-strong",
+                  "w": 16
+                },
+                {
+                  "as": "h3",
+                  "id": "n1949",
+                  "name": "Name",
+                  "text": "{name}",
+                  "textStyle": "Strong"
+                }
+              ],
+              "gap": 8,
+              "id": "n1947",
+              "layout": "row",
+              "name": "Choice"
+            },
+            {
+              "id": "n1950",
+              "name": "Sample",
+              "of": "Direction sample",
+              "variant": {
+                "Direction": "A"
+              }
+            }
+          ],
+          "component": "Direction card",
+          "gap": 10,
+          "id": "n1946",
+          "layout": "column",
+          "note": "A direction: its type screen; tick the box to choose it (the agent turns it into the design system; the others stay).",
+          "props": {
+            "name": "A · Néo-brutal"
+          },
+          "variant": {
+            "State": "Default"
+          }
+        },
+        {
+          "as": "article",
+          "children": [
+            {
+              "align": "center",
+              "as": "label",
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "$color.fixed-ink",
+                      "icon": "check",
+                      "id": "n1954",
+                      "name": "Check",
+                      "size": 12,
+                      "strokeWidth": 3
+                    }
+                  ],
+                  "fill": "$color.lime",
+                  "h": 16,
+                  "id": "n1953",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Checkbox",
+                  "radius": 4,
+                  "stroke": "1.5 $color.line-strong",
+                  "w": 16
+                },
+                {
+                  "as": "h3",
+                  "id": "n1955",
+                  "name": "Name",
+                  "text": "{name}",
+                  "textStyle": "Strong"
+                }
+              ],
+              "gap": 8,
+              "id": "n1952",
+              "layout": "row",
+              "name": "Choice"
+            },
+            {
+              "id": "n1956",
+              "name": "Sample",
+              "of": "Direction sample",
+              "variant": {
+                "Direction": "A"
+              }
+            }
+          ],
+          "component": "Direction card",
+          "gap": 10,
+          "id": "n1951",
+          "layout": "column",
+          "note": "A direction: its type screen; tick the box to choose it (the agent turns it into the design system; the others stay).",
+          "props": {
+            "name": "A · Néo-brutal"
+          },
+          "variant": {
+            "State": "Chosen"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 2,
+      "gap": 40,
+      "id": "n1957",
+      "layout": "grid",
+      "name": "Direction card",
+      "padding": 40,
+      "radius": 16,
+      "set": "Direction card",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 6019.999954223633
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "as": "span",
+          "children": [
+            {
+              "color": "$color.muted",
+              "icon": "command",
+              "id": "n2014",
+              "name": "Command",
+              "size": 10,
+              "strokeWidth": 2.4,
+              "type": "icon"
+            },
+            {
+              "color": "$color.muted",
+              "font": "JetBrains Mono",
+              "id": "n2015",
+              "lineHeight": 1.3,
+              "name": "Keys",
+              "size": 10,
+              "text": "{keys}",
+              "type": "text"
+            }
+          ],
+          "component": "Kbd",
+          "fill": "$color.subtle",
+          "gap": 3,
+          "id": "n1964",
+          "justify": "center",
+          "layout": "row",
+          "note": "A keyboard shortcut, drawn as a key: ⌘ (an icon, centered) then the key, 3 px apart; Ctrl then the key on Linux and Windows.",
+          "padding": [
+            1,
+            5
+          ],
+          "props": {
+            "keys": "K"
+          },
+          "radius": 4,
+          "stroke": "1 $color.line",
+          "variant": {
+            "Key": "Letter"
+          }
+        },
+        {
+          "align": "center",
+          "as": "span",
+          "children": [
+            {
+              "color": "$color.muted",
+              "icon": "command",
+              "id": "n2017",
+              "name": "Command",
+              "size": 10,
+              "strokeWidth": 2.4,
+              "type": "icon"
+            },
+            {
+              "color": "$color.muted",
+              "icon": "corner-down-left",
+              "id": "n2018",
+              "name": "Enter",
+              "size": 10,
+              "strokeWidth": 2.4,
+              "type": "icon"
+            }
+          ],
+          "component": "Kbd",
+          "fill": "$color.subtle",
+          "gap": 3,
+          "h": 15,
+          "id": "n2016",
+          "justify": "center",
+          "layout": "row",
+          "name": "Kbd",
+          "note": "⌘↩ as a key: two icons, centered, 3 px apart (Ctrl then the icon on Linux and Windows).",
+          "padding": [
+            1,
+            5
+          ],
+          "props": {
+            "keys": "↩"
+          },
+          "radius": 4,
+          "stroke": "1 $color.line",
+          "type": "frame",
+          "variant": {
+            "Key": "Enter"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 2,
+      "gap": 40,
+      "id": "n1966",
+      "layout": "grid",
+      "name": "Kbd",
+      "padding": 40,
+      "radius": 16,
+      "set": "Kbd",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 0,
+      "y": 6766.199966430664
+    }
+  ]
+}

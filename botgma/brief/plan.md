@@ -1,0 +1,138 @@
+# Plan
+
+Le plan de l'agent pour cette maquette : d'abord la conception, puis la réalisation dans le
+code de Botgma (`crates/botgma-core/src/viewer.html`). Cette maquette part de l'app telle
+qu'elle est : la réalisation de chaque ligne est déjà faite, une annotation la repasse en todo.
+
+Statut : todo · doing · review (à valider par toi) · done.
+
+## 1. Conception
+
+### Direction
+
+Blocs + poignées (voir le brief, Ambiance). Couleurs : `color.ui`, `color.ink`,
+`color.muted`, `color.line`, `color.subtle`, `color.void`, et celles du logo : `color.orange`,
+`color.lavender`, `color.lime`, `color.blue`, `color.pink`, `color.handle`. Clair et sombre
+(collection Theme). Textes en JetBrains Mono : Body, Strong, Small, Title, Overline, Editor.
+
+### Composants
+
+| Composant | Variantes et états | Conception | Réalisation |
+| --- | --- | --- | --- |
+| Logo | — | review | done |
+| Segment | Default, Hover, Active, Focus, Disabled | review | done |
+| Dropdown | Default, Hover, Open, Focus, Disabled | review | done |
+| Button (icône et raccourci optionnels) | Primary, Outline, Danger × Default, Hover, Focus, Disabled | review | done |
+| Top bar (bouton de recherche : icône et ⌘K) | Moodboard, Design system, Icons, Components, Screens, Empty | review | done |
+| Actions bar | Canvas, Annotating | review | done |
+| Media bar | Screens, Components | review | done |
+| Corner (thème et zoom, sans grilles #) | — | review | done |
+| Activity (logo et nom de l'agent, visible seulement quand un agent travaille) | Working | review | done |
+| Agent logo (logos officiels ; monogramme aux couleurs du logo pour les autres) | Claude, Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed, Other, Unnamed | review | review |
+| Direction card (l'écran type, le nom et une case à cocher pour choisir) | Default, Chosen | review | done |
+| Direction sample (écran type : titres, texte, montants, badges, carte, champ, boutons, navigation) | A, B, C | review | done |
+| Direction request (une piste de plus, style décrit ou non) | — | review | done |
+| Menu item | Item, Checked, Unchecked, Title, Update | review | done |
+| Mockup card (logo GitHub quand le dossier est un dépôt GitHub) | Default, Hover, Current, New | review | review |
+| Mockups dialog | — | review | done |
+| Toast | Message, Action, Error | review | done |
+| Pin | — | review | done |
+| Note row | — | review | done |
+| Search row | Default, Selected | review | done |
+| Log row | — | review | done |
+
+### Écrans
+
+Desktop seulement (1440 × 900).
+
+| Parcours | Écran | Appareils | Conception | Réalisation |
+| --- | --- | --- | --- | --- |
+| Mockups | Welcome (sans thème ni zoom) | Desktop | review | done |
+| Mockups | Mockups | Desktop | review | done |
+| Mockups | Mockups · new mockup | Desktop | review | done |
+| Mockups | Mockups · delete | Desktop | review | done |
+| Views | Moodboard | Desktop | review | done |
+| Views | Design system | Desktop | review | done |
+| Views | Icons | Desktop | review | done |
+| Views | Components | Desktop | review | done |
+| Views | Screens | Desktop | review | done |
+| Annotate | Annotate | Desktop | review | done |
+| Annotate | Annotate · new note | Desktop | review | done |
+| Menus | Settings | Desktop | review | done |
+| Menus | Export | Desktop | review | done |
+| Menus | Agent activity | Desktop | review | done |
+| Menus | Agent activity · agents | Desktop | review | done |
+| Menus | Search | Desktop | review | done |
+| Directions | Moodboard · directions | Desktop | review | done |
+| Directions | Moodboard · direction chosen | Desktop | review | done |
+
+### Revue
+
+Ouvre chaque écran, épingle une annotation (N) sur ce qui doit changer, ou demande à l'agent
+de changer le brief.
+L'agent passe les lignes concernées en doing, change la maquette, puis les remet en review.
+
+## 2. Réalisation
+
+Tout ce que montre la maquette est codé (PR #22, #23, puis la branche
+lucas/annotations-maquette-in-repo : logos des agents, logo GitHub des cartes, vue Brief
+retirée). Une annotation repasse une ligne en todo.
+
+### Pile
+
+Rust, PrismSDK 0.7.1 : la page `crates/botgma-core/src/viewer.html` (CSS et script), les
+commandes de `Shell::invoke` dans `crates/botgma-app/src/main.rs`. Les couleurs de la maquette
+sont celles du `:root` de la page.
+
+### Étapes
+
+Chaque étape marche seule ; les colonnes Réalisation ci-dessus suivent le détail.
+
+1. Tokens : reporter un changement de variable dans le `:root` de `viewer.html` (clair et
+   sombre).
+2. Composants : le CSS du bloc concerné.
+3. Écrans : la vue ou le dialogue, avec son test (`mise run test` vérifie la page).
+4. Données : une nouvelle commande va dans `Shell::invoke`, avec son test.
+5. Tests et sortie : `mise run test`, `mise run lint`, une ligne dans le CHANGELOG, la PR.
+
+## Questions
+
+Aucune pour l'instant.
+
+## Décisions
+
+- 2026-12-01 (4e série) : la vue Brief est retirée (ses documents étaient écrits par l'agent, pas
+  dans l'app) ; brief.md et plan.md restent dans `botgma/brief/`, lus et écrits par MCP, et le
+  Moodboard montre le brief. La pastille d'activité reconnaît aussi Gemini, GitHub Copilot,
+  Windsurf et Zed (logos de Simple Icons) ; tout autre agent a un monogramme (son initiale sur
+  une couleur du logo). Une carte de maquette montre le logo GitHub quand son dossier est un dépôt
+  GitHub. Le voile d'un dialogue passe sous le dialogue (Annotate · new note). La maquette est
+  versionnée dans le dépôt de Botgma (`botgma/`).
+- 2026-12-01 : étapes 1 à 4 codées (PR #22) ; la réalisation de chaque ligne passe en done.
+- 2026-12-01 : l'agent résout (supprime) chaque annotation dès qu'il l'a faite, pas toutes à la
+  fin : le panneau Annotations montre où il en est.
+- 2026-12-01 : une piste se montre par son écran type seul, avec au-dessus son nom et une case à
+  cocher pour la choisir ; le bouton de recherche suit le logo, au début de la barre du haut.
+- 2026-12-01 (3e série) : pas de titre au-dessus des pistes ; les pistes et leurs écrans types
+  restent dans le Moodboard, pas dans Screens ; les boutons montrent leur raccourci (Add ⌘↩,
+  Ctrl+↩ hors macOS) ; New file… et New folder… ont leur icône ; l'arborescence a des marges
+  réduites, la flèche dans la gouttière (icônes alignées) et pas de blanc au-dessus de la
+  sélection ; la barre du haut a un bouton de recherche (icône et ⌘K, Ctrl+K hors macOS).
+- 2026-12-01 (2e série d'annotations) : un écran type par piste, qui montre chaque style
+  (titres, texte, montants, badges, carte, champ, boutons, navigation) ; « Another direction »
+  prend un style ou une référence décrits par l'utilisateur ; les cartes de piste n'ont plus de
+  mots-clés ; les symboles (✓, ×, +) sont des icônes, pas du texte (un glyphe de texte n'est pas
+  centré dans sa boîte) et l'audit le signalera ; les images gardent une bonne qualité, l'app
+  chargeant la taille adaptée au zoom ; Welcome n'a ni thème ni zoom ; le Brief range les
+  documents dans des dossiers, comme l'explorateur de VS Code.
+- 2026-12-01 : au moins trois pistes, d'autres à la demande (carte « Another direction », qui
+  épingle une note pour l'agent) ; après le choix, les autres pistes et leurs exemples restent
+  et on peut changer de piste ; la pastille d'activité n'apparaît que quand un agent travaille
+  (son logo et son nom, plus d'état « idle ») ; une annotation faite est résolue, donc supprimée.
+- 2026-12-01 : annotations a1–a5. L'éditeur n'a plus de barre (Save seul, en haut à droite) ;
+  plus de bouton de grilles (#, touche G) ; la pastille d'activité montre le logo et le nom de
+  l'agent (Claude Code, Codex, Cursor ; sinon son nom et une icône) et reste cachée sans
+  agent ; au début d'un projet, l'agent propose des pistes graphiques dans le Moodboard, avec
+  leurs exemples dans Screens.
+- 2026-11-30 : la maquette reprend l'app telle qu'elle est ; les changements partent des
+  annotations et du brief.
