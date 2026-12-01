@@ -13,9 +13,9 @@ Each project is a folder of its own: an app you are starting (empty at first, it
 later) or an existing project (its code, its README…). Botgma keeps the project's mockups,
 brief and plan in its `botgma/` folder, next to the code, and never changes the project's other
 files. A welcome card offers to open a folder, gives the MCP command to give your agent (with a
-copy button) and, once an agent has used Botgma, "✓ Connected" with its name. It stays while
-there is no mockup, and until an agent has used Botgma on this Mac (a new Mac still needs its
-agent connected). Close it with ×; **File › Connect an Agent…** shows it again. While no mockup is
+copy button), what to ask it first (in Claude Code, also the Botgma hook) and, once an agent
+has used Botgma, "✓ Connected" with its name. It stays while there is no mockup, and until an
+agent has used Botgma on this Mac (a new Mac still needs its agent connected). Close it with ×; **File › Connect an Agent…** shows it again. While no mockup is
 open, only the logo and the Mockups button show (no zoom, theme or export). The first mockup an
 agent makes opens on the page it edited.
 

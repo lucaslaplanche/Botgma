@@ -15,6 +15,10 @@ variables, text styles and components. `brief.md` gives the brand and constraint
 Components table of `plan.md` the components to make (keep their Design status current).
 Syntax: `reference {topic: "variables, text, components"}`.
 
+Polishing the look (`botgma` skill, Polish) changes this system first: a fix that applies to
+more than one screen is a variable, a text style or a main component, never the same override
+repeated on each screen.
+
 ## 1. Variables
 
 Spacing, radius, type sizes, weights, line heights, letter spacing, shadows, blur and

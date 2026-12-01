@@ -249,9 +249,10 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "skills",
-            "description": "Botgma skills for Claude Code: list, or install them into ~/.claude/skills (or `path`) when the user asks; install also adds the Claude Code hook that, after each edit of UI code, says which layers of the maquette to update.",
+            "description": "Botgma's workflows (skills): list them, or read one (`name`) before its task, as the server instructions say. install copies them into ~/.claude/skills (or `path`) only when the user asks, for Claude Code to load them by itself, with the hook; hook adds only the Claude Code hook that, after each edit of UI code, says which layers of the maquette to update.",
             "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "install"]},
+                "action": {"type": "string", "enum": ["list", "read", "install", "hook"]},
+                "name": {"type": "string", "description": "read: the skill, e.g. botgma-annotations"},
                 "path": {"type": "string"}
             }}
         },
