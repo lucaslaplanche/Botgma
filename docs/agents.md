@@ -67,9 +67,9 @@ writes its file).
 | Inspect a layer | `get_tree` (ids, computed sizes, props) |
 | Search | `projects` action=list, `pages`, `get_tree` |
 | Select a layer | `selection` reads what the user selected |
-| Annotations | `annotations` list / resolve / add / update |
+| Annotations | `annotations` list / resolve / add / update; the `botgma-annotations` skill does them all |
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
-| Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens) |
+| Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Brief view (brief/, with folders) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`) |
 | Moodboard (drop images, tick a direction) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references, directions) |
 | — (no undo in the app) | `history` undo / redo |
@@ -117,6 +117,20 @@ all); the rest is paid only when used:
 
 ## Skills
 
-`skills/` ships six skills: `botgma` (designing screens), `botgma-design-system`,
+`skills/` ships seven skills: `botgma` (designing screens), `botgma-annotations` (fix every
+open annotation; in Claude Code, `/botgma-annotations`), `botgma-design-system`,
 `botgma-figma` (import), `botgma-from-code` (the maquette, brief and plan of an existing app),
 `botgma-handoff` (to code with Tailwind), `botgma-reorganize`.
+
+## Code and maquette in step
+
+A screen or component built from a project's code names the file that draws it: `source`, a
+path in the project (`src/components/Button.tsx`). The `code` tool lists those files, so the
+code reuses them, and an agent that changes a project's UI code updates the layers with that
+`source` (or adds the new screen or component) right away (MCP instructions).
+
+In Claude Code, `skills` action=install (or `botgma hook install`, or `mise run install`) also
+adds a `PostToolUse` hook to `~/.claude/settings.json`: after each `Edit` or `Write` of UI code
+(components, templates, styles) in a project that has a maquette, `botgma hook` tells the agent
+which layers draw that file, or that the maquette does not show it yet, so the maquette is
+updated in the same turn. It says nothing for other files and never blocks an edit.

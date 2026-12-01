@@ -740,33 +740,30 @@ pub fn parse_dim(v: Option<&Value>) -> Option<Dim> {
     }
 }
 
-/// CSS-like box shorthand: n | [v, h] | [t, h, b] | [t, r, b, l] | {top,right,bottom,left,x,y}.
+/// Values of a CSS-like box shorthand, top, right, bottom, left: n | [v, h] | [t, h, b] |
+/// [t, r, b, l] | {top, right, bottom, left, x, y}. In an object, a side whose value is not
+/// `usable` takes `y` (top, bottom) or `x` (right, left) instead. A string is one value.
+pub fn box_sides(v: &Value, usable: impl Fn(&Value) -> bool) -> [Option<&Value>; 4] {
+    match v {
+        Value::Array(a) => match a.len() {
+            0 => [None; 4],
+            1 => [Some(&a[0]); 4],
+            2 => [Some(&a[0]), Some(&a[1]), Some(&a[0]), Some(&a[1])],
+            3 => [Some(&a[0]), Some(&a[1]), Some(&a[2]), Some(&a[1])],
+            _ => [Some(&a[0]), Some(&a[1]), Some(&a[2]), Some(&a[3])],
+        },
+        Value::Object(o) => {
+            let side = |k: &str| o.get(k).filter(|v| usable(v));
+            let (x, y) = (side("x"), side("y"));
+            [side("top").or(y), side("right").or(x), side("bottom").or(y), side("left").or(x)]
+        }
+        other => [Some(other); 4],
+    }
+}
+
+/// CSS-like box shorthand in pixels (see [`box_sides`]); a string lists the sides ("8 16").
 pub fn parse_box(v: Option<&Value>) -> [f32; 4] {
     match v {
-        Some(Value::Array(a)) => {
-            let n: Vec<f32> = a.iter().map(|x| as_num(x).unwrap_or(0.0)).collect();
-            match n.len() {
-                0 => [0.0; 4],
-                1 => [n[0]; 4],
-                2 => [n[0], n[1], n[0], n[1]],
-                3 => [n[0], n[1], n[2], n[1]],
-                _ => [n[0], n[1], n[2], n[3]],
-            }
-        }
-        Some(Value::Object(o)) => {
-            let g = |k: &str| o.get(k).and_then(as_num).unwrap_or(0.0);
-            let x = o.get("x").and_then(as_num);
-            let y = o.get("y").and_then(as_num);
-            [
-                o.get("top").and_then(as_num).or(y).unwrap_or(0.0),
-                o.get("right").and_then(as_num).or(x).unwrap_or(0.0),
-                o.get("bottom").and_then(as_num).or(y).unwrap_or(0.0),
-                o.get("left")
-                    .and_then(as_num)
-                    .or(x)
-                    .unwrap_or_else(|| g("left")),
-            ]
-        }
         Some(Value::String(s)) => {
             let parts: Vec<Value> = s
                 .split_whitespace()
@@ -775,7 +772,7 @@ pub fn parse_box(v: Option<&Value>) -> [f32; 4] {
                 .collect();
             parse_box(Some(&Value::Array(parts)))
         }
-        Some(v) => [as_num(v).unwrap_or(0.0); 4],
+        Some(v) => box_sides(v, |x| as_num(x).is_some()).map(|s| s.and_then(as_num).unwrap_or(0.0)),
         None => [0.0; 4],
     }
 }
@@ -978,15 +975,23 @@ pub const KNOWN_KEYS: &[&str] = &[
     "paragraphSpacing",
     "list",
     "set",
-    // code handoff: element, link (anchor), behaviour when the screen scrolls
+    // code handoff: element, link (anchor), behaviour when the screen scrolls, the project
+    // file that draws the layer
     "as",
     "link",
     "scroll",
+    "source",
 ];
 
-/// Values of the code-handoff props that are not understood (`as`, `scroll`).
+/// Values of the code-handoff props that are not understood (`as`, `scroll`, `source`).
 pub fn bad_values(p: &Props) -> Vec<String> {
     let mut out = vec![];
+    if let Some(v) = p.get("source") {
+        let ok = v.as_str().is_some_and(crate::sync::is_relative_source);
+        if !ok {
+            out.push(format!("source {v} (a path in the project, e.g. src/components/Button.tsx)"));
+        }
+    }
     if let Some(v) = p.get("as").and_then(Value::as_str).filter(|v| !crate::codegen::ELEMENTS.contains(v)) {
         out.push(format!("as \"{v}\" (one of {})", crate::codegen::ELEMENTS.join(", ")));
     }

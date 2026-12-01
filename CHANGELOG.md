@@ -7,6 +7,45 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- The maquette follows the code: screens and components name the file that draws them
+  (`source`), and in Claude Code a hook installed with the skills (`botgma hook`) tells the
+  agent, right after each edit of UI code, which layers to update or that the maquette does not
+  show that file yet. Other agents get the same rule from the MCP instructions.
+- `/botgma-annotations`: a skill that works through every open annotation, in the maquette or
+  in the code, and resolves each one as soon as it is done.
+- Notes on the whole page (**Note on the page…** in the Annotations panel) and on a spot
+  without its layer (⇧ click in annotate mode); the agent sees where each note is.
+- Hide views you do not use from the bar: **Views in the bar** in the logo's menu.
+- A responsive design system: a variable collection whose modes are devices (mobile, tablet,
+  desktop) gives each device page its own values, and text styles take per-device values
+  (`"tablet": {"size": 36}`). The tokens export turns them into media queries, so a class like
+  `text-title` or `p-section` is responsive in code without `md:` / `lg:`; the Design system
+  page shows the values per device.
+
+- `code` merges the Mobile, Tablet and Desktop versions of a screen into one mobile-first
+  markup (`md:` / `lg:` classes, layers shown only where they are designed), and lists what it
+  could not merge; `responsive: false` gives one version. Its header names the project files
+  that already draw the screen and its components (`source`), to reuse them.
+
+### Changed
+
+- Dialogs open in the middle of the window over a dimmed background; a click on it cancels
+  (a note being written stays open). Search stays near the top.
+- Shortcuts on buttons show ⌘ and ↩ as centered icons, with a space between the keys.
+- The Brief view: its two blocks are spaced as in the mockup and go down to the bottom of the
+  window, the **New file…** and **New folder…** buttons sit side by side, and a pinch or a key
+  no longer zooms or moves the hidden canvas.
+- The welcome card shows `botgma/` inline and its buttons on their own line.
+- `code` translates more of the design faithfully: text style overrides, strokes given as
+  objects (sides, dashes), alignment values, vertical alignment, paragraph spacing, spans,
+  shadows, rotation, blur and blend; what it cannot translate is listed in its header instead
+  of being dropped.
+- The agents' logos: Claude Code's mascot, and the Codex and Cursor logos.
+- The `.dmg` and the `.deb` of each version are also on the releases of the Botgma repository,
+  linked from the README, which now shows the app.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added

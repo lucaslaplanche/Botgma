@@ -82,6 +82,14 @@ pub fn design_system(p: &Project) -> Vec<Value> {
         let resolved = vars.resolve(name, &modes_of(c, m)).unwrap_or(Value::Null);
         if raw != resolved { format!("{} → {}", show(&raw), show(&resolved)) } else { show(&raw) }
     };
+    // Values in every mode, named when they differ: "mobile 24 · tablet 48 · desktop 64".
+    let mode_values = |c: &crate::store::Collection, name: &str, def: &Value| {
+        let values: Vec<String> = c.modes.iter().map(|m| value_label(c, name, def, m)).collect();
+        if values.windows(2).all(|w| w[0] == w[1]) {
+            return values.into_iter().next().unwrap_or_default();
+        }
+        c.modes.iter().zip(values).map(|(m, v)| format!("{m} {v}")).collect::<Vec<_>>().join(" · ")
+    };
 
     let mut color_cards = vec![];
     let mut color_width: f32 = 0.0;
@@ -111,7 +119,7 @@ pub fn design_system(p: &Project) -> Vec<Value> {
                 continue;
             }
             match (category(name, ty, vars.scope_of(name).as_deref()), ty) {
-                (Some("spacing"), "number") => spacing.push(name.clone()),
+                (Some("spacing"), "number") => spacing.push((name.clone(), (c.modes.len() > 1).then(|| mode_values(c, name, def)))),
                 (Some("radius"), "number") => radius.push(name.clone()),
                 (Some("shadow"), _) => shadows.push(name.clone()),
                 _ => others.push((c, name.clone(), def.clone())),
@@ -147,21 +155,31 @@ pub fn design_system(p: &Project) -> Vec<Value> {
     let mut type_cards = vec![];
     if !p.styles.text.is_empty() {
         let mut rows = vec![];
+        // Each device page: its label, kind and variable modes.
+        let device_pages: Vec<(&str, &str, Modes)> = crate::vars::devices()
+            .map(|d| (crate::store::media_label(d).unwrap_or(d), d, crate::vars::device_modes(&p.variables, Some(d))))
+            .collect();
         for (name, st) in &p.styles.text {
-            let mut st = st.clone();
-            if let (Some(o), Some(Value::Object(def))) = (st.as_object_mut(), p.styles.text.get("default")) {
-                for (k, v) in def {
-                    o.entry(k.clone()).or_insert_with(|| v.clone());
-                }
+            // Size / line height · weight on each device page (its overrides and device modes):
+            // the `default` style then this one, each resolved for the device, as the canvas does.
+            if !st.is_object() {
+                continue;
             }
-            vars.apply(&mut st, &Modes::new());
-            let g = |k: &str| st.get(k).map(show);
-            let spec = [
-                g("font").unwrap_or_else(|| "default font".into()),
-                format!("{} / {}", g("size").unwrap_or_else(|| "16".into()), g("lineHeight").unwrap_or_else(|| "auto".into())),
-                g("weight").unwrap_or_else(|| "400".into()),
-            ]
-            .join(" · ");
+            let on = |device: Option<&str>, modes: &Modes| {
+                let mut st = Value::Object(crate::layout::effective_text_style(&p.styles.text, Some(name), device));
+                vars.apply(&mut st, modes);
+                let g = |k: &str| st.get(k).map(show);
+                let font = g("font").unwrap_or_else(|| "default font".into());
+                let size = format!("{} / {}", g("size").unwrap_or_else(|| "16".into()), g("lineHeight").unwrap_or_else(|| "auto".into()));
+                (font, format!("{size} · {}", g("weight").unwrap_or_else(|| "400".into())))
+            };
+            let (font, base) = on(None, &Modes::new());
+            let devices: Vec<(&str, String)> = device_pages.iter().map(|(label, d, modes)| (*label, on(Some(d), modes).1)).collect();
+            let spec = if devices.iter().all(|(_, v)| *v == base) {
+                format!("{font} · {base}")
+            } else {
+                std::iter::once(font).chain(devices.iter().map(|(d, v)| format!("{d} · {v}"))).collect::<Vec<_>>().join("\n")
+            };
             let sample = json!({"id": ids.next(), "type": "text", "text": "The quick brown fox jumps over the lazy dog", "textStyle": name, "w": "fill", "maxLines": 1});
             rows.push(row(&ids, vec![
                 cell(&ids, 160.0, vec![text(&ids, name, 13.0, 600, "#111827")]),
@@ -177,9 +195,12 @@ pub fn design_system(p: &Project) -> Vec<Value> {
     if !spacing.is_empty() {
         let rows = spacing
             .iter()
-            .map(|n| {
+            .map(|(n, values)| {
                 let bar = json!({"id": ids.next(), "type": "rect", "w": format!("${n}"), "h": 12, "radius": 3, "fill": "#6366f1", "maxW": 300});
-                row(&ids, vec![cell(&ids, 160.0, vec![text(&ids, &format!("$${n}"), 13.0, 500, "#111827")]), bar])
+                let name = cell(&ids, 160.0, vec![text(&ids, &format!("$${n}"), 13.0, 500, "#111827")]);
+                let Some(values) = values else { return row(&ids, vec![name, bar]) };
+                let label = json!({"id": ids.next(), "type": "text", "text": values.replace('$', "$$"), "size": 12, "color": "#374151"});
+                row(&ids, vec![name, json!({"id": ids.next(), "type": "frame", "layout": "row", "gap": 12, "align": "center", "clip": false, "children": [bar, label]})])
             })
             .collect();
         token_cards.push(card(&ids, "Spacing", SIDE, rows));
@@ -214,10 +235,9 @@ pub fn design_system(p: &Project) -> Vec<Value> {
         let rows = others
             .iter()
             .map(|(c, name, def)| {
-                let values: Vec<String> = c.modes.iter().map(|m| value_label(c, name, def, m)).collect();
                 row(&ids, vec![
                     cell(&ids, 200.0, vec![text(&ids, &format!("$${name}"), 13.0, 500, "#111827")]),
-                    json!({"id": ids.next(), "type": "text", "text": values.join(" · ").replace('$', "$$"), "size": 12, "color": "#374151", "w": "fill", "maxLines": 1}),
+                    json!({"id": ids.next(), "type": "text", "text": mode_values(c, name, def).replace('$', "$$"), "size": 12, "color": "#374151", "w": "fill", "maxLines": 1}),
                 ])
             })
             .collect();
@@ -544,5 +564,54 @@ mod tests {
         assert!(d1[1]["id"].as_str().unwrap().starts_with('g') && d1[1]["children"][0]["id"].as_str().unwrap().starts_with('g'));
         // Without a type screen yet, a line says so.
         assert!(row[1]["children"][1]["text"].as_str().unwrap().contains("No type screen yet"));
+    }
+
+    /// Every text of a generated tree.
+    fn texts(v: &Value, out: &mut Vec<String>) {
+        if let Some(t) = v["text"].as_str() {
+            out.push(t.to_string());
+        }
+        for k in v["children"].as_array().into_iter().flatten() {
+            texts(k, out);
+        }
+    }
+
+    #[test]
+    fn design_system_shows_values_per_device() {
+        let mut p = Project::new("demo", "Demo");
+        p.variables = vec![crate::store::Collection {
+            name: "Responsive".into(),
+            modes: vec!["mobile".into(), "tablet".into(), "desktop".into()],
+            vars: serde_json::from_value(json!({
+                "font-size.title": {"mobile": 28, "tablet": 36, "desktop": 48},
+                "space.section": {"mobile": 24, "tablet": 48, "desktop": 64}
+            }))
+            .unwrap(),
+        }];
+        p.styles.text.insert("title".into(), json!({"font": "Inter", "size": "$font-size.title", "weight": 700, "lineHeight": 1.2}));
+        p.styles.text.insert("lead".into(), json!({"size": 18, "lineHeight": 1.5, "desktop": {"size": 22}}));
+        p.styles.text.insert("body".into(), json!({"size": 16, "lineHeight": 1.5}));
+        let mut all = vec![];
+        for n in design_system(&p) {
+            texts(&n, &mut all);
+        }
+        for expected in [
+            "Inter\nMobile · 28 / 1.2 · 700\nTablet · 36 / 1.2 · 700\nDesktop · 48 / 1.2 · 700",
+            "default font\nMobile · 18 / 1.5 · 400\nTablet · 18 / 1.5 · 400\nDesktop · 22 / 1.5 · 400",
+            "default font · 16 / 1.5 · 400",
+            "mobile 24 · tablet 48 · desktop 64",
+            "mobile 28 · tablet 36 · desktop 48",
+        ] {
+            assert!(all.iter().any(|t| t == expected), "{expected:?} not in {all:#?}");
+        }
+
+        // The default style's own device values never leak into a style that sets the prop.
+        p.styles.text.insert("default".into(), json!({"size": 16, "desktop": {"size": 18}}));
+        p.styles.text.insert("lead".into(), json!({"size": 32, "lineHeight": 1.5}));
+        let mut all = vec![];
+        for n in design_system(&p) {
+            texts(&n, &mut all);
+        }
+        assert!(all.iter().any(|t| t == "default font · 32 / 1.5 · 400"), "{all:#?}");
     }
 }

@@ -49,18 +49,27 @@ Then `show {page: "brief"}` and ask the user to check both before you draw.
 
 Variables (light and dark) named after the code's tokens when it has some, so `export_tokens`
 gives the project's own names back; text styles; components with the states and props the
-code has (its props become variants): the `botgma-design-system` skill. Keep the current
-style: graphic directions are for a redesign, when the user asks for one.
+code has (its props become variants): the `botgma-design-system` skill. Give each main
+component the file that draws it, `"source": "src/components/Button.tsx"` (a path in the
+project). Keep the current style: graphic directions are for a redesign, when the user asks
+for one.
 
 ## 5. Screens
 
 One screen per route and state, on the devices the app supports, in a section per flow,
 built from instances, with the app's real copy and data. Name each screen after its route
-("Expenses", "Expense detail") and say in its `note` which file draws it
-(`src/routes/expenses.tsx`). Compare with the running app (screenshots from the user, or run
-it) and fix the differences.
+("Expenses", "Expense detail") and set its `source` to the file that draws it
+(`src/routes/expenses.tsx`). Say in each layer what it is in code (`as`, `link`, `scroll`).
+Compare with the running app (screenshots from the user, or run it) and fix the differences.
 
-## 6. Hand over
+## 6. Keep them in step
+
+The maquette follows the code from now on: after you (or another agent) change a file, update
+the layers whose `source` is that file, or add the new screen or component with its
+`source`, in the same session. In Claude Code, the hook installed with the skills
+(`botgma hook`) says which layers right after each edit.
+
+## 7. Hand over
 
 Set each screen's Design status to `review` in `plan.md`, `show` the maquette, and tell the
 user: they change the design with annotations, the brief or the plan; the code follows with

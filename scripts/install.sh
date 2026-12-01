@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install Botgma for Claude Code: the binary, the MCP server and the skills.
+# Install Botgma for Claude Code: the binary, the MCP server, the skills and the hook.
 #
 #   scripts/install.sh [--copy] [--workspace <folder>]
 #
@@ -70,6 +70,9 @@ for dir in "$repo"/skills/*/; do
   fi
   echo "  $name"
 done
+
+echo "→ Claude Code hook (the maquette follows new UI code)"
+"$bin" hook install | sed 's/^/  /' || echo "  not added (see the error above): run \"$bin hook install\" once it is fixed"
 
 if [ -n "$workspace" ]; then
   echo "→ folder for new projects"

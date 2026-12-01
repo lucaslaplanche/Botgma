@@ -24,7 +24,7 @@ projects and their `botgma/` folders are never touched).
 ### From the .dmg
 
 Download `Botgma_<version>_aarch64.dmg` from the
-[releases](https://github.com/lucaslaplanche/homebrew-tap/releases), then drag Botgma to
+[latest release](https://github.com/lucaslaplanche/Botgma/releases/latest), then drag Botgma to
 Applications. The app is signed ad hoc, so macOS blocks its first launch: remove the
 quarantine flag once,
 
@@ -46,8 +46,8 @@ skills: [Development › Run and test](development.md#run-and-test).
 
 ### Linux
 
-Each release in the tap also has a `.deb` (x86_64; Ubuntu 24.04 or any system with GTK 4 and
-WebKitGTK 6.0) in the [releases](https://github.com/lucaslaplanche/homebrew-tap/releases):
+Each release also has a `.deb` (x86_64; Ubuntu 24.04 or any system with GTK 4 and WebKitGTK
+6.0): download it from the [latest release](https://github.com/lucaslaplanche/Botgma/releases/latest), then
 
 ```sh
 sudo apt install ./botgma_<version>_amd64.deb
@@ -83,7 +83,9 @@ How it works (`crates/botgma-app/src/updater.rs`):
 [Versioning › Release a version](versioning.md#release-a-version)). In the tap, they create the
 release `botgma-vX.Y.Z` with the installers, the update archive and the CHANGELOG section as
 notes, and push `Casks/botgma.rb` (made by `cargo xtask cask`) and `botgma/latest.json`.
-Installed apps show the update; `brew upgrade --cask botgma` gets it too.
+The same `.dmg` and `.deb` go on the release `vX.Y.Z` of the Botgma repository, where the
+README's download links point. Installed apps show the update; `brew upgrade --cask botgma`
+gets it too.
 
 ### Release key
 

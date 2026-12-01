@@ -1,0 +1,233 @@
+//! Code to maquette: layers say which project file draws them (`source`, a path relative to
+//! the project folder), so a change in the code points at the layers to update. The Claude Code
+//! hook (`botgma hook`, after each Edit or Write) tells the agent right away which layers draw
+//! the file it just changed, or that the file is UI code the maquette does not show yet.
+
+use crate::store::{Project, Store};
+use serde_json::Value;
+use std::collections::HashSet;
+use std::path::{Component, Path};
+
+/// Whether `source` is a path inside the project: relative, without `..`, not empty.
+pub fn is_relative_source(source: &str) -> bool {
+    let path = Path::new(source.trim());
+    !source.trim().is_empty()
+        && !source.starts_with('~')
+        && path.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+}
+
+/// A layer drawn by a project file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Drawn {
+    pub id: String,
+    pub name: String,
+    /// "component", "screen" or "layer".
+    pub kind: &'static str,
+    pub page: String,
+}
+
+/// `./src/A.tsx` and `src/A.tsx` are the same file.
+fn normalize(path: &str) -> String {
+    Path::new(path.trim())
+        .components()
+        .filter(|c| matches!(c, Component::Normal(_)))
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// The layers whose `source` is `file` (relative to the project folder), in page order.
+pub fn drawn_by(p: &Project, file: &str) -> Vec<Drawn> {
+    let file = normalize(file);
+    let mut out = vec![];
+    for page in &p.pages {
+        let screens: HashSet<&str> = if page.is_device() {
+            page.screens().filter_map(|s| s.get("id").and_then(Value::as_str)).collect()
+        } else {
+            HashSet::new()
+        };
+        visit(&page.children, &mut |node| {
+            let Some(src) = node.get("source").and_then(Value::as_str) else { return };
+            if normalize(src) != file {
+                return;
+            }
+            let id = node.get("id").and_then(Value::as_str).unwrap_or_default();
+            let kind = if node.get("component").is_some() {
+                "component"
+            } else if screens.contains(id) {
+                "screen"
+            } else {
+                "layer"
+            };
+            out.push(Drawn {
+                id: id.to_string(),
+                name: node.get("name").and_then(Value::as_str).unwrap_or_default().to_string(),
+                kind,
+                page: page.name.clone(),
+            });
+        });
+    }
+    out
+}
+
+fn visit(list: &[Value], f: &mut impl FnMut(&Value)) {
+    for v in list {
+        f(v);
+        if let Some(kids) = v.get("children").and_then(Value::as_array) {
+            visit(kids, f);
+        }
+    }
+}
+
+/// How a file's name says it may draw an interface: surely (markup, styles, native UI), maybe
+/// (scripts that hold markup when they hold JSX or templates), or not at all.
+#[derive(PartialEq)]
+enum Ui {
+    Yes,
+    Maybe,
+    No,
+}
+
+fn ui_kind(path: &Path) -> Ui {
+    const UI: &[&str] = &[
+        "tsx", "jsx", "vue", "svelte", "astro", "html", "htm", "liquid", "erb", "hbs", "njk", "twig",
+        "swift", "dart", "css", "scss", "sass", "less",
+    ];
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    // A Blade template is `name.blade.php`.
+    if UI.contains(&ext.as_str()) || path.to_string_lossy().ends_with(".blade.php") {
+        Ui::Yes
+    } else if matches!(ext.as_str(), "ts" | "js" | "mjs" | "kt") {
+        Ui::Maybe
+    } else {
+        Ui::No
+    }
+}
+
+fn holds_markup(path: &Path) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|s| s.contains("className=") || s.contains("html`") || s.contains("@Composable"))
+}
+
+/// The message for the agent after it wrote `file` (absolute, or relative to `cwd`), or None
+/// when the file is not UI code of a project that has a maquette. The store is opened only for
+/// a file whose name says it may be UI code: the hook runs after every edit, in any folder.
+pub fn after_edit(open: impl FnOnce() -> Store, cwd: &Path, file: &str) -> Option<String> {
+    let path = if Path::new(file).is_absolute() { Path::new(file).to_path_buf() } else { cwd.join(file) };
+    let ui = ui_kind(&path);
+    if ui == Ui::No {
+        return None;
+    }
+    let path = path.canonicalize().ok()?;
+    let store = open();
+    let project = store.project_at(path.parent()?)?;
+    let folder = store.project_folder(&project)?.canonicalize().ok()?;
+    let rel = path.strip_prefix(&folder).ok()?;
+    // The maquette's own files, and what the project does not ship.
+    let first = rel.components().next()?.as_os_str().to_string_lossy();
+    if matches!(first.as_ref(), "botgma" | "node_modules" | ".git" | "dist" | "build" | "target") || (ui == Ui::Maybe && !holds_markup(&path)) {
+        return None;
+    }
+    let rel = normalize(&rel.to_string_lossy());
+    let p = store.load_shared(&project).ok()?;
+    let drawn = drawn_by(&p, &rel);
+    Some(if drawn.is_empty() {
+        format!(
+            "Botgma: {rel} is UI code of \"{}\" and no layer of its maquette has `source` \"{rel}\". \
+             If it draws a screen, a component or design tokens, put it in the maquette now, with \
+             `source` set, the way the botgma-from-code skill does (one `add` or `update`, then \
+             `render` to check). Otherwise, ignore this.",
+            p.name
+        )
+    } else {
+        let list: Vec<String> = drawn.iter().map(|d| format!("{} \"{}\" ({}, page {})", d.kind, d.name, d.id, d.page)).collect();
+        format!(
+            "Botgma: {rel} draws {} in the maquette of \"{}\". Update {} now so the maquette shows \
+             what this code does (`get_tree` the id, one `update`, then `render` to check).",
+            list.join(", "),
+            p.name,
+            if drawn.len() == 1 { "it" } else { "them" }
+        )
+    })
+}
+
+/// The Claude Code PostToolUse hook: reads the hook's JSON input, answers the JSON that adds
+/// context for the agent (or nothing). `open` gives the store, opened only when needed.
+pub fn hook(input: &str, open: impl FnOnce() -> Store) -> Option<String> {
+    let v: Value = serde_json::from_str(input).ok()?;
+    let file = v.pointer("/tool_input/file_path").or_else(|| v.pointer("/tool_input/notebook_path")).and_then(Value::as_str)?;
+    let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or(".");
+    let event = v.get("hook_event_name").and_then(Value::as_str).unwrap_or("PostToolUse");
+    let message = after_edit(open, Path::new(cwd), file)?;
+    Some(serde_json::json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn sources_are_paths_in_the_project() {
+        assert!(is_relative_source("src/components/Button.tsx"));
+        assert!(is_relative_source("./app/page.tsx"));
+        assert!(!is_relative_source("/etc/passwd"));
+        assert!(!is_relative_source("../other/x.tsx"));
+        assert!(!is_relative_source("~/x.tsx"));
+        assert!(!is_relative_source(" "));
+        let bad = json!({"source": "../x.tsx"});
+        assert_eq!(crate::model::bad_values(bad.as_object().unwrap()).len(), 1);
+        let bad = json!({"source": 3});
+        assert_eq!(crate::model::bad_values(bad.as_object().unwrap()).len(), 1);
+        let good = json!({"source": "src/App.tsx"});
+        assert!(crate::model::bad_values(good.as_object().unwrap()).is_empty());
+        assert!(crate::model::unknown_keys(good.as_object().unwrap()).is_empty());
+    }
+
+    /// A code project with a maquette: a Button component and a Home screen drawn by files.
+    fn project(name: &str) -> (std::path::PathBuf, Store, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("botgma-sync-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let code = dir.join("app");
+        std::fs::create_dir_all(code.join("src/components")).unwrap();
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let mut p = store.open_folder(&code).unwrap();
+        let components = p.page_index(Some("Components")).unwrap();
+        p.pages[components].children.push(json!({"id": "b1", "name": "Button", "component": "Button", "source": "src/components/Button.tsx", "children": []}));
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(json!({"id": "sec", "type": "section", "name": "Main", "children": [
+            {"id": "s1", "name": "Home", "source": "./src/Home.tsx", "children": [{"id": "t", "text": "Hi", "source": "src/Home.tsx"}]}]}));
+        store.save(&p).unwrap();
+        (dir, store, code)
+    }
+
+    #[test]
+    fn a_code_change_points_at_its_layers() {
+        let (dir, store, code) = project("edit");
+        let p = store.load(&store.project_at(&code).unwrap()).unwrap();
+        let home = drawn_by(&p, "src/Home.tsx");
+        assert_eq!(home.iter().map(|d| (d.id.as_str(), d.kind)).collect::<Vec<_>>(), [("s1", "screen"), ("t", "layer")]);
+
+        std::fs::write(code.join("src/components/Button.tsx"), "export const Button = () => <button className=\"p-2\" />;").unwrap();
+        let out = hook(&json!({"hook_event_name": "PostToolUse", "cwd": code, "tool_name": "Edit", "tool_input": {"file_path": "src/components/Button.tsx"}}).to_string(), || store.clone()).unwrap();
+        let out: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(out["hookSpecificOutput"]["hookEventName"], "PostToolUse");
+        let text = out["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+        assert!(text.contains("src/components/Button.tsx draws component \"Button\" (b1, page Components)"), "{text}");
+
+        // UI code the maquette does not show yet.
+        std::fs::write(code.join("src/Settings.vue"), "<template><main /></template>").unwrap();
+        let text = after_edit(|| store.clone(), &code, code.join("src/Settings.vue").to_str().unwrap()).unwrap();
+        assert!(text.contains("no layer of its maquette has `source` \"src/Settings.vue\""), "{text}");
+
+        // Not UI code, the maquette's own files, a folder without a maquette: nothing.
+        std::fs::write(code.join("src/math.ts"), "export const add = (a: number, b: number) => a + b;").unwrap();
+        assert_eq!(after_edit(|| store.clone(), &code, "src/math.ts"), None);
+        assert_eq!(after_edit(|| store.clone(), &code, code.join("botgma/maquette.json").to_str().unwrap()), None);
+        std::fs::write(dir.join("loose.tsx"), "<div className=\"x\" />").unwrap();
+        assert_eq!(after_edit(|| store.clone(), &dir, "loose.tsx"), None);
+        assert_eq!(hook("not json", || store.clone()), None);
+        // A file that cannot be UI code never opens the store.
+        assert_eq!(hook(&json!({"cwd": code, "tool_input": {"file_path": "notes.md"}}).to_string(), || unreachable!("store opened for a .md file")), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

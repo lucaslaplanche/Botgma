@@ -74,7 +74,9 @@
   body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dot: rgba(0, 0, 0, 0.16); }
   body[data-page="dark"] { --label: #d6d1c6; --label-strong: #f4f1ea; --accent: #fdba74; --dot: rgba(255, 255, 255, 0.12); }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; }
+  /* The page never scrolls or bounces as a whole (WebKit's elastic scroll): only its lists and
+     text areas scroll. */
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
   body {
     /* Defined on body so the settings (classes on body) change them. */
     --edge: var(--edge-w) solid var(--line);
@@ -160,6 +162,8 @@
   }
   .primary { background: var(--lime); color: var(--on-pastel); font-weight: 700; border: var(--edge); border-radius: 10px; }
   .primary:hover { background: var(--lime); filter: brightness(0.96); }
+  /* Disabled (Saved), it keeps its color, faded, as in the maquette. */
+  .primary:disabled, .primary:disabled:hover { background: var(--lime); filter: none; }
   .outline { border: var(--edge); border-radius: 10px; align-self: flex-start; }
   .dialog .row button:not(.primary), #pin-pop .row button { border: var(--edge); border-radius: 10px; }
 
@@ -200,7 +204,9 @@
   #search-btn .icon { width: 16px; height: 16px; flex: none; }
   /* A shortcut shown on its button, drawn as a key (⌘K on a Mac, Ctrl+K elsewhere: filled at
      start). */
-  kbd { font: inherit; font-size: 10px; font-weight: 400; line-height: 1.3; padding: 1px 5px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--subtle); color: var(--muted); }
+  kbd { display: inline-flex; align-items: center; gap: 3px; font: inherit; font-size: 10px; font-weight: 400; line-height: 1.3; padding: 1px 5px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--subtle); color: var(--muted); }
+  /* ⌘ and ↩ are icons, centered in the key (a text glyph sits on its baseline). */
+  kbd svg { width: 10px; height: 10px; flex: none; display: block; }
   body.no-mockup #search-btn { display: none; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #views { display: flex; align-items: stretch; }
@@ -259,7 +265,7 @@
 
   .menu { position: absolute; display: none; flex-direction: column; min-width: 200px; padding: 0; overflow: hidden; z-index: 12; }
   .menu.open { display: flex; }
-  .menu > button { text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; gap: 12px; }
+  .menu > button, .menu [role="group"] > button { width: 100%; text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .menu[role="menu"] > :not([hidden]) ~ :not([hidden]), .menu [role="group"] > :not([hidden]) ~ :not([hidden]) { border-top: var(--edge); }
   .menu small { color: var(--muted); }
   .menu .menu-title { padding: 8px 12px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
@@ -342,6 +348,8 @@
   #notes-list li + li { border-top: var(--edge); }
   #notes-list p { margin: 0; white-space: pre-wrap; }
   #notes-list small { color: var(--muted); font-weight: 600; }
+  #notes-panel header .new { padding: 2px 8px; border: 1.5px solid var(--fixed-ink); border-radius: 6px; font-weight: 700; white-space: nowrap; }
+  #notes-panel header .spacer { flex: 1; }
   #notes-list .row button { padding: 3px 8px; min-height: 24px; border-radius: 6px; }
 
   /* Media of the Screens view (and groups of Components): a block at the bottom center. */
@@ -349,10 +357,16 @@
   #media-nav button { color: var(--muted); padding: 6px calc(var(--pad) + 2px); }
   #media-nav button[aria-pressed="true"] { color: var(--on-pastel); }
 
+  /* Dialogs sit in the middle of the window over a scrim that dims the rest. Search stays near
+     the top: its results grow downwards. */
   .dialog {
-    position: fixed; left: 50%; top: 18vh; transform: translateX(-50%); width: min(440px, calc(100vw - 24px)); z-index: 14;
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 24px)); z-index: 14;
+    max-height: calc(100vh - 24px); overflow: auto;
     display: none; flex-direction: column; gap: 12px; padding: 16px;
   }
+  #search { top: 18vh; transform: translateX(-50%); max-height: 76vh; }
+  #scrim { position: fixed; inset: 0; z-index: 13; display: none; background: rgba(24, 22, 17, 0.32); }
+  body:has(.dialog.open) #scrim { display: block; }
   .dialog.open { display: flex; }
   .dialog h2 { font-size: 13px; margin: 0; }
   .dialog textarea, .dialog input {
@@ -369,14 +383,15 @@
 
   /* Brief view: the maquette's documents (brief/*.md) instead of the canvas. */
   body.docs #stage, body.docs #corner, body.docs #media-nav { visibility: hidden; }
-  #docs { position: fixed; top: calc(var(--bar-h) + 24px); left: 12px; right: 12px; bottom: calc(var(--bar-h) + 24px); z-index: 2; display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 12px; }
+  /* No bar at the bottom in this view: the blocks go down to the window's margin. */
+  #docs { position: fixed; top: calc(var(--bar-h) + 24px); left: 12px; right: 12px; bottom: 12px; z-index: 2; display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 12px; }
   #docs[hidden] { display: none; }
   /* In the grid, not placed like the floating panels (the editor is relative, for Save). */
-  #docs .panel { max-height: none; min-height: 0; top: auto; }
+  #docs .panel { max-height: none; min-height: 0; top: auto; right: auto; }
   #docs header { background: var(--orange); }
   /* The documents as a tree, like an editor's file explorer: the folders' arrows sit in a
      gutter on the left, so every icon lines up; children are indented by 16 px. */
-  #docs-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
+  #docs-list { list-style: none; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; flex: 1; }
   #docs-list button { width: 100%; display: flex; align-items: center; gap: 4px; text-align: left; padding: 6px 8px; padding-left: calc(8px + var(--depth, 0) * 16px); }
   #docs-list button[aria-current="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
   #docs-list .icon { width: 14px; height: 14px; flex: none; color: var(--muted); }
@@ -384,13 +399,14 @@
   #docs-list .twist { width: 12px; height: 12px; flex: none; color: var(--muted); }
   #docs-list [aria-expanded="false"] .twist { transform: rotate(-90deg); }
   #docs-list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #docs .docs-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 8px; border-top: 0; }
-  .docs-actions button { display: inline-flex; align-items: center; gap: 6px; }
+  #docs .docs-actions { display: flex; gap: 8px; padding: 10px 8px; border-top: 0; }
+  /* Side by side, sharing the panel's width. */
+  .docs-actions button { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; white-space: nowrap; overflow: hidden; }
   .docs-actions .icon { width: 14px; height: 14px; flex: none; }
   /* The editor is the text alone: the file list names the document, Save floats top right. */
   .docs-editor { position: relative; }
   #doc-save { position: absolute; top: 12px; right: 12px; z-index: 1; min-height: 28px; padding: 3px 14px; min-width: 76px; }
-  #doc-text { flex: 1; min-height: 0; resize: none; border: 0; padding: 16px 104px 16px 18px; font: 13px/1.6 "JetBrains Mono", ui-monospace, Menlo, monospace; color: var(--ink); background: var(--ui); outline: none; user-select: text; -webkit-user-select: text; }
+  #doc-text { flex: 1; min-height: 0; resize: none; border: 0; overscroll-behavior: contain; padding: 16px 104px 16px 18px; font: 13px/1.6 "JetBrains Mono", ui-monospace, Menlo, monospace; color: var(--ink); background: var(--ui); outline: none; user-select: text; -webkit-user-select: text; }
   #doc-text:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   /* Mockups dialog: a card to create one, and a delete button on each. */
   .card-wrap { position: relative; display: flex; }
@@ -420,7 +436,9 @@
   #welcome li:nth-child(2)::before { background: var(--blue); }
   #welcome li:nth-child(3)::before { background: var(--pink); }
   #welcome li > div { min-width: 0; flex: 1; line-height: 1.5; }
-  #welcome code { display: block; padding: 8px 10px; border: var(--edge); border-radius: 10px; background: var(--subtle); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; margin: 6px 0; }
+  #welcome code { padding: 1px 5px; border-radius: 6px; background: var(--subtle); user-select: text; -webkit-user-select: text; }
+  #welcome-command { display: block; padding: 8px 10px; border: var(--edge); border-radius: 10px; overflow-wrap: anywhere; margin: 6px 0; }
+  #welcome li .outline { display: flex; margin-top: 8px; }
   #theme svg { width: 16px; height: 16px; display: block; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
@@ -435,11 +453,16 @@
   <symbol id="icon-folder-open" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></g></symbol>
   <symbol id="icon-file-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M9 15h6"/><path d="M12 18v-6"/></g></symbol>
   <symbol id="icon-folder-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g></symbol>
-  <!-- The agents' logos (activity button): Claude and Cursor from Simple Icons (CC0), the others
-       Lucide icons (ISC): square-terminal for Codex, bot for any other agent. -->
-  <symbol id="logo-claude" viewBox="0 0 24 24"><path fill="#D97757" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol>
+  <!-- The agents' logos (activity button): Claude Code's mascot and Codex from LobeHub Icons
+       (MIT, github.com/lobehub/lobe-icons), Cursor from Simple Icons (CC0), and Lucide's bot
+       (ISC) for any other agent. -->
+  <linearGradient id="codex-gradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B1A7FF"/><stop offset=".5" stop-color="#7A9DFF"/><stop offset="1" stop-color="#3941FF"/></linearGradient>
+  <symbol id="logo-claude" viewBox="0 0 24 24"><path fill="#D97757" fill-rule="evenodd" d="M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z"/></symbol>
   <symbol id="logo-cursor" viewBox="0 0 24 24"><path fill="currentColor" d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></symbol>
-  <symbol id="logo-codex" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></g></symbol>
+  <symbol id="logo-codex" viewBox="0 0 24 24"><path fill="url(#codex-gradient)" fill-rule="evenodd" d="M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z"/></symbol>
+  <!-- Keys drawn on buttons: Lucide icons (ISC). -->
+  <symbol id="key-command" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
+  <symbol id="key-enter" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></g></symbol>
   <symbol id="logo-agent" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></g></symbol>
 </svg>
 <div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component), right click to copy its id; arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers (past the last one, or with Escape to clear the selection, Tab leaves the canvas)">
@@ -484,6 +507,9 @@
       <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
       <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
+      <div role="group" aria-labelledby="views-setting-title" id="views-setting">
+        <div class="menu-title" id="views-setting-title">Views in the bar</div>
+      </div>
     </div>
   </div>
   <button id="search-btn" aria-label="Search" aria-haspopup="dialog" aria-controls="search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><kbd data-key="K"></kbd></button>
@@ -493,7 +519,7 @@
   <span id="update-dot" hidden></span>
 </div>
 <div id="actions" class="chip float">
-  <button id="annotate-btn" hidden aria-pressed="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it; every annotation is listed">Annotate<span id="notes-count" class="count" hidden></span></button>
+  <button id="annotate-btn" hidden aria-pressed="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it, ⇧ click for a spot without a layer; every annotation is listed">Annotate<span id="notes-count" class="count" hidden></span></button>
   <div id="copy">
     <button id="copy-btn" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu" title="Copy the selection: ⌘C as PNG, ⇧⌘C to choose the format">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="copy-menu" class="menu" role="menu" aria-label="Copy the selection">
@@ -542,6 +568,7 @@
   <p id="pin-text"></p>
   <div class="row"><button id="pin-edit">Edit</button><button id="pin-delete">Delete</button></div>
 </div>
+<div id="scrim" aria-hidden="true"></div>
 <div id="note-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="note-title">
   <h2 id="note-title">Annotation</h2>
   <label class="sr" for="note-text">Note for the agent</label>
@@ -578,7 +605,7 @@
   <ul id="search-list" role="listbox" aria-label="Results"></ul>
 </div>
 <aside id="notes-panel" class="float panel" aria-labelledby="notes-title" hidden>
-  <header><h2 id="notes-title">Annotations</h2><button id="notes-close" aria-label="Stop annotating">×</button></header>
+  <header><h2 id="notes-title">Annotations</h2><span class="spacer"></span><button id="notes-new" class="new" title="A note on the whole page, without choosing a layer">Note on the page…</button><button id="notes-close" aria-label="Stop annotating">×</button></header>
   <ul id="notes-list"></ul>
 </aside>
 <nav id="media-nav" class="chip float" aria-label="Media" hidden></nav>
@@ -608,7 +635,15 @@
   // Shortcuts shown on buttons and in titles: ⌘ on a Mac, Ctrl elsewhere (the key handlers take
   // both).
   const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl+";
-  for (const k of document.querySelectorAll("kbd[data-key]")) k.textContent = MOD + k.dataset.key;
+  // Keys drawn as icons (⌘, ↩), the others as text, a small gap between them.
+  // Screen readers get the keys' names (the icons are hidden from them).
+  const KEY_ICONS = { "⌘": ["key-command", "Command"], "↩": ["key-enter", "Return"] };
+  const keyPart = (key) => KEY_ICONS[key]
+    ? `<svg aria-hidden="true" focusable="false"><use href="#${KEY_ICONS[key][0]}"/></svg><span class="sr">${KEY_ICONS[key][1]}</span>`
+    : `<span>${key}</span>`;
+  for (const k of document.querySelectorAll("kbd[data-key]")) {
+    k.innerHTML = (MOD === "⌘" ? ["⌘", k.dataset.key] : ["Ctrl", k.dataset.key]).map(keyPart).join("");
+  }
   $("search-btn").title = `Search screens, components and pages (${MOD}K)`;
 
   $("doc-save").title = `Save (${MOD}S)`;
@@ -751,9 +786,12 @@
     const view = currentView();
     // The active view's color (CSS --view), from the logo's blocks.
     document.body.dataset.view = view || "";
+    const hiddenViews = store.get("ui:hidden-views") || [];
     for (const v of VIEWS) {
       const pages = v.id === "brief" ? [{ id: BRIEF }] : pagesOf(cur, v.id);
-      if (!cur || !pages.length) continue;
+      // A hidden view stays in the bar while it is the one shown (opened from search or by
+      // the agent).
+      if (!cur || !pages.length || (hiddenViews.includes(v.id) && v.id !== view)) continue;
       const b = document.createElement("button");
       b.setAttribute("aria-pressed", String(v.id === view));
       b.textContent = v.label;
@@ -1185,7 +1223,7 @@
     // A click (no drag) selects the layer under the pointer.
     if (e.type === "pointerup" && press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4 && pointers.size === 1) {
       if (!annotating && moodboardAction(e.clientX, e.clientY)) { /* handled */ }
-      else if (annotating) annotateAt(e.clientX, e.clientY, e.altKey);
+      else if (annotating) annotateAt(e.clientX, e.clientY, e.altKey, e.shiftKey);
       else selectAt(e.clientX, e.clientY, e.metaKey || e.altKey);
     }
     if (pointers.size <= 1) press = null;
@@ -1214,8 +1252,11 @@
 
   // Safari trackpad pinch.
   let gestureZ = 1;
+  // The page itself never zooms (a pinch or ⌘ scroll anywhere, the Brief view included); only
+  // the canvas does, when it is shown.
   window.addEventListener("gesturestart", (e) => { e.preventDefault(); gestureZ = 1; });
-  window.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomAt(e.scale / gestureZ, e.clientX, e.clientY); gestureZ = e.scale; });
+  window.addEventListener("gesturechange", (e) => { e.preventDefault(); if (current.page === BRIEF) return; zoomAt(e.scale / gestureZ, e.clientX, e.clientY); gestureZ = e.scale; });
+  window.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
   window.addEventListener("gestureend", (e) => e.preventDefault());
 
   stage.addEventListener("dblclick", (e) => {
@@ -1403,6 +1444,8 @@
     if (e.target.closest && e.target.closest("button") && (e.key === "Enter" || e.key === " ")) return;
     // One-key shortcuts only act from the canvas (or nothing focused), never from a control.
     if (e.key !== "Escape" && e.target !== stage && e.target !== document.body) return;
+    // The Brief view has no canvas to pan, zoom or walk through.
+    if (current.page === BRIEF && !["Escape", "m", "M", "t", "T"].includes(e.key)) return;
     const { w, h } = viewSize();
     const step = 80 / cam.z;
     switch (e.key) {
@@ -1586,6 +1629,7 @@
     $("name-label").textContent = label;
     $("name-input").placeholder = placeholder || "";
     $("name-input").value = value || "";
+    $("name-input").dataset.initial = value || "";
     $("name-ok").textContent = action;
     return openDialog("name", "name-input", () => $("name-input").value.trim() || null);
   }
@@ -1726,7 +1770,7 @@
     });
   }
   document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest("#picker, #picker-btn, .dialog")) openPicker(false);
+    if (!e.target.closest("#picker, #picker-btn, .dialog, #scrim")) openPicker(false);
     for (const name of MENUS) if (!e.target.closest(`#${name}`)) openMenu(name, false);
     if (!e.target.closest("#ctx")) openCtx(false);
   });
@@ -1753,6 +1797,25 @@
     };
   }
   applySettings();
+  // Views in the bar: each one can be hidden to unclutter it (kept on this Mac).
+  for (const v of VIEWS) {
+    const b = document.createElement("button");
+    b.setAttribute("role", "menuitemcheckbox");
+    b.textContent = v.label;
+    const sync = () => b.setAttribute("aria-checked", String(!(store.get("ui:hidden-views") || []).includes(v.id)));
+    b.onclick = () => {
+      const hidden = new Set(store.get("ui:hidden-views") || []);
+      if (hidden.has(v.id)) hidden.delete(v.id); else hidden.add(v.id);
+      // One view at least stays in the bar.
+      if (hidden.size >= VIEWS.length) return;
+      store.set("ui:hidden-views", [...hidden]);
+      sync();
+      fillNav();
+      placeMenu("settings");
+    };
+    sync();
+    $("views-setting").appendChild(b);
+  }
 
   // --- theme (light / dark modes of the maquette's variables) ------------------------------
   const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
@@ -1801,7 +1864,8 @@
     const pins = $("pins");
     pins.innerHTML = "";
     notes.forEach((n, i) => {
-      if (n.page !== current.page) return;
+      // A note on the whole page has no pin: it is in the Annotations panel.
+      if (n.page !== current.page || n.general) return;
       const b = document.createElement("button");
       b.className = "pin";
       b.textContent = i + 1;
@@ -1845,14 +1909,17 @@
     closePin();
     if (n) editNote(n);
   };
-  // A note on a layer (pinned at its top right corner) or at a point of the canvas; or the
-  // edit of an existing note (`editing`).
+  // A note on a layer (pinned at its top right corner), at a point of the canvas, or on the
+  // whole page (`{ general: true }`, no pin); or the edit of an existing note (`editing`).
   let noteAt = null, editing = null;
+  // Where a note is, for add_annotation: its layer and pin, or nothing for the whole page.
+  const noteSpot = (n) => (n.general ? { node: null } : { node: n.node || null, x: n.x, y: n.y });
   function openNote(target, text) {
     if (!current.project || current.page === BRIEF) return;
     editing = null;
-    noteAt = target && target.node ? target : target ? { x: target[0], y: target[1] } : { x: cam.x + viewSize().w / 2 / cam.z, y: cam.y + viewSize().h / 2 / cam.z };
-    $("note-title").textContent = noteAt.name ? `Annotation on ${noteAt.name}` : "Annotation";
+    noteAt = target && (target.node || target.general) ? target : target ? { x: target[0], y: target[1] } : { x: cam.x + viewSize().w / 2 / cam.z, y: cam.y + viewSize().h / 2 / cam.z };
+    const page = currentPage();
+    $("note-title").textContent = noteAt.name ? `Annotation on ${noteAt.name}` : noteAt.general ? `Annotation on the ${page ? pageLabel(page) : ""} page` : "Annotation";
     $("note-text").value = text || "";
     $("note-save-label").textContent = "Add";
     $("note-dialog").classList.add("open");
@@ -1875,7 +1942,7 @@
       if (editing) {
         await app.invoke("update_annotation", { project: current.project, id: editing.id, text });
       } else {
-        await app.invoke("add_annotation", { project: current.project, page: current.page, node: noteAt.node || null, nodeName: noteAt.name || null, text, x: noteAt.x, y: noteAt.y });
+        await app.invoke("add_annotation", { project: current.project, page: current.page, nodeName: noteAt.name || null, text, ...noteSpot(noteAt) });
         toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
       }
     } catch (err) { fail(`${err}`); }
@@ -1886,7 +1953,7 @@
   // Annotate (button or N) shows every annotation of the maquette and, on a device page, makes
   // a click on the canvas annotate the layer under the pointer — the deepest one, like a button
   // inside a card or a text; ⌥ click takes the layer holding it — or that spot when there is no
-  // layer. Esc or × leaves it.
+  // layer (⇧ click: the spot, even on a layer). Esc or × leaves it.
   let annotating = false;
   let hovered = null; // the outlined layer and camera, to skip unchanged pointer moves
   function setAnnotating(on) {
@@ -1906,8 +1973,8 @@
     const up = el && parent ? el.parentElement.closest("#layer [data-id]") : null;
     return up || el;
   }
-  function annotateAt(x, y, parent) {
-    const el = annotatedAt(x, y, parent);
+  function annotateAt(x, y, parent, spot) {
+    const el = spot ? null : annotatedAt(x, y, parent);
     if (el) {
       const box = boxOf(el);
       openNote({ node: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), x: box[0] + box[2], y: box[1] });
@@ -1919,7 +1986,7 @@
   // layout work on every pointer move.
   stage.addEventListener("pointermove", (e) => {
     if (!annotating || pointers.size) return;
-    const el = annotatedAt(e.clientX, e.clientY, e.altKey), hover = $("hover");
+    const el = e.shiftKey ? null : annotatedAt(e.clientX, e.clientY, e.altKey), hover = $("hover");
     const key = el && `${el.getAttribute("data-id")} ${cam.x} ${cam.y} ${cam.z}`;
     if (key === hovered) return;
     hovered = key;
@@ -1950,7 +2017,7 @@
       const li = document.createElement("li");
       const pg = cur && cur.pages.find((x) => x.id === n.page);
       const where = document.createElement("small");
-      where.textContent = `${i + 1} · ${pg ? pageLabel(pg) : n.page}${n.node_name ? ` · on ${n.node_name}` : ""}`;
+      where.textContent = `${i + 1} · ${pg ? pageLabel(pg) : n.page}${n.node_name ? ` · on ${n.node_name}` : n.general ? " · the whole page" : ""}`;
       const text = document.createElement("p");
       text.textContent = n.text;
       const row = document.createElement("div");
@@ -1958,7 +2025,7 @@
       const button = (label, run) => { const b = document.createElement("button"); b.textContent = label; b.onclick = run; row.appendChild(b); };
       button("Show", async () => {
         if (n.page !== current.page) await select(current.project, n.page);
-        fit([n.x - 320, n.y - 200, 640, 400]);
+        fit(n.general ? visibleBounds() : [n.x - 320, n.y - 200, 640, 400]);
       });
       button("Edit", () => editNote(n));
       button("Delete", () => deleteNotes([n.id]));
@@ -1983,7 +2050,7 @@
   async function restoreNotes(project, gone) {
     try {
       for (const n of gone) {
-        await app.invoke("add_annotation", { project, page: n.page, node: n.node || null, nodeName: n.node_name || null, text: n.text, x: n.x, y: n.y });
+        await app.invoke("add_annotation", { project, page: n.page, nodeName: n.node_name || null, text: n.text, ...noteSpot(n) });
       }
     } catch (err) {
       fail(`Could not restore the annotation: ${err}`);
@@ -1991,6 +2058,7 @@
     if (project === current.project) loadAnnotations();
   }
   $("notes-close").onclick = () => { setAnnotating(false); stage.focus(); };
+  $("notes-new").onclick = () => openNote({ general: true });
   $("note-dialog").addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); closeNote(); }
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("note-save").click(); }
@@ -2242,6 +2310,18 @@
     } else stage.focus();
   }
   $("search-btn").onclick = () => openSearch(true);
+  // A click on the scrim closes the dialog, like Cancel; a note or a name being typed keeps it
+  // open (the text would be lost).
+  $("scrim").onclick = () => {
+    const d = document.querySelector(".dialog.open");
+    if (!d) return;
+    if (d.id === "search") return openSearch(false);
+    if (d.id === "note-dialog") return $("note-text").value.trim() ? $("note-text").focus() : closeNote();
+    const name = $("name-input");
+    if (d.id === "name-dialog" && name.value.trim() && name.value !== name.dataset.initial) return name.focus();
+    const cancel = d.querySelector("[id$='-cancel']");
+    if (cancel) cancel.click();
+  };
   function runSearch() {
     const q = $("search-input").value.trim().toLowerCase();
     const items = [];

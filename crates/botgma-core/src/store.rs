@@ -93,6 +93,17 @@ impl Page {
     pub fn is_device(&self) -> bool {
         self.device.is_some()
     }
+
+    /// The page's screens: its top-level layers, and the layers of its top-level sections.
+    pub fn screens(&self) -> impl Iterator<Item = &Value> {
+        self.children.iter().flat_map(|c| {
+            if c.get("type").and_then(Value::as_str) == Some("section") {
+                c.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()
+            } else {
+                std::slice::from_ref(c)
+            }
+        })
+    }
 }
 
 /// Media label of a device kind ("mobile" → "Mobile").
@@ -143,13 +154,7 @@ fn common_screen_width(pg: &Page) -> Option<f32> {
             }
         }
     };
-    for c in &pg.children {
-        if c.get("type").and_then(Value::as_str) == Some("section") {
-            c.get("children").and_then(Value::as_array).into_iter().flatten().for_each(&mut count);
-        } else {
-            count(c);
-        }
-    }
+    pg.screens().for_each(&mut count);
     counts.into_iter().max_by_key(|c| c.1).map(|c| c.0)
 }
 
@@ -557,7 +562,8 @@ pub fn slug(name: &str) -> String {
     if s.is_empty() { "project".into() } else { s }
 }
 
-pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
+/// Writes a file whole, then renames it into place: a reader never sees half of it.
+pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     let tmp = path.with_extension(format!("tmp{}", std::process::id()));
     fs::write(&tmp, data).map_err(|e| e.to_string())?;
     fs::rename(&tmp, path).map_err(|e| e.to_string())
@@ -881,11 +887,9 @@ impl Store {
         let meta: Meta = serde_json::from_slice(&bytes)
             .map_err(|e| format!("corrupt {}: {e}", meta_path.display()))?;
         let mut pages = vec![];
+        let pages_dir = self.project_dir(id).join("pages");
         for pm in meta.pages {
-            let file = self
-                .project_dir(id)
-                .join("pages")
-                .join(format!("{}.json", pm.id));
+            let file = pages_dir.join(format!("{}.json", pm.id));
             let content: PageFile = match fs::read(&file) {
                 Ok(b) => serde_json::from_slice(&b)
                     .map_err(|e| format!("corrupt {}: {e}", file.display()))?,

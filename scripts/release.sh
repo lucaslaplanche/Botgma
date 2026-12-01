@@ -14,6 +14,8 @@
 #      its Rust);
 #   4. writes target/release-dist/vX.Y.Z/: the installers, the update archive, the release notes
 #      (the version's CHANGELOG section), the cask and the update manifest of the Homebrew tap.
+# The installers are published twice: in the tap (Homebrew and the in-app updates read it) and
+# on the release vX.Y.Z of the Botgma repository (the README's download links).
 # It changes no branch, tag or release: it prints the commands that publish them.
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -22,6 +24,7 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 level="${1:-auto}"
 key="${BOTGMA_SIGNING_KEY:-$HOME/.tauri/botgma-updater.key}"
 tap="lucaslaplanche/homebrew-tap"
+repo_slug="lucaslaplanche/Botgma"
 mac_target="aarch64-apple-darwin"
 linux_target="x86_64-unknown-linux-gnu"
 cd "$repo"
@@ -109,8 +112,9 @@ Publish it from this repository (main, nothing else changed), in this order:
 1. The release commit and tag on main:
    git commit -qam "🔖 Release v$version" && git tag -a "v$version" -m "Botgma $version" && git push --atomic origin HEAD:main "v$version"
 
-2. The release in the tap, with the installers and the update archive:
-   gh release create "botgma-v$version" -R $tap --target main --title "Botgma $version" --notes-file "$dist/notes.md" "$dist"/Botgma_* "$dist"/botgma_*.deb
+2. The releases with the installers: in the tap (with the update archive), and on Botgma's own
+   repository, for the download links of the README:
+   gh release create "botgma-v$version" -R $tap --target main --title "Botgma $version" --notes-file "$dist/notes.md" "$dist"/Botgma_* "$dist"/botgma_*.deb && gh release create "v$version" -R $repo_slug --verify-tag --title "Botgma $version" --notes-file "$dist/notes.md" "$dist"/Botgma_*.dmg "$dist"/botgma_*.deb
 
 3. The cask and the update manifest in the tap (installed apps then see the update):
    t="\$(mktemp -d)" && git clone -q git@github.com:$tap.git "\$t" && cp "$dist/botgma.rb" "\$t/Casks/botgma.rb" && cp "$dist/latest.json" "\$t/botgma/latest.json" && git -C "\$t" commit -qam "Botgma $version" && git -C "\$t" push -q

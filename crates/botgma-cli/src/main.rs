@@ -16,6 +16,10 @@ Usage:
   botgma figma-token         Save a Figma personal access token (read from stdin)
   botgma import-figma <url> [--name <project name>] [--page <page name>]... [--refresh] [--detach] [--from-file <figma.json>]
   botgma tokens <project> [--format tailwind|tailwind-v3|css|json]
+  botgma hook                Claude Code PostToolUse hook: after an edit of UI code, tells the
+                             agent which layers of the project's maquette to update (reads the
+                             hook's JSON on stdin)
+  botgma hook install        Add that hook to ~/.claude/settings.json
   botgma --version
 
 Environment:
@@ -27,6 +31,10 @@ fn main() {
     if matches!(args.first().map(String::as_str), Some("--version" | "-V")) {
         println!("botgma {}", env!("CARGO_PKG_VERSION"));
         return;
+    }
+    // Runs after every file edit of the agent, in any folder: no store or fonts unless needed.
+    if args.first().map(String::as_str) == Some("hook") {
+        return cli_hook(&args[1..]);
     }
     let store = Store::open(data_dir());
     text::init(&store.font_dirs());
@@ -196,6 +204,25 @@ fn main() {
             }
         }
         _ => println!("{HELP}"),
+    }
+}
+
+fn cli_hook(args: &[String]) {
+    if args.first().map(String::as_str) == Some("install") {
+        match skills::install_hook(None) {
+            Ok(line) => println!("{line}"),
+            Err(e) => {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    let mut input = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input);
+    // A hook never fails the agent's edit: no answer when there is nothing to say.
+    if let Some(out) = botgma_core::sync::hook(&input, || Store::open(data_dir())) {
+        println!("{out}");
     }
 }
 

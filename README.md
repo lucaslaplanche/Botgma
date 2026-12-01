@@ -5,6 +5,8 @@ A local design tool, Figma-like, that AI agents drive. You describe screens to y
 auto-layout) and you watch them live in the Botgma app. Everything stays on your Mac, as plain
 JSON files you can version with git.
 
+![The Screens view: a mobile app's screens, by flow](docs/images/screens.jpg)
+
 ## What you can do
 
 - **Design with an agent**: mockups, screens, design systems, from a prompt (MCP server +
@@ -24,7 +26,21 @@ JSON files you can version with git.
 - **Export design tokens** to Tailwind v4 / v3, CSS variables or W3C JSON.
 - **Import Figma**: drop a `.fig` file (Figma › Save local copy) or give a Figma URL.
 
+<p>
+  <img src="docs/images/moodboard.jpg" alt="The Moodboard view: the brief, the design direction, the palette and the fonts" width="49%">
+  <img src="docs/images/design-system.jpg" alt="The Design system view: colors, text styles, spacing, radius and shadows" width="49%">
+</p>
+
 ## Install
+
+Download the installer from the [latest release](https://github.com/lucaslaplanche/Botgma/releases/latest):
+
+| System | File |
+| --- | --- |
+| macOS 14 or later, Apple silicon | `Botgma_<version>_aarch64.dmg`: drag Botgma to Applications, then [allow its first launch](docs/install.md#from-the-dmg) |
+| Linux x86_64 (GTK 4, WebKitGTK 6.0) | `botgma_<version>_amd64.deb`: `sudo apt install ./botgma_<version>_amd64.deb` |
+
+Or with Homebrew, which also puts the `botgma` command on your PATH:
 
 ```sh
 brew install --cask lucaslaplanche/tap/botgma
@@ -35,6 +51,8 @@ command is `botgma mcp` (stdio), see [docs/agents.md](docs/agents.md#setup). For
 context, `botgma mcp --code-mode` offers two tools that run the agent's JavaScript
 ([code mode](docs/agents.md#code-mode)). Updates, Linux and releases: [docs/install.md](docs/install.md).
 
+The desktop app is built with [PrismSDK](https://github.com/0xtlt/prismsdk).
+
 ## Documentation
 
 - [Using the app](docs/app.md): views, selection, annotations, export, theme, shortcuts
@@ -43,5 +61,5 @@ context, `botgma mcp --code-mode` offers two tools that run the agent's JavaScri
 - [Versioning](docs/versioning.md): SemVer, changelog, tags · [Changelog](CHANGELOG.md)
 - [Development](docs/development.md): crates, tests, how the app stays live
 - [MCP reference](crates/botgma-cli/src/reference.md): node types and props, by topic
-- Skills: [`skills/`](skills) (`botgma`, `botgma-design-system`, `botgma-figma`,
-  `botgma-from-code`, `botgma-handoff`, `botgma-reorganize`)
+- Skills: [`skills/`](skills) (`botgma`, `botgma-annotations`, `botgma-design-system`,
+  `botgma-figma`, `botgma-from-code`, `botgma-handoff`, `botgma-reorganize`)

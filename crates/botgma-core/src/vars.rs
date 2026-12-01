@@ -1,14 +1,80 @@
 //! Figma-like variables: collections with modes, typed values (color, number, string,
 //! boolean), aliases ("$other"). Nodes reference variables with "$name" anywhere in a prop
 //! value; frames and pages pick a mode per collection with `"modes": {"Theme": "dark"}`.
+//! A collection whose modes are screen sizes (mobile, tablet, desktop) is responsive: each
+//! device page uses its own mode, and the export turns the modes into media queries.
 
 use crate::model::{Tokens, parse_color};
-use crate::store::Collection;
+use crate::store::{Collection, Page, STANDARD_PAGES};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
 
 /// Collection name (lowercase) -> selected mode.
 pub type Modes = BTreeMap<String, String>;
+
+/// Screen-size order of a device mode, smallest first: mobile, then Tailwind's breakpoints
+/// (sm, tablet = md, desktop = lg, xl, 2xl). None for any other mode (light, dark…).
+pub fn device_rank(mode: &str) -> Option<u8> {
+    Some(match mode.to_ascii_lowercase().as_str() {
+        "mobile" => 0,
+        "sm" => 1,
+        "tablet" | "md" => 2,
+        "desktop" | "lg" => 3,
+        "xl" => 4,
+        "2xl" => 5,
+        _ => return None,
+    })
+}
+
+/// Device page kinds (the standard pages with a screen size: mobile, tablet, desktop),
+/// smallest first.
+pub fn devices() -> impl Iterator<Item = &'static str> {
+    let mut kinds: Vec<&'static str> = STANDARD_PAGES.iter().filter(|(_, _, size)| size.is_some()).map(|(kind, _, _)| *kind).collect();
+    kinds.sort_by_key(|k| device_rank(k));
+    kinds.into_iter()
+}
+
+/// Tailwind breakpoint where a device mode starts (`$breakpoint.<name>`); None for mobile,
+/// the base every other mode overrides.
+pub fn breakpoint(mode: &str) -> Option<&'static str> {
+    ["sm", "md", "lg", "xl", "2xl"]
+        .get(usize::from(device_rank(mode)?).checked_sub(1)?)
+        .copied()
+}
+
+/// A collection whose modes are all screen sizes, e.g. ["mobile", "tablet", "desktop"].
+pub fn is_responsive(c: &Collection) -> bool {
+    c.modes.len() > 1 && c.modes.iter().all(|m| device_rank(m).is_some())
+}
+
+/// Modes of a device (a page `kind`: mobile, tablet, desktop): in each responsive collection,
+/// the largest mode that applies at that size, as a media query would.
+pub fn device_modes(cols: &[Collection], device: Option<&str>) -> Modes {
+    let Some(rank) = device.and_then(device_rank) else {
+        return Modes::new();
+    };
+    cols.iter()
+        .filter(|c| is_responsive(c))
+        .filter_map(|c| {
+            let mode = c
+                .modes
+                .iter()
+                .filter(|m| device_rank(m).is_some_and(|r| r <= rank))
+                .max_by_key(|m| device_rank(m))?;
+            Some((c.name.to_ascii_lowercase(), mode.clone()))
+        })
+        .collect()
+}
+
+/// Modes in effect on a whole page: the ones it sets, and on a device page its device's mode
+/// in the responsive collections it does not set.
+pub fn page_modes(cols: &[Collection], page: &Page) -> Modes {
+    let mut modes = device_modes(cols, page.kind.as_deref());
+    for (c, m) in &page.modes {
+        modes.insert(c.to_ascii_lowercase(), m.clone());
+    }
+    modes
+}
 
 pub struct Vars<'a> {
     cols: &'a [Collection],
