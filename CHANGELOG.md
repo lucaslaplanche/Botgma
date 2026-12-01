@@ -7,6 +7,18 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- **Library**: Design system, Icons and Components are one view, one canvas (the design system
+  and the icons on the left, the components on the right with their Mobile, Tablet and Desktop
+  sections titled), so the bar has three views: Moodboard, Library, Screens. Every maquette
+  shows it, older ones included, with nothing to convert.
+
+### Removed
+
+- The bar that showed the Components page one group at a time (Shared, Mobile, Tablet,
+  Desktop): the Library shows them all.
+
 ## [0.9.0] - 2026-12-01
 
 ### Added
