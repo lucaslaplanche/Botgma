@@ -187,6 +187,11 @@ fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult 
     catch_panic(|| call(store, name, args))
 }
 
+/// The agent's name, as the app shows it.
+pub(super) fn agent_name() -> String {
+    AGENT.get().map_or("Agent", |a| a.0.as_str()).to_string()
+}
+
 fn set_agent(store: &Store, tool: &str) {
     store.set_state(
         "agent",
@@ -800,6 +805,9 @@ mod tests {
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
         assert!(list.contains("a1 · user · page Mobile at 120,80: More air"), "{list}");
         assert!(list.contains("a2 · user · the whole maquette: Darker overall"), "{list}");
+        // The note being fixed: marked as the agent's work in progress until it is resolved.
+        assert!(tool(&store, "annotations", json!({"action": "start", "ids": "a1"})).0.contains("started 1"));
+        assert!(botgma_core::annotations::list(&store, "demo")[0].working.is_some());
         assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": ["a1", "a2"]})).0.contains("resolved 2"));
         let (err, failed) = tool(&store, "annotations", json!({"action": "add", "text": "More air", "x": 120}));
         assert!(failed && err.contains("both x and y"), "{err}");

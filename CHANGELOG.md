@@ -13,6 +13,21 @@ the Homebrew tap and in the update manifest.
   Zed show their own logo.
 - In the Mockups dialog, a project on GitHub shows GitHub's mark before its folder and branch
   (another git repository shows a branch icon).
+- **Plan** (`P`): a panel with how far the design and the build are (from `plan.md`'s
+  statuses), your agent's open questions, and `brief.md` and `plan.md`, opened in your editor
+  with **Open**.
+- A new project opens on its Moodboard, with a **Start with the brief** card while `brief.md`
+  is still the template (or empty): the prompt to give your agent, to copy.
+- The activity button says what the agent is doing ("Gemini · editing Mobile"), and the note
+  it is fixing has a pulsing ring and "… is on it" in the Annotations panel (agents call
+  `annotations` action=start).
+- `?` lists the keyboard shortcuts.
+
+### Changed
+
+- The close and delete buttons (toast, welcome, mockup cards) are icons.
+- The Mockups dialog refreshes faster with many projects: each folder's git state is kept for
+  30 seconds.
 
 ### Removed
 

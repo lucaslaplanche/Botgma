@@ -30,7 +30,9 @@ plan disagrees with them, follow them and say so.
    confirmation states included, on the devices the brief asks for; the components they need;
    the open questions. Give the user its path (`botgma/brief/plan.md`) and ask them to check it
    before you design.
-   Keep it current: a status per row, answers under Questions, choices under Decisions.
+   Keep it current: a status per row (todo, doing, review, done), each open question as a `- `
+   item under `## Questions` (removed once answered), choices under Decisions. The app's Plan
+   panel shows the progress and the questions from them.
 4. **Moodboard**: fill the structured brief from `brief.md` (`brief {action: "set"}`) and
    gather inspiration (`brief {action: "add", references}`).
 5. **Directions** (new project): propose at least three graphic directions
@@ -46,7 +48,8 @@ plan disagrees with them, follow them and say so.
    components with every state: the `botgma-design-system` skill.
 7. **Screens**: on a device page, one titled `section` per scenario, each screen a named frame
    built from instances and variables. Only the devices the plan asks for.
-8. **Annotations**: fix the user's notes one at a time and resolve each right after its fix
+8. **Annotations**: fix the user's notes one at a time: `annotations {action: "start", ids}`
+   when you begin one (its pin rings in the app), and resolve it right after its fix
    (`annotations {action: "resolve", ids}`): its pin disappears, so the user follows your
    progress. Read them again before each one: the user may add or edit notes while you work.
    Your own proposals and questions go in notes too (`annotations {action: "add"}`); act on the

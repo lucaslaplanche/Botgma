@@ -67,10 +67,10 @@ writes its file).
 | Inspect a layer | `get_tree` (ids, computed sizes, props) |
 | Search | `projects` action=list, `pages`, `get_tree` |
 | Select a layer | `selection` reads what the user selected |
-| Annotations (yours, and the agent's notes you answer) | `annotations` list / resolve / add / update / reply; the `botgma-annotations` skill does them all |
+| Annotations (yours, and the agent's notes you answer) | `annotations` list / start (the note being fixed: its pin rings) / resolve / add / update / reply; the `botgma-annotations` skill does them all |
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
-| — (the brief documents, `botgma/brief/`, with folders) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`) |
+| Plan panel (`P`: progress, questions, the two files) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`: statuses in its Design and Build columns, questions as `- ` items under `## Questions`) |
 | Moodboard (drop images, tick a direction) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references, directions) |
 | — (no undo in the app) | `history` undo / redo |
 

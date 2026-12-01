@@ -51,6 +51,10 @@ pub struct Annotation {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replies: Vec<Reply>,
     pub created: u64,
+    /// The agent fixing this note now (`annotations` action=start), until it resolves it: the
+    /// app rings its pin while that agent works.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working: Option<String>,
 }
 
 fn page_or_empty<S: serde::Serializer>(page: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
@@ -137,7 +141,7 @@ pub fn add(
         Some((id, name)) => (Some(id), Some(name)),
         None => (None, None),
     };
-    let a = Annotation { id: next_id(&all), author, page, node, node_name, text, x, y, general, replies: vec![], created: now_ms() };
+    let a = Annotation { id: next_id(&all), author, page, node, node_name, text, x, y, general, replies: vec![], created: now_ms(), working: None };
     all.push(a.clone());
     save(store, project, &all)?;
     Ok(a)
@@ -159,9 +163,29 @@ pub fn update(store: &Store, project: &str, id: &str, text: &str) -> Result<Anno
 }
 
 /// Answer a note: the user in the app, the agent through MCP. Returns the note with its replies.
+/// An agent's answer (a question, a note it cannot do) ends its work on the note.
 pub fn reply(store: &Store, project: &str, id: &str, author: Author, text: &str) -> Result<Annotation, String> {
     let text = trimmed(text, "a reply")?;
-    change(store, project, id, |a| a.replies.push(Reply { author, text, created: now_ms() }))
+    change(store, project, id, |a| {
+        a.replies.push(Reply { author, text, created: now_ms() });
+        if author == Author::Agent {
+            a.working = None;
+        }
+    })
+}
+
+/// The agent `agent` starts fixing the notes `ids` (one at a time, usually): they are marked as
+/// its work in progress, and no other note is. Returns how many notes are marked.
+pub fn start(store: &Store, project: &str, ids: &[String], agent: &str) -> Result<usize, String> {
+    let mut all = load(store, project)?;
+    if let Some(id) = ids.iter().find(|id| !all.iter().any(|a| &a.id == *id)) {
+        return Err(format!("annotation '{id}' not found"));
+    }
+    for a in &mut all {
+        a.working = ids.contains(&a.id).then(|| agent.to_string());
+    }
+    save(store, project, &all)?;
+    Ok(all.iter().filter(|a| a.working.is_some()).count())
 }
 
 /// Remove notes (once fixed, or dismissed by the user). Returns the notes removed, as they were
@@ -338,6 +362,29 @@ mod tests {
         remove(&store, "demo", std::slice::from_ref(&fixed.id)).unwrap();
         let ids: Vec<String> = list(&store, "demo").into_iter().map(|a| a.id).collect();
         assert_eq!(ids, ["a1", "a3", "a2"], "back at its rank, before the newer note");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_agent_marks_the_note_it_is_fixing() {
+        let (dir, store) = demo("working");
+        add(&store, "demo", Author::User, None, None, "Bigger title", (None, None)).unwrap();
+        add(&store, "demo", Author::User, None, None, "More air", (None, None)).unwrap();
+        assert_eq!(start(&store, "demo", &["a1".into()], "Gemini").unwrap(), 1);
+        let working = |store: &Store| list(store, "demo").into_iter().map(|a| a.working).collect::<Vec<_>>();
+        assert_eq!(working(&store), [Some("Gemini".to_string()), None]);
+        // The next note: the previous one is no longer in progress.
+        start(&store, "demo", &["a2".into()], "Gemini").unwrap();
+        assert_eq!(working(&store), [None, Some("Gemini".to_string())]);
+        assert!(start(&store, "demo", &["a9".into()], "Gemini").is_err());
+        assert_eq!(start(&store, "demo", &["a1".into(), "a1".into()], "Gemini").unwrap(), 1);
+        // The agent answers instead (a question): it is no longer on it.
+        reply(&store, "demo", "a1", Author::Agent, "Which title?").unwrap();
+        assert_eq!(working(&store), [None, None]);
+        // Not written for a note nobody works on: older versions read the file as before.
+        start(&store, "demo", &[], "Gemini").unwrap();
+        let saved = std::fs::read_to_string(dir.join("workspace/demo/annotations.json")).unwrap();
+        assert!(!saved.contains("working"), "{saved}");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

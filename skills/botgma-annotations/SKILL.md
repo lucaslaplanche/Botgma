@@ -27,7 +27,8 @@ their own in the app, where the user answers them: each answer is a request too.
 For each note (a note of the user, or the user's answer to yours: "yes" means do what you
 proposed, "no" means drop it, anything else says what to do instead):
 
-1. Read the layer: `get_tree` with its id (a note on `n12/n4` is layer `n4` inside instance
+1. Say you are on it: `annotations` action=start `ids:[id]` (the app rings its pin and shows
+   your name on it while you work). Then read the layer: `get_tree` with its id (a note on `n12/n4` is layer `n4` inside instance
    `n12`: change the main component when the note is about every instance, the instance's
    overrides when it is about this one). A note at a spot: `render` the screen around it.
 2. Decide where the change goes:

@@ -83,8 +83,9 @@ agent's for you (a proposal, a question), which you answer.
 - Numbered pins show the notes on a layer or a spot. Click a pin to read it, then **Edit** (or
   **Reply** to one of the agent's) or **Delete** it. A deleted note can be brought back with
   **Undo** for 10 seconds (it waits while the pointer is on it), replies included.
-- The agent lists them with the MCP tool `annotations` and removes each one once it has made
-  the change, so the pins disappear as the work gets done. In Claude Code, `/botgma-annotations`
+- The agent lists them with the MCP tool `annotations`. The note it is fixing gets a pulsing
+  lavender ring and "Claude Code is on it" in the panel, while it works; it removes each one
+  once it has made the change, so the pins disappear as the work gets done. In Claude Code, `/botgma-annotations`
   asks it to do them all.
 - Notes live in `<maquette>/annotations.json`.
 
@@ -96,6 +97,15 @@ platforms, constraints, look and feel), `plan.md` is the agent's plan, the desig
 build, with the status of every component and screen. Your agent writes and reads them all
 before it works; tell it what to change, or edit them in your editor. The **Moodboard** shows
 the brief they lead to.
+
+- **Plan** (`P`, in the actions bar) opens the Brief and plan panel: how far the design and the
+  build are (the statuses of the Design and Build columns of `plan.md`: done, review, doing,
+  todo), the agent's open questions (the items under `## Questions`), and `brief.md` and
+  `plan.md` with **Open**, which opens them in the system's app for Markdown files. It
+  refreshes when the agent writes them.
+- A new project opens on its **Moodboard**. While `brief.md` is still the template, a **Start
+  with the brief** card there gives the prompt to give your agent (**Copy the prompt**) and
+  **Open brief.md**; × hides it for that project.
 
 ## Graphic directions
 
@@ -110,7 +120,9 @@ for your agent: describe a style or a reference, or leave it as is to get its ow
 While an agent works, a button at the bottom left shows its logo and name ("Claude Code is
 working"; Claude, Codex, Cursor, Gemini, GitHub Copilot, Windsurf and Zed have their own logo,
 other agents a generic one) and its dot
-pulses; it hides 10 seconds after the agent's last call. Click it to open the activity panel:
+pulses, with what it is doing: "Gemini · editing Mobile" (the page it edited last), "checking
+the design", "working on the annotations", "writing the brief and the plan". It hides 10
+seconds after the agent's last call. Click it to open the activity panel:
 what the agent edited or suggested, with a link to go there.
 
 ## Export and copy
@@ -173,6 +185,8 @@ MCP tool `history`.
 | `T` | light / dark |
 | `N` | annotate: the Annotations panel, and a click annotates a layer or a spot (again: close) |
 | ⌘K | search |
+| `P` | the Brief and plan panel (again: close) |
+| `?` | the keyboard shortcuts |
 | ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |
 | `Tab` / ⇧`Tab` | with a layer selected: the next / previous layer beside it |
 | ⌘C, ⇧⌘C | copy the selection as PNG, choose the format |

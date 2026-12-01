@@ -349,6 +349,36 @@
   .panel header button:hover { background: rgba(24, 22, 17, 0.1); }
   .panel h2 { font-size: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #notes-panel { width: 320px; }
+  /* Plan panel: where the brief and the plan are, in the Moodboard's color (the brief's view). */
+  #plan-panel { width: 340px; }
+  #plan-panel header { background: var(--orange); }
+  .panel header button svg, #toast-close svg, .card-delete svg { width: 16px; height: 16px; display: block; }
+  .plan-section { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+  .plan-section h3 { font-size: 12px; margin: 0; }
+  .plan-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .plan-label small, .plan-legend, .plan-empty, #plan-files small { color: var(--muted); }
+  .plan-bar { display: flex; height: 10px; border: var(--edge); border-radius: 4px; overflow: hidden; background: var(--subtle); }
+  .plan-bar .done, .plan-legend .done { background: var(--lime); }
+  .plan-bar .review, .plan-legend .review { background: var(--handle); }
+  .plan-bar .doing, .plan-legend .doing { background: var(--blue); }
+  .plan-legend .todo { background: var(--subtle); }
+  .plan-legend { display: flex; gap: 12px; font-size: 11px; }
+  .plan-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border: var(--edge); border-radius: 2px; }
+  #plan-questions ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; user-select: text; -webkit-user-select: text; }
+  #plan-files { list-style: none; margin: 0; padding: 0; }
+  #plan-files li { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; }
+  #plan-files li + li { border-top: var(--edge); }
+  #plan-files .icon { width: 14px; height: 14px; flex: none; color: var(--muted); }
+  #plan-files div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #plan-files strong { font-weight: 700; }
+  #plan-files button { display: inline-flex; align-items: center; gap: 6px; }
+  #plan-files button svg { width: 14px; height: 14px; }
+  /* The note an agent is fixing: its pin ringed in lavender (the agent's color), pulsing. */
+  .pin.working { outline: 3px solid var(--lavender); outline-offset: 1px; animation: pin-work 1.4s ease-in-out infinite; }
+  @keyframes pin-work { 50% { outline-offset: 4px; } }
+  @media (prefers-reduced-motion: reduce) { .pin.working { animation: none; } }
+  .on-it { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+  .on-it svg { width: 14px; height: 14px; flex: none; }
   /* Two tabs: the user's notes for the agent, and the agent's notes the user answers. */
   #notes-tabs { display: flex; flex: none; }
   #notes-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; font-weight: 600; color: var(--muted); }
@@ -399,7 +429,7 @@
   /* Mockups dialog: a card to create one, and a delete button on each. */
   .card-wrap { position: relative; display: flex; }
   .card-wrap > .card { flex: 1; }
-  .card-delete { position: absolute; top: 6px; right: 6px; min-width: 28px; min-height: 28px; padding: 0; border: var(--edge); border-radius: 8px; background: var(--ui); opacity: 0; }
+  .card-delete { position: absolute; top: 6px; right: 6px; min-width: 28px; min-height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: var(--edge); border-radius: 8px; background: var(--ui); opacity: 0; }
   .card-wrap:hover .card-delete, .card-delete:focus-visible { opacity: 1; }
   .card.new { align-items: center; justify-content: center; gap: 6px; min-height: 120px; border-style: dashed; color: var(--muted); }
   .card.new .plus { font-size: 26px; line-height: 1; }
@@ -410,6 +440,24 @@
   #welcome { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
   #welcome.on { display: flex; }
   #welcome .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
+  /* A new project's first step, on its Moodboard: what to tell the agent. */
+  #start { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
+  #start.on { display: flex; }
+  #start .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
+  #start header { padding: 8px 8px 8px 18px; background: var(--orange); }
+  #start .plan-section { padding: 14px 18px; line-height: 1.5; }
+  #start p { margin: 0; }
+  #start-prompt { padding: 8px 10px; border: var(--edge); border-radius: 10px; background: var(--subtle); user-select: text; -webkit-user-select: text; }
+  #start .row { justify-content: flex-start; }
+  #start .row button { display: inline-flex; align-items: center; gap: 6px; }
+  #start .row svg { width: 14px; height: 14px; }
+  /* The keyboard shortcuts (?). */
+  #keys-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #keys-dialog header button { padding: 2px 8px; min-width: 24px; min-height: 24px; border-radius: 6px; }
+  #keys-dialog header svg { width: 16px; height: 16px; display: block; }
+  #keys-list { list-style: none; margin: 0; padding: 0; border: var(--edge); border-radius: 10px; }
+  #keys-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 10px; }
+  #keys-list li + li { border-top: var(--edge); }
   #welcome header { padding: 8px 8px 8px 18px; background: var(--lavender); }
   #welcome h2 { font-size: 14px; white-space: normal; }
   #welcome-agent { display: block; margin-top: 6px; color: var(--muted); }
@@ -439,7 +487,11 @@
        branch (Lucide, ISC) for another one. -->
   <symbol id="logo-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
   <symbol id="icon-git-branch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></g></symbol>
-  <!-- Open a folder…: a Lucide icon (ISC). -->
+  <!-- Open a folder…, the Plan panel and the close buttons: Lucide icons (ISC). -->
+  <symbol id="icon-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></g></symbol>
+  <symbol id="icon-file-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></g></symbol>
+  <symbol id="icon-external-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></g></symbol>
+  <symbol id="icon-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></g></symbol>
   <symbol id="icon-folder-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g></symbol>
   <!-- The agents' logos (activity button): Claude Code's mascot and Codex from LobeHub Icons
        (MIT, github.com/lobehub/lobe-icons); Cursor, Gemini, GitHub Copilot (MIT, from Primer),
@@ -511,6 +563,7 @@
   <span id="update-dot" hidden></span>
 </div>
 <div id="actions" class="chip float">
+  <button id="plan-btn" hidden aria-expanded="false" aria-controls="plan-panel" title="Brief and plan (P): how far the design and the build are, the agent's questions, brief.md and plan.md">Plan</button>
   <button id="annotate-btn" hidden aria-expanded="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it, ⇧ click for a spot without a layer; every annotation is listed. Click again to close.">Annotate<span id="notes-count" class="count" hidden></span></button>
   <div id="copy">
     <button id="copy-btn" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu" title="Copy the selection: ⌘C as PNG, ⇧⌘C to choose the format">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
@@ -546,7 +599,7 @@
   <div id="cards-scroll"><div class="cards" id="cards"></div><p id="picker-none" hidden>No mockup with that name.</p></div>
 </div>
 <div id="drop" aria-hidden="true">Drop a .fig file to import it, or images to add them to the Moodboard</div>
-<div id="toast"><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden>×</button></div>
+<div id="toast"><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
 <div id="activity-wrap" class="float" hidden>
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
     <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="info"><svg class="agent-logo" aria-hidden="true" focusable="false"><use id="activity-logo" href="#logo-agent"/></svg><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
@@ -573,10 +626,20 @@
   <p id="confirm-text"></p>
   <div class="row"><button id="confirm-cancel">Cancel</button><button id="confirm-ok" class="danger"></button></div>
 </div>
+<div id="keys-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="keys-title">
+  <header><h2 id="keys-title">Keyboard shortcuts</h2><button id="keys-close" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
+  <ul id="keys-list"></ul>
+</div>
 <div id="search" class="dialog" role="dialog" aria-modal="true" aria-label="Search">
   <input id="search-input" placeholder="Search screens, components, pages" role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
   <ul id="search-list" role="listbox" aria-label="Results"></ul>
 </div>
+<aside id="plan-panel" class="float panel" aria-labelledby="plan-title" hidden>
+  <header><h2 id="plan-title">Brief and plan</h2><button id="plan-close" aria-label="Close the plan"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
+  <div class="plan-section" id="plan-progress"></div>
+  <div class="plan-section" id="plan-questions"></div>
+  <ul id="plan-files" aria-label="Documents"></ul>
+</aside>
 <aside id="notes-panel" class="float panel" aria-label="Annotations" hidden>
   <div id="notes-tabs" role="tablist" aria-label="Annotations">
     <button id="notes-tab-user" role="tab" aria-selected="true" aria-controls="notes-list">Yours<span id="notes-user-count" class="count" hidden></span></button>
@@ -586,9 +649,19 @@
   <ul id="notes-list" role="tabpanel" aria-labelledby="notes-tab-user"></ul>
 </aside>
 <nav id="media-nav" class="chip float" aria-label="Media" hidden></nav>
+<div id="start">
+  <section class="panel" aria-labelledby="start-title">
+    <header><h2 id="start-title">Start with the brief</h2><button id="start-close" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
+    <div class="plan-section">
+      <p>Tell your agent what this app is for. It writes the brief and its plan in <strong>botgma/brief/</strong>, then proposes three graphic directions here, on the Moodboard.</p>
+      <p id="start-prompt">Ask me what this app is for, then write botgma/brief/brief.md and plan.md, and propose three graphic directions.</p>
+      <div class="row"><button id="start-copy" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy the prompt</button><button id="start-open" class="outline"><svg aria-hidden="true" focusable="false"><use href="#icon-external-link"/></svg>Open brief.md</button></div>
+    </div>
+  </section>
+</div>
 <div id="welcome">
   <div class="panel" role="region" aria-labelledby="welcome-title">
-    <header><h2 id="welcome-title">Welcome to Botgma</h2><button id="welcome-close" aria-label="Close the welcome">×</button></header>
+    <header><h2 id="welcome-title">Welcome to Botgma</h2><button id="welcome-close" aria-label="Close the welcome"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
     <ol>
       <li><div>Open a project folder: an existing project (code, README…) or a new folder. Botgma keeps its mockups, brief and plan in its <code>botgma/</code> folder, next to the code.<button id="welcome-folder" class="outline">Open a folder…</button></div></li>
       <li><div>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button><span id="welcome-agent" role="status" hidden></span></div></li>
@@ -622,6 +695,30 @@
     k.innerHTML = (MOD === "⌘" ? ["⌘", k.dataset.key] : ["Ctrl", k.dataset.key]).map(keyPart).join("");
   }
   $("search-btn").title = `Search screens, components and pages (${MOD}K)`;
+  // The keyboard shortcuts dialog (?): [what it does, keys]; "mod" is ⌘ on a Mac, Ctrl elsewhere.
+  const SHORTCUTS = [
+    ["Search screens, components, pages", ["mod", "K"]],
+    ["Mockups", ["M"]],
+    ["Brief and plan", ["P"]],
+    ["Annotate (again: close)", ["N"]],
+    ["Light / dark", ["T"]],
+    ["Zoom in / out, fit, 100%", ["+", "-", "0", "1"]],
+    ["Previous / next frame", ["[", "]"]],
+    ["Copy the selection as PNG (with Shift: choose the format)", ["mod", "C"]],
+    ["First layer inside the selection (with Shift: the layer holding it)", ["↩"]],
+    ["Next layer beside it (with Shift: previous)", ["Tab"]],
+    ["Close, clear the selection", ["Esc"]],
+    ["These shortcuts", ["?"]],
+  ];
+  for (const [label, keys] of SHORTCUTS) {
+    const li = document.createElement("li");
+    const text = document.createElement("span");
+    text.textContent = label;
+    const kbd = document.createElement("kbd");
+    kbd.innerHTML = keys.flatMap((k) => (k === "mod" ? (MOD === "⌘" ? ["⌘"] : ["Ctrl"]) : [k])).map(keyPart).join("");
+    li.append(text, kbd);
+    $("keys-list").appendChild(li);
+  }
 
   // --- desktop app bridge ------------------------------------------------------------------
   // Pages, thumbnails, assets and fonts come from the app's own scheme (app://main/); live
@@ -663,6 +760,7 @@
   window.addEventListener("resize", () => { reportDragRegions(); placeForChrome(6); });
   const bridge = {
     // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
+    //      brief({ project }) when its brief.md or plan.md changed,
     //      checkUpdate(), welcome() for File › Connect an Agent…, and for the File › Import
     //      menu: importing({ name }),
     //      imported({ project, name }), importFailed({ name, error }) }
@@ -675,6 +773,7 @@
       app.on("import-failed", h.importFailed);
       app.on("agent", h.agent);
       app.on("annotations", h.annotations);
+      app.on("brief", h.brief);
       app.on("check-update", () => h.checkUpdate());
       app.on("welcome", () => h.welcome());
     },
@@ -1127,6 +1226,8 @@
     refreshSelection();
     loadAnnotations();
     fillActions();
+    if (planOpen) loadPlan();
+    checkStart();
   }
 
   // No drawing (no maquette).
@@ -1402,8 +1503,10 @@
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
-      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
+      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } if (planOpen && !document.querySelector(".menu.open, #picker.open")) { setPlanOpen(false); break; } openPicker(false); closeMenus(); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
       case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
+      case "p": case "P": if (!$("plan-btn").hidden) setPlanOpen(!planOpen); break;
+      case "?": openKeys(true); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
       case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
       case "+": case "=": zoomAt(1.25, w / 2, h / 2); break;
@@ -1529,7 +1632,7 @@
       b.onclick = () => { openPicker(false); select(p.id, null); };
       const del = document.createElement("button");
       del.className = "card-delete";
-      del.textContent = "×";
+      del.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg>';
       del.title = `Delete ${p.name}`;
       del.setAttribute("aria-label", `Delete ${p.name}`);
       del.onclick = () => deleteProject(p);
@@ -1554,7 +1657,10 @@
     openPicker(false);
     showWelcome(false);
     await loadProjects();
-    await select(project, null);
+    // On its Moodboard, where the brief shows (and the first step while it is empty).
+    const p = projects.find((x) => x.id === project);
+    const moodboard = p && p.pages.find((pg) => pg.kind === "moodboard");
+    await select(project, moodboard ? moodboard.id : null);
     toast("Botgma keeps this project's mockups in its botgma/ folder, with the brief and the plan for your agent.", 6000);
   }
   // Moved to Botgma's trash (the agent's `projects` delete does the same), after a confirmation.
@@ -1781,7 +1887,9 @@
     theme.setAttribute("aria-pressed", String(dark));
     theme.setAttribute("aria-label", dark ? "Light theme" : "Dark theme");
     $("annotate-btn").hidden = !current.project;
+    $("plan-btn").hidden = !current.project;
     if (annotating && $("annotate-btn").hidden) setAnnotating(false);
+    if (planOpen && $("plan-btn").hidden) setPlanOpen(false);
     syncAnnotating();
   }
 
@@ -1796,6 +1904,9 @@
     renderPins();
   }
   const byAgent = (n) => n.author === "agent";
+  // The note an agent is fixing (`annotations` action=start), while that agent works.
+  const agentWorking = () => !!agent.t && Date.now() - agent.t < 10000;
+  const onIt = (n) => !!n.working && n.working === agent.name && agentWorking();
   // The agent's notes, and the user's the agent answered, take a reply.
   const answerable = (n) => byAgent(n) || !!(n.replies || []).length;
   // The replies under a note, each with who wrote it.
@@ -1818,7 +1929,7 @@
       // A note on the whole maquette has no pin: it is in the Annotations panel.
       if (n.general || n.page !== current.page) return;
       const b = document.createElement("button");
-      b.className = byAgent(n) ? "pin agent" : "pin";
+      b.className = (byAgent(n) ? "pin agent" : "pin") + (onIt(n) ? " working" : "");
       b.textContent = i + 1;
       b.dataset.id = n.id;
       b.setAttribute("aria-label", `${byAgent(n) ? `Annotation of ${agentName()}` : "Annotation"} ${i + 1}: ${n.text}`);
@@ -1928,6 +2039,7 @@
   let hovered = null; // the outlined layer and camera, to skip unchanged pointer moves
   function setAnnotating(on) {
     annotating = on && !!current.project;
+    if (annotating && planOpen) setPlanOpen(false);
     // Focus would vanish with the panel: it goes back to the button that opens it.
     if (!annotating && $("notes-panel").contains(document.activeElement)) $("annotate-btn").focus();
     $("notes-panel").hidden = !annotating;
@@ -2017,6 +2129,14 @@
       where.textContent = `${i + 1} · ${n.general ? "the whole maquette" : `${pg ? pageLabel(pg) : n.page}${n.node_name ? ` · on ${n.node_name}` : ""}`}`;
       const text = document.createElement("p");
       text.textContent = n.text;
+      if (onIt(n)) {
+        const status = document.createElement("small");
+        status.className = "on-it";
+        const known = agent.logo && document.getElementById(`logo-${agent.logo}`);
+        status.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="#logo-${known ? agent.logo : "agent"}"/></svg><span></span>`;
+        status.querySelector("span").textContent = `${n.working} is on it`;
+        li.appendChild(status);
+      }
       li.append(where, text);
       const replies = n.replies || [];
       if (replies.length) {
@@ -2077,6 +2197,141 @@
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("note-save").click(); }
   });
 
+  // --- the Plan panel (P): the brief documents' progress, questions and files ---------------------
+  let planOpen = false, planSeq = 0;
+  function setPlanOpen(on) {
+    planOpen = on && !!current.project;
+    if (planOpen && annotating) setAnnotating(false);
+    if (!planOpen && $("plan-panel").contains(document.activeElement)) $("plan-btn").focus();
+    $("plan-panel").hidden = !planOpen;
+    $("plan-btn").setAttribute("aria-expanded", String(planOpen));
+    $("plan-btn").setAttribute("aria-pressed", String(planOpen));
+    if (planOpen) loadPlan();
+  }
+  $("plan-btn").onclick = () => setPlanOpen(!planOpen);
+  $("plan-close").onclick = () => setPlanOpen(false);
+  async function fetchPlan(project) {
+    const r = await fetch(`/api/plan?project=${encodeURIComponent(project)}`);
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
+  }
+  async function loadPlan() {
+    const project = current.project, seq = ++planSeq;
+    let plan;
+    try {
+      plan = await fetchPlan(project);
+    } catch (err) {
+      return fail(`Could not read the plan: ${err.message || err}`);
+    }
+    if (seq === planSeq && project === current.project) renderPlan(plan);
+  }
+  function renderPlan(plan) {
+    const progress = $("plan-progress");
+    progress.innerHTML = "";
+    const STATUSES = ["done", "review", "doing", "todo"];
+    const column = (title, c) => {
+      const total = STATUSES.reduce((sum, k) => sum + c[k], 0);
+      const block = document.createElement("div");
+      block.className = "plan-section";
+      block.style.padding = "0";
+      const label = document.createElement("div");
+      label.className = "plan-label";
+      const name = document.createElement("h3");
+      name.textContent = title;
+      const count = document.createElement("small");
+      const extra = [c.review && `${c.review} to review`, c.doing && `${c.doing} in progress`].filter(Boolean).join(" · ");
+      count.textContent = total ? `${c.done} of ${total} done${extra ? ` · ${extra}` : ""}` : "nothing tracked yet";
+      label.append(name, count);
+      const bar = document.createElement("div");
+      bar.className = "plan-bar";
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", `${title}: ${STATUSES.map((k) => `${c[k]} ${k}`).join(", ")}`);
+      for (const k of ["done", "review", "doing"]) {
+        if (!total || !c[k]) continue;
+        const seg = document.createElement("span");
+        seg.className = k;
+        seg.style.width = `${(100 * c[k]) / total}%`;
+        bar.appendChild(seg);
+      }
+      block.append(label, bar);
+      progress.appendChild(block);
+    };
+    column("Design", plan.design);
+    column("Build", plan.build);
+    const legend = document.createElement("div");
+    legend.className = "plan-legend";
+    legend.setAttribute("aria-hidden", "true");
+    legend.innerHTML = STATUSES.map((k) => `<span><i class="${k}"></i>${k}</span>`).join("");
+    progress.appendChild(legend);
+
+    const questions = $("plan-questions");
+    questions.innerHTML = "";
+    const title = document.createElement("h3");
+    title.textContent = plan.questions.length ? `${plural(plan.questions.length, "question")} for you` : "No open question";
+    questions.appendChild(title);
+    if (plan.questions.length) {
+      const ul = document.createElement("ul");
+      for (const q of plan.questions) { const li = document.createElement("li"); li.textContent = q; ul.appendChild(li); }
+      const hint = document.createElement("small");
+      hint.className = "plan-empty";
+      hint.textContent = "Answer in the chat, or in plan.md under Questions.";
+      questions.append(ul, hint);
+    }
+
+    const files = $("plan-files");
+    files.innerHTML = "";
+    const ROLE = { "brief.md": "what to build", "plan.md": "the agent's plan" };
+    for (const f of plan.files) {
+      const li = document.createElement("li");
+      li.innerHTML = '<svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-file-text"/></svg><div><strong></strong><small></small></div><button class="outline"><svg aria-hidden="true" focusable="false"><use href="#icon-external-link"/></svg>Open</button>';
+      li.querySelector("strong").textContent = f.name;
+      li.querySelector("small").textContent = `${ROLE[f.name] || ""} · ${ago(Number(f.modified))}`;
+      const open = li.querySelector("button");
+      open.setAttribute("aria-label", `Open ${f.name} in your editor`);
+      open.onclick = () => openDoc(f.name);
+      files.appendChild(li);
+    }
+  }
+  async function openDoc(name) {
+    try {
+      await app.invoke("open_doc", { project: current.project, name });
+    } catch (err) {
+      fail(`Could not open ${name}: ${err.message || err}`);
+    }
+  }
+
+  // --- a new project's first step, on its Moodboard, while brief.md is the template ----------
+  let startSeq = 0;
+  async function checkStart() {
+    const project = current.project, seq = ++startSeq;
+    const wanted = !!project && currentView() === "moodboard" && !store.get(`start:closed:${project}`);
+    if (!wanted) return $("start").classList.remove("on");
+    let plan;
+    try { plan = await fetchPlan(project); } catch { plan = null; }
+    if (seq === startSeq) $("start").classList.toggle("on", !!(plan && plan.template));
+  }
+  $("start-close").onclick = () => {
+    store.set(`start:closed:${current.project}`, true);
+    $("start").classList.remove("on");
+    stage.focus();
+  };
+  $("start-copy").onclick = () => copyText($("start-prompt").textContent);
+  $("start-open").onclick = () => openDoc("brief.md");
+
+  // --- keyboard shortcuts (?) -------------------------------------------------------------------
+  function openKeys(on) {
+    const d = $("keys-dialog");
+    d.classList.toggle("open", on);
+    if (on) {
+      d.onkeydown = (e) => { if (e.key === "Escape" || e.key === "?") { e.preventDefault(); openKeys(false); } };
+      $("keys-close").focus();
+    } else {
+      d.onkeydown = null;
+      stage.focus();
+    }
+  }
+  $("keys-close").onclick = () => openKeys(false);
+
   // --- search (⌘K) --------------------------------------------------------------------------
   let results = [], active = 0;
   // The named frames of every page of the maquette (/api/search), loaded when the search opens
@@ -2111,6 +2366,7 @@
     const d = document.querySelector(".dialog.open");
     if (!d) return;
     if (d.id === "search") return openSearch(false);
+    if (d.id === "keys-dialog") return openKeys(false);
     if (d.id === "note-dialog") return $("note-text").value.trim() ? $("note-text").focus() : closeNote();
     const cancel = d.querySelector("[id$='-cancel']");
     if (cancel) cancel.click();
@@ -2294,7 +2550,22 @@
   // The button shows while an agent works (its logo and name) and while its panel is open.
   // Redrawn on events, then again only while something can change on its own: "working" ends
   // 10 s after the agent's last call, and the open panel's "… ago" times age.
-  let activityTimer = 0;
+  let activityTimer = 0, pinsWorking = false;
+  // The page the agent edited last (from the change events), to say what it is working on.
+  let lastEdit = null;
+  const VERBS = {
+    editing: ["add", "update", "delete", "move", "duplicate", "components", "variables", "styles", "icons", "fonts", "pages", "import_figma", "history"],
+    checking: ["render", "audit", "get_tree", "selection", "code", "export", "export_tokens"],
+  };
+  function agentDoing() {
+    const tool = agent.tool || "";
+    if (tool === "annotations") return "working on the annotations";
+    if (tool === "brief") return "writing the brief and the plan";
+    const verb = Object.keys(VERBS).find((v) => VERBS[v].includes(tool));
+    if (!verb) return "working";
+    const recent = lastEdit && Date.now() - lastEdit.t < 15000;
+    return recent ? `${verb} ${describe(lastEdit.project, lastEdit.page)}` : verb === "checking" ? "checking the design" : "editing";
+  }
   function renderActivity() {
     clearTimeout(activityTimer);
     const working = agent.t && Date.now() - agent.t < 10000;
@@ -2305,7 +2576,9 @@
     // The agent's own logo when the page has it, the generic bot otherwise.
     const known = agent.logo && document.getElementById(`logo-${agent.logo}`);
     $("activity-logo").setAttribute("href", `#logo-${known ? agent.logo : "agent"}`);
-    $("activity-text").textContent = working ? `${agentName()} is working` : agentName();
+    $("activity-text").textContent = working ? `${agentName()} · ${agentDoing()}` : agentName();
+    // Pins of the note being fixed ring only while the agent works.
+    if (!!working !== pinsWorking) { pinsWorking = !!working; renderPins(); }
     setCount($("activity-count"), unseen);
     if (working || open) activityTimer = setTimeout(renderActivity, working ? agent.t + 10000 - Date.now() + 50 : 30000);
     // The list is built when the panel opens (openActivity redraws).
@@ -2418,6 +2691,12 @@
       change: onChange,
       show: (d) => notifyClaude(`${agentName()} suggests ${describe(d.project, d.page)}`, d),
       agent: (d) => { agent = d; renderActivity(); agentConnected(); },
+      // brief.md or plan.md changed (the agent, or the user in their editor).
+      brief: (d) => {
+        if (d.project !== current.project) return;
+        if (planOpen) loadPlan();
+        checkStart();
+      },
       welcome: () => { welcomeAsked = true; showWelcome(true); },
       annotations: (d) => { if (d.project === current.project) loadAnnotations(); },
       // Botgma › Check for Updates…: the logo's menu shows the check.
@@ -2440,6 +2719,7 @@
   let refreshTimer = null, refreshing = false, refreshWanted = false;
   const pendingChanges = [];
   function onChange(d) {
+    if (d.page) lastEdit = { project: d.project, page: d.page, t: Date.now() };
     if (d.project === current.project) searchEdits++;
     if (searchIndex && searchIndex.project === d.project) searchIndex = null;
     pendingChanges.push(d);

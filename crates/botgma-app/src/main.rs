@@ -280,6 +280,17 @@ impl Shell {
                 cx.notify();
                 Ok(Value::Null)
             }
+            // A brief document (brief.md, plan.md) in the user's editor: the system's app for .md.
+            "open_doc" => {
+                let (project, name) = match (need("project"), need("name")) {
+                    (Ok(p), Ok(n)) => (p, n),
+                    (Err(e), _) | (_, Err(e)) => return reply(cx, &id, Err(e)),
+                };
+                // Off the main thread: the opener may take a moment to answer.
+                return self.later(cx, id, "opening the document", move |store| {
+                    open_in_default_app(&botgma_core::brief_docs::file(store, &project, &name)?)
+                }, |_, _, _| Ok(Value::Null));
+            }
             "copy_text" => {
                 cx.write_clipboard(ClipboardItem::new().text(arg("text").unwrap_or_default()));
                 Ok(Value::Null)
@@ -598,6 +609,21 @@ async fn choose_folder(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, St
     let p = store.open_folder(Path::new(&path)).map_err(|e| format!("This folder cannot be opened: {e}"))?;
     store.set_active(&p.id, None);
     Ok(Some(json!({"project": p.id})))
+}
+
+/// Opens a file with the system's app for its type (`open` on macOS, `xdg-open` on Linux), and
+/// says when the system has none.
+fn open_in_default_app(path: &Path) -> Result<(), String> {
+    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let status = std::process::Command::new(opener)
+        .arg(path)
+        .status()
+        .map_err(|e| format!("could not open {}: {e}", path.display()))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("no app opens {} on this computer: open it in your editor", path.display()))
+    }
 }
 
 /// The MCP server command an agent runs to use Botgma (for the welcome screen): the `botgma`

@@ -4,6 +4,7 @@
 //! keeps the plan there, and fills the Moodboard's structured brief from them.
 
 use crate::store::Store;
+use serde::Serialize;
 use std::path::PathBuf;
 
 /// The folder of the documents, in the maquette's folder.
@@ -70,7 +71,8 @@ const TEMPLATES: &[(&str, &str)] = &[
          4. Data\n\
          5. Tests and release\n\n\
          ## Questions\n\n\
-         Open questions for you, with the answer once given.\n\n\
+         One item per open question for you (the app's Plan panel lists them); once\n\
+         answered, it moves to Decisions.\n\n\
          ## Decisions\n\n\
          What was decided, when and why.\n",
     ),
@@ -115,6 +117,13 @@ pub fn file_name(name: &str) -> Result<String, String> {
 /// A folder name: a path in `brief/`, e.g. `research` or `research/2026`.
 pub fn folder_name(name: &str) -> Result<String, String> {
     relative_path(name).ok_or_else(|| format!("\"{}\" is not a folder name: a name like research", name.trim()))
+}
+
+/// Last change of `brief.md` and `plan.md` (0 when neither exists): the app refreshes its Plan
+/// panel when the agent, or the user in their editor, changes them.
+pub fn stamp(store: &Store, project: &str) -> u128 {
+    let dir = dir(store, project);
+    ["brief.md", "plan.md"].iter().map(|n| crate::store::mtime(&dir.join(n))).max().unwrap_or(0)
 }
 
 /// Writes the templates of a new maquette (existing files are kept).
@@ -268,6 +277,140 @@ pub fn create_folder(store: &Store, project: &str, name: &str) -> Result<String,
     Ok(name)
 }
 
+/// The path of an existing document, e.g. to open it in the user's editor.
+pub fn file(store: &Store, project: &str, name: &str) -> Result<PathBuf, String> {
+    let name = file_name(name)?;
+    let path = dir(store, project).join(&name);
+    if !path.is_file() {
+        return Err(format!("no document brief/{name} in \"{project}\""));
+    }
+    Ok(path)
+}
+
+/// How many rows of a column are at each status.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Progress {
+    pub todo: u32,
+    pub doing: u32,
+    pub review: u32,
+    pub done: u32,
+}
+
+impl Progress {
+    /// A cell starts with its status, a note may follow: "done", "done (web only)". A cell that
+    /// does not (—, "removed"…) is not a row to track.
+    fn count(&mut self, cell: &str) {
+        let lower = cell.trim().to_lowercase();
+        match lower.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("") {
+            "todo" => self.todo += 1,
+            "doing" => self.doing += 1,
+            "review" => self.review += 1,
+            "done" => self.done += 1,
+            _ => {}
+        }
+    }
+}
+
+/// A document of the plan panel: its name and when it last changed (ms since the epoch).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DocFile {
+    pub name: String,
+    pub modified: u128,
+}
+
+/// Where the plan is, for the app: `brief.md` still the template or empty (nothing said yet), the
+/// statuses of the Design and Build columns of `plan.md`, its open questions, and the two files.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PlanStatus {
+    pub template: bool,
+    pub design: Progress,
+    pub build: Progress,
+    pub questions: Vec<String>,
+    pub files: Vec<DocFile>,
+}
+
+/// Headers of the plan's status columns, in English or in French (`plan.md` follows the user's
+/// language).
+const DESIGN: &[&str] = &["design", "conception"];
+const BUILD: &[&str] = &["build", "réalisation", "realisation"];
+
+/// The cells of a Markdown table row, or None for a line that is not one.
+fn cells(line: &str) -> Option<Vec<&str>> {
+    let line = line.trim();
+    let inner = line.strip_prefix('|')?.strip_suffix('|')?;
+    Some(inner.split('|').map(str::trim).collect())
+}
+
+/// Counts the statuses of every table of `plan` with a Design or Build column, and lists the
+/// items under its `## Questions` heading (a continuation line joins its item).
+pub fn plan_status_of(plan: &str) -> (Progress, Progress, Vec<String>) {
+    let (mut design, mut build, mut questions) = (Progress::default(), Progress::default(), vec![]);
+    let mut columns: Option<(Option<usize>, Option<usize>)> = None;
+    let mut in_questions = false;
+    for line in plan.lines() {
+        if let Some(heading) = line.strip_prefix("## ") {
+            in_questions = heading.trim().eq_ignore_ascii_case("questions");
+            columns = None;
+            continue;
+        }
+        match cells(line) {
+            Some(row) if columns.is_none() => {
+                let find = |names: &[&str]| row.iter().position(|c| names.contains(&c.to_lowercase().as_str()));
+                columns = Some((find(DESIGN), find(BUILD)));
+            }
+            Some(row) if row.iter().all(|c| c.chars().all(|ch| matches!(ch, '-' | ':' | ' '))) => {}
+            Some(row) => {
+                let (d, b) = columns.unwrap_or_default();
+                if let Some(cell) = d.and_then(|i| row.get(i)) {
+                    design.count(cell);
+                }
+                if let Some(cell) = b.and_then(|i| row.get(i)) {
+                    build.count(cell);
+                }
+            }
+            None => columns = None,
+        }
+        if in_questions {
+            let item = line.trim_start();
+            if let Some(text) = item.strip_prefix("- ").or_else(|| item.strip_prefix("* ")) {
+                questions.push(text.trim().to_string());
+            } else if line.starts_with("  ") && !item.is_empty() && let Some(last) = questions.last_mut() {
+                last.push(' ');
+                last.push_str(item);
+            }
+        }
+    }
+    (design, build, questions)
+}
+
+/// The plan panel of a maquette (see `PlanStatus`).
+pub fn plan_status(store: &Store, project: &str) -> Result<PlanStatus, String> {
+    if !store.exists(project) {
+        return Err(format!("no maquette \"{project}\""));
+    }
+    let dir = dir(store, project);
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
+    let brief = read("brief.md");
+    let template = TEMPLATES.iter().find(|(n, _)| *n == "brief.md").map(|(_, t)| *t);
+    let (design, build, questions) = plan_status_of(&read("plan.md").unwrap_or_default());
+    let files = ["brief.md", "plan.md"]
+        .iter()
+        .filter(|n| dir.join(n).is_file())
+        .map(|n| DocFile { name: n.to_string(), modified: crate::store::mtime(&dir.join(n)) / 1_000_000 })
+        .collect();
+    Ok(PlanStatus {
+        // A maquette without brief.md (older than the documents) is not a new project.
+        template: brief.is_some_and(|b| {
+            let b = b.replace("\r\n", "\n");
+            b.trim().is_empty() || Some(b.trim()) == template.map(str::trim)
+        }),
+        design,
+        build,
+        questions,
+        files,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,6 +485,56 @@ mod tests {
             std::os::unix::fs::symlink(&dir, store.project_dir(&p.id).join(DIR).join("loop")).unwrap();
             assert!(!folders(&store, &p.id).iter().any(|f| f.starts_with("loop")));
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plan_progress_and_questions() {
+        // A plan in French, as Kwitzy's: Conception and Réalisation columns, a removed row.
+        let plan = "# Plan\n\n### Composants\n\n| Composant | Variantes | Conception | Réalisation |\n| --- | --- | --- | --- |\n\
+                    | Logo | — | done | done |\n| Button | M, S | review | doing (web only) |\n| Sidebar | retirée | — | retirée |\n\
+                    | Card | — | done | mobile done |\n| Tabs | — | not done | done |\n\n\
+                    ### Screens\n\n| Flow | Screen | Devices | Design | Build |\n| --- | --- | --- | --- | --- |\n| Sign in | Home | Mobile | todo | todo |\n\n\
+                    ## Questions\n\n- Apple and Google side by side?\n- Dark mode in the first\n  version?\n\n## Décisions\n\n- 2026-12-01: done\n";
+        let (design, build, questions) = plan_status_of(plan);
+        // The status starts the cell, a note may follow ("doing (web only)"); "mobile done" or
+        // "not done" do not start with one.
+        assert_eq!(design, Progress { todo: 1, doing: 0, review: 1, done: 2 });
+        assert_eq!(build, Progress { todo: 1, doing: 1, review: 0, done: 2 });
+        assert_eq!(questions, ["Apple and Google side by side?", "Dark mode in the first version?"]);
+        // No question: a sentence, not an item.
+        assert!(plan_status_of("## Questions\n\nAucune pour l'instant.\n").2.is_empty());
+
+        let dir = std::env::temp_dir().join(format!("botgma-plan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let p = store.create("Demo").unwrap();
+        // A new maquette: the templates, nothing said yet, nothing tracked.
+        let status = plan_status(&store, &p.id).unwrap();
+        assert!(status.template);
+        assert_eq!((status.design.clone(), status.files.len()), (Progress::default(), 2));
+        write(&store, &p.id, "brief.md", "# Brief\n\nSplit expenses.\n").unwrap();
+        write(&store, &p.id, "plan.md", plan).unwrap();
+        let status = plan_status(&store, &p.id).unwrap();
+        assert!(!status.template);
+        assert_eq!(status.design.done, 2);
+        // Emptied, or the template saved with Windows line endings: still nothing said.
+        write(&store, &p.id, "brief.md", "\n").unwrap();
+        assert!(plan_status(&store, &p.id).unwrap().template);
+        let template = TEMPLATES[0].1.replace('\n', "\r\n");
+        write(&store, &p.id, "brief.md", &template).unwrap();
+        assert!(plan_status(&store, &p.id).unwrap().template);
+        // An older maquette without brief.md is not a new project.
+        std::fs::remove_file(store.project_dir(&p.id).join(DIR).join("brief.md")).unwrap();
+        assert!(!plan_status(&store, &p.id).unwrap().template);
+        // Milliseconds since the epoch, as the page's dates.
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+        assert!(status.files.iter().all(|f| f.modified <= now && now - f.modified < 60_000), "{:?}", status.files);
+        assert!(plan_status(&store, "nope").is_err());
+        // A document's path: only an existing one in brief/.
+        assert!(file(&store, &p.id, "plan.md").unwrap().ends_with("brief/plan.md"));
+        assert!(file(&store, &p.id, "missing.md").is_err());
+        assert!(file(&store, &p.id, "../maquette.json").is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

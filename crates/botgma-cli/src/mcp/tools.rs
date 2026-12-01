@@ -82,6 +82,13 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
             };
             Ok(vec![Content::Text(format!("added annotation {} on {place}: the user answers it in the app", n.id))])
         }
+        "start" => {
+            // The note the agent fixes now: the app rings its pin and names the agent.
+            let ids = id_list(a)?;
+            let agent = super::agent_name();
+            let n = botgma_core::annotations::start(store, &p.id, &ids, &agent)?;
+            Ok(vec![Content::Text(format!("started {n} annotation(s): the user sees you on it; resolve it once fixed"))])
+        }
         "resolve" => {
             let ids = id_list(a)?;
             let n = botgma_core::annotations::remove(store, &p.id, &ids)?.len();

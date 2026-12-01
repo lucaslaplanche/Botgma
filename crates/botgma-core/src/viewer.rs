@@ -127,6 +127,14 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => thumb(store, &project, q("page")),
             None => Response::error(400, "missing field `project`"),
         },
+        // The Plan panel: progress of plan.md, its questions, and whether brief.md says anything yet.
+        ["api", "plan"] => match q("project") {
+            Some(project) => match crate::brief_docs::plan_status(store, &project) {
+                Ok(status) => Response::json(&json!(status)),
+                Err(e) => Response::error(404, &e),
+            },
+            None => Response::error(400, "missing field `project`"),
+        },
         ["api", "annotations"] => match q("project") {
             Some(project) => Response::json(&json!({"annotations": crate::annotations::list(store, &project)})),
             None => Response::error(400, "missing field `project`"),
@@ -166,7 +174,29 @@ fn folder_json(store: &Store, id: &str) -> Value {
         (_, Some(f)) => f,
         _ => folder.display().to_string(),
     };
-    json!({"path": folder, "label": label, "git": crate::git::info(&folder)})
+    json!({"path": folder, "label": label, "git": git_info(&folder)})
+}
+
+/// `git::info` of a folder, kept 30 s: the project list reloads after each of an agent's edits,
+/// and asking git again (two processes per project) every time would slow it down.
+fn git_info(folder: &Path) -> Option<Value> {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::time::Instant;
+    /// When each folder was asked, and its answer.
+    type Seen = HashMap<std::path::PathBuf, (Instant, Option<Value>)>;
+    static CACHE: Mutex<Option<Seen>> = Mutex::new(None);
+    let fresh = |t: &Instant| t.elapsed() < Duration::from_secs(30);
+    if let Ok(cache) = CACHE.lock()
+        && let Some((_, info)) = cache.as_ref().and_then(|c| c.get(folder)).filter(|(t, _)| fresh(t))
+    {
+        return info.clone();
+    }
+    let info = crate::git::info(folder);
+    if let Ok(mut cache) = CACHE.lock() {
+        cache.get_or_insert_with(HashMap::new).insert(folder.to_path_buf(), (Instant::now(), info.clone()));
+    }
+    info
 }
 
 /// The parts of a view for the viewer: each with its fingerprint, and its markup unless the
@@ -625,7 +655,8 @@ fn refresh_fonts(store: &Store) {
 
 /// A live update for the viewer: `change` (a maquette was modified, added or removed, with the
 /// page that changed), `show` (the agent asked to show a page or node), `agent` (an agent used
-/// a tool: name and time) or `annotations` (a maquette's annotations changed).
+/// a tool: name and time), `annotations` (a maquette's annotations changed) or `brief` (its
+/// brief.md or plan.md changed).
 pub struct Event {
     pub name: &'static str,
     pub data: Value,
@@ -635,6 +666,7 @@ pub struct Event {
 pub struct Changes {
     snapshot: BTreeMap<String, u64>,
     notes: BTreeMap<String, u128>,
+    briefs: BTreeMap<String, u128>,
     shown: u64,
     agent: u64,
 }
@@ -658,6 +690,7 @@ impl Changes {
         let state = store.state();
         Changes {
             notes: snapshot.keys().map(|id| (id.clone(), crate::annotations::stamp(store, id))).collect(),
+            briefs: snapshot.keys().map(|id| (id.clone(), crate::brief_docs::stamp(store, id))).collect(),
             snapshot,
             shown: show_t(&state),
             agent: agent_t(&state),
@@ -685,12 +718,17 @@ impl Changes {
         if !changed.is_empty() {
             self.snapshot = now;
         }
-        // The annotations, in a file beside the maquette's own.
+        // Files beside the maquette's own: its annotations, and brief.md and plan.md (the Plan
+        // panel; changed by the agent or in the user's editor).
         for id in self.snapshot.keys() {
-            let stamp = crate::annotations::stamp(store, id);
-            if self.notes.get(id) != Some(&stamp) {
-                self.notes.insert(id.clone(), stamp);
-                events.push(Event { name: "annotations", data: json!({"project": id}) });
+            for (name, stamps, stamp) in [
+                ("annotations", &mut self.notes, crate::annotations::stamp(store, id)),
+                ("brief", &mut self.briefs, crate::brief_docs::stamp(store, id)),
+            ] {
+                if stamps.get(id) != Some(&stamp) {
+                    stamps.insert(id.clone(), stamp);
+                    events.push(Event { name, data: json!({"project": id}) });
+                }
             }
         }
         let t = show_t(&state);
@@ -939,6 +977,12 @@ mod tests {
         assert_eq!(get(&store, "/api/page", "project=demo&page=screens:all").0, 404);
         assert_eq!(get(&store, "/api/node", &format!("project=demo&id={screen}")).0, 404);
         assert_eq!(get(&store, "/api/docs", "project=demo").0, 404);
+        // The Plan panel: a new maquette's brief is still the template.
+        let (status, plan) = get(&store, "/api/plan", "project=demo");
+        assert_eq!((status, plan["template"].as_bool()), (200, Some(true)));
+        assert_eq!(plan["design"], json!({"todo": 0, "doing": 0, "review": 0, "done": 0}));
+        assert_eq!(get(&store, "/api/plan", "project=nope").0, 404);
+        assert_eq!(get(&store, "/api/plan", "").0, 400);
 
         let mobile = store.load("demo").unwrap().page(Some("Mobile")).unwrap().id.clone();
         crate::annotations::add(&store, "demo", crate::annotations::Author::User, Some(&mobile), Some((screen.clone(), "Home".into())), "Bigger title", (Some(390.0), Some(0.0))).unwrap();
@@ -1135,9 +1179,11 @@ mod tests {
         let events: Vec<&str> = changes.poll(&store).iter().map(|e| e.name).collect();
         assert_eq!(events, vec!["annotations", "show", "agent"]);
         assert!(changes.poll(&store).is_empty());
-        // The agent writes the plan: nothing to refresh in the app.
+        // The plan changes (the agent writes it, or the user in their editor): the Plan panel
+        // refreshes.
+        std::thread::sleep(std::time::Duration::from_millis(20));
         crate::brief_docs::write(&store, "demo", "plan.md", "# Plan\n\n- Home\n").unwrap();
-        assert!(changes.poll(&store).is_empty());
+        assert_eq!(names(changes.poll(&store)), vec![("brief", json!({"project": "demo"}))]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
