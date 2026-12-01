@@ -12,7 +12,7 @@ use crate::model::node_type;
 use crate::render;
 use crate::store::{Project, Store, media_label};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const SCENARIO_GAP: f64 = 160.0;
 
@@ -288,6 +288,186 @@ pub fn extract_nested_components(p: &mut Project) -> usize {
     count
 }
 
+/// The media sections of the Components page, in their standard order.
+const MEDIA: [&str; 3] = ["Mobile", "Tablet", "Desktop"];
+
+fn media_section(v: &Value) -> Option<&'static str> {
+    if v.get("type").and_then(Value::as_str) != Some("section") {
+        return None;
+    }
+    let name = v.get("name").and_then(Value::as_str)?;
+    MEDIA.iter().find(|m| **m == name).copied()
+}
+
+/// The component a layer of the Components page holds: a set, a main, or a frame of variants.
+fn component_of(v: &Value) -> Option<&str> {
+    v.get("set")
+        .and_then(Value::as_str)
+        .or_else(|| v.get("component").and_then(Value::as_str))
+        .or_else(|| variant_group(v))
+}
+
+/// Where each main component belongs on the Components page: the section of the only media
+/// that uses it, or `None` (Shared, outside the sections) when several media use it, a shared
+/// component uses it or nothing does. A component is used on a media by its instances on that
+/// device page, and by the values of instance-swap props (`"of":"{icon}"` in the main) that
+/// name it; one never placed on a device page takes the media of the components that use it.
+/// Tablet joins the other media it is used with: a component of Mobile and Tablet screens
+/// belongs to Mobile.
+pub fn component_media(p: &Project) -> BTreeMap<String, Option<&'static str>> {
+    let lib = p.components();
+    // Instances name a component by its name or by the id of one of its mains.
+    let name_of: HashMap<&str, &str> = lib
+        .iter()
+        .filter_map(|(key, mains)| Some((key.as_str(), mains.first()?.get("component")?.as_str()?)))
+        .collect();
+    let names: BTreeSet<&str> = name_of.values().copied().collect();
+    // The instance-swap props of each component: the `{prop}` placeholders of `of` in its mains.
+    fn swaps<'v>(v: &'v Value, out: &mut BTreeSet<&'v str>) {
+        if let Some(prop) = v.get("of").and_then(Value::as_str).and_then(|s| s.strip_prefix('{')?.strip_suffix('}')) {
+            out.insert(prop);
+        }
+        v.get("children").and_then(Value::as_array).into_iter().flatten().for_each(|k| swaps(k, out));
+    }
+    let mut swap_props: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+    for (key, mains) in &lib {
+        if name_of.get(key.as_str()) == Some(&key.as_str()) {
+            let props = swap_props.entry(key.as_str()).or_default();
+            mains.iter().for_each(|m| swaps(m, props));
+        }
+    }
+    let mut direct: HashMap<&str, BTreeSet<&'static str>> = HashMap::new();
+    let mut users: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+    struct Walk<'a, 'p> {
+        name_of: &'a HashMap<&'p str, &'p str>,
+        swap_props: &'a HashMap<&'p str, BTreeSet<&'p str>>,
+        direct: &'a mut HashMap<&'p str, BTreeSet<&'static str>>,
+        users: &'a mut HashMap<&'p str, BTreeSet<&'p str>>,
+    }
+    impl<'p> Walk<'_, 'p> {
+        fn node(&mut self, v: &'p Value, owner: Option<&'p str>, media: Option<&'static str>) {
+            let main = v.get("component").and_then(Value::as_str);
+            let owner = main.or(owner);
+            let of = v.get("of").and_then(Value::as_str).and_then(|s| self.name_of.get(s).copied());
+            // An instance's props, or a main's defaults, that swap in another component.
+            let swapped = of.or(main).and_then(|c| self.swap_props.get(c)).map(|props| {
+                v.get("props").and_then(Value::as_object).into_iter().flatten().filter(|(k, _)| props.contains(k.as_str())).map(|(_, v)| v)
+            });
+            let swapped = swapped.into_iter().flatten().filter_map(Value::as_str).filter_map(|s| self.name_of.get(s).copied());
+            let refs: Vec<&'p str> = of.into_iter().chain(swapped).collect();
+            for used in refs {
+                match (owner, media) {
+                    (Some(o), _) if o != used => {
+                        self.users.entry(used).or_default().insert(o);
+                    }
+                    (None, Some(m)) => {
+                        self.direct.entry(used).or_default().insert(m);
+                    }
+                    _ => {}
+                }
+            }
+            for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
+                self.node(k, owner, media);
+            }
+        }
+    }
+    let mut walk = Walk { name_of: &name_of, swap_props: &swap_props, direct: &mut direct, users: &mut users };
+    for pg in p.pages.iter().filter(|pg| !pg.generated()) {
+        let media = pg.kind.as_deref().and_then(media_label);
+        for c in &pg.children {
+            walk.node(c, None, media);
+        }
+    }
+    let no_users = BTreeSet::new();
+    let users_of = |n: &str| users.get(n).unwrap_or(&no_users);
+    // Media reached through the components that use it, for the components no screen places.
+    let mut reach: HashMap<&str, BTreeSet<&'static str>> = names.iter().map(|n| (*n, direct.get(n).cloned().unwrap_or_default())).collect();
+    loop {
+        let mut changed = false;
+        for n in names.iter().filter(|n| !direct.contains_key(*n)) {
+            let from: BTreeSet<&'static str> = users_of(n).iter().flat_map(|u| reach.get(u).into_iter().flatten().copied()).collect();
+            let mine = reach.entry(n).or_default();
+            if !from.is_subset(mine) {
+                mine.extend(from);
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let mut place: BTreeMap<&str, Option<&'static str>> = names
+        .iter()
+        .map(|n| {
+            let mut media = reach.remove(n).unwrap_or_default();
+            if media.len() == 2 {
+                media.remove("Tablet");
+            }
+            (*n, if media.len() == 1 { media.pop_first() } else { None })
+        })
+        .collect();
+    // What a shared component uses is shared too.
+    loop {
+        let shared: Vec<&str> = names
+            .iter()
+            .filter(|n| place[*n].is_some() && users_of(n).iter().any(|u| place.get(u).is_some_and(Option::is_none)))
+            .copied()
+            .collect();
+        if shared.is_empty() {
+            break;
+        }
+        for n in shared {
+            place.insert(n, None);
+        }
+    }
+    place.into_iter().map(|(n, m)| (n.to_string(), m)).collect()
+}
+
+/// Move the component sets (and loose mains) of the Components page to the group where they
+/// belong (see [`component_media`]): the section of their media, or outside the sections for
+/// the shared ones. Layers of other sections and layers that hold no component stay where
+/// they are; a media section this leaves empty goes. Returns the number of layers moved.
+pub fn classify_components(p: &mut Project) -> usize {
+    let Some(target) = components_page(p) else {
+        return 0;
+    };
+    let place = component_media(p);
+    let belongs = |v: &Value| component_of(v).and_then(|c| place.get(c)).copied();
+    let mut moved: Vec<(Option<&'static str>, Value)> = vec![];
+    let mut emptied: Vec<&'static str> = vec![];
+    let mut kept = vec![];
+    for mut node in std::mem::take(&mut p.pages[target].children) {
+        if let Some(media) = media_section(&node) {
+            let kids = node.get_mut("children").and_then(Value::as_array_mut).map(std::mem::take).unwrap_or_default();
+            let before = kids.len();
+            let mut stay = vec![];
+            for k in kids {
+                match belongs(&k) {
+                    Some(to) if to != Some(media) => moved.push((to, k)),
+                    _ => stay.push(k),
+                }
+            }
+            if stay.is_empty() && before > 0 {
+                emptied.push(media);
+            }
+            node["children"] = Value::Array(stay);
+            kept.push(node);
+        } else if let Some(Some(to)) = belongs(&node) {
+            moved.push((Some(to), node));
+        } else {
+            kept.push(node);
+        }
+    }
+    // A section that receives components keeps its id and place, even if it was emptied.
+    kept.retain(|n| media_section(n).is_none_or(|m| !emptied.contains(&m) || moved.iter().any(|(to, _)| *to == Some(m))));
+    p.pages[target].children = kept;
+    let count = moved.len();
+    for (media, node) in moved {
+        add_to_components(p, target, media, vec![node]);
+    }
+    count
+}
+
 /// On a device page, Figma files often label rows of screens with a loose text ("Onboarding").
 /// Each such title becomes a scenario section holding the screens of its row (the title text
 /// is the section's name). Nothing else changes; titles without screens stay as they are.
@@ -382,9 +562,9 @@ pub fn sections_from_titles(p: &mut Project) -> usize {
 }
 
 /// Put a maquette in order without removing anything: standard pages, every main component
-/// on the Components page (an instance stays where a nested main was), scenario sections from
-/// the row titles of device pages, component sets arranged (always with `arrange`, else only
-/// when components moved). Returns what changed.
+/// on the Components page (an instance stays where a nested main was) in the group of the
+/// media that use it, scenario sections from the row titles of device pages, component sets
+/// arranged (always with `arrange`, else only when components moved). Returns what changed.
 pub fn reorganize(store: &Store, p: &mut Project, arrange: bool) -> Vec<String> {
     let mut changes = p.ensure_standard_pages();
     let moved = consolidate_components(p);
@@ -395,11 +575,17 @@ pub fn reorganize(store: &Store, p: &mut Project, arrange: bool) -> Vec<String> 
     if nested > 0 {
         changes.push(format!("moved {nested} main components found inside screens to the Components page (an instance replaces each one)"));
     }
+    let classified = classify_components(p);
+    if classified > 0 {
+        changes.push(format!(
+            "moved {classified} component sets to the group of the media that use them (Shared when several media, a shared component or nothing uses them)"
+        ));
+    }
     let sections = sections_from_titles(p);
     if sections > 0 {
         changes.push(format!("made {sections} scenario sections from the row titles of the device pages"));
     }
-    if let Some(i) = components_page(p).filter(|_| arrange || moved + nested > 0) {
+    if let Some(i) = components_page(p).filter(|_| arrange || moved + nested + classified > 0) {
         let before = serde_json::to_string(&p.pages[i].children).unwrap_or_default();
         let sets = arrange_components(store, p, i);
         if serde_json::to_string(&p.pages[i].children).unwrap_or_default() != before {
@@ -489,8 +675,17 @@ fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) 
     (sets, others)
 }
 
-/// Arrange the Components page: sets of the shared components stacked on the left, then one
-/// column per media section (its sets flowing in rows inside). Returns the number of sets.
+/// Room around the sets of a Components page section.
+const SECTION_PADDING: f64 = 80.0;
+/// The shared sets fill rows up to this width (a wider set has a row of its own).
+const SHARED_ROW_WIDTH: f64 = 2400.0;
+const SET_GAP: f64 = 120.0;
+/// Between the shared sets and the sections, and between sections.
+const GROUP_GAP: f64 = 200.0;
+
+/// Arrange the Components page: sets of the shared components in rows on the left, then one
+/// column per media section (its sets flowing in rows inside, the section at least as wide as
+/// its widest set). Returns the number of sets.
 pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> usize {
     let mut next_id = p.next_id;
     let mut count = 0;
@@ -519,7 +714,7 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
         o.insert("w".into(), json!(width));
         o.insert("gap".into(), json!(80));
         o.insert("rowGap".into(), json!(80));
-        o.insert("padding".into(), json!(80));
+        o.insert("padding".into(), json!(SECTION_PADDING));
         o.insert("align".into(), json!("start"));
         o.insert("children".into(), Value::Array(sets.into_iter().chain(others).collect()));
     }
@@ -545,28 +740,40 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
         .collect();
     page.children.extend(sets);
     page.children.extend(sections);
-    // Stack the shared sets, then line the sections up to their right (real sizes needed).
-    let ids: Vec<String> = p.pages[page_idx]
-        .children
-        .iter()
-        .filter(|c| c.get("set").is_some() || c.get("type").and_then(Value::as_str) == Some("section"))
-        .filter_map(|c| c.get("id").and_then(Value::as_str).map(str::to_string))
-        .collect();
+    // Real sizes: a media section is at least as wide as its widest layer, the shared sets
+    // fill rows, and the sections line up to their right.
+    let id_of = |c: &Value| c.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+    let is_section = |c: &&mut Value| c.get("type").and_then(Value::as_str) == Some("section");
+    let mut ids: Vec<String> = vec![];
+    for c in &p.pages[page_idx].children {
+        if c.get("set").is_some() {
+            ids.push(id_of(c));
+        } else if c.get("type").and_then(Value::as_str) == Some("section") {
+            ids.extend(c.get("children").and_then(Value::as_array).into_iter().flatten().map(id_of));
+        }
+    }
     let sizes = render::sizes(store, p, &ids);
-    let size = |c: &Value| sizes.get(c.get("id").and_then(Value::as_str).unwrap_or("")).copied().unwrap_or((400.0, 200.0));
-    let (mut y, mut x) = (0.0, 0.0f64);
+    let size = |c: &Value| sizes.get(&id_of(c)).map(|s| (s.0 as f64, s.1 as f64)).unwrap_or((400.0, 200.0));
+    let (mut x, mut y, mut row_h, mut right) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     for c in p.pages[page_idx].children.iter_mut().filter(|c| c.get("set").is_some()) {
         let (w, h) = size(c);
-        c["x"] = json!(0);
+        if x > 0.0 && x + w > SHARED_ROW_WIDTH {
+            (x, y, row_h) = (0.0, y + row_h + SET_GAP, 0.0);
+        }
+        c["x"] = json!(x);
         c["y"] = json!(y);
-        y += h as f64 + 120.0;
-        x = x.max(w as f64 + 200.0);
+        right = right.max(x + w);
+        row_h = row_h.max(h);
+        x += w + SET_GAP;
     }
-    for c in p.pages[page_idx].children.iter_mut().filter(|c| c.get("type").and_then(Value::as_str) == Some("section")) {
-        let (w, _) = size(c);
+    let mut x = if right > 0.0 { right + GROUP_GAP } else { 0.0 };
+    for c in p.pages[page_idx].children.iter_mut().filter(is_section) {
+        let widest = c.get("children").and_then(Value::as_array).into_iter().flatten().map(|k| size(k).0).fold(0.0, f64::max);
+        let w = c.get("w").and_then(Value::as_f64).unwrap_or(0.0).max((widest + 2.0 * SECTION_PADDING).ceil());
+        c["w"] = json!(w);
         c["x"] = json!(x);
         c["y"] = json!(0);
-        x += w as f64 + 200.0;
+        x += w + GROUP_GAP;
     }
     count
 }
@@ -869,6 +1076,159 @@ mod tests {
         let section = &comps.children[0];
         assert_eq!(section["name"], "Mobile");
         assert_eq!(section["children"].as_array().unwrap().len(), 2);
+    }
+
+    /// A store in a fresh temporary folder, its fonts loaded (`render::sizes` lays text out).
+    fn temp_store(name: &str) -> (std::path::PathBuf, Store) {
+        let dir = std::env::temp_dir().join(format!("botgma-rules-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        crate::text::init(&store.font_dirs());
+        (dir, store)
+    }
+
+    fn device(id: &str, kind: &str, name: &str, size: (f32, f32), children: Vec<Value>) -> Page {
+        Page { kind: Some(kind.into()), device: Some(size), children, ..Page::new(id, name) }
+    }
+
+    /// Component name → group on the Components page ("Shared" outside the sections), and
+    /// the id of each set.
+    fn groups(p: &Project) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
+        let page = &p.pages[components_page(p).unwrap()];
+        let (mut group, mut ids) = (BTreeMap::new(), BTreeMap::new());
+        let mut note = |v: &Value, g: &str| {
+            if let Some(c) = component_of(v) {
+                group.insert(c.to_string(), g.to_string());
+                ids.insert(c.to_string(), v["id"].as_str().unwrap_or("").to_string());
+            }
+        };
+        for c in &page.children {
+            match media_section(c) {
+                Some(m) => c["children"].as_array().unwrap().iter().for_each(|k| note(k, m)),
+                None => note(c, "Shared"),
+            }
+        }
+        (group, ids)
+    }
+
+    #[test]
+    fn components_go_to_the_group_of_the_media_that_use_them() {
+        // Every component was drawn on the Mobile page, so a Figma import puts them all in the
+        // Mobile section, whatever uses them.
+        let set = |id: &str, name: &str, kids: Value| json!({"id": id, "type": "frame", "name": name, "set": name, "children": kids});
+        let main = |id: &str, name: &str, kids: Value| json!({"id": id, "type": "frame", "name": name, "component": name, "w": 100, "h": 40, "children": kids});
+        let inst = |name: &str| json!({"name": name, "of": name});
+        let mut p = Project::new("demo", "Demo");
+        p.pages = vec![
+            Page { kind: Some("components".into()), ..Page::new("p0", "Components") },
+            device("p1", "mobile", "Mobile", (390.0, 844.0), vec![json!({"id": "m1", "type": "frame", "name": "Home", "children": [
+                inst("Button"), inst("Card"), inst("Tab bar"), inst("FAB"), inst("Logo"),
+            ]})]),
+            device("p2", "tablet", "Tablet", (768.0, 1024.0), vec![json!({"id": "t1", "type": "frame", "name": "Home", "children": [
+                inst("Button"), inst("Tab bar"), inst("FAB"), inst("Split view"),
+            ]})]),
+            device("p3", "desktop", "Desktop", (1440.0, 900.0), vec![json!({"id": "d1", "type": "frame", "name": "Home", "children": [
+                inst("Button"), inst("Card"), inst("Sidebar"), inst("Logo"),
+            ]})]),
+        ];
+        p.pages[0].children = vec![json!({"id": "sd", "type": "section", "name": "Desktop", "children": [
+            set("s11", "Logo", json!([main("c11", "Logo", json!([]))])),
+        ]}), json!({"id": "sm", "type": "section", "name": "Mobile", "children": [
+            set("s1", "Button", json!([main("c1", "Button", json!([]))])),
+            set("s2", "Card", json!([main("c2", "Card", json!([inst("Badge")]))])),
+            set("s3", "Badge", json!([main("c3", "Badge", json!([]))])),
+            set("s4", "Tab bar", json!([main("c4", "Tab bar", json!([]))])),
+            set("s5", "FAB", json!([main("c5", "FAB", json!([]))])),
+            set("s6", "Sidebar", json!([main("c6", "Sidebar", json!([inst("FAB"),
+                {"name": "Nav item", "of": "c7", "props": {"Icon": "Nav icon/Home", "Label": "Status tag"}}]))])),
+            set("s7", "Nav item", json!([main("c7", "Nav item", json!([{"name": "Icon", "of": "{Icon}"}, {"name": "Label", "text": "{Label}"}]))])),
+            set("s8", "Nav icon/Home", json!([main("c8", "Nav icon/Home", json!([]))])),
+            set("s9", "Status tag", json!([main("c9", "Status tag", json!([]))])),
+            set("s10", "Split view", json!([main("c10", "Split view", json!([]))])),
+        ]})];
+        p.next_id = 100;
+        let (_, ids_before) = groups(&p);
+        let (dir, store) = temp_store("classify");
+        let changes = reorganize(&store, &mut p, false);
+        // All but Tab bar and FAB leave Mobile, and Logo leaves Desktop.
+        assert!(changes.iter().any(|c| c.contains("moved 9 component sets")), "{changes:?}");
+        let desktop: Vec<&Value> = p.pages[0].children.iter().filter(|c| c["name"] == "Desktop").collect();
+        assert_eq!(desktop.len(), 1);
+        assert_eq!(desktop[0]["id"], "sd", "the emptied Desktop section receives Sidebar: it stays");
+        let (group, ids) = groups(&p);
+        let expected: BTreeMap<String, String> = [
+            // On Mobile and Desktop screens.
+            ("Button", "Shared"), ("Card", "Shared"), ("Logo", "Shared"),
+            // Only inside Card, which is shared.
+            ("Badge", "Shared"),
+            // Used nowhere (a text prop of the same value is not a use).
+            ("Status tag", "Shared"),
+            // Mobile and Tablet screens; FAB is also inside Sidebar, which belongs to Desktop.
+            ("Tab bar", "Mobile"), ("FAB", "Mobile"),
+            // Desktop screens, or only inside Sidebar (by id, and as an instance-swap value).
+            ("Sidebar", "Desktop"), ("Nav item", "Desktop"), ("Nav icon/Home", "Desktop"),
+            ("Split view", "Tablet"),
+        ]
+        .into_iter()
+        .map(|(c, g)| (c.to_string(), g.to_string()))
+        .collect();
+        assert_eq!(group, expected);
+        assert_eq!(ids, ids_before, "every set is kept, with its id");
+        // In order again: nothing moves.
+        let before = p.pages[0].children.clone();
+        assert_eq!(classify_components(&mut p), 0);
+        assert_eq!(p.pages[0].children, before);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_media_section_left_empty_goes() {
+        let mut p = Project::new("demo", "Demo");
+        let screen = |id: &str| vec![json!({"id": id, "type": "frame", "name": "Home", "children": [{"name": "Button", "of": "Button"}]})];
+        p.pages = vec![
+            Page { kind: Some("components".into()), ..Page::new("p0", "Components") },
+            device("p1", "mobile", "Mobile", (390.0, 844.0), screen("m1")),
+            device("p3", "desktop", "Desktop", (1440.0, 900.0), screen("d1")),
+        ];
+        p.pages[0].children = vec![json!({"id": "st", "type": "section", "name": "Tablet", "children": [
+            {"id": "b1", "type": "frame", "name": "Button", "component": "Button"},
+        ]})];
+        assert_eq!(classify_components(&mut p), 1);
+        assert_eq!(p.pages[0].children.len(), 1);
+        assert_eq!(p.pages[0].children[0]["id"], "b1", "Button is shared, the empty Tablet section is gone");
+    }
+
+    #[test]
+    fn arranged_sections_hold_their_sets_and_shared_sets_fill_rows() {
+        let mut p = Project::new("demo", "Demo");
+        p.pages = vec![Page { kind: Some("components".into()), ..Page::new("p0", "Components") }];
+        // Two variants side by side, 1200 wide each: a set of 40 + 1200 + 40 + 1200 + 40.
+        let wide = json!({"id": "wide", "type": "frame", "name": "Wide card", "set": "Wide card", "children": [
+            {"id": "w1", "type": "frame", "name": "a", "component": "Wide card", "variant": {"Size": "a"}, "w": 1200, "h": 300},
+            {"id": "w2", "type": "frame", "name": "b", "component": "Wide card", "variant": {"Size": "b"}, "w": 1200, "h": 300},
+        ]});
+        p.pages[0].children = vec![json!({"id": "sm", "type": "section", "name": "Mobile", "children": [wide]})];
+        // Twelve shared components of 400 × 100: sets of 480 × 180.
+        for i in 0..12 {
+            p.pages[0].children.push(json!({"id": format!("c{i}"), "type": "frame", "name": format!("Shared {i}"), "component": format!("Shared {i}"), "w": 400, "h": 100}));
+        }
+        p.next_id = 100;
+        let (dir, store) = temp_store("arrange");
+        assert_eq!(arrange_components(&store, &mut p, 0), 13);
+        let page = &p.pages[0].children;
+        let section = page.iter().find(|c| c["type"] == "section").unwrap();
+        assert_eq!(section["w"], 2520.0 + 2.0 * SECTION_PADDING, "the section is as wide as its widest set");
+        let sizes = render::sizes(&store, &p, &["wide".to_string()]);
+        assert_eq!(sizes["wide"].0, 2520.0);
+        // 480 + 120 + 480 + 120 + 480 + 120 + 480 = 2280: four sets per row of 2400, three rows.
+        let shared: Vec<(f64, f64)> = page.iter().filter(|c| c.get("set").is_some()).map(|c| (c["x"].as_f64().unwrap(), c["y"].as_f64().unwrap())).collect();
+        assert_eq!(shared.len(), 12);
+        let xs: BTreeSet<i64> = shared.iter().map(|s| s.0 as i64).collect();
+        let ys: BTreeSet<i64> = shared.iter().map(|s| s.1 as i64).collect();
+        assert_eq!(xs, [0, 600, 1200, 1800].into());
+        assert_eq!(ys, [0, 300, 600].into());
+        assert_eq!(section["x"], 2280.0 + GROUP_GAP, "the section starts right of the shared sets");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

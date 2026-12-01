@@ -7,6 +7,20 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- `pages` action=reorganize puts each main component in the group of the media that use it:
+  the section of the only media whose screens use it (a component of Mobile and Tablet screens
+  goes to Mobile), else **Shared** (used by several media, by a shared component, or not used
+  yet). It used to follow the page the component was drawn on. Set ids are kept.
+- The Components page arrangement lays the shared sets out in rows instead of one tall column,
+  and widens a media section to its widest set.
+
+### Fixed
+
+- The Components view no longer shows a **Shared** button with an empty group when a set is
+  wider than its section: groups follow the layers' sections, not their position.
+
 ## [0.7.0] - 2026-12-01
 
 ### Added
