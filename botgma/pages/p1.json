@@ -2396,7 +2396,7 @@
             },
             {
               "id": "n160",
-              "name": "Design system",
+              "name": "Library",
               "of": "Segment",
               "overrides": {
                 "Label": {
@@ -2404,47 +2404,7 @@
                 }
               },
               "props": {
-                "label": "Design system"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n161",
-              "name": "Icons",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Icons"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n162",
-              "name": "Components",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Components"
+                "label": "Library"
               },
               "stroke": {
                 "color": "$color.line",
@@ -2591,10 +2551,11 @@
             {
               "fill": "$color.lavender",
               "id": "n170",
-              "name": "Design system",
+              "name": "Library",
+              "note": "Design system, Icons and Components on one canvas.",
               "of": "Segment",
               "props": {
-                "label": "Design system"
+                "label": "Library"
               },
               "stroke": {
                 "color": "$color.line",
@@ -2605,46 +2566,6 @@
               },
               "variant": {
                 "State": "Active"
-              }
-            },
-            {
-              "id": "n171",
-              "name": "Icons",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Icons"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n172",
-              "name": "Components",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Components"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
               }
             },
             {
@@ -2677,393 +2598,7 @@
           "radius": "$radius.block",
           "stroke": "1 $color.line",
           "variant": {
-            "View": "Design system"
-          }
-        },
-        {
-          "align": "stretch",
-          "as": "nav",
-          "children": [
-            {
-              "align": "center",
-              "as": "button",
-              "children": [
-                {
-                  "id": "n176",
-                  "of": "Logo"
-                }
-              ],
-              "id": "n175",
-              "justify": "center",
-              "layout": "row",
-              "name": "Settings",
-              "note": "Opens the settings menu (and installs an update when there is one).",
-              "w": 44
-            },
-            {
-              "align": "center",
-              "as": "button",
-              "children": [
-                {
-                  "color": "$color.ink",
-                  "icon": "search",
-                  "id": "n1927",
-                  "name": "Icon",
-                  "size": 16
-                },
-                {
-                  "id": "n1970",
-                  "name": "Shortcut",
-                  "of": "Kbd",
-                  "props": {
-                    "keys": "K"
-                  },
-                  "variant": {
-                    "Key": "Letter"
-                  }
-                }
-              ],
-              "gap": 6,
-              "id": "n1926",
-              "layout": "row",
-              "name": "Search",
-              "note": "Opens the search: screens, components and pages (⌘K on macOS, Ctrl+K on Linux and Windows).",
-              "padding": [
-                6,
-                12
-              ],
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n177",
-              "name": "Mockup",
-              "note": "Opens the Mockups dialog (M).",
-              "of": "Dropdown",
-              "overrides": {
-                "Label": {
-                  "textStyle": "Strong"
-                }
-              },
-              "props": {
-                "label": "Kwitzy"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n179",
-              "name": "Moodboard",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Moodboard"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n180",
-              "name": "Design system",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Design system"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "fill": "$color.lime",
-              "id": "n181",
-              "name": "Icons",
-              "of": "Segment",
-              "props": {
-                "label": "Icons"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              },
-              "variant": {
-                "State": "Active"
-              }
-            },
-            {
-              "id": "n182",
-              "name": "Components",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Components"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n183",
-              "name": "Screens",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Screens"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            }
-          ],
-          "clip": true,
-          "component": "Top bar",
-          "fill": "$color.ui",
-          "h": 40,
-          "id": "n174",
-          "layout": "row",
-          "radius": "$radius.block",
-          "stroke": "1 $color.line",
-          "variant": {
-            "View": "Icons"
-          }
-        },
-        {
-          "align": "stretch",
-          "as": "nav",
-          "children": [
-            {
-              "align": "center",
-              "as": "button",
-              "children": [
-                {
-                  "id": "n186",
-                  "of": "Logo"
-                }
-              ],
-              "id": "n185",
-              "justify": "center",
-              "layout": "row",
-              "name": "Settings",
-              "note": "Opens the settings menu (and installs an update when there is one).",
-              "w": 44
-            },
-            {
-              "align": "center",
-              "as": "button",
-              "children": [
-                {
-                  "color": "$color.ink",
-                  "icon": "search",
-                  "id": "n1930",
-                  "name": "Icon",
-                  "size": 16
-                },
-                {
-                  "id": "n1971",
-                  "name": "Shortcut",
-                  "of": "Kbd",
-                  "props": {
-                    "keys": "K"
-                  },
-                  "variant": {
-                    "Key": "Letter"
-                  }
-                }
-              ],
-              "gap": 6,
-              "id": "n1929",
-              "layout": "row",
-              "name": "Search",
-              "note": "Opens the search: screens, components and pages (⌘K on macOS, Ctrl+K on Linux and Windows).",
-              "padding": [
-                6,
-                12
-              ],
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n187",
-              "name": "Mockup",
-              "note": "Opens the Mockups dialog (M).",
-              "of": "Dropdown",
-              "overrides": {
-                "Label": {
-                  "textStyle": "Strong"
-                }
-              },
-              "props": {
-                "label": "Kwitzy"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n189",
-              "name": "Moodboard",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Moodboard"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n190",
-              "name": "Design system",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Design system"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n191",
-              "name": "Icons",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Icons"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "fill": "$color.blue",
-              "id": "n192",
-              "name": "Components",
-              "of": "Segment",
-              "props": {
-                "label": "Components"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              },
-              "variant": {
-                "State": "Active"
-              }
-            },
-            {
-              "id": "n193",
-              "name": "Screens",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Screens"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            }
-          ],
-          "clip": true,
-          "component": "Top bar",
-          "fill": "$color.ui",
-          "h": 40,
-          "id": "n184",
-          "layout": "row",
-          "radius": "$radius.block",
-          "stroke": "1 $color.line",
-          "variant": {
-            "View": "Components"
+            "View": "Library"
           }
         },
         {
@@ -3169,7 +2704,7 @@
             },
             {
               "id": "n200",
-              "name": "Design system",
+              "name": "Library",
               "of": "Segment",
               "overrides": {
                 "Label": {
@@ -3177,47 +2712,7 @@
                 }
               },
               "props": {
-                "label": "Design system"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n201",
-              "name": "Icons",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Icons"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n202",
-              "name": "Components",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Components"
+                "label": "Library"
               },
               "stroke": {
                 "color": "$color.line",
@@ -3315,7 +2810,7 @@
         }
       ],
       "clip": false,
-      "columns": 6,
+      "columns": 4,
       "gap": 40,
       "id": "n239",
       "layout": "grid",
@@ -3612,99 +3107,10 @@
           "variant": {
             "Group": "Screens"
           }
-        },
-        {
-          "align": "stretch",
-          "as": "nav",
-          "children": [
-            {
-              "fill": "$color.blue",
-              "id": "n226",
-              "name": "Shared",
-              "of": "Segment",
-              "props": {
-                "label": "Shared"
-              },
-              "variant": {
-                "State": "Active"
-              }
-            },
-            {
-              "id": "n227",
-              "name": "Mobile",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Mobile"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n228",
-              "name": "Tablet",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Tablet"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n229",
-              "name": "Desktop",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Desktop"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            }
-          ],
-          "clip": true,
-          "component": "Media bar",
-          "fill": "$color.ui",
-          "h": 40,
-          "id": "n225",
-          "layout": "row",
-          "radius": "$radius.block",
-          "stroke": "1 $color.line",
-          "variant": {
-            "Group": "Components"
-          }
         }
       ],
       "clip": false,
-      "columns": 2,
+      "columns": 1,
       "gap": 40,
       "id": "n241",
       "layout": "grid",
@@ -4207,7 +3613,7 @@
         }
       ],
       "clip": false,
-      "columns": 9,
+      "columns": 8,
       "gap": 40,
       "id": "n1499",
       "layout": "grid",

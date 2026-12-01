@@ -23,9 +23,9 @@ Blocs + poignées (voir le brief, Ambiance). Couleurs : `color.ui`, `color.ink`,
 | Segment | Default, Hover, Active, Focus, Disabled | review | done |
 | Dropdown | Default, Hover, Open, Focus, Disabled | review | done |
 | Button (icône et raccourci optionnels) | Primary, Outline, Danger × Default, Hover, Focus, Disabled | review | done |
-| Top bar (bouton de recherche : icône et ⌘K) | Moodboard, Design system, Icons, Components, Screens, Empty | review | done |
+| Top bar (bouton de recherche : icône et ⌘K) | Moodboard, Library, Screens, Empty | review | done |
 | Actions bar | Canvas, Annotating | review | done |
-| Media bar | Screens, Components | review | done |
+| Media bar | Screens | review | done |
 | Corner (thème et zoom, sans grilles #) | — | review | done |
 | Activity (logo et nom de l'agent, visible seulement quand un agent travaille) | Working | review | done |
 | Agent logo (logos officiels ; robot générique pour les autres) | Claude, Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed, Other | review | review |
@@ -52,9 +52,6 @@ Desktop seulement (1440 × 900).
 | Mockups | Mockups · new mockup | Desktop | review | done |
 | Mockups | Mockups · delete | Desktop | review | done |
 | Views | Moodboard | Desktop | review | done |
-| Views | Design system | Desktop | review | done |
-| Views | Icons | Desktop | review | done |
-| Views | Components | Desktop | review | done |
 | Views | Screens | Desktop | review | done |
 | Annotate | Annotate | Desktop | review | done |
 | Annotate | Annotate · new note | Desktop | review | done |
@@ -69,6 +66,7 @@ Desktop seulement (1440 × 900).
 | Plan et aide | Moodboard · plan (bouton Plan, P : avancement design / réalisation, questions, brief.md et plan.md ouverts dans l'éditeur) | Desktop | done | done |
 | Plan et aide | Agent at work (action et cible de l'agent, note en cours avec un anneau lavande et « Gemini is on it ») | Desktop | done | done |
 | Plan et aide | Shortcuts (?, la liste des raccourcis) | Desktop | done | done |
+| Library | Library (Design system, Icons et Components sur une seule page, sans barre d'appareils ; 3 vues : Moodboard, Library, Screens) | Desktop | done | done |
 
 ### Revue
 
@@ -105,6 +103,9 @@ Aucune pour l'instant.
 
 ## Décisions
 
+- 2026-12-01 (6e série) : Design system, Icons et Components ne font plus qu'une vue, Library
+  (Design system et Icons à gauche, Components à droite, sans barre d'appareils) ; les anciennes
+  maquettes y passent sans migration : l'app compose leurs trois pages à l'affichage.
 - 2026-12-01 (5e série) : les quatre propositions sont validées et codées : carte « Start with
   the brief » sur le Moodboard d'un nouveau projet, panneau Plan (P), activité détaillée et note
   en cours (`annotations` action=start), raccourcis (?). Les × de l'app sont des icônes ; l'état

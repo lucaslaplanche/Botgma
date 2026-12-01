@@ -608,121 +608,84 @@
         {
           "children": [
             {
+              "color": "$color.muted",
+              "id": "n2209",
+              "name": "Label · Design system",
+              "text": "Design system",
+              "textStyle": "Small",
+              "x": 40,
+              "y": 92
+            },
+            {
               "fit": "fill",
-              "h": 505,
-              "id": "n1363",
-              "name": "Page",
+              "h": 335,
+              "id": "n2210",
+              "name": "Design system",
+              "radius": 8,
               "src": "asset:kwitzy-design-system.png",
-              "w": 1300,
-              "x": "center",
-              "y": 197.5
+              "stroke": "1 $color.line",
+              "type": "image",
+              "w": 862,
+              "x": 40,
+              "y": 110
             },
             {
-              "id": "n1364",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Design system"
-              },
-              "x": 12,
-              "y": 12
+              "color": "$color.muted",
+              "id": "n2211",
+              "name": "Label · Icons",
+              "text": "Icons",
+              "textStyle": "Small",
+              "x": 40,
+              "y": 470
             },
-            {
-              "id": "n1365",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
-              "y": 12
-            },
-            {
-              "bottom": 12,
-              "id": "n1367",
-              "name": "Corner",
-              "of": "Corner",
-              "right": 12
-            }
-          ],
-          "clip": true,
-          "fill": "$color.void",
-          "h": 900,
-          "id": "n1362",
-          "name": "Design system",
-          "w": 1440.0
-        },
-        {
-          "children": [
             {
               "fit": "fill",
-              "h": 189,
-              "id": "n1369",
-              "name": "Page",
+              "h": 113,
+              "id": "n2212",
+              "name": "Icons",
+              "radius": 8,
               "src": "asset:kwitzy-icons.png",
-              "w": 1080,
-              "x": "center",
-              "y": 355.5
+              "stroke": "1 $color.line",
+              "type": "image",
+              "w": 648,
+              "x": 40,
+              "y": 488
             },
             {
-              "id": "n1370",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Icons"
-              },
-              "x": 12,
-              "y": 12
+              "color": "$color.muted",
+              "id": "n2213",
+              "name": "Label · Components",
+              "text": "Components",
+              "textStyle": "Small",
+              "x": 940,
+              "y": 92
             },
-            {
-              "id": "n1371",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
-              "y": 12
-            },
-            {
-              "bottom": 12,
-              "id": "n1373",
-              "name": "Corner",
-              "of": "Corner",
-              "right": 12
-            }
-          ],
-          "clip": true,
-          "fill": "$color.void",
-          "h": 900,
-          "id": "n1368",
-          "name": "Icons",
-          "w": 1440.0
-        },
-        {
-          "children": [
             {
               "fit": "fill",
-              "h": 700,
-              "id": "n1375",
-              "name": "Page",
+              "h": 414,
+              "id": "n2214",
+              "name": "Components",
+              "radius": 8,
               "src": "asset:kwitzy-components.png",
-              "w": 778,
-              "x": "center",
-              "y": 90
+              "stroke": "1 $color.line",
+              "type": "image",
+              "w": 460,
+              "x": 940,
+              "y": 110
             },
             {
-              "id": "n1376",
+              "id": "n2215",
               "name": "Top bar",
+              "note": "Three views: Moodboard, Library, Screens.",
               "of": "Top bar",
               "variant": {
-                "View": "Components"
+                "View": "Library"
               },
               "x": 12,
               "y": 12
             },
             {
-              "id": "n1377",
+              "id": "n2216",
               "name": "Actions",
               "of": "Actions bar",
               "right": 12,
@@ -733,27 +696,20 @@
             },
             {
               "bottom": 12,
-              "id": "n1379",
+              "id": "n2217",
               "name": "Corner",
               "of": "Corner",
               "right": 12
-            },
-            {
-              "bottom": 12,
-              "id": "n1380",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Components"
-              },
-              "x": "center"
             }
           ],
           "clip": true,
           "fill": "$color.void",
           "h": 900,
-          "id": "n1374",
-          "name": "Components",
+          "id": "n2208",
+          "name": "Library",
+          "note": "Design system, Icons and Components on one canvas, the Library: the variables and text styles and the icons on the left, every main component on the right with its Shared, Mobile, Tablet and Desktop groups as titled blocks, no bar at the bottom to switch device. Older maquettes show it too: the app puts their three pages side by side.",
+          "source": "crates/botgma-core/src/viewer.html",
+          "type": "frame",
           "w": 1440.0
         },
         {
@@ -1320,9 +1276,6 @@
               "id": "n1427",
               "name": "Top bar",
               "of": "Top bar",
-              "overrides": {
-                "Icons": false
-              },
               "variant": {
                 "View": "Screens"
               },
@@ -1464,48 +1417,10 @@
                 },
                 {
                   "id": "n2022",
-                  "name": "Design system",
+                  "name": "Library",
                   "of": "Menu item",
                   "props": {
-                    "label": "Design system"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Checked"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n2023",
-                  "name": "Icons",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Icons"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Unchecked"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n2024",
-                  "name": "Components",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Components"
+                    "label": "Library"
                   },
                   "stroke": {
                     "color": "$color.line",
