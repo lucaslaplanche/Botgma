@@ -19,9 +19,19 @@ the Homebrew tap and in the update manifest.
   reach 9/10.
 - In Claude Code, ask the agent to "add the Botgma hook" (`skills` action=hook) to get the
   hook that keeps the maquette in step with your code, without installing the skills.
+- Answer your agent in the app: the notes it leaves you (proposals, questions) have a tab of
+  their own in the Annotations panel, with lavender pins, and **Reply** sends it your answer.
+  The agent reads the replies with `annotations` list, acts on them and can answer back
+  (`annotations` action=reply); the `botgma-annotations` skill now covers them.
 
 ### Changed
 
+- **Note on the whole maquette…** (was "Note on the page…") leaves a note that covers the
+  whole maquette, shown whatever page is open; the notes you wrote on a whole page do too. For
+  the agent, `annotations` action=add without a layer or a spot does the same, and `page` is
+  needed only for a spot.
+- The Annotations panel has no title bar or × any more: click **Annotate** again (or press `N`
+  or `Esc`) to close it.
 - Installing the skills in Claude Code (`skills` action=install) is optional, and the welcome
   screen no longer asks for it. Installed skills now read their workflow from the server, so
   they follow app updates: install them again once to switch the copies installed before.

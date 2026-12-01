@@ -1,26 +1,31 @@
 ---
 name: botgma-annotations
-description: Work through every open Botgma annotation — the notes the user pinned in the app — fixing each one in the maquette or in the code and resolving it as soon as it is done. Use when the user types /botgma-annotations, asks to "do the annotations", "fix the notes", "process the feedback" of a maquette, or says they left annotations in Botgma.
+description: Work through every open Botgma annotation — the notes the user pinned in the app, and the user's answers to the agent's own notes — fixing each one in the maquette or in the code and resolving it as soon as it is done. Use when the user types /botgma-annotations, asks to "do the annotations", "fix the notes", "process the feedback" of a maquette, or says they left annotations in Botgma.
 ---
 
 # Fix the annotations
 
 The user pins notes in the Botgma app instead of writing them in the chat. Each one is a
 request: make the change, then resolve the note so its pin disappears and the user follows
-your progress.
+your progress. Your own notes (proposals, questions: `annotations` action=add) sit in a tab of
+their own in the app, where the user answers them: each answer is a request too.
 
 ## 1. Read them all first
 
 - `annotations` (action list) on the project of the current folder (or the one the user
-  names). Each note has its page, its layer (`node`, or a spot `x`,`y`, or none: a note on the
-  whole page or maquette) and its text.
+  names). Each note says who wrote it (`user`, or `you`), where it is (a page and its layer
+  `node` or a spot `x`,`y`, or the whole maquette) and its text, then its replies
+  (`↳ user: …`, `↳ you: …`).
+- Your notes to act on are those whose last reply is the user's (marked "the user answered:
+  act on it"). Your notes without an answer wait for the user: leave them.
 - `brief` action=files: the brief and the plan the notes may refer to.
 - Group notes that touch the same screen or component, and spot the ones that conflict or are
   unclear. Ask about those only (one short question each), and do the others meanwhile.
 
 ## 2. One note at a time
 
-For each note:
+For each note (a note of the user, or the user's answer to yours: "yes" means do what you
+proposed, "no" means drop it, anything else says what to do instead):
 
 1. Read the layer: `get_tree` with its id (a note on `n12/n4` is layer `n4` inside instance
    `n12`: change the main component when the note is about every instance, the instance's
@@ -36,7 +41,8 @@ For each note:
    the `botgma` skill, and a fix that applies to every screen goes in a variable, a text style
    or a main component.
 3. Check: `render` the screen (and run the project's tests when you changed code).
-4. Resolve it right away: `annotations` action=resolve `ids:[id]`. Not all at the end.
+4. Resolve it right away: `annotations` action=resolve `ids:[id]`. Not all at the end. A
+   proposal the user turned down is resolved too, with nothing changed.
 
 A note that needs the web (a logo, a reference): look it up, then draw it faithfully (an `svg`
 layer with the real paths rather than a lookalike shape).
@@ -45,5 +51,5 @@ layer with the real paths rather than a lookalike shape).
 
 - `annotations` list again: the user may have added or edited notes while you worked.
 - Tell the user, in a few lines, what each note became, and what you left open with why
-  (left unresolved, with a reply added by `annotations` action=update when it needs their
-  answer).
+  (left unresolved, with your question added by `annotations` action=reply `ids:[id]` when it
+  needs their answer: they answer it in the app).

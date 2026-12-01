@@ -289,10 +289,23 @@ impl Shell {
                     let name = arg("nodeName").unwrap_or_else(|| id.clone());
                     (id, name)
                 });
-                // Without a layer or a spot: a note on the whole page.
+                // Without a layer or a spot: a note on the whole maquette, with no page.
                 let at = (args["x"].as_f64(), args["y"].as_f64());
-                let a = botgma_core::annotations::add(&store, &need("project")?, &need("page")?, node, &need("text")?, at)?;
+                let author = botgma_core::annotations::Author::User;
+                let a = botgma_core::annotations::add(&store, &need("project")?, author, arg("page").as_deref(), node, &need("text")?, at)?;
                 serde_json::to_value(a).map_err(|e| e.to_string())
+            })(),
+            // The user's answer to a note, read by the agent with the MCP tool `annotations`.
+            "reply_annotation" => (|| {
+                let author = botgma_core::annotations::Author::User;
+                let a = botgma_core::annotations::reply(&store, &need("project")?, &need("id")?, author, &need("text")?)?;
+                serde_json::to_value(a).map_err(|e| e.to_string())
+            })(),
+            // Undo of a deletion: the notes come back whole (author, place, replies).
+            "restore_annotations" => (|| {
+                let notes: Vec<botgma_core::annotations::Annotation> = serde_json::from_value(args["notes"].clone()).map_err(|e| format!("bad notes: {e}"))?;
+                let back = botgma_core::annotations::restore(&store, &need("project")?, &notes)?;
+                serde_json::to_value(back).map_err(|e| e.to_string())
             })(),
             "update_annotation" => (|| {
                 let a = botgma_core::annotations::update(&store, &need("project")?, &need("id")?, &need("text")?)?;
@@ -300,7 +313,9 @@ impl Shell {
             })(),
             "remove_annotations" => (|| {
                 let ids: Vec<String> = serde_json::from_value(args["ids"].clone()).map_err(|e| e.to_string())?;
-                botgma_core::annotations::remove(&store, &need("project")?, &ids).map(|n| json!(n))
+                // The notes removed, as saved: the page's Undo puts them back.
+                let gone = botgma_core::annotations::remove(&store, &need("project")?, &ids)?;
+                serde_json::to_value(gone).map_err(|e| e.to_string())
             })(),
             "cli_command" => Ok(json!(cli_command())),
             // The Brief view's documents (brief/*.md); answers the file name written.

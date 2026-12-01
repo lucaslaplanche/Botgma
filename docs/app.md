@@ -63,19 +63,26 @@ The view never gets lost in empty space: its center always stays on the content,
 
 ## Annotations
 
-An annotation is a note pinned on the maquette for the agent ("more spacing here").
+An annotation is a note on the maquette: yours for the agent ("more spacing here"), or the
+agent's for you (a proposal, a question), which you answer.
 
-- **Annotate** (or `N`) opens the list of every annotation of the maquette (its count shows on
-  the button), page by page, with **Show** (goes to it), **Edit** and **Delete**, and turns on
-  annotate mode: click a layer, or an empty spot, then type the note and **Add** (⌘↩). ⇧ click
-  notes a spot without taking the layer under it; **Note on the page…** (top of the list) notes
-  the whole page, without a pin.
+- **Annotate** (or `N`) opens the Annotations panel (the count of every note shows on the
+  button) and turns on annotate mode: click a layer, or an empty spot, then type the note and
+  **Add** (⌘↩). ⇧ click notes a spot without taking the layer under it; **Note on the whole
+  maquette…** (in **Yours**, under the tabs) notes the maquette as a whole, without a pin,
+  whatever page is open.
+- The panel has two tabs (← → switch between them):
+  - **Yours**: your notes, with **Show** (goes to it), **Edit** and **Delete**.
+  - The agent's (named after it, e.g. **Claude**): the notes it left you, with their lavender
+    pins. **Reply** sends it your answer: the agent reads it with the MCP tool `annotations`
+    and acts on it. The replies show under each note, and *Sent to …* once yours is the last.
 - The layer outlined under the pointer is the deepest one, with its name: a button inside a
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
-- `Esc`, × or **Annotate** again leaves annotate mode. Right click › **Add annotation…** works
-  too.
-- Numbered pins show the notes. Click a pin to read, **Edit** or **Delete** it. A deleted note
-  can be brought back with **Undo** for 10 seconds (it waits while the pointer is on it).
+- **Annotate** again, `N` or `Esc` closes the panel and leaves annotate mode. Right click ›
+  **Add annotation…** works too.
+- Numbered pins show the notes on a layer or a spot. Click a pin to read it, then **Edit** (or
+  **Reply** to one of the agent's) or **Delete** it. A deleted note can be brought back with
+  **Undo** for 10 seconds (it waits while the pointer is on it), replies included.
 - The agent lists them with the MCP tool `annotations` and removes each one once it has made
   the change, so the pins disappear as the work gets done. In Claude Code, `/botgma-annotations`
   asks it to do them all.
@@ -170,7 +177,7 @@ MCP tool `history`.
 | `[` / `]` | previous / next frame |
 | `M` | Mockups |
 | `T` | light / dark |
-| `N` | annotate: every annotation, and a click annotates a layer or a spot |
+| `N` | annotate: the Annotations panel, and a click annotates a layer or a spot (again: close) |
 | ⌘K | search |
 | ⌘S | in the Brief view: save the document |
 | ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |

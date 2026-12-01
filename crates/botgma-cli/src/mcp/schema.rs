@@ -232,10 +232,10 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "annotations",
-            "description": "Notes the user pinned in the app. list; resolve `ids` as soon as each one is fixed, not all at the end (the user sees its pin go); add a note for the user (`text` on layer `id`, at `x`,`y`, or on the whole `page`); update the `text` of note `ids[0]` (the user can edit notes too).",
+            "description": "Notes on the maquette: the user's, pinned in the app for you, and yours, which the user answers in the app. list shows both, with every reply; resolve `ids` as soon as each one is fixed, not all at the end (the user sees its pin go); add a note for the user (a proposal or a question: `text` on layer `id`, at `x`,`y` of `page`, or with neither on the whole maquette); reply `text` to note `ids[0]`; update the `text` of note `ids[0]` (the user can edit notes too).",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
-                "action": {"type": "string", "enum": ["list", "resolve", "add", "update"]},
+                "action": {"type": "string", "enum": ["list", "resolve", "add", "update", "reply"]},
                 "ids": ids,
                 "text": {"type": "string"},
                 "id": {"type": "string"},

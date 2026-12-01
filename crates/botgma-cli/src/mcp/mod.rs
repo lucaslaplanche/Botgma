@@ -731,7 +731,7 @@ mod tests {
         assert!(tool(&store, "selection", json!({})).0.contains(&format!("Home ({id})")));
 
         // Annotations: listed for the agent, removed once fixed.
-        botgma_core::annotations::add(&store, "demo", &mobile.id, Some((id.clone(), "Home".into())), "Use the brand color", (Some(390.0), Some(0.0))).unwrap();
+        botgma_core::annotations::add(&store, "demo", botgma_core::annotations::Author::User, Some(&mobile.id), Some((id.clone(), "Home".into())), "Use the brand color", (Some(390.0), Some(0.0))).unwrap();
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
         assert!(list.contains("a1") && list.contains("Use the brand color"), "{list}");
         assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": ["a1"]})).0.contains("resolved 1"));
@@ -739,19 +739,38 @@ mod tests {
         let (added, _) = tool(&store, "annotations", json!({"action": "add", "id": id, "text": "Which logo?"}));
         assert!(added.contains("added annotation a1 on page Mobile"), "{added}");
         let note = &botgma_core::annotations::list(&store, "demo")[0];
-        assert_eq!((note.node_name.as_deref(), note.x), (Some("Home"), 390.0));
+        assert_eq!((note.node_name.as_deref(), note.x, note.author), (Some("Home"), 390.0, botgma_core::annotations::Author::Agent));
+        // The user answers the agent's note in the app; the agent reads the answer and replies.
+        botgma_core::annotations::reply(&store, "demo", "a1", botgma_core::annotations::Author::User, "The round one").unwrap();
+        let (list, _) = tool(&store, "annotations", json!({}));
+        assert!(list.contains("a1 · you · page Mobile on Home") && list.contains("Which logo?\n  ↳ user: The round one\n  (the user answered: act on it)"), "{list}");
+        let (replied, failed) = tool(&store, "annotations", json!({"action": "reply", "ids": ["a1"], "text": "Done, check it"}));
+        assert!(!failed && replied.contains("replied to a1"), "{replied}");
+        let (list, _) = tool(&store, "annotations", json!({}));
+        assert!(list.contains("↳ you: Done, check it") && !list.contains("act on it"), "{list}");
+        assert!(tool(&store, "annotations", json!({"action": "reply", "ids": ["a1"]})).1);
+        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a1"})).0.contains("resolved 1"));
+        // A note of the agent with no layer and no spot is on the whole maquette, not on a page.
+        let (added, _) = tool(&store, "annotations", json!({"action": "add", "text": "Proposal: warmer colors"}));
+        assert!(added.contains("added annotation a1 on the whole maquette"), "{added}");
+        let note = &botgma_core::annotations::list(&store, "demo")[0];
+        assert!(note.general && note.page.is_none(), "{note:?}");
+        assert!(tool(&store, "annotations", json!({})).0.contains("a1 · you · the whole maquette: Proposal: warmer colors"));
+        let (added, _) = tool(&store, "annotations", json!({"action": "add", "page": "Mobile", "text": "Here?"}));
+        assert!(added.contains("added annotation a2 on the whole maquette (`page` alone is ignored"), "{added}");
+        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a2"})).0.contains("resolved 1"));
         assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a1"})).0.contains("resolved 1"));
         // A layer inside a component instance, annotated in the app: the agent learns where to change it.
-        botgma_core::annotations::add(&store, "demo", &mobile.id, Some((format!("{id}/n9"), "Label".into())), "Shorter", (Some(0.0), Some(0.0))).unwrap();
+        botgma_core::annotations::add(&store, "demo", botgma_core::annotations::Author::User, Some(&mobile.id), Some((format!("{id}/n9"), "Label".into())), "Shorter", (Some(0.0), Some(0.0))).unwrap();
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
         assert!(list.contains(&format!("on Label ({id}/n9, a layer of instance {id}: override it there")), "{list}");
         assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a1"})).0.contains("resolved 1"));
-        // Notes at a spot and on the whole page say where they are.
-        botgma_core::annotations::add(&store, "demo", &mobile.id, None, "More air", (Some(120.4), Some(80.0))).unwrap();
-        botgma_core::annotations::add(&store, "demo", &mobile.id, None, "Darker overall", (None, None)).unwrap();
+        // Notes at a spot and on the whole maquette say where they are.
+        botgma_core::annotations::add(&store, "demo", botgma_core::annotations::Author::User, Some(&mobile.id), None, "More air", (Some(120.4), Some(80.0))).unwrap();
+        botgma_core::annotations::add(&store, "demo", botgma_core::annotations::Author::User, Some(&mobile.id), None, "Darker overall", (None, None)).unwrap();
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
-        assert!(list.contains("a1 · page Mobile at 120,80: More air"), "{list}");
-        assert!(list.contains("a2 · page Mobile (the whole page): Darker overall"), "{list}");
+        assert!(list.contains("a1 · user · page Mobile at 120,80: More air"), "{list}");
+        assert!(list.contains("a2 · user · the whole maquette: Darker overall"), "{list}");
         assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": ["a1", "a2"]})).0.contains("resolved 2"));
         let (err, failed) = tool(&store, "annotations", json!({"action": "add", "text": "More air", "x": 120}));
         assert!(failed && err.contains("both x and y"), "{err}");
