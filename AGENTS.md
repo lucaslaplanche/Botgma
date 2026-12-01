@@ -58,11 +58,12 @@ One place per topic; update it in the same pull request as the code:
 - A change users or agents can notice adds a line under `## [Unreleased]` in `CHANGELOG.md`
   (Added, Changed, Deprecated, Removed, Fixed, Security), in the same pull request, written for
   users (what changes for them, not how the code changed). Internal changes add none.
-- A version is published from a Mac with `mise run release`, on `main`, only when the user asks
-  ([Release a version](docs/versioning.md#release-a-version)): it bumps the version from the
-  Unreleased lines ([which number](docs/versioning.md#which-number-to-bump)), builds, and prints
-  the commands that tag `main` and publish. Do not bump in a feature pull request.
-- Never create, move, delete or push a `v*` tag outside those release commands.
+- Each merge into `main` with Unreleased lines publishes a version: the Release workflow bumps
+  it from those lines ([which number](docs/versioning.md#which-number-to-bump)), builds, tags
+  `main` and publishes ([Release a version](docs/versioning.md#release-a-version)). Do not bump
+  in a feature pull request. `mise run release` then `mise run publish` on a Mac do the same,
+  only when the workflow cannot and the user asks.
+- Never create, move, delete or push a `v*` tag outside the release.
 - Installed apps update themselves from every release: a change to `updater.rs`, the update
   archive or `latest.json` must keep older apps able to install the next version.
 

@@ -31,6 +31,10 @@ run = "scripts/install.sh"
 description = "Build a release here (tests, version, macOS, Linux in Docker) and print the commands that publish it"
 run = "scripts/release.sh"
 
+[tasks.publish]
+description = "Publish the version mise run release built: release commit and tag on main, releases, cask and update manifest"
+run = "scripts/publish.sh"
+
 [tasks.installers]
 description = "Installers: macOS .dmg and signed update archive, Linux .deb (--target <triple>)"
 run = "scripts/build-installers.sh"

@@ -25,9 +25,9 @@ mise run install                 # botgma CLI, MCP server in Claude Code, skills
 mise tasks ls                    # every task
 ```
 
-There is no CI: run `mise run test` before opening a pull request. A version is published from
-a Mac with `mise run release` (tests, bump, installers for macOS here and Linux in Docker,
-Homebrew tap: [Versioning › Release a version](versioning.md#release-a-version)).
+Pull requests have no CI: run `mise run test` before opening one. Each merge into `main` with
+lines under Unreleased publishes a version (the Release workflow; `mise run release` and
+`mise run publish` from a Mac: [Versioning › Release a version](versioning.md#release-a-version)).
 
 Environment: `BOTGMA_WORKSPACE` (folder for new projects), `BOTGMA_DATA` (machine state, default
 `~/.botgma`).
