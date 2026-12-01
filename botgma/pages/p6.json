@@ -274,7 +274,7 @@
                             {
                               "id": "n1319",
                               "lineHeight": 1.5,
-                              "text": "Ask it: “install the Botgma skills”, then “design a sign-in screen”. It shows up here.",
+                              "text": "Ask it: “design a sign-in screen”. It shows up here. In Claude Code, ask it once to “add the Botgma hook”: your code changes then update the mockups too.",
                               "textStyle": "Body",
                               "w": "fill"
                             }
@@ -939,16 +939,21 @@
                       "type": "frame"
                     },
                     {
+                      "align": "center",
                       "as": "button",
                       "children": [
                         {
                           "color": "$color.fixed-ink",
-                          "id": "n1402",
-                          "text": "×",
-                          "textStyle": "Title"
+                          "icon": "x",
+                          "id": "n2064",
+                          "name": "Icon",
+                          "size": 16,
+                          "strokeWidth": 2
                         }
                       ],
                       "id": "n1401",
+                      "justify": "center",
+                      "layout": "row",
                       "name": "Close",
                       "note": "Stops annotating.",
                       "padding": [
@@ -2394,7 +2399,7 @@
               "id": "n1937",
               "layout": "column",
               "name": "Agents",
-              "note": "One button at a time: the agent working now. Its logo comes from its MCP client name (Claude Code, Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed); any other agent gets a monogram block (its initial on a logo color) and its own name.",
+              "note": "One button at a time: the agent working now. Its logo comes from its MCP client name (Claude Code, Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed); any other agent gets the generic bot and its own name.",
               "x": 12
             },
             {
@@ -2693,6 +2698,1693 @@
       "type": "section",
       "x": 0.0,
       "y": 4240
+    },
+    {
+      "align": "start",
+      "children": [
+        {
+          "children": [
+            {
+              "id": "n2128",
+              "of": "Top bar",
+              "variant": {
+                "View": "Moodboard"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n2129",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "align": "stretch",
+              "as": "section",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "header",
+                  "children": [
+                    {
+                      "as": "h2",
+                      "color": "$color.fixed-ink",
+                      "id": "n2132",
+                      "name": "Title",
+                      "text": "Start with the brief",
+                      "textStyle": "Strong",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.fixed-ink",
+                          "icon": "x",
+                          "id": "n2134",
+                          "name": "Icon",
+                          "size": 16,
+                          "strokeWidth": 2
+                        }
+                      ],
+                      "id": "n2133",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Close",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "type": "frame"
+                    }
+                  ],
+                  "fill": "$color.orange",
+                  "gap": 12,
+                  "id": "n2131",
+                  "layout": "row",
+                  "minH": 40,
+                  "name": "Header",
+                  "padding": [
+                    8,
+                    8,
+                    8,
+                    18
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "children": [
+                    {
+                      "id": "n2136",
+                      "lineHeight": 1.5,
+                      "name": "Text",
+                      "spans": [
+                        {
+                          "text": "Tell your agent what this app is for. It writes the brief and its plan in "
+                        },
+                        {
+                          "text": "botgma/brief/",
+                          "weight": 700
+                        },
+                        {
+                          "text": ", then proposes three graphic directions here, on the Moodboard."
+                        }
+                      ],
+                      "textStyle": "Body",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "id": "n2138",
+                          "lineHeight": 1.5,
+                          "name": "Text",
+                          "text": "Ask me what this app is for, then write botgma/brief/brief.md and plan.md, and propose three graphic directions.",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        }
+                      ],
+                      "fill": "$color.subtle",
+                      "id": "n2137",
+                      "layout": "row",
+                      "name": "Prompt",
+                      "padding": [
+                        8,
+                        10
+                      ],
+                      "radius": "$radius.control",
+                      "stroke": "1 $color.line",
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "id": "n2140",
+                          "name": "Copy the prompt",
+                          "of": "Button",
+                          "props": {
+                            "icon": "copy",
+                            "label": "Copy the prompt",
+                            "showIcon": true
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Primary"
+                          }
+                        },
+                        {
+                          "id": "n2141",
+                          "name": "Open brief.md",
+                          "note": "For a user who prefers to write it: opens the template in their editor.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "external-link",
+                            "label": "Open brief.md",
+                            "showIcon": true
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2139",
+                      "layout": "row",
+                      "name": "Buttons",
+                      "type": "frame",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 10,
+                  "id": "n2135",
+                  "layout": "column",
+                  "name": "Body",
+                  "padding": [
+                    14,
+                    18
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n2130",
+              "layout": "column",
+              "name": "Start",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "type": "frame",
+              "w": 520,
+              "x": "center",
+              "y": "center"
+            },
+            {
+              "bottom": 12,
+              "id": "n2142",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n2127",
+          "name": "Moodboard · new project",
+          "note": "Proposal: a project folder just opened, nothing designed yet. It opens on the Moodboard (not on an empty page) with the first step: what to tell the agent. The card goes once brief.md is no longer the template.",
+          "type": "frame",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 720,
+              "id": "n2067",
+              "name": "Page",
+              "src": "asset:kwitzy-moodboard.png",
+              "type": "image",
+              "w": 729,
+              "x": "center",
+              "y": 100
+            },
+            {
+              "id": "n2068",
+              "of": "Top bar",
+              "variant": {
+                "View": "Moodboard"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "align": "stretch",
+              "children": [
+                {
+                  "fill": "$color.orange",
+                  "id": "n2070",
+                  "name": "Plan",
+                  "note": "Opens the Brief and plan panel (P). Its color is the Moodboard's, where the brief shows.",
+                  "of": "Segment",
+                  "props": {
+                    "label": "Plan"
+                  },
+                  "variant": {
+                    "State": "Active"
+                  }
+                },
+                {
+                  "id": "n2071",
+                  "name": "Annotate",
+                  "of": "Segment",
+                  "props": {
+                    "label": "Annotate"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "left"
+                    ],
+                    "width": 1
+                  }
+                },
+                {
+                  "id": "n2072",
+                  "name": "Copy",
+                  "of": "Dropdown",
+                  "props": {
+                    "label": "Copy"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "left"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "State": "Disabled"
+                  }
+                },
+                {
+                  "id": "n2073",
+                  "name": "Export",
+                  "of": "Dropdown",
+                  "props": {
+                    "label": "Export"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "left"
+                    ],
+                    "width": 1
+                  }
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "h": 40,
+              "id": "n2069",
+              "layout": "row",
+              "name": "Actions",
+              "radius": "$radius.block",
+              "right": 12,
+              "stroke": "1 $color.line",
+              "type": "frame",
+              "y": 12
+            },
+            {
+              "align": "stretch",
+              "as": "aside",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "header",
+                  "children": [
+                    {
+                      "as": "h2",
+                      "color": "$color.fixed-ink",
+                      "id": "n2076",
+                      "name": "Title",
+                      "text": "Brief and plan",
+                      "textStyle": "Strong",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.fixed-ink",
+                          "icon": "x",
+                          "id": "n2078",
+                          "name": "Icon",
+                          "size": 16,
+                          "strokeWidth": 2
+                        }
+                      ],
+                      "id": "n2077",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Close",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "type": "frame"
+                    }
+                  ],
+                  "fill": "$color.orange",
+                  "gap": 12,
+                  "id": "n2075",
+                  "layout": "row",
+                  "minH": 40,
+                  "name": "Header",
+                  "padding": [
+                    6,
+                    6,
+                    6,
+                    14
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "children": [
+                    {
+                      "align": "stretch",
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "id": "n2082",
+                              "name": "Name",
+                              "text": "Design",
+                              "textStyle": "Strong"
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2083",
+                              "name": "Count",
+                              "text": "18 of 24 done · 4 to review",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "id": "n2081",
+                          "justify": "space-between",
+                          "layout": "row",
+                          "name": "Label",
+                          "type": "frame",
+                          "w": "fill"
+                        },
+                        {
+                          "children": [
+                            {
+                              "fill": "$color.lime",
+                              "h": "fill",
+                              "id": "n2085",
+                              "name": "Done",
+                              "type": "rect",
+                              "w": 234
+                            },
+                            {
+                              "fill": "$color.handle",
+                              "h": "fill",
+                              "id": "n2086",
+                              "name": "Review",
+                              "type": "rect",
+                              "w": 52
+                            },
+                            {
+                              "fill": "$color.blue",
+                              "h": "fill",
+                              "id": "n2087",
+                              "name": "Doing",
+                              "type": "rect",
+                              "w": 13
+                            }
+                          ],
+                          "clip": true,
+                          "fill": "$color.subtle",
+                          "h": 10,
+                          "id": "n2084",
+                          "layout": "row",
+                          "name": "Bar",
+                          "radius": 4,
+                          "stroke": "1 $color.line",
+                          "type": "frame",
+                          "w": "fill"
+                        }
+                      ],
+                      "gap": 6,
+                      "id": "n2080",
+                      "layout": "column",
+                      "name": "Design",
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "stretch",
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "id": "n2090",
+                              "name": "Name",
+                              "text": "Build",
+                              "textStyle": "Strong"
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2091",
+                              "name": "Count",
+                              "text": "10 of 24 done · 2 in progress",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "id": "n2089",
+                          "justify": "space-between",
+                          "layout": "row",
+                          "name": "Label",
+                          "type": "frame",
+                          "w": "fill"
+                        },
+                        {
+                          "children": [
+                            {
+                              "fill": "$color.lime",
+                              "h": "fill",
+                              "id": "n2093",
+                              "name": "Done",
+                              "type": "rect",
+                              "w": 130
+                            },
+                            {
+                              "fill": "$color.blue",
+                              "h": "fill",
+                              "id": "n2094",
+                              "name": "Doing",
+                              "type": "rect",
+                              "w": 26
+                            }
+                          ],
+                          "clip": true,
+                          "fill": "$color.subtle",
+                          "h": 10,
+                          "id": "n2092",
+                          "layout": "row",
+                          "name": "Bar",
+                          "radius": 4,
+                          "stroke": "1 $color.line",
+                          "type": "frame",
+                          "w": "fill"
+                        }
+                      ],
+                      "gap": 6,
+                      "id": "n2088",
+                      "layout": "column",
+                      "name": "Build",
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "fill": "$color.lime",
+                              "h": 10,
+                              "id": "n2097",
+                              "name": "Swatch",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2098",
+                              "name": "Label",
+                              "text": "done",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 4,
+                          "id": "n2096",
+                          "layout": "row",
+                          "name": "Done",
+                          "type": "frame"
+                        },
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "fill": "$color.handle",
+                              "h": 10,
+                              "id": "n2100",
+                              "name": "Swatch",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2101",
+                              "name": "Label",
+                              "text": "review",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 4,
+                          "id": "n2099",
+                          "layout": "row",
+                          "name": "Review",
+                          "type": "frame"
+                        },
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "fill": "$color.blue",
+                              "h": 10,
+                              "id": "n2103",
+                              "name": "Swatch",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2104",
+                              "name": "Label",
+                              "text": "doing",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 4,
+                          "id": "n2102",
+                          "layout": "row",
+                          "name": "Doing",
+                          "type": "frame"
+                        },
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "fill": "$color.subtle",
+                              "h": 10,
+                              "id": "n2106",
+                              "name": "Swatch",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2107",
+                              "name": "Label",
+                              "text": "todo",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 4,
+                          "id": "n2105",
+                          "layout": "row",
+                          "name": "Todo",
+                          "type": "frame"
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2095",
+                      "layout": "row",
+                      "name": "Legend",
+                      "type": "frame",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 10,
+                  "id": "n2079",
+                  "layout": "column",
+                  "name": "Progress",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "children": [
+                    {
+                      "id": "n2109",
+                      "name": "Title",
+                      "text": "2 questions for you",
+                      "textStyle": "Strong"
+                    },
+                    {
+                      "id": "n2110",
+                      "name": "Question 1",
+                      "text": "Apple and Google side by side on the sign-in screen?",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n2111",
+                      "name": "Question 2",
+                      "text": "Dark mode in the first version?",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n2112",
+                      "name": "Hint",
+                      "text": "Answer in the chat or in plan.md, under Questions.",
+                      "textStyle": "Small",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n2108",
+                  "layout": "column",
+                  "name": "Questions",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "as": "ul",
+                  "children": [
+                    {
+                      "align": "center",
+                      "as": "li",
+                      "children": [
+                        {
+                          "color": "$color.muted",
+                          "icon": "file-text",
+                          "id": "n2115",
+                          "name": "Icon",
+                          "size": 14
+                        },
+                        {
+                          "children": [
+                            {
+                              "id": "n2117",
+                              "name": "Name",
+                              "text": "brief.md",
+                              "textStyle": "Strong"
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2118",
+                              "maxLines": 1,
+                              "name": "When",
+                              "text": "what to build · 2 h ago",
+                              "textStyle": "Small",
+                              "w": "fill"
+                            }
+                          ],
+                          "id": "n2116",
+                          "layout": "column",
+                          "name": "Text",
+                          "type": "frame",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2119",
+                          "name": "Open",
+                          "note": "Opens the file in the user's editor (the system's default app for .md).",
+                          "of": "Button",
+                          "props": {
+                            "icon": "external-link",
+                            "label": "Open",
+                            "showIcon": true
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2114",
+                      "layout": "row",
+                      "name": "brief.md",
+                      "padding": [
+                        8,
+                        8,
+                        8,
+                        14
+                      ],
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "li",
+                      "children": [
+                        {
+                          "color": "$color.muted",
+                          "icon": "file-text",
+                          "id": "n2121",
+                          "name": "Icon",
+                          "size": 14
+                        },
+                        {
+                          "children": [
+                            {
+                              "id": "n2123",
+                              "name": "Name",
+                              "text": "plan.md",
+                              "textStyle": "Strong"
+                            },
+                            {
+                              "color": "$color.muted",
+                              "id": "n2124",
+                              "maxLines": 1,
+                              "name": "When",
+                              "text": "the agent's plan · 5 min ago",
+                              "textStyle": "Small",
+                              "w": "fill"
+                            }
+                          ],
+                          "id": "n2122",
+                          "layout": "column",
+                          "name": "Text",
+                          "type": "frame",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2125",
+                          "name": "Open",
+                          "of": "Button",
+                          "props": {
+                            "icon": "external-link",
+                            "label": "Open",
+                            "showIcon": true
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2120",
+                      "layout": "row",
+                      "name": "plan.md",
+                      "padding": [
+                        8,
+                        8,
+                        8,
+                        14
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    }
+                  ],
+                  "id": "n2113",
+                  "layout": "column",
+                  "name": "Files",
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n2074",
+              "layout": "column",
+              "name": "Plan panel",
+              "radius": "$radius.block",
+              "right": 12,
+              "stroke": "1 $color.line",
+              "type": "frame",
+              "w": 340,
+              "y": 64
+            },
+            {
+              "bottom": 12,
+              "id": "n2126",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n2066",
+          "name": "Moodboard · plan",
+          "note": "Proposal: with the Brief view gone, the brief and the plan stay one click away. Plan (in the actions bar, P) opens this panel: how far the design and the build are (from the statuses of plan.md), the agent's open questions, and the two files, opened in the user's editor.",
+          "type": "frame",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n2144",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "type": "image",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "id": "n2146",
+                  "name": "Pin 1",
+                  "of": "Pin",
+                  "props": {
+                    "n": "1"
+                  }
+                }
+              ],
+              "h": 32,
+              "id": "n2145",
+              "justify": "center",
+              "layout": "row",
+              "name": "Pin 1 · in progress",
+              "note": "The ring pulses while the agent works on this note (still with prefers-reduced-motion: no pulse).",
+              "radius": 16,
+              "stroke": "2 $color.lavender",
+              "type": "frame",
+              "w": 32,
+              "x": 154,
+              "y": 284
+            },
+            {
+              "id": "n2147",
+              "name": "Pin 2",
+              "of": "Pin",
+              "props": {
+                "n": "2"
+              },
+              "x": 318,
+              "y": 508
+            },
+            {
+              "id": "n2148",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n2149",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Annotating"
+              },
+              "y": 12
+            },
+            {
+              "align": "stretch",
+              "as": "aside",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "header",
+                  "children": [
+                    {
+                      "as": "h2",
+                      "color": "$color.fixed-ink",
+                      "id": "n2152",
+                      "name": "Title",
+                      "text": "Annotations",
+                      "textStyle": "Strong",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.fixed-ink",
+                          "icon": "x",
+                          "id": "n2154",
+                          "name": "Icon",
+                          "size": 16,
+                          "strokeWidth": 2
+                        }
+                      ],
+                      "id": "n2153",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Close",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "type": "frame"
+                    }
+                  ],
+                  "fill": "$color.handle",
+                  "gap": 12,
+                  "id": "n2151",
+                  "layout": "row",
+                  "minH": 40,
+                  "name": "Header",
+                  "padding": [
+                    6,
+                    6,
+                    6,
+                    14
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "as": "ul",
+                  "children": [
+                    {
+                      "align": "stretch",
+                      "as": "li",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "id": "n2159",
+                              "name": "Logo",
+                              "of": "Agent logo",
+                              "variant": {
+                                "Agent": "Gemini"
+                              }
+                            },
+                            {
+                              "color": "$color.ink",
+                              "id": "n2160",
+                              "name": "Text",
+                              "text": "Gemini is on it",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "n2158",
+                          "layout": "row",
+                          "name": "Status",
+                          "padding": [
+                            10,
+                            14,
+                            0,
+                            14
+                          ],
+                          "type": "frame",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2157",
+                          "name": "Row",
+                          "of": "Note row",
+                          "props": {
+                            "on": "1 · on Continuer avec Apple",
+                            "text": "Mettre Apple et Google côte à côte ?"
+                          },
+                          "w": "fill"
+                        }
+                      ],
+                      "id": "n2156",
+                      "layout": "column",
+                      "name": "Note 1",
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n2161",
+                      "name": "Note 2",
+                      "of": "Note row",
+                      "props": {
+                        "on": "2 · on Dépenses · vide",
+                        "text": "Raccourcir le texte : une ligne suffit."
+                      },
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    }
+                  ],
+                  "id": "n2155",
+                  "layout": "column",
+                  "name": "Notes",
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n2150",
+              "layout": "column",
+              "name": "Annotations panel",
+              "radius": "$radius.block",
+              "right": 12,
+              "stroke": "1 $color.line",
+              "type": "frame",
+              "w": 320,
+              "y": 64
+            },
+            {
+              "bottom": 12,
+              "id": "n2162",
+              "name": "Activity",
+              "note": "The action and its target come from the agent's last tool call (update, add, render… on a page or a screen).",
+              "of": "Activity",
+              "overrides": {
+                "Info/Logo": {
+                  "variant": {
+                    "Agent": "Gemini"
+                  }
+                }
+              },
+              "props": {
+                "text": "Gemini · updating Mobile / Connexion"
+              },
+              "variant": {
+                "State": "Working"
+              },
+              "x": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n2163",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n2164",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n2143",
+          "name": "Agent at work",
+          "note": "Proposal: the user sees what the agent is doing, not only that it works. The activity button names the action and its target (from the tool it calls), and the note it is fixing gets a pulsing lavender ring and “Gemini is on it” in the Annotations panel, until it is resolved.",
+          "type": "frame",
+          "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n2166",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "type": "image",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "id": "n2167",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n2168",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n2169",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n2170",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "fill": "$color.fixed-ink/32",
+              "h": 900,
+              "id": "n2171",
+              "name": "Scrim",
+              "type": "rect",
+              "w": 1440
+            },
+            {
+              "align": "stretch",
+              "as": "section",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "header",
+                  "children": [
+                    {
+                      "as": "h2",
+                      "id": "n2174",
+                      "name": "Title",
+                      "text": "Keyboard shortcuts",
+                      "textStyle": "Strong",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.ink",
+                          "icon": "x",
+                          "id": "n2176",
+                          "name": "Icon",
+                          "size": 16,
+                          "strokeWidth": 2
+                        }
+                      ],
+                      "id": "n2175",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Close",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "type": "frame"
+                    }
+                  ],
+                  "fill": "$color.subtle",
+                  "gap": 12,
+                  "id": "n2173",
+                  "layout": "row",
+                  "minH": 40,
+                  "name": "Header",
+                  "padding": [
+                    8,
+                    8,
+                    8,
+                    18
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "as": "ul",
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2179",
+                          "name": "Action",
+                          "text": "Search screens, components, pages",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2180",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "props": {
+                            "keys": "K"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2178",
+                      "layout": "row",
+                      "name": "Search",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2182",
+                          "name": "Action",
+                          "text": "Mockups",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2183",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "M"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2181",
+                      "layout": "row",
+                      "name": "Mockups",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2185",
+                          "name": "Action",
+                          "text": "Annotate (again: close)",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2186",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "N"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2184",
+                      "layout": "row",
+                      "name": "Annotate",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2188",
+                          "name": "Action",
+                          "text": "Light / dark",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2189",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "T"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2187",
+                      "layout": "row",
+                      "name": "Theme",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2191",
+                          "name": "Action",
+                          "text": "Zoom in / out, fit, 100%",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2192",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "+ - 0 1"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2190",
+                      "layout": "row",
+                      "name": "Zoom",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2194",
+                          "name": "Action",
+                          "text": "Previous / next frame",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2195",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "[ ]"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2193",
+                      "layout": "row",
+                      "name": "Frames",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2197",
+                          "name": "Action",
+                          "text": "Copy the selection as PNG",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2198",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "props": {
+                            "keys": "C"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2196",
+                      "layout": "row",
+                      "name": "Copy",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2200",
+                          "name": "Action",
+                          "text": "Next layer beside it (Shift: previous)",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2201",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "Tab"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2199",
+                      "layout": "row",
+                      "name": "Layers",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n2203",
+                          "name": "Action",
+                          "text": "Close, clear the selection",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2204",
+                          "name": "Key",
+                          "of": "Kbd",
+                          "overrides": {
+                            "Command": false
+                          },
+                          "props": {
+                            "keys": "Esc"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "gap": 12,
+                      "id": "n2202",
+                      "layout": "row",
+                      "name": "Close",
+                      "padding": [
+                        8,
+                        18
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "type": "frame",
+                      "w": "fill"
+                    }
+                  ],
+                  "id": "n2177",
+                  "layout": "column",
+                  "name": "Keys",
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n2172",
+              "layout": "column",
+              "name": "Dialog",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "type": "frame",
+              "w": 520,
+              "x": "center",
+              "y": "center"
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n2165",
+          "name": "Shortcuts",
+          "note": "Proposal: ? (or Help › Keyboard Shortcuts) lists the keys, so they can be found without the docs. Esc or a click on the scrim closes it.",
+          "type": "frame",
+          "w": 1440.0
+        }
+      ],
+      "gap": 80,
+      "id": "n2065",
+      "layout": "row",
+      "name": "Proposals (to validate)",
+      "padding": 0,
+      "type": "section",
+      "x": 0,
+      "y": 5300
     }
   ]
 }

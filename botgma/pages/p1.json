@@ -4052,29 +4052,11 @@
           "align": "center",
           "children": [
             {
-              "align": "center",
-              "children": [
-                {
-                  "color": "$color.fixed-ink",
-                  "font": "JetBrains Mono",
-                  "id": "n2040",
-                  "lineHeight": 1,
-                  "name": "Initial",
-                  "size": 9,
-                  "text": "O",
-                  "weight": 800
-                }
-              ],
-              "fill": "$color.lime",
-              "h": 16,
-              "id": "n2039",
-              "justify": "center",
-              "layout": "row",
-              "name": "Monogram",
-              "radius": 4,
-              "stroke": "1.5 $color.fixed-ink",
-              "type": "frame",
-              "w": 16
+              "color": "$color.ink",
+              "icon": "bot",
+              "id": "n2063",
+              "name": "Mark",
+              "size": 16
             }
           ],
           "component": "Agent logo",
@@ -4082,7 +4064,7 @@
           "id": "n1497",
           "justify": "center",
           "layout": "row",
-          "note": "Any other agent (OpenCode, Cline, Amp…): its initial on a block of one of the logo's colors, the same color for the same name, so it stays recognizable.",
+          "note": "Any other agent (OpenCode, Cline, Amp…), or one without a name: a generic bot before its name.",
           "variant": {
             "Agent": "Other"
           },
@@ -4188,30 +4170,6 @@
           "type": "frame",
           "variant": {
             "Agent": "Zed"
-          },
-          "w": 16
-        },
-        {
-          "align": "center",
-          "children": [
-            {
-              "color": "$color.ink",
-              "icon": "bot",
-              "id": "n2038",
-              "name": "Mark",
-              "size": 16
-            }
-          ],
-          "component": "Agent logo",
-          "h": 16,
-          "id": "n2037",
-          "justify": "center",
-          "layout": "row",
-          "name": "Unnamed",
-          "note": "An agent whose MCP client gives no name: a generic bot.",
-          "type": "frame",
-          "variant": {
-            "Agent": "Unnamed"
           },
           "w": 16
         }

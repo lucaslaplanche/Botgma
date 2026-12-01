@@ -31,7 +31,7 @@ fenêtre de Botgma à côté du terminal ou de l'éditeur.
    devient le design system. Botgma aide à concevoir le projet, pas seulement à le montrer.
 4. Suivre le travail de l'agent : Moodboard, Design system, Icons, Components, Screens, et la
    pastille d'activité en bas à gauche : le logo et le nom de l'agent (Claude Code, Codex,
-   Cursor, Gemini, GitHub Copilot, Windsurf, Zed ; les autres ont un monogramme), seulement
+   Cursor, Gemini, GitHub Copilot, Windsurf, Zed ; les autres, un robot générique), seulement
    quand un agent travaille.
 5. Annoter un écran (N) ; l'agent corrige et résout l'annotation.
 6. Exporter : tokens (Tailwind, CSS, JSON), sélection en PNG, PDF ou SVG.

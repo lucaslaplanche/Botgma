@@ -28,7 +28,7 @@ Blocs + poignées (voir le brief, Ambiance). Couleurs : `color.ui`, `color.ink`,
 | Media bar | Screens, Components | review | done |
 | Corner (thème et zoom, sans grilles #) | — | review | done |
 | Activity (logo et nom de l'agent, visible seulement quand un agent travaille) | Working | review | done |
-| Agent logo (logos officiels ; monogramme aux couleurs du logo pour les autres) | Claude, Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed, Other, Unnamed | review | review |
+| Agent logo (logos officiels ; robot générique pour les autres) | Claude, Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed, Other | review | review |
 | Direction card (l'écran type, le nom et une case à cocher pour choisir) | Default, Chosen | review | done |
 | Direction sample (écran type : titres, texte, montants, badges, carte, champ, boutons, navigation) | A, B, C | review | done |
 | Direction request (une piste de plus, style décrit ou non) | — | review | done |
@@ -65,6 +65,10 @@ Desktop seulement (1440 × 900).
 | Menus | Search | Desktop | review | done |
 | Directions | Moodboard · directions | Desktop | review | done |
 | Directions | Moodboard · direction chosen | Desktop | review | done |
+| Propositions | Moodboard · new project (accueil d'un projet vide : le prompt à donner à l'agent) | Desktop | review | todo |
+| Propositions | Moodboard · plan (bouton Plan, P : avancement design / réalisation, questions, brief.md et plan.md ouverts dans l'éditeur) | Desktop | review | todo |
+| Propositions | Agent at work (action et cible de l'agent, note en cours avec un anneau lavande et « Gemini is on it ») | Desktop | review | todo |
+| Propositions | Shortcuts (?, la liste des raccourcis) | Desktop | review | todo |
 
 ### Revue
 
@@ -97,15 +101,19 @@ Chaque étape marche seule ; les colonnes Réalisation ci-dessus suivent le dét
 
 ## Questions
 
-Aucune pour l'instant.
+- Les quatre écrans de la section « Proposals (to validate) » : lesquels garder pour le code ?
+  Annote-les (N) pour les changer ; ceux que tu valides passent en doing, puis sont codés.
+- Hors maquette, à coder sans écran : le × des cartes, du toast et du Welcome devient une icône
+  (comme dans la maquette) ; la liste des maquettes garde en mémoire l'état git de chaque
+  dossier au lieu de lancer git à chaque modification de l'agent.
 
 ## Décisions
 
 - 2026-12-01 (4e série) : la vue Brief est retirée (ses documents étaient écrits par l'agent, pas
   dans l'app) ; brief.md et plan.md restent dans `botgma/brief/`, lus et écrits par MCP, et le
   Moodboard montre le brief. La pastille d'activité reconnaît aussi Gemini, GitHub Copilot,
-  Windsurf et Zed (logos de Simple Icons) ; tout autre agent a un monogramme (son initiale sur
-  une couleur du logo). Une carte de maquette montre le logo GitHub quand son dossier est un dépôt
+  Windsurf et Zed (logos de Simple Icons) ; tout autre agent garde le robot générique (le
+  monogramme a été essayé puis retiré). Une carte de maquette montre le logo GitHub quand son dossier est un dépôt
   GitHub. Le voile d'un dialogue passe sous le dialogue (Annotate · new note). La maquette est
   versionnée dans le dépôt de Botgma (`botgma/`).
 - 2026-12-01 : étapes 1 à 4 codées (PR #22) ; la réalisation de chaque ligne passe en done.
