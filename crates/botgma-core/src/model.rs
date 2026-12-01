@@ -975,7 +975,6 @@ pub const KNOWN_KEYS: &[&str] = &[
     "cornerSmoothing",
     "arc",
     "filter",
-    "grids",
     "paragraphSpacing",
     "list",
     "set",

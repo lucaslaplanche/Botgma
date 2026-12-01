@@ -153,7 +153,6 @@
   button[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
   #annotate-btn[aria-pressed="true"] { background: var(--handle); }
   #theme[aria-pressed="true"] { background: var(--lavender); color: var(--on-pastel); }
-  #grids[aria-pressed="true"] { background: var(--lime); }
   .chev { width: 14px; height: 14px; flex: none; }
   #empty {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
@@ -165,7 +164,9 @@
   .dialog .row button:not(.primary), #pin-pop .row button { border: var(--edge); border-radius: 10px; }
 
   /* The window keeps the system's title bar: the bars start at the top of the page. */
-  #top { top: 12px; left: 12px; max-width: calc(100vw - 140px); }
+  /* Without a title bar, the window buttons sit at the top left (macOS): the bars leave them
+     room (--chrome-left / --chrome-right, from the app). */
+  #top { top: 12px; left: calc(12px + var(--chrome-left, 0px)); max-width: calc(100vw - 140px - var(--chrome-left, 0px)); }
   #nav { min-width: 0; }
   /* The logo opens the settings (and the update, when there is one). */
   #settings { display: flex; }
@@ -196,13 +197,20 @@
   /* On the logo's corner (the logo's menu installs the update). */
   #update-dot { position: absolute; left: calc(var(--bar-h) - 6px); top: -5px; pointer-events: none; }
   #picker-btn { font-weight: 700; max-width: 26vw; }
+  #search-btn .icon { width: 16px; height: 16px; flex: none; }
+  /* A shortcut shown on its button, drawn as a key (⌘K on a Mac, Ctrl+K elsewhere: filled at
+     start). */
+  kbd { font: inherit; font-size: 10px; font-weight: 400; line-height: 1.3; padding: 1px 5px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--subtle); color: var(--muted); }
+  body.no-mockup #search-btn { display: none; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #views { display: flex; align-items: stretch; }
   #views button { color: var(--muted); }
   #views button[aria-pressed="true"] { color: var(--on-pastel); }
-  #actions { top: 12px; right: 12px; }
+  #actions { top: 12px; right: calc(12px + var(--chrome-right, 0px)); }
   /* Bottom right: the theme switch, then the zoom. */
   #corner { bottom: 12px; right: 12px; display: flex; align-items: center; gap: 10px; }
+  /* No mockup open (first run, an empty folder): nothing to zoom, theme or export. */
+  body.no-mockup #corner, body.no-mockup #actions { display: none; }
   #theme-chip button { width: var(--bar-h); padding: 0; }
   #zoom button { min-width: calc(var(--bar-h) - 4px); }
 
@@ -220,15 +228,15 @@
   .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: var(--void); display: block; border-bottom: var(--edge); }
   .card .name { padding: 8px 10px; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .when { padding: 0 10px 8px; margin-top: -4px; text-align: center; color: var(--muted); font-size: 11px; }
-  .card[aria-current="true"] :is(.name, .when) { background: var(--handle); color: var(--on-pastel); }
+  .card[aria-current="true"] :is(.name, .when, .folder) { background: var(--handle); color: var(--on-pastel); }
   #picker-filter { flex: 1; min-width: 0; max-width: 260px; font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px; padding: 6px 10px; outline: none; user-select: text; -webkit-user-select: text; }
   #picker-filter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   #picker-none { margin: 4px; color: var(--muted); }
   /* The folder button: [git icon] path [branch]. */
-  #folder-change { display: inline-flex; align-items: center; gap: 8px; max-width: 50%; border: var(--edge); border-radius: 10px; }
-  #folder-change .git { width: 14px; height: 14px; flex: none; }
-  #folder-path { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #folder-branch { color: var(--muted); white-space: nowrap; }
+  #open-folder { display: inline-flex; align-items: center; gap: 6px; }
+  #open-folder .icon { width: 14px; height: 14px; flex: none; }
+  /* A card's project folder (and git branch). */
+  .card .folder { padding: 0 10px 8px; margin-top: -4px; text-align: center; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Selection: a thin ink frame with white square handles at its corners, like the logo's
      vector handle; its name and size above. In annotate mode, the layer under the pointer gets
@@ -280,8 +288,11 @@
   #toast #toast-close { border: 0; min-width: 24px; padding: 3px 6px; }
   body.has-media-nav #toast { bottom: 68px; }
 
-  /* Agent activity: a block at the bottom left [status | text]; its panel lists what agents did. */
+  /* Agent activity: a block at the bottom left [status | logo and name], shown while an agent
+     works (and while its panel is open); the panel lists what agents did. */
   #activity-wrap { bottom: 12px; left: 12px; }
+  #activity-wrap[hidden] { display: none; }
+  #activity .agent-logo { width: 16px; height: 16px; flex: none; }
   #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: stretch; }
   #activity > span { display: flex; align-items: center; gap: 8px; }
   #activity .status { width: calc(var(--bar-h) - 4px); justify-content: center; background: var(--subtle); }
@@ -360,17 +371,26 @@
   body.docs #stage, body.docs #corner, body.docs #media-nav { visibility: hidden; }
   #docs { position: fixed; top: calc(var(--bar-h) + 24px); left: 12px; right: 12px; bottom: calc(var(--bar-h) + 24px); z-index: 2; display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 12px; }
   #docs[hidden] { display: none; }
-  #docs .panel { max-height: none; min-height: 0; }
+  /* In the grid, not placed like the floating panels (the editor is relative, for Save). */
+  #docs .panel { max-height: none; min-height: 0; top: auto; }
   #docs header { background: var(--orange); }
+  /* The documents as a tree, like an editor's file explorer: the folders' arrows sit in a
+     gutter on the left, so every icon lines up; children are indented by 16 px. */
   #docs-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
-  #docs-list li + li { border-top: var(--edge); }
-  #docs-list button { width: 100%; text-align: left; padding: 9px 14px; }
+  #docs-list button { width: 100%; display: flex; align-items: center; gap: 4px; text-align: left; padding: 6px 8px; padding-left: calc(8px + var(--depth, 0) * 16px); }
   #docs-list button[aria-current="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
-  #docs-new { margin: 10px 14px; }
-  .docs-editor header { gap: 12px; }
-  .docs-editor h2 { flex: 1; }
-  #doc-save { min-height: 28px; padding: 3px 14px; min-width: 76px; }
-  #doc-text { flex: 1; min-height: 0; resize: none; border: 0; padding: 16px 18px; font: 13px/1.6 "JetBrains Mono", ui-monospace, Menlo, monospace; color: var(--ink); background: var(--ui); outline: none; user-select: text; -webkit-user-select: text; }
+  #docs-list .icon { width: 14px; height: 14px; flex: none; color: var(--muted); }
+  #docs-list button[aria-current="true"] .icon { color: inherit; }
+  #docs-list .twist { width: 12px; height: 12px; flex: none; color: var(--muted); }
+  #docs-list [aria-expanded="false"] .twist { transform: rotate(-90deg); }
+  #docs-list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #docs .docs-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 8px; border-top: 0; }
+  .docs-actions button { display: inline-flex; align-items: center; gap: 6px; }
+  .docs-actions .icon { width: 14px; height: 14px; flex: none; }
+  /* The editor is the text alone: the file list names the document, Save floats top right. */
+  .docs-editor { position: relative; }
+  #doc-save { position: absolute; top: 12px; right: 12px; z-index: 1; min-height: 28px; padding: 3px 14px; min-width: 76px; }
+  #doc-text { flex: 1; min-height: 0; resize: none; border: 0; padding: 16px 104px 16px 18px; font: 13px/1.6 "JetBrains Mono", ui-monospace, Menlo, monospace; color: var(--ink); background: var(--ui); outline: none; user-select: text; -webkit-user-select: text; }
   #doc-text:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   /* Mockups dialog: a card to create one, and a delete button on each. */
   .card-wrap { position: relative; display: flex; }
@@ -402,8 +422,6 @@
   #welcome li > div { min-width: 0; flex: 1; line-height: 1.5; }
   #welcome code { display: block; padding: 8px 10px; border: var(--edge); border-radius: 10px; background: var(--subtle); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; margin: 6px 0; }
   #theme svg { width: 16px; height: 16px; display: block; }
-  .mq-grid { display: none; }
-  body.show-grids .mq-grid { display: inline; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
@@ -411,6 +429,18 @@
 <h1 class="sr">Botgma</h1>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- The Brief view's tree: Lucide icons (ISC). -->
+  <symbol id="icon-file-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></g></symbol>
+  <symbol id="icon-folder" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g></symbol>
+  <symbol id="icon-folder-open" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></g></symbol>
+  <symbol id="icon-file-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M9 15h6"/><path d="M12 18v-6"/></g></symbol>
+  <symbol id="icon-folder-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g></symbol>
+  <!-- The agents' logos (activity button): Claude and Cursor from Simple Icons (CC0), the others
+       Lucide icons (ISC): square-terminal for Codex, bot for any other agent. -->
+  <symbol id="logo-claude" viewBox="0 0 24 24"><path fill="#D97757" d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol>
+  <symbol id="logo-cursor" viewBox="0 0 24 24"><path fill="currentColor" d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></symbol>
+  <symbol id="logo-codex" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></g></symbol>
+  <symbol id="logo-agent" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></g></symbol>
 </svg>
 <div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component), right click to copy its id; arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers (past the last one, or with Escape to clear the selection, Tab leaves the canvas)">
   <div id="layer"></div>
@@ -456,6 +486,7 @@
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
     </div>
   </div>
+  <button id="search-btn" aria-label="Search" aria-haspopup="dialog" aria-controls="search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><kbd data-key="K"></kbd></button>
   <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
   <div id="views" role="group" aria-label="View" hidden></div>
   </nav>
@@ -492,20 +523,15 @@
   <header>
     <h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span>
     <input id="picker-filter" type="search" placeholder="Filter" aria-label="Filter the mockups" autocomplete="off" spellcheck="false" hidden><span class="spacer"></span>
-    <!-- Click to change the mockups folder. Icons: Lucide (ISC). -->
-    <button id="folder-change" title="Change the mockups folder">
-      <svg class="git" id="folder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg>
-      <span id="folder-path"></span>
-      <span id="folder-branch" hidden></span>
-    </button>
+    <button id="open-folder" class="outline" title="Open a project folder: an existing project (code, README…) or a new folder"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-folder-plus"/></svg>Open a folder…</button>
   </header>
   <div id="cards-scroll"><div class="cards" id="cards"></div><p id="picker-none" hidden>No mockup with that name.</p></div>
 </div>
 <div id="drop" aria-hidden="true">Drop a .fig file to import it, or images to add them to the Moodboard</div>
 <div id="toast"><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden>×</button></div>
-<div id="activity-wrap" class="float">
+<div id="activity-wrap" class="float" hidden>
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
-    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="info"><span id="activity-text">No agent working</span><span id="activity-count" class="count" hidden></span></span>
+    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="info"><svg class="agent-logo" aria-hidden="true" focusable="false"><use id="activity-logo" href="#logo-agent"/></svg><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
   </button>
   <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
 </div>
@@ -520,15 +546,18 @@
   <h2 id="note-title">Annotation</h2>
   <label class="sr" for="note-text">Note for the agent</label>
   <textarea id="note-text" rows="3" placeholder="What should the agent change here?"></textarea>
-  <div class="row"><button id="note-cancel">Cancel</button><button id="note-save" class="primary">Add</button></div>
+  <div class="row"><button id="note-cancel">Cancel</button><button id="note-save" class="primary"><span id="note-save-label">Add</span> <kbd data-key="↩"></kbd></button></div>
 </div>
 <main id="docs" hidden aria-label="Brief">
   <nav class="panel" aria-label="Brief documents">
     <ul id="docs-list"></ul>
-    <button id="docs-new" class="outline">New file…</button>
+    <div class="docs-actions">
+      <button id="docs-new" class="outline"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-file-plus"/></svg>New file…</button>
+      <button id="docs-new-folder" class="outline"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-folder-plus"/></svg>New folder…</button>
+    </div>
   </nav>
-  <section class="panel docs-editor" aria-labelledby="doc-name">
-    <header><h2 id="doc-name"></h2><span id="doc-status" class="sr" role="status" aria-live="polite"></span><button id="doc-save" class="primary" title="Save (⌘S)">Save</button></header>
+  <section class="panel docs-editor" id="doc-editor" aria-label="Document">
+    <span id="doc-status" class="sr" role="status" aria-live="polite"></span><button id="doc-save" class="primary" title="Save (⌘S)">Save</button>
     <label class="sr" for="doc-text">Text of the document</label>
     <textarea id="doc-text" spellcheck="true"></textarea>
   </section>
@@ -557,7 +586,7 @@
   <div class="panel" role="region" aria-labelledby="welcome-title">
     <header><h2 id="welcome-title">Welcome to Botgma</h2><button id="welcome-close" aria-label="Close the welcome">×</button></header>
     <ol>
-      <li><div>Your mockups are saved in this folder, one folder per mockup:<code id="welcome-folder-path"></code><button id="welcome-folder" class="outline">Change the folder…</button></div></li>
+      <li><div>Open a project folder: an existing project (code, README…) or a new folder. Botgma keeps its mockups, brief and plan in its <code>botgma/</code> folder, next to the code.<button id="welcome-folder" class="outline">Open a folder…</button></div></li>
       <li><div>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button><span id="welcome-agent" role="status" hidden></span></div></li>
       <li><div>Ask it: “install the Botgma skills”, then “design a sign-in screen”. It shows up here.</div></li>
     </ol>
@@ -568,7 +597,6 @@
   <button id="theme" aria-pressed="false" aria-label="Dark theme" title="Light / dark (T)"></button>
 </div>
 <div id="zoom" class="chip">
-  <button id="grids" hidden aria-pressed="false" aria-label="Layout grids" title="Layout grids (G)">#</button>
   <button id="zoomOut" aria-label="Zoom out">−</button>
   <button id="zoomLabel" title="Fit all (0) · 100% (1)"><span class="sr">Fit everything, zoom </span><span id="zoomValue">100%</span></button>
   <button id="zoomIn" aria-label="Zoom in">+</button>
@@ -577,12 +605,52 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
+  // Shortcuts shown on buttons and in titles: ⌘ on a Mac, Ctrl elsewhere (the key handlers take
+  // both).
+  const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl+";
+  for (const k of document.querySelectorAll("kbd[data-key]")) k.textContent = MOD + k.dataset.key;
+  $("search-btn").title = `Search screens, components and pages (${MOD}K)`;
+
+  $("doc-save").title = `Save (${MOD}S)`;
 
   // --- desktop app bridge ------------------------------------------------------------------
   // Pages, thumbnails, assets and fonts come from the app's own scheme (app://main/); live
   // updates, file drops, dialogs and the clipboard go through `window.botgma`, the app's bridge
   // (bridge.js, put before this script): commands and events over the web view's messages.
   const app = window.botgma;
+
+  // The window has no title bar: the app says how much room its buttons take, and the page
+  // tells it where the top edge is empty (the band above the bars, around and between them):
+  // pressing there moves the window.
+  let dragKey = "";
+  function reportDragRegions() {
+    const w = window.innerWidth, band = 12, bar = 52;
+    const rects = [[0, 0, w, band]];
+    const top = $("top").getBoundingClientRect();
+    // The actions bar is hidden without a mockup (no width then).
+    const actions = $("actions").getBoundingClientRect();
+    const right = actions.width ? actions.left : w;
+    if (top.left > 4) rects.push([0, 0, top.left - 4, bar]);
+    if (right - top.right > 16) rects.push([top.right + 8, 0, right - top.right - 16, bar]);
+    const key = JSON.stringify(rects.map((r) => r.map(Math.round)));
+    if (key === dragKey) return;
+    dragKey = key;
+    app.invoke("drag_regions", { rects: JSON.parse(key) }).catch(() => {});
+  }
+  // The window reports its buttons once shown, and again in and out of full screen (a resize):
+  // asked at start until known (never on Linux, which keeps its title bar), and on each resize.
+  function placeForChrome(tries = 0) {
+    app.invoke("window_chrome").then(({ left, right }) => {
+      document.body.style.setProperty("--chrome-left", `${left}px`);
+      document.body.style.setProperty("--chrome-right", `${right}px`);
+      reportDragRegions();
+      if (!left && !right && tries < 6) setTimeout(() => placeForChrome(tries + 1), 150 * 2 ** tries);
+    }).catch(() => {});
+  }
+  placeForChrome();
+  new ResizeObserver(reportDragRegions).observe($("top"));
+  new ResizeObserver(reportDragRegions).observe($("actions"));
+  window.addEventListener("resize", () => { reportDragRegions(); placeForChrome(6); });
   const bridge = {
     // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
     //      docs({ project }) when a brief document changed,
@@ -594,6 +662,7 @@
       app.on("show", h.show);
       app.on("importing", h.importing);
       app.on("imported", h.imported);
+      app.on("opened", h.opened);
       app.on("import-failed", h.importFailed);
       app.on("agent", h.agent);
       app.on("annotations", h.annotations);
@@ -624,7 +693,6 @@
   };
 
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
-  let workspace = "";
   let projects = [];
   // group: on the Components view, "" = all, or the id of a media section.
   let current = { project: null, page: null, group: "" };
@@ -856,6 +924,9 @@
     const tx = (committed.x - cam.x) * cam.z;
     const ty = (committed.y - cam.y) * cam.z;
     layer.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    // The annotate outline follows the pointer, not the camera: hidden while the view pans or
+    // zooms, drawn again where the pointer is on its next move (its key holds the camera).
+    $("hover").classList.remove("on");
     $("zoomValue").textContent = Math.round(cam.z * 100) + "%";
     placeLabels();
     clearTimeout(commitTimer);
@@ -878,8 +949,25 @@
     layer.classList.toggle("lod-fx", cam.z < LOD_FX_BELOW);
     layer.classList.toggle("lod-text", cam.z < LOD_TEXT_BELOW);
     cull();
+    sizeImages();
     // Saved here (debounced) rather than on every pan or zoom event.
     if (current.project) store.set("cam:" + current.project + ":" + current.page, cam);
+  }
+
+  // Images load at the width they are drawn at, ×2 on a Retina screen (the server keeps 256 to
+  // 2048 px versions, and the original): they start at 256 and only grow, as the view zooms in.
+  const IMAGE_WIDTHS = [256, 512, 1024, 2048];
+  function sizeImages() {
+    const dpr = window.devicePixelRatio || 1;
+    const { w: vw, h: vh } = viewSize();
+    for (const img of svgEl.querySelectorAll('image[href*="?w="]')) {
+      const r = img.getBoundingClientRect();
+      if (r.right < 0 || r.bottom < 0 || r.left > vw || r.top > vh) continue;
+      const [base, w] = img.getAttribute("href").split("?w=");
+      const want = IMAGE_WIDTHS.find((x) => x >= r.width * dpr);
+      if (!want) img.setAttribute("href", base);
+      else if (want > Number(w)) img.setAttribute("href", `${base}?w=${want}`);
+    }
   }
 
   // Big pages: top-level layers far outside the view are not drawn, so the
@@ -944,7 +1032,6 @@
     const r = await fetch("/api/projects");
     const j = await r.json();
     projects = j.projects || [];
-    workspace = j.workspace || "";
     return j.state || {};
   }
 
@@ -984,6 +1071,7 @@
     const empty = $("empty");
     empty.style.display = "none";
     showWelcome(welcomeNeeded());
+    document.body.classList.toggle("no-mockup", !current.project);
     if (!current.project) { clearCanvas(); showDocs(false); fillNav(); return; }
     if (current.page === BRIEF) {
       clearCanvas();
@@ -1096,7 +1184,8 @@
   const end = (e) => {
     // A click (no drag) selects the layer under the pointer.
     if (e.type === "pointerup" && press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4 && pointers.size === 1) {
-      if (annotating) annotateAt(e.clientX, e.clientY, e.altKey);
+      if (!annotating && moodboardAction(e.clientX, e.clientY)) { /* handled */ }
+      else if (annotating) annotateAt(e.clientX, e.clientY, e.altKey);
       else selectAt(e.clientX, e.clientY, e.metaKey || e.altKey);
     }
     if (pointers.size <= 1) press = null;
@@ -1173,6 +1262,26 @@
     shareTimer = setTimeout(() => app.invoke("set_selection", { selection: sel }).catch(() => {}), 150);
   }
   function selectAt(x, y, deep) { setSelection(layerAt(x, y, deep)); }
+  // The Moodboard's directions: a click on a direction's checkbox or name chooses it (the agent
+  // builds the design system from it); a click on "Another direction" pins a note asking the
+  // agent for one more. False for any other click.
+  function moodboardAction(x, y) {
+    const page = currentPage();
+    if (!page || page.kind !== "moodboard") return false;
+    const el = layerAt(x, y, true);
+    const target = el && el.closest('[data-name^="Choose direction "], [data-name="Another direction"]');
+    if (!target) return false;
+    const name = target.getAttribute("data-name");
+    if (name === "Another direction") {
+      const [bx, by, bw] = boxOf(target);
+      openNote({ node: target.getAttribute("data-id"), name, x: bx + bw, y: by }, "Another direction: ");
+      return true;
+    }
+    app.invoke("choose_direction", { project: current.project, id: name.slice("Choose direction ".length) })
+      .then((chosen) => toast(`${chosen} chosen: your agent builds the design system from it.`, 5000))
+      .catch((err) => fail(`Could not choose this direction: ${err.message || err}`));
+    return true;
+  }
   function placeSelection() {
     if (!selected) return;
     const [x, y, w, h] = selected.box;
@@ -1301,7 +1410,6 @@
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
       case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
-      case "g": case "G": if (!$("grids").hidden) toggleGrids(); break;
       case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
       case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
@@ -1369,14 +1477,6 @@
     toast(`${f.name || f.id} (${frameIndex + 1}/${visible.length})`, 2500);
   }
 
-  function toggleGrids(force) {
-    const on = typeof force === "boolean" ? force : !document.body.classList.contains("show-grids");
-    document.body.classList.toggle("show-grids", on);
-    $("grids").setAttribute("aria-pressed", String(on));
-    store.set("grids", on);
-  }
-  $("grids").onclick = () => toggleGrids();
-  toggleGrids(store.get("grids") === true);
   $("zoomIn").onclick = () => { const { w, h } = viewSize(); zoomAt(1.25, w / 2, h / 2); };
   $("zoomOut").onclick = () => { const { w, h } = viewSize(); zoomAt(0.8, w / 2, h / 2); };
   $("zoomLabel").onclick = () => fit(visibleBounds());
@@ -1406,8 +1506,8 @@
     // First, a card to create a mockup: it opens on its Brief.
     const add = document.createElement("button");
     add.className = "card new";
-    add.innerHTML = '<span class="plus" aria-hidden="true">+</span><span>New mockup</span>';
-    add.onclick = createProject;
+    add.innerHTML = '<span class="plus" aria-hidden="true">+</span><span>New or existing folder…</span>';
+    add.onclick = openFolder;
     cards.appendChild(add);
     for (const p of shown) {
       const b = document.createElement("button");
@@ -1424,8 +1524,11 @@
       const when = document.createElement("span");
       when.className = "when";
       when.textContent = `Edited ${ago(p.updated)}`;
-      b.title = p.name;
-      b.append(img, name, when);
+      const folder = document.createElement("span");
+      folder.className = "folder";
+      folder.textContent = p.folder ? p.folder.label + (p.folder.git ? ` · ${p.folder.git.branch || "detached"}` : "") : "";
+      b.title = p.folder ? `${p.name} — ${p.folder.path}` : p.name;
+      b.append(img, name, when, folder);
       b.onclick = () => { openPicker(false); select(p.id, null); };
       const del = document.createElement("button");
       del.className = "card-delete";
@@ -1440,25 +1543,28 @@
     }
   }
 
-  // A new mockup (the standard pages and the brief templates), opened on its Brief.
-  async function createProject() {
-    const name = await askName({ title: "New mockup", label: "Name", placeholder: "My app", action: "Create" });
-    if (!name) return;
+  // A project folder, new (made in the panel) or existing (code, README…): its maquette lives
+  // in its botgma/ folder (made with the brief templates when missing), opened on its Brief.
+  async function openFolder() {
     try {
-      const { project } = await app.invoke("create_project", { name });
-      openPicker(false);
-      await loadProjects();
-      await select(project, BRIEF);
-      toast("Describe the app in brief.md: your agent reads it before it designs.", 6000);
+      const opened = await app.invoke("open_folder");
+      if (opened) await showOpened(opened.project);
     } catch (err) {
-      fail(`Could not create the mockup: ${err.message || err}`);
+      fail(`Could not open the folder: ${err.message || err}`);
     }
+  }
+  async function showOpened(project) {
+    openPicker(false);
+    showWelcome(false);
+    await loadProjects();
+    await select(project, BRIEF);
+    toast("Botgma keeps this project's mockups in its botgma/ folder; the brief and the plan are there.", 6000);
   }
   // Moved to Botgma's trash (the agent's `projects` delete does the same), after a confirmation.
   async function deleteProject(p) {
     const ok = await confirmAction({
       title: `Delete ${p.name}?`,
-      message: "Its folder moves to Botgma's trash (~/.botgma/trash), out of your mockups folder.",
+      message: "Its botgma/ folder moves to Botgma's trash (~/.botgma/trash); the project's other files stay.",
       action: "Delete",
     });
     if (!ok) return;
@@ -1475,11 +1581,11 @@
   }
 
   // A name to type (a mockup, a document): the trimmed text, or null when cancelled.
-  function askName({ title, label, placeholder, action }) {
+  function askName({ title, label, placeholder, action, value }) {
     $("name-title").textContent = title;
     $("name-label").textContent = label;
     $("name-input").placeholder = placeholder || "";
-    $("name-input").value = "";
+    $("name-input").value = value || "";
     $("name-ok").textContent = action;
     return openDialog("name", "name-input", () => $("name-input").value.trim() || null);
   }
@@ -1547,7 +1653,6 @@
       $("picker-filter").value = "";
       renderCards();
       placePicker();
-      loadFolder();
       // The list may have changed since the last refresh.
       loadProjects().then(() => { if (el.classList.contains("open")) { renderCards(); placePicker(); } });
       const first = el.querySelector(".card[aria-current=true]") || el.querySelector(".card:not(.new)") || el.querySelector("button:not([hidden])");
@@ -1564,35 +1669,7 @@
     if (e.key === "Enter" && first) { e.preventDefault(); first.click(); }
   });
 
-  // Folder of the mockups, and whether it is a git repository.
-  async function loadFolder() {
-    const r = await fetch("/api/workspace");
-    if (!r.ok) return;
-    showFolder(await r.json());
-  }
-  function showFolder(w) {
-    $("folder-path").textContent = w.label;
-    $("folder-change").title = `${w.path} — click to change the mockups folder`;
-
-    // A git repository shows the branch icon and its current branch.
-    const branch = w.git ? w.git.branch || "detached HEAD" : "";
-    $("folder-icon").innerHTML = w.git
-      ? '<path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>'
-      : '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>';
-    $("folder-branch").hidden = !w.git;
-    $("folder-branch").textContent = branch;
-    $("folder-change").setAttribute("aria-label", `Change the mockups folder (now ${w.label}${w.git ? `, git repository on ${branch}` : ""})`);
-    placePicker();
-  }
-  $("folder-change").onclick = async () => {
-    const w = await app.invoke("pick_workspace").catch((err) => { fail(`${err}`); return null; });
-    if (!w) return;
-    showFolder(w);
-    await loadProjects();
-    renderCards();
-    placePicker();
-    if (!currentProject()) select(projects[0] ? projects[0].id : null, null);
-  };
+  $("open-folder").onclick = () => openFolder();
 
   // --- Export and Copy menus ----------------------------------------------------------------
   // The menus of the bars (each in an element with the menu's name: #export holds #export-btn
@@ -1703,8 +1780,6 @@
     theme.innerHTML = dark ? SUN : MOON;
     theme.setAttribute("aria-pressed", String(dark));
     theme.setAttribute("aria-label", dark ? "Light theme" : "Dark theme");
-    // Layout grids are design guides some frames have (`grids`): the button only shows then.
-    $("grids").hidden = !(svgEl && svgEl.querySelector(".mq-grid"));
     // The Brief view has no canvas: nothing to annotate, copy or export but the variables.
     $("annotate-btn").hidden = !current.project || current.page === BRIEF;
     $("copy").hidden = current.page === BRIEF;
@@ -1773,13 +1848,13 @@
   // A note on a layer (pinned at its top right corner) or at a point of the canvas; or the
   // edit of an existing note (`editing`).
   let noteAt = null, editing = null;
-  function openNote(target) {
+  function openNote(target, text) {
     if (!current.project || current.page === BRIEF) return;
     editing = null;
     noteAt = target && target.node ? target : target ? { x: target[0], y: target[1] } : { x: cam.x + viewSize().w / 2 / cam.z, y: cam.y + viewSize().h / 2 / cam.z };
     $("note-title").textContent = noteAt.name ? `Annotation on ${noteAt.name}` : "Annotation";
-    $("note-text").value = "";
-    $("note-save").textContent = "Add";
+    $("note-text").value = text || "";
+    $("note-save-label").textContent = "Add";
     $("note-dialog").classList.add("open");
     $("note-text").focus();
   }
@@ -1787,7 +1862,7 @@
     editing = n;
     $("note-title").textContent = n.node_name ? `Edit the annotation on ${n.node_name}` : "Edit the annotation";
     $("note-text").value = n.text;
-    $("note-save").textContent = "Save";
+    $("note-save-label").textContent = "Save";
     $("note-dialog").classList.add("open");
     $("note-text").focus();
   }
@@ -1942,10 +2017,15 @@
       return fail(`Could not read the brief: ${err.message || err}`);
     }
     if (project !== current.project) return;
-    if (docs.project !== project) { docName = store.get(`doc:${project}`); docDirty = false; }
+    if (docs.project !== project) {
+      docName = store.get(`doc:${project}`);
+      docDirty = false;
+      openFolders = new Set(store.get(`docs-open:${project}`) || []);
+      revealDoc(docName);
+    }
     // The open document as last read or saved: unchanged on disk, the event was our own save.
     const known = docs.project === project ? docs.files.find((f) => f.name === docName) : null;
-    docs = { project, files: j.files, saved: j.saved };
+    docs = { project, files: j.files, folders: j.folders || [], projectFiles: j.project_files || [], saved: j.saved };
     const keep = keepText && docDirty;
     const disk = docs.files.find((f) => f.name === docName);
     if (keep && !disk) {
@@ -1957,29 +2037,115 @@
         action: { label: "Show theirs", run: () => { docDirty = false; renderDocs(false); } },
       });
     }
-    if (!docs.files.some((f) => f.name === docName)) docName = docs.files.length ? docs.files[0].name : null;
+    if (!docFor(docName)) docName = docs.files.length ? docs.files[0].name : null;
     renderDocs(keep);
   }
-  function renderDocs(keepText) {
-    const list = $("docs-list");
-    list.innerHTML = "";
-    for (const f of docs.files) {
-      const li = document.createElement("li");
-      const b = document.createElement("button");
-      b.textContent = f.name;
-      b.setAttribute("aria-current", String(f.name === docName));
-      b.onclick = () => openDoc(f.name);
-      li.appendChild(b);
-      list.appendChild(li);
+  // The project's own Markdown files (README.md, docs/…) are listed under the project's name,
+  // read only: their paths start with PROJECT in the tree.
+  const PROJECT = "project:";
+  const isProjectFile = (name) => !!name && name.startsWith(PROJECT);
+  const docFor = (name) => isProjectFile(name)
+    ? docs.projectFiles.find((f) => PROJECT + f.name === name)
+    : docs.files.find((f) => f.name === name);
+  // The folder of a document or folder path ("" at the top of brief/).
+  const folderOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+  const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
+  // Folders open in the tree, remembered per mockup; the current document's folders always are.
+  let openFolders = new Set();
+  // Opens the folders holding a document (when it becomes the current one).
+  function revealDoc(name) {
+    if (isProjectFile(name)) {
+      openFolders.add(PROJECT);
+      for (let d = folderOf(name.slice(PROJECT.length)); d; d = folderOf(d)) openFolders.add(PROJECT + d);
+      return;
     }
-    const doc = docs.files.find((f) => f.name === docName);
-    $("doc-name").textContent = doc ? doc.name : "";
+    for (let d = folderOf(name || ""); d; d = folderOf(d)) openFolders.add(d);
+  }
+  function setFolderOpen(folder, open) {
+    if (open) openFolders.add(folder); else openFolders.delete(folder);
+    store.set(`docs-open:${docs.project}`, [...openFolders]);
+  }
+  function treeItem(label, depth, icon, onclick) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.style.setProperty("--depth", depth);
+    b.innerHTML = '<svg class="twist" aria-hidden="true" focusable="false"></svg><svg class="icon" aria-hidden="true" focusable="false"><use/></svg><span class="name"></span>';
+    b.querySelector(".icon use").setAttribute("href", `#icon-${icon}`);
+    b.querySelector(".name").textContent = label;
+    b.onclick = onclick;
+    li.appendChild(b);
+    $("docs-list").appendChild(li);
+    return b;
+  }
+  // brief.md and plan.md first, then the folders, then the other files; in a folder, its
+  // folders then its files.
+  function renderDocs(keepText) {
+    $("docs-list").innerHTML = "";
+    const folders = new Set(docs.folders || []);
+    for (const f of docs.files) for (let d = folderOf(f.name); d; d = folderOf(d)) folders.add(d);
+    const fileItem = (f, depth) => {
+      const b = treeItem(baseName(f.name), depth, "file-text", () => openDoc(f.name));
+      b.setAttribute("aria-current", String(f.name === docName));
+    };
+    const add = (parent, depth) => {
+      const files = docs.files.filter((f) => folderOf(f.name) === parent);
+      const first = parent ? [] : files.filter((f) => f.name === "brief.md" || f.name === "plan.md");
+      for (const f of first) fileItem(f, depth);
+      for (const folder of [...folders].filter((d) => folderOf(d) === parent).sort()) {
+        const open = openFolders.has(folder);
+        const b = treeItem(baseName(folder), depth, open ? "folder-open" : "folder", () => { setFolderOpen(folder, !open); renderDocs(true); });
+        b.setAttribute("aria-expanded", String(open));
+        b.querySelector(".twist").innerHTML = '<use href="#chevron"/>';
+        if (open) add(folder, depth + 1);
+      }
+      for (const f of files) if (!first.includes(f)) fileItem(f, depth);
+    };
+    add("", 0);
+    addProjectFiles();
+    const doc = docFor(docName);
+    const readOnly = isProjectFile(docName);
+    $("doc-editor").setAttribute("aria-label", doc ? `${doc.name}${readOnly ? " (a file of the project, read only)" : ""}` : "Document");
     if (!keepText) $("doc-text").value = doc ? doc.text : "";
     $("doc-text").disabled = !doc;
+    $("doc-text").readOnly = readOnly;
     docStatus();
+  }
+  // The project's Markdown files, under a folder named after the project (closed at first).
+  function addProjectFiles() {
+    const files = docs.projectFiles || [];
+    if (!files.length) return;
+    const folders = new Set();
+    for (const f of files) for (let d = folderOf(f.name); d; d = folderOf(d)) folders.add(d);
+    const folderItem = (key, label, depth, more) => {
+      const open = openFolders.has(key);
+      const b = treeItem(label, depth, open ? "folder-open" : "folder", () => { setFolderOpen(key, !open); renderDocs(true); });
+      b.setAttribute("aria-expanded", String(open));
+      b.querySelector(".twist").innerHTML = '<use href="#chevron"/>';
+      if (open) more();
+      return b;
+    };
+    const add = (parent, depth) => {
+      for (const folder of [...folders].filter((d) => folderOf(d) === parent).sort()) {
+        folderItem(PROJECT + folder, baseName(folder), depth, () => add(folder, depth + 1));
+      }
+      for (const f of files.filter((f) => folderOf(f.name) === parent)) {
+        const b = treeItem(baseName(f.name), depth, "file-text", () => openDoc(PROJECT + f.name));
+        b.setAttribute("aria-current", String(PROJECT + f.name === docName));
+      }
+    };
+    const page = currentProject();
+    const label = (page && page.folder && page.folder.label.split("/").pop()) || "Project";
+    const root = folderItem(PROJECT, label, 0, () => add("", 1));
+    root.title = "The project's own Markdown files: shown here, never changed by Botgma";
   }
   // The Save button carries the state: "Save" while there is something to save, "Saved" after.
   function docStatus() {
+    if (isProjectFile(docName)) {
+      $("doc-save").textContent = "Read only";
+      $("doc-save").disabled = true;
+      $("doc-status").textContent = "A file of the project, read only";
+      return;
+    }
     const saved = !docDirty && docs.saved;
     $("doc-save").textContent = saved ? "Saved" : "Save";
     $("doc-save").disabled = saved;
@@ -1990,6 +2156,7 @@
     if (!(await flushDoc())) return;
     docName = name;
     store.set(`doc:${current.project}`, name);
+    revealDoc(name);
     renderDocs(false);
     $("doc-text").focus();
   }
@@ -1999,7 +2166,7 @@
   // documents). Returns whether it was saved.
   async function saveDoc() {
     const project = docs.project, name = docName, text = $("doc-text").value;
-    if (!project || !name) return true;
+    if (!project || !name || isProjectFile(name)) return true;
     try {
       await app.invoke("save_doc", { project, name, text });
     } catch (err) {
@@ -2017,17 +2184,31 @@
   $("doc-text").addEventListener("blur", () => { if (docDirty) saveDoc(); });
   $("doc-save").onclick = () => saveDoc();
   $("docs-new").onclick = async () => {
-    const name = await askName({ title: "New document", label: "File name", placeholder: "research.md", action: "Create" });
+    // In the current document's folder by default (a/b.md puts it in folder a).
+    const folder = isProjectFile(docName) ? "" : folderOf(docName || "");
+    const name = await askName({ title: "New document", label: "File name", placeholder: "notes.md", action: "Create", value: folder ? `${folder}/` : "" });
     if (!name) return;
     if (!(await flushDoc())) return;
     try {
       // The server answers the document to open: a new one, or the existing one of that name.
-      const title = name.replace(/\.md$/i, "");
+      const title = baseName(name).replace(/\.md$/i, "");
       const file = await app.invoke("new_doc", { project: current.project, name, text: `# ${title}\n\n` });
       docName = file;
       store.set(`doc:${current.project}`, file);
+      revealDoc(file);
       await loadDocs(false);
       $("doc-text").focus();
+    } catch (err) {
+      fail(`Could not create ${name}: ${err.message || err}`);
+    }
+  };
+  $("docs-new-folder").onclick = async () => {
+    const name = await askName({ title: "New folder", label: "Folder name", placeholder: "research", action: "Create" });
+    if (!name) return;
+    try {
+      const folder = await app.invoke("new_folder", { project: current.project, name });
+      setFolderOpen(folder, true);
+      await loadDocs(true);
     } catch (err) {
       fail(`Could not create ${name}: ${err.message || err}`);
     }
@@ -2060,6 +2241,7 @@
       loadSearchIndex().then(() => { if ($("search").classList.contains("open")) runSearch(); });
     } else stage.focus();
   }
+  $("search-btn").onclick = () => openSearch(true);
   function runSearch() {
     const q = $("search-input").value.trim().toLowerCase();
     const items = [];
@@ -2137,7 +2319,6 @@
   function showWelcome(on) {
     $("welcome").classList.toggle("on", on);
     if (!on) return;
-    $("welcome-folder-path").textContent = workspace;
     $("welcome-agent").hidden = !agentSeen;
     $("welcome-agent").textContent = agentSeen ? `✓ Connected: ${agentName()}` : "";
     if (!commandShown) {
@@ -2157,7 +2338,7 @@
     stage.focus();
   };
   $("welcome-copy").onclick = () => copyText($("welcome-command").textContent);
-  $("welcome-folder").onclick = () => $("folder-change").click();
+  $("welcome-folder").onclick = () => openFolder();
 
   // --- drop a .fig to import it ------------------------------------------------------------
   // A message at the bottom; `ms` 0 keeps it. An error stays until closed (× or Esc), its text
@@ -2236,18 +2417,22 @@
   const activityLog = []; // { text, target, at }
   let unseen = 0;
   const agentName = () => agent.name || "The agent";
-  // Redrawn on events, then again only while something can change on its own: "working" turns
-  // to "idle" 10 s after the agent's last call, and the open panel's "… ago" times age.
+  // The button shows while an agent works (its logo and name) and while its panel is open.
+  // Redrawn on events, then again only while something can change on its own: "working" ends
+  // 10 s after the agent's last call, and the open panel's "… ago" times age.
+  const LOGOS = ["claude", "codex", "cursor"];
   let activityTimer = 0;
   function renderActivity() {
     clearTimeout(activityTimer);
     const working = agent.t && Date.now() - agent.t < 10000;
-    $("activity").classList.toggle("working", !!working);
-    $("activity-text").textContent = working ? `${agent.name || "An agent"} is working` : agent.name ? `${agent.name} · idle` : "No agent working";
-    $("activity-count").hidden = !unseen;
-    $("activity-count").textContent = unseen;
     const panel = $("activity-panel");
     const open = panel.classList.contains("open");
+    $("activity-wrap").hidden = !working && !open;
+    $("activity").classList.toggle("working", !!working);
+    $("activity-logo").setAttribute("href", `#logo-${LOGOS.includes(agent.logo) ? agent.logo : "agent"}`);
+    $("activity-text").textContent = working ? `${agentName()} is working` : agentName();
+    $("activity-count").hidden = !unseen;
+    $("activity-count").textContent = unseen;
     if (working || open) activityTimer = setTimeout(renderActivity, working ? agent.t + 10000 - Date.now() + 50 : 30000);
     // The list is built when the panel opens (openActivity redraws).
     if (!open) return;
@@ -2295,7 +2480,10 @@
     const on = typeof open === "boolean" ? open : !panel.classList.contains("open");
     panel.classList.toggle("open", on);
     $("activity").setAttribute("aria-expanded", String(on));
-    if (on) { unseen = 0; renderActivity(); }
+    if (on) unseen = 0;
+    // Closing it may hide the button (no agent working): the focus goes back to the canvas.
+    renderActivity();
+    if (!on && $("activity-wrap").hidden && $("activity-wrap").contains(document.activeElement)) stage.focus();
   }
   $("activity").onclick = () => openActivity();
   renderActivity();
@@ -2372,6 +2560,8 @@
         toast(`${d.name} imported.`);
       },
       importFailed: (d) => fail(`Import failed: ${d.error}`),
+      // File › Open Folder…
+      opened: (d) => showOpened(d.project),
     });
   }
 

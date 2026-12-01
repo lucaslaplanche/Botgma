@@ -3,28 +3,36 @@
 The app shows your maquettes. It never edits them: changes come from the agent (Claude, Codex,
 Cursor… through MCP). You look, select, annotate and export.
 
+The window has no title bar on macOS: the page fills it, the window buttons sit left of the top
+bar, and the empty parts of the top edge (above and between the bars) move the window; a
+double click there zooms it. Linux keeps its standard title bar.
+
 ## First launch
 
-The mockups folder is `~/Maquettes` until you choose another one. A welcome card shows its
-path, the MCP command to give your agent (with a copy button) and, once an agent has used
-Botgma, "✓ Connected" with its name. It stays while there is no mockup, and until an agent
-has used Botgma on this Mac (a new Mac with an existing mockups folder still needs its agent
-connected). Close it with ×; **File › Connect an Agent…** shows it again. The first mockup an
+Each project is a folder of its own: an app you are starting (empty at first, its code comes
+later) or an existing project (its code, its README…). Botgma keeps the project's mockups,
+brief and plan in its `botgma/` folder, next to the code, and never changes the project's other
+files. A welcome card offers to open a folder, gives the MCP command to give your agent (with a
+copy button) and, once an agent has used Botgma, "✓ Connected" with its name. It stays while
+there is no mockup, and until an agent has used Botgma on this Mac (a new Mac still needs its
+agent connected). Close it with ×; **File › Connect an Agent…** shows it again. While no mockup is
+open, only the logo and the Mockups button show (no zoom, theme or export). The first mockup an
 agent makes opens on the page it edited.
 
 ## Mockups
 
-- **Mockups** (`M`, or the maquette name in the bar) lists the maquettes of your mockups
-  folder, most recently edited first, with their first screen and when they were edited; from
-  6 maquettes on, a field filters them by name (↩ opens the first one). The folder button (top
-  right of the dialog) changes the folder and shows its git branch when the folder is a git
-  repository.
-- **New mockup** (the first card) asks for a name and opens the new maquette on its **Brief**:
-  write there what you want, then ask your agent to work on it.
-- **×** on a card (when the pointer is on it) deletes that maquette, after a confirmation: its
-  folder moves to Botgma's trash (`~/.botgma/trash`).
+- **Mockups** (`M`, or the maquette name in the bar) lists your projects, most recently edited
+  first, with their first screen, when they were edited, their folder and its git branch; from
+  6 on, a field filters them by name (↩ opens the first one).
+- **New or existing folder…** (the first card), **Open a folder…** (top right of the dialog) or
+  **File › Open Folder…** (⇧⌘O): pick a project's folder, or make a new one in the panel. A
+  folder without a maquette gets one (`botgma/`, with the brief and plan templates); it opens on
+  its **Brief**, which also shows the project's own Markdown files, read only.
+- **×** on a card (when the pointer is on it) deletes that project's maquette, after a
+  confirmation: its `botgma/` folder moves to Botgma's trash (`~/.botgma/trash`); the project's
+  other files stay.
 - **File › Import .fig File…** (⌘O) or drop a `.fig` file on the window to import a Figma file.
-  The agent can import too (`import_figma`, or a file dropped in `<mockups folder>/inbox`).
+  The agent can import too (`import_figma`, or a file dropped in `~/.botgma/inbox`).
 - Drop images (PNG, JPEG, GIF, WebP, SVG) on an open maquette: they are added to its
   **Moodboard** as references (r1, r2…). Tell the agent what to take from each one.
 
@@ -34,8 +42,8 @@ In the order a design is built:
 
 | View | Shows |
 | --- | --- |
-| **Brief** | the maquette's documents (`brief/*.md`): `brief.md`, what you want to build, and `plan.md`, the agent's plan, plus any other one; edit them here (below) |
-| **Moodboard** | the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
+| **Brief** | the maquette's documents (`brief/`, with folders): `brief.md`, what you want to build, and `plan.md`, the agent's plan, plus any other one; edit them here (below) |
+| **Moodboard** | the graphic directions to choose from, the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
 | **Design system** | variables and text styles (generated) |
 | **Icons** | the icons the maquette uses (generated) |
 | **Components** | the main components, one group at a time (bar at the bottom): **Shared** (those for every media), then Mobile, Tablet, Desktop |
@@ -72,20 +80,33 @@ An annotation is a note pinned on the maquette for the agent ("more spacing here
 
 ## Brief
 
-The **Brief** view lists the maquette's documents, Markdown files in `<maquette>/brief/`, and
-edits the one you pick: tell your agent what to build in `brief.md` (problem and goal, users,
+The **Brief** view lists the maquette's documents, Markdown files in `botgma/brief/` and its
+folders, as a tree like an editor's file explorer (open folders are remembered per mockup), and
+edits the one you pick. Below them, a folder named after the project holds the project's own
+Markdown files (README, docs…), read only: Botgma never changes them. Tell your agent what to build in `brief.md` (problem and goal, users,
 key flows, scope, content and data, rules, platforms, constraints, look and feel); the agent
 writes its plan in `plan.md`, the design then the build, with the status of every component
 and screen, and reads them all before it works. Edit the plan to change the priorities.
-**New file…** adds a document. Changes save with **Save** (⌘S; it reads **Saved** once they
+**New file…** adds a document, in the current document's folder (`research/notes.md` puts it in
+`research`); **New folder…** adds a folder. Changes save with **Save** (⌘S; it reads **Saved** once they
 are), when you leave the text, and when you open another file or view; when the agent
 changes a document, the view shows it (an edit in progress stays, with a message). A maquette
 without documents shows the two templates, saved the first time you save.
 
+## Graphic directions
+
+At the start of a project, your agent proposes at least three graphic directions at the top of
+the Moodboard, each as a type screen of your app (titles, text, numbers, badges, a card, a field,
+buttons, navigation in that style). Tick the box above one to choose it: your agent builds the
+design system from it; the others stay, so you can switch. **Another direction** opens a note
+for your agent: describe a style or a reference, or leave it as is to get its own idea.
+
 ## Agent activity
 
-The dot at the bottom left pulses while an agent works and shows its name. Click it to open
-the activity panel: what the agent edited or suggested, with a link to go there.
+While an agent works, a button at the bottom left shows its logo and name ("Claude Code is
+working"; Claude, Codex and Cursor have their own logo, other agents a generic one) and its dot
+pulses; it hides 10 seconds after the agent's last call. Click it to open the activity panel:
+what the agent edited or suggested, with a link to go there.
 
 ## Export and copy
 
@@ -124,8 +145,9 @@ logo (and a badge on the app icon in the Dock), and the logo's menu installs it 
 
 ## Search
 
-⌘K searches pages, other maquettes, and the screens, sections, components and frames of every
-page of the maquette: a result on another page opens it.
+⌘K (Ctrl+K on Linux), or the search button after the logo, searches pages, other maquettes,
+and the screens, sections, components and frames of every page of the maquette: a result on
+another page opens it. Buttons with a shortcut show it (⌘ on a Mac, Ctrl elsewhere).
 
 ## Undo
 
@@ -140,7 +162,6 @@ MCP tool `history`.
 | `+` / `-`, `0`, `1` | zoom in / out, fit, 100% |
 | `[` / `]` | previous / next frame |
 | `M` | Mockups |
-| `G` | layout grids (when the page has some: the `#` button shows then) |
 | `T` | light / dark |
 | `N` | annotate: every annotation, and a click annotates a layer or a spot |
 | ⌘K | search |

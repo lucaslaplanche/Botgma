@@ -14,7 +14,7 @@ pub(super) fn tools() -> Value {
     json!([
         {
             "name": "workspace",
-            "description": "The maquettes folder (a git repo; .fig files dropped in its inbox are imported). info, or set `path`.",
+            "description": "Where projects are: info lists each project and its folder (its maquette in <folder>/botgma/), the folder new projects go to, the inbox (.fig files dropped there are imported); set `path`: the folder for new projects.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["info", "set"]},
                 "path": {"type": "string"}
@@ -22,18 +22,19 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "projects",
-            "description": "Maquettes: list, create (with the standard pages), open (also returns its brief), rename, duplicate (as `name`), delete (to the trash).",
+            "description": "Projects, each a folder with its maquette in botgma/ (next to the code): list, create (`name`, optional `folder`: a new folder, or an existing project's), open (a maquette, or a project `folder`: an existing code project gets its maquette, its own files untouched; returns its documents and brief), rename, duplicate (as `name`), delete (its botgma/ folder to the trash, never the code).",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "create", "open", "rename", "duplicate", "delete"]},
-                "project": project, "name": {"type": "string"}
+                "project": project, "name": {"type": "string"},
+                "folder": {"type": "string", "description": "create, open: the project's folder, e.g. ~/code/my-app (made when missing)"}
             }, "required": ["action"]}
         },
         {
             "name": "brief",
-            "description": "The brief. Documents (brief/*.md, written by the user in the app's Brief view, read them first and follow them): files (all, or `name`); write (`name`, `text`: keep your plan in plan.md). Structured brief, shown on the Moodboard, fill it from the documents: get; set (replaces the given fields, null clears); add (appends to lists, e.g. inspiration `references`); remove (references `ids`). Fields: goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references. Syntax: `reference` topic=brief.",
+            "description": "The brief. Documents (brief/, Markdown files and folders, written by the user in the app's Brief view, read them first and follow them): files (all, or `name`); write (`name`, `text`: keep your plan in plan.md). Structured brief, shown on the Moodboard, fill it from the documents: get; set (replaces the given fields, null clears); add (appends to lists, e.g. inspiration `references` or graphic `directions`); remove (references and directions `ids`). Fields: goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references, directions (at the start: at least three, each a type screen the user ticks in the Moodboard). Syntax: `reference` topic=brief.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["files", "write", "get", "set", "add", "remove"]},
-                "name": {"type": "string", "description": "files, write: a document, e.g. plan.md"},
+                "name": {"type": "string", "description": "files, write: a document, e.g. plan.md, or research/notes.md in a folder (made when missing)"},
                 "text": {"type": "string", "description": "write: the whole Markdown text"},
                 "project": project,
                 "goal": {"type": "string"}, "audience": {"type": "string"}, "direction": {"type": "string"},
@@ -44,6 +45,7 @@ pub(super) fn tools() -> Value {
                 "colors": {"type": "array", "description": "\"Name #hex\""},
                 "fonts": {"type": "array", "description": "\"Family (role)\""},
                 "references": {"type": "array", "description": "{src, note, tag, source}"},
+                "directions": {"type": "array", "description": "{name, note, screen: node} — screen: the project's key screen in that style, showing every kind of element"},
                 "ids": ids
             }}
         },
@@ -229,7 +231,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "annotations",
-            "description": "Notes the user pinned in the app. list; resolve `ids` once fixed (always); add a note for the user (`text` on layer `id`, or at `x`,`y`); update the `text` of note `ids[0]` (the user can edit notes too).",
+            "description": "Notes the user pinned in the app. list; resolve `ids` as soon as each one is fixed, not all at the end (the user sees its pin go); add a note for the user (`text` on layer `id`, or at `x`,`y`); update the `text` of note `ids[0]` (the user can edit notes too).",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "action": {"type": "string", "enum": ["list", "resolve", "add", "update"]},

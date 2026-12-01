@@ -90,7 +90,7 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
                 .pointer("/clientInfo/name")
                 .and_then(Value::as_str)
                 .unwrap_or("agent");
-            let _ = AGENT.set(agent_label(client));
+            let _ = AGENT.set((agent_label(client), agent_logo(client)));
             let version = params
                 .get("protocolVersion")
                 .and_then(Value::as_str)
@@ -154,7 +154,12 @@ fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult 
 fn set_agent(store: &Store, tool: &str) {
     store.set_state(
         "agent",
-        json!({"name": AGENT.get().map(String::as_str).unwrap_or("Agent"), "tool": tool, "t": now_ms()}),
+        json!({
+            "name": AGENT.get().map_or("Agent", |a| a.0.as_str()),
+            "logo": AGENT.get().map_or("agent", |a| a.1),
+            "tool": tool,
+            "t": now_ms()
+        }),
     );
 }
 
@@ -164,8 +169,19 @@ fn catch_panic(f: impl FnOnce() -> ToolResult) -> ToolResult {
         .unwrap_or_else(|_| Err("internal error (panic) — please report".into()))
 }
 
-/// Name of the agent using this server, from the MCP client name.
-static AGENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+/// The agent using this server, from the MCP client name: its name and its logo in the app.
+static AGENT: std::sync::OnceLock<(String, &'static str)> = std::sync::OnceLock::new();
+
+/// The logo the app shows before the agent's name (`logo-<key>` in the viewer page): the known
+/// agents' own, a generic one for the others.
+fn agent_logo(client: &str) -> &'static str {
+    match client.to_ascii_lowercase().as_str() {
+        c if c.starts_with("claude") => "claude",
+        c if c.contains("codex") => "codex",
+        c if c.contains("cursor") => "cursor",
+        _ => "agent",
+    }
+}
 
 fn agent_label(client: &str) -> String {
     match client.to_ascii_lowercase().as_str() {
@@ -224,9 +240,12 @@ fn s<'a>(a: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
 fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
     let id = match s(a, "project") {
         Some(p) => p.to_string(),
+        // The project this session opened or worked on, else the maquette of the folder the
+        // agent works in, else the last used.
         None => store
-            .active_project()
-            .filter(|p| store.exists(p))
+            .chosen_project()
+            .or_else(|| std::env::current_dir().ok().and_then(|dir| store.project_at(&dir)))
+            .or_else(|| store.active_project().filter(|p| store.exists(p)))
             .or_else(|| store.list().first().map(|(p, _)| p.id.clone()))
             .ok_or("no project yet: create one with projects action=create")?,
     };
@@ -444,6 +463,11 @@ mod tests {
         assert_eq!(agent_label("codex-mcp-client"), "Codex");
         assert_eq!(agent_label("my_agent"), "My Agent");
         assert_eq!(agent_label(""), "Agent");
+        assert_eq!(agent_logo("claude-code"), "claude");
+        assert_eq!(agent_logo("claude-ai"), "claude");
+        assert_eq!(agent_logo("codex-mcp-client"), "codex");
+        assert_eq!(agent_logo("Cursor-VSCode"), "cursor");
+        assert_eq!(agent_logo("my_agent"), "agent");
     }
 
     #[test]
@@ -481,6 +505,11 @@ mod tests {
         assert!(!failed && wrote.contains("wrote brief/plan.md"), "{wrote}");
         let (plan, _) = tool(&store, "brief", json!({"action": "files", "name": "plan.md"}));
         assert_eq!(plan, "=== brief/plan.md ===\n# Plan\n\n1. Sign in");
+        // A document in a folder (made when missing).
+        let (wrote, failed) = tool(&store, "brief", json!({"action": "write", "name": "research/interviews", "text": "# Interviews\n"}));
+        assert!(!failed && wrote.contains("wrote brief/research/interviews.md"), "{wrote}");
+        let (read, _) = tool(&store, "brief", json!({"action": "files", "name": "research/interviews.md"}));
+        assert!(read.starts_with("=== brief/research/interviews.md ==="), "{read}");
         assert!(tool(&store, "brief", json!({"action": "files", "name": "nope.md"})).1);
         assert!(tool(&store, "brief", json!({"action": "write", "name": "../x", "text": "x"})).1);
         assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("brief documents (read them first"));
@@ -494,6 +523,17 @@ mod tests {
         let p = store.load("demo").unwrap();
         assert!(p.brief.references[0].src.starts_with("asset:"), "the image is copied into the maquette");
 
+        // Graphic directions: the agent proposes, the user ticks one in the Moodboard.
+        let (added, failed) = tool(&store, "brief", json!({"action": "add", "directions": [
+            {"name": "A · Neo-brutal", "note": "ink and lime", "screen": {"type": "frame", "w": 240, "h": 520, "children": [{"text": "Expenses"}]}},
+            {"name": "B · Soft"}, {"name": "C · Pastel"}]}));
+        assert!(!failed && added.contains("added to directions"), "{added}");
+        let mut p = store.load("demo").unwrap();
+        p.brief.choose("d2").unwrap();
+        store.save(&p).unwrap();
+        let (dirs, _) = tool(&store, "brief", json!({"action": "get"}));
+        assert!(dirs.contains("d2 B · Soft (chosen by the user"), "{dirs}");
+        assert!(tool(&store, "brief", json!({"action": "remove", "ids": ["d3"]})).0.contains("removed 1"));
         let (brief, _) = tool(&store, "brief", json!({"action": "get"}));
         assert!(brief.contains("Goal: Split expenses\nFlows: 1. Add an expense 2. Settle up\nKeywords: warm"), "{brief}");
         assert!(brief.contains("r1 [layout] Soft cards") && brief.contains("r2 (link) Tone — https://example.com"), "{brief}");
@@ -524,6 +564,19 @@ mod tests {
         store.save(&old).unwrap();
         let (set, _) = tool(&store, "brief", json!({"action": "set", "goal": "G"}));
         assert!(set.contains("added \"Moodboard\" page"), "{set}");
+        // An existing code project: its maquette goes in its botgma/ folder, its own Markdown
+        // files are listed for context and never changed.
+        let code = dir.join("code-app");
+        std::fs::create_dir_all(&code).unwrap();
+        std::fs::write(code.join("README.md"), "# Code app\n").unwrap();
+        let (opened, failed) = tool(&store, "projects", json!({"action": "open", "folder": code.to_string_lossy()}));
+        assert!(!failed && opened.contains("active project: code-app"), "{opened}");
+        assert!(opened.contains("the project's own Markdown files") && opened.contains("README.md"), "{opened}");
+        assert!(code.join("botgma").join("maquette.json").exists());
+        assert_eq!(std::fs::read_to_string(code.join("README.md")).unwrap(), "# Code app\n");
+        let (list, _) = tool(&store, "projects", json!({"action": "list"}));
+        assert!(list.contains("code-app \"code-app\""), "{list}");
+
         let _ = std::fs::remove_dir_all(dir);
     }
 

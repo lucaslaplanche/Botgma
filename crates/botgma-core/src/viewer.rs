@@ -127,7 +127,6 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => thumb(store, &project, q("page")),
             None => Response::error(400, "missing field `project`"),
         },
-        ["api", "workspace"] => Response::json(&workspace(store)),
         ["api", "docs"] => match q("project") {
             Some(project) => docs(store, &project),
             None => Response::error(400, "missing field `project`"),
@@ -136,9 +135,10 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => Response::json(&json!({"annotations": crate::annotations::list(store, &project)})),
             None => Response::error(400, "missing field `project`"),
         },
-        ["assets", project, file] => match safe_name(project) {
-            Some(p) => serve_file(&store.project_assets(p), file),
-            None => Response::empty(400),
+        ["assets", project, file] => match (safe_name(project), q("w")) {
+            (Some(p), Some(w)) => serve_resized(store, p, file, &w),
+            (Some(p), None) => serve_file(&store.project_assets(p), file),
+            _ => Response::empty(400),
         },
         ["fonts", file] => {
             let dir = store
@@ -158,19 +158,19 @@ pub fn handle(store: &Store, req: &Request) -> Response {
     }
 }
 
-/// The maquettes folder (short label: parent/folder) and whether it is in a git repository.
-pub fn workspace(store: &Store) -> Value {
-    let ws = store.workspace();
-    let name = |p: Option<&Path>| {
-        p.and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().into_owned())
+/// A project's folder for the Mockups dialog: its short label (parent/folder), and its git
+/// branch when it is a repository.
+fn folder_json(store: &Store, id: &str) -> Value {
+    let Some(folder) = store.project_folder(id).or_else(|| Some(store.project_dir(id))) else {
+        return Value::Null;
     };
-    let label = match (name(ws.parent()), name(Some(&ws))) {
-        (Some(parent), Some(folder)) => format!("{parent}/{folder}"),
-        (_, Some(folder)) => folder,
-        _ => ws.display().to_string(),
+    let name = |p: Option<&Path>| p.and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
+    let label = match (name(folder.parent()), name(Some(&folder))) {
+        (Some(parent), Some(f)) => format!("{parent}/{f}"),
+        (_, Some(f)) => f,
+        _ => folder.display().to_string(),
     };
-    json!({"path": ws, "label": label, "git": crate::git::info(&ws)})
+    json!({"path": folder, "label": label, "git": crate::git::info(&folder)})
 }
 
 /// The parts of a view for the viewer: each with its fingerprint, and its markup unless the
@@ -200,7 +200,10 @@ fn docs(store: &Store, project: &str) -> Response {
     let files = crate::brief_docs::list(store, project);
     let saved = !files.is_empty();
     let files = if saved { files } else { crate::brief_docs::templates() };
-    Response::json(&json!({"files": files, "saved": saved}))
+    let folders = crate::brief_docs::folders(store, project);
+    // The project's own Markdown files, shown read only.
+    let project_files = crate::brief_docs::project_files(store, project);
+    Response::json(&json!({"files": files, "folders": folders, "saved": saved, "project_files": project_files}))
 }
 
 fn projects(store: &Store) -> Response {
@@ -209,14 +212,14 @@ fn projects(store: &Store) -> Response {
         .into_iter()
         .map(|(p, mtime)| {
             json!({
-                "id": p.id, "name": p.name, "updated": mtime,
+                "id": p.id, "name": p.name, "updated": mtime, "folder": folder_json(store, &p.id),
                 "pages": p.pages.iter().map(|pg| json!({"id": pg.id, "name": pg.name, "kind": pg.kind, "empty": !pg.generated() && pg.children.is_empty()})).collect::<Vec<_>>(),
                 "modes": modes(&p),
             })
         })
         .collect();
     Response::json(
-        &json!({"projects": list, "state": store.state(), "workspace": store.workspace()}),
+        &json!({"projects": list, "state": store.state()}),
     )
 }
 
@@ -577,6 +580,50 @@ fn serve_file(dir: &Path, file: &str) -> Response {
     }
 }
 
+/// The widths the app loads an image at (`?w=`, the size it draws it at, ×2 on a Retina screen):
+/// a page of large pictures stays light zoomed out, and sharp zoomed in.
+pub const IMAGE_WIDTHS: [u32; 4] = [256, 512, 1024, 2048];
+
+/// An image of a maquette at one of [`IMAGE_WIDTHS`]: made once and cached on this machine (not
+/// in the mockups folder); the original when it is not wider, or not a raster image.
+fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Response {
+    let (Some(name), Some(width)) = (safe_name(file), width.parse::<u32>().ok().filter(|w| IMAGE_WIDTHS.contains(w))) else {
+        return Response::empty(400);
+    };
+    let dir = store.project_assets(project);
+    let path = dir.join(name);
+    match imagesize::size(&path) {
+        // Vectors and GIFs (animations) are served as they are.
+        Ok(size) if size.width as u32 > width && !name.ends_with(".svg") && !name.ends_with(".gif") => {}
+        _ => return serve_file(&dir, file),
+    }
+    let cache_dir = store.root.join("thumbs").join("images");
+    let prefix = format!("{project}-{name}-{width}-");
+    let cache = cache_dir.join(format!("{prefix}{}.png", crate::store::mtime(&path)));
+    let png = match std::fs::read(&cache) {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            let _render = render_lock();
+            match render::resized(&path, width) {
+                // A photo as PNG can weigh more than the original: the original then.
+                Ok(png) if std::fs::metadata(&path).is_ok_and(|m| png.len() as u64 >= m.len()) => return serve_file(&dir, file),
+                Ok(png) => {
+                    // An edited image replaces its older sizes.
+                    for e in std::fs::read_dir(&cache_dir).into_iter().flatten().flatten() {
+                        if e.file_name().to_string_lossy().starts_with(&prefix) {
+                            let _ = std::fs::remove_file(e.path());
+                        }
+                    }
+                    let _ = std::fs::create_dir_all(&cache_dir).and_then(|_| std::fs::write(&cache, &png));
+                    png
+                }
+                Err(e) => return Response::error(500, e),
+            }
+        }
+    };
+    Response::new(200, "image/png", png).header("cache-control", "max-age=31536000")
+}
+
 fn safe_name(f: &str) -> Option<&str> {
     (!f.contains('/') && !f.contains("..") && !f.starts_with('.')).then_some(f)
 }
@@ -749,6 +796,39 @@ mod tests {
     }
 
     #[test]
+    fn images_at_the_width_drawn() {
+        let dir = std::env::temp_dir().join(format!("botgma-viewer-images-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let p = store.create("Demo").unwrap();
+        let assets = store.project_assets(&p.id);
+        std::fs::create_dir_all(&assets).unwrap();
+        // A 1200×600 picture.
+        let png = {
+            let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="1200" height="600" fill="#f00"/></svg>"##;
+            let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).unwrap();
+            let mut pix = resvg::tiny_skia::Pixmap::new(1200, 600).unwrap();
+            resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pix.as_mut());
+            pix.encode_png().unwrap()
+        };
+        std::fs::write(assets.join("photo.png"), &png).unwrap();
+        let get = |query: &str| handle(&store, &Request { method: "GET", path: &format!("/assets/{}/photo.png", p.id), query });
+        let small = get("w=256");
+        assert_eq!((small.status, small.content_type), (200, "image/png"));
+        let size = imagesize::blob_size(&small.body).unwrap();
+        assert_eq!((size.width, size.height), (256, 128));
+        // Made once: the same bytes from the cache.
+        assert_eq!(get("w=256").body, small.body);
+        // Not wider than the original: the original.
+        assert_eq!(get("w=2048").body, png);
+        assert_eq!(get("").body, png);
+        // Only the widths the app uses.
+        assert_eq!(get("w=300").status, 400);
+        assert_eq!(get("w=x").status, 400);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn routes() {
         let dir = std::env::temp_dir().join(format!("botgma-viewer-test-{}", std::process::id()));
         let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
@@ -839,6 +919,12 @@ mod tests {
         assert_eq!((status, docs["saved"].as_bool()), (200, Some(true)));
         assert_eq!(docs["files"][0]["name"], "brief.md");
         assert!(docs["files"][1]["text"].as_str().unwrap().starts_with("# Plan"));
+        // Documents in folders, and empty folders, for the tree.
+        crate::brief_docs::write(&store, "demo", "research/interviews.md", "# Interviews\n").unwrap();
+        crate::brief_docs::create_folder(&store, "demo", "copy").unwrap();
+        let (_, docs) = get(&store, "/api/docs", "project=demo");
+        assert_eq!(docs["files"][2]["name"], "research/interviews.md");
+        assert_eq!(docs["folders"], json!(["copy", "research"]));
         // A maquette without documents gets the templates to start from, unsaved.
         std::fs::remove_dir_all(store.project_dir("demo").join(crate::brief_docs::DIR)).unwrap();
         let (_, docs) = get(&store, "/api/docs", "project=demo");
@@ -853,7 +939,9 @@ mod tests {
         crate::annotations::add(&store, "demo", &mobile, Some((screen.clone(), "Home".into())), "Bigger title", (390.0, 0.0)).unwrap();
         let (_, notes) = get(&store, "/api/annotations", "project=demo");
         assert_eq!(notes["annotations"][0]["text"], "Bigger title");
-        assert_eq!(get(&store, "/api/workspace", "").0, 200);
+        // Each project with its folder.
+        let (_, list) = get(&store, "/api/projects", "");
+        assert_eq!(list["projects"][0]["folder"]["label"], "workspace/demo");
 
         // Exports of the selection, in the theme shown.
         crate::text::init(&store.font_dirs());

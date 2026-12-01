@@ -44,4 +44,4 @@ context, `botgma mcp --code-mode` offers two tools that run the agent's JavaScri
 - [Development](docs/development.md): crates, tests, how the app stays live
 - [MCP reference](crates/botgma-cli/src/reference.md): node types and props, by topic
 - Skills: [`skills/`](skills) (`botgma`, `botgma-design-system`, `botgma-figma`,
-  `botgma-handoff`, `botgma-reorganize`)
+  `botgma-from-code`, `botgma-handoff`, `botgma-reorganize`)

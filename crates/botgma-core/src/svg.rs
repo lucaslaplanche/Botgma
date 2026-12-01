@@ -811,10 +811,6 @@ impl<'c> Emitter<'c> {
             _ => {}
         }
 
-        if self.mode == Mode::Web && n.p.contains_key("grids") {
-            self.layout_grids(l);
-        }
-
         // Strokes (boolean strokes are drawn with its combined path).
         if let Some(s) = &shape {
             if n.ty != crate::model::Ty::Boolean
@@ -933,96 +929,6 @@ impl<'c> Emitter<'c> {
             f(h + pad * 2.0)
         );
         Some(id)
-    }
-
-    /// Figma-like layout grids, shown in the viewer only (toggle with "g").
-    fn layout_grids(&mut self, l: &Laid) {
-        let Some(Value::Array(grids)) = l.n.p.get("grids") else {
-            return;
-        };
-        let (w, h) = (l.w, l.h);
-        let mut x = String::from("<g class=\"mq-grid\" pointer-events=\"none\">");
-        for g in grids {
-            let num = |k: &str, d: f32| g.get(k).and_then(as_num).unwrap_or(d);
-            let ty = g.get("type").and_then(Value::as_str).unwrap_or("columns");
-            let default_color = if ty == "rows" {
-                "#3b82f61a"
-            } else {
-                "#ef44441a"
-            };
-            let color = g
-                .get("color")
-                .and_then(Value::as_str)
-                .unwrap_or(default_color);
-            let paint = parse_color(color, &self.ctx.tokens).unwrap_or(Color {
-                r: 239,
-                g: 68,
-                b: 68,
-                a: 0.1,
-            });
-            let fill = format!(
-                "fill=\"{}\" fill-opacity=\"{}\"",
-                paint.hex(),
-                opacity(paint.a)
-            );
-            match ty {
-                "grid" => {
-                    let size = num("size", 8.0).max(1.0);
-                    let pid = self.uid("p");
-                    let _ = write!(
-                        self.defs,
-                        "<pattern id=\"{pid}\" patternUnits=\"userSpaceOnUse\" width=\"{s}\" height=\"{s}\"><path d=\"M{s} 0H0V{s}\" fill=\"none\" stroke=\"{}\" stroke-opacity=\"{}\" stroke-width=\"0.5\"/></pattern>",
-                        paint.hex(),
-                        opacity(paint.a.max(0.2)),
-                        s = f(size)
-                    );
-                    let _ = write!(
-                        x,
-                        "<rect width=\"{}\" height=\"{}\" fill=\"url(#{pid})\"/>",
-                        f(w),
-                        f(h)
-                    );
-                }
-                _ => {
-                    let rows = ty == "rows";
-                    let total = if rows { h } else { w };
-                    let count = num("count", if rows { 4.0 } else { 12.0 }).max(1.0);
-                    let gutter = num("gutter", 20.0);
-                    let margin = num("margin", if rows { 0.0 } else { 20.0 });
-                    let size = g.get("size").and_then(as_num).unwrap_or(
-                        ((total - margin * 2.0 - gutter * (count - 1.0)) / count).max(0.0),
-                    );
-                    let used = size * count + gutter * (count - 1.0);
-                    let offset = match g.get("align").and_then(Value::as_str) {
-                        Some("center") => (total - used) / 2.0,
-                        Some("end") => total - margin - used,
-                        _ => margin,
-                    };
-                    for i in 0..count as usize {
-                        let p = offset + i as f32 * (size + gutter);
-                        if rows {
-                            let _ = write!(
-                                x,
-                                "<rect y=\"{}\" width=\"{}\" height=\"{}\" {fill}/>",
-                                f(p),
-                                f(w),
-                                f(size)
-                            );
-                        } else {
-                            let _ = write!(
-                                x,
-                                "<rect x=\"{}\" width=\"{}\" height=\"{}\" {fill}/>",
-                                f(p),
-                                f(size),
-                                f(h)
-                            );
-                        }
-                    }
-                }
-            }
-        }
-        x += "</g>";
-        self.out += &x;
     }
 
     fn shape_shadow(&mut self, s: &Shape, sh: &Shadow, w: f32, h: f32) {
@@ -1508,6 +1414,13 @@ impl<'c> Emitter<'c> {
             );
             return;
         }
+        // In the app, a raster image starts at the smallest width; the page asks for a bigger one
+        // as it zooms in (viewer.html, sizeImages).
+        let href = if self.mode == Mode::Web && !href.ends_with(".svg") {
+            format!("{href}?w={}", crate::viewer::IMAGE_WIDTHS[0])
+        } else {
+            href
+        };
         let _ = write!(
             self.out,
             "<g{clip}><image href=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"{}\"/></g>",

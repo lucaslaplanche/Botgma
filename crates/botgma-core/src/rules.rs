@@ -661,8 +661,13 @@ fn signature(v: &Value, depth: usize) -> String {
     s
 }
 
+/// Symbols that read as icons: written as text, the glyph sits on the text's baseline, not in
+/// the middle of its box (a ✓ in a checkbox looks off-center). The audit asks for icons.
+const ICON_GLYPHS: &str = "✓✔✗✘×✕✖+−→←↑↓↗↘↖↙⇄⇆★☆♥♡⋯…≡☰⌘⏎↩⊕⊖●○◉▶◀▲▼▸◂▴▾›‹»«";
+
 pub fn audit(p: &Project) -> String {
     let mut out = String::new();
+    let mut glyphs: Vec<String> = vec![];
     let mut raw_colors: HashMap<String, usize> = HashMap::new();
     let mut raw_text = 0;
     let mut texts = 0;
@@ -679,6 +684,7 @@ pub fn audit(p: &Project) -> String {
         instances: &mut usize,
         layers: &mut usize,
         repeated: &mut HashMap<String, Vec<String>>,
+        glyphs: &mut Vec<String>,
     ) {
         let Some(o) = v.as_object() else { return };
         *layers += 1;
@@ -704,6 +710,10 @@ pub fn audit(p: &Project) -> String {
         }
         if node_type(o) == "text" {
             *texts += 1;
+            let text = o.get("text").and_then(Value::as_str).unwrap_or("").trim();
+            if !text.is_empty() && text.chars().count() <= 2 && text.chars().all(|c| ICON_GLYPHS.contains(c)) {
+                glyphs.push(format!("{text} {}", o.get("id").and_then(Value::as_str).unwrap_or("?")));
+            }
             if !o.contains_key("textStyle") && o.contains_key("size") {
                 *raw_text += 1;
             }
@@ -715,7 +725,7 @@ pub fn audit(p: &Project) -> String {
             repeated.entry(signature(v, 0)).or_default().push(format!("{id} {name}").trim().to_string());
         }
         for k in o.get("children").and_then(Value::as_array).into_iter().flatten() {
-            walk(k, is_main, colors, raw_text, texts, instances, layers, repeated);
+            walk(k, is_main, colors, raw_text, texts, instances, layers, repeated, glyphs);
         }
     }
     fn collect_strings(v: Option<&Value>, out: &mut Vec<String>) {
@@ -730,7 +740,7 @@ pub fn audit(p: &Project) -> String {
     let mut screens = vec![];
     for pg in p.pages.iter().filter(|pg| !pg.generated()) {
         for c in &pg.children {
-            walk(c, false, &mut raw_colors, &mut raw_text, &mut texts, &mut instances, &mut layers, &mut repeated);
+            walk(c, false, &mut raw_colors, &mut raw_text, &mut texts, &mut instances, &mut layers, &mut repeated, &mut glyphs);
             if pg.is_device() {
                 let mut kids = vec![];
                 collect_screens(c, &mut kids);
@@ -792,6 +802,12 @@ pub fn audit(p: &Project) -> String {
     if raw_text > 0 {
         out += &format!("\nTexts with a size but no textStyle: {raw_text} of {texts}\n");
     }
+    if !glyphs.is_empty() {
+        out += &format!(
+            "\nSymbols written as text, not centered in their box: use an icon ({{\"icon\": \"check\"}}, x, plus, chevron-right…): {}\n",
+            glyphs.iter().take(12).cloned().collect::<Vec<_>>().join(", ")
+        );
+    }
     out += &format!("\nComponent states:\n{}", states_report(p));
     out
 }
@@ -800,6 +816,25 @@ pub fn audit(p: &Project) -> String {
 mod tests {
     use super::*;
     use crate::store::Page;
+
+    #[test]
+    fn audit_flags_symbols_written_as_text() {
+        let mut p = Project::new("demo", "Demo");
+        p.pages = vec![Page { kind: Some("mobile".into()), device: Some((390.0, 844.0)), ..Page::new("p1", "Mobile") }];
+        p.pages[0].children = vec![json!({"id": "f1", "type": "frame", "name": "Settings", "children": [
+            {"id": "t1", "type": "text", "text": "✓"},
+            {"id": "t2", "type": "text", "text": " × "},
+            {"id": "t3", "type": "text", "text": "Thin borders"},
+            {"id": "t4", "type": "text", "text": "+ Add"},
+            {"id": "t5", "type": "text", "text": "🛒"},
+        ]})];
+        let report = audit(&p);
+        assert!(report.contains("Symbols written as text"), "{report}");
+        assert!(report.contains("✓ t1, × t2"), "{report}");
+        for kept in ["t3", "t4", "t5"] {
+            assert!(!report.contains(&format!(" {kept}")), "{kept}: {report}");
+        }
+    }
 
     #[test]
     fn standard_pages_and_components_by_media() {

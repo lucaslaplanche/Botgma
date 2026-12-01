@@ -29,12 +29,19 @@ There is no CI: run `mise run test` before opening a pull request. A version is 
 a Mac with `mise run release` (tests, bump, installers for macOS here and Linux in Docker,
 Homebrew tap: [Versioning › Release a version](versioning.md#release-a-version)).
 
-Environment: `BOTGMA_WORKSPACE` (mockups folder), `BOTGMA_DATA` (machine state, default
+Environment: `BOTGMA_WORKSPACE` (folder for new projects), `BOTGMA_DATA` (machine state, default
 `~/.botgma`), `BOTGMA_SKILLS` (skills folder).
+
+## Window
+
+The macOS window has no title bar (`WindowChrome::Custom`, traffic lights at 16, 25). The page
+asks the room they take (`window_chrome`) to place its bars, and reports the empty parts of its
+top edge (`drag_regions`): the app lays transparent `.window_drag()` views over the web view
+there, which move and zoom the window.
 
 ## How the app stays live
 
-- The app polls the mockups folder every 250 ms (`viewer::Changes`): file stamps of each
+- The app polls the projects' maquettes every 250 ms (`viewer::Changes`): file stamps of each
   maquette, its annotations, and `state.json` (`show`, `agent`). It emits `change` (with the
   edited page), `annotations`, `show` and `agent` events.
 - The viewer refreshes only the view on screen (debounced, slower when the window is in the
@@ -45,24 +52,37 @@ Environment: `BOTGMA_WORKSPACE` (mockups folder), `BOTGMA_DATA` (machine state, 
 - Zoomed out, the viewer draws less (`#layer.lod-fx`, `#layer.lod-text`): no filters below
   40%, and below 25% each text shows as bars of its lines (`.mq-bars`, emitted for the viewer
   only by `Emitter::with_text_bars`).
+- Images load at the width they are drawn at: the viewer's SVG asks for 256 px
+  (`/assets/<maquette>/<file>?w=256`), and the page asks for 512, 1024, 2048 px or the original
+  as the view zooms in (`sizeImages`, ×2 on a Retina screen). `viewer::serve_resized` makes
+  each size once and caches it in `~/.botgma/thumbs/images/`, outside the projects.
 - Polling was kept over a file-watcher crate: it costs a few `stat` calls per maquette, needs
   no new dependency and behaves the same on every file system.
 
 ## A maquette on disk
 
+Each project is a folder of its own (an app's repository, or a new folder): its maquette is
+`<project>/botgma/`, and Botgma never writes elsewhere in the project.
+
 ```
-<mockups folder>/
-  fonts/                 fonts used by the maquettes
-  inbox/                 drop .fig files here to import them
-  <maquette>/
+<project>/
+  …                      the project's code and Markdown files (shown read only in the Brief)
+  botgma/
     maquette.json        name, pages, variables, text styles, brief (Moodboard)
-    brief/*.md           the brief documents (brief.md, plan.md…): the app's Brief view
+    brief/               the brief documents (brief.md, plan.md, folders of .md): the Brief view
     pages/<page>.json    the layers of each page
     annotations.json     the user's notes for the agent (while there are any)
     assets/  exports/
 ```
 
-Machine state (undo history, Figma cache, thumbnails, app state) lives in `~/.botgma`.
+`~/.botgma/config.json` lists the projects (`projects`: id → folder; `Store::open_folder` adds
+one) and the folder where new projects go (`workspace`). Maquettes of the older layout, one
+folder each in that folder, still open: opening one of them (or a project's `botgma/`) gives
+back its project, and that folder itself is refused, so one maquette never has two ids. An
+agent's calls without `project` use the project its session made active, else the one of the
+folder it was started in (`Store::project_at`), else the app's. Machine state lives in `~/.botgma` too: undo history,
+Figma cache, thumbnails, app state, the fonts every project shares (`fonts/`) and the `.fig`
+inbox (`inbox/`).
 
 ## Dependencies
 

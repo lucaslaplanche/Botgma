@@ -31,6 +31,10 @@ fn main() {
     prism::Application::new()
         .title("Botgma")
         .size(1280., 820.)
+        // No title bar: the page fills the window, the traffic lights sit beside its top bar
+        // (centered on its 40-point bars, 12 points from the top), and the empty parts of the
+        // top edge move the window (`drag_regions`). Linux keeps its standard frame.
+        .window_chrome(prism::WindowChrome::Custom { traffic_lights: Some(prism::Point::new(16., 25.)) })
         .web_scheme("app", move |req| serve(&scheme_store, req))
         .run(move |cx| {
             let store = store.clone();
@@ -141,6 +145,9 @@ struct Shell {
     update: Option<updater::Update>,
     /// An update is being downloaded and installed (one at a time, even if the page reloads).
     installing: bool,
+    /// The empty parts of the page's top edge, in points (`x, y, width, height`): they move
+    /// the window, as a title bar would (the page reports them, `drag_regions`).
+    drag_regions: Vec<[f32; 4]>,
 }
 
 impl Shell {
@@ -156,7 +163,7 @@ impl Shell {
         });
         Self::menu_bar(cx);
         Self::watch(cx, store.clone());
-        Shell { store, update: None, installing: false }
+        Shell { store, update: None, installing: false, drag_regions: vec![] }
     }
 
     /// The app's menus, with Prism's system items for the standard ones.
@@ -179,8 +186,9 @@ impl Shell {
                     .on_select(cx.listener(|this, _, cx| this.pick_and_import(cx))),
             )
             .item(
-                MenuItem::new("Change Mockups Folder…")
-                    .on_select(cx.listener(|this, _, cx| this.change_workspace(cx))),
+                MenuItem::new("Open Folder…")
+                    .shortcut("cmd+shift+o")
+                    .on_select(cx.listener(|this, _, cx| this.open_folder(cx))),
             )
             .item(MenuItem::new("Connect an Agent…").on_select(cx.listener(|_, _, cx| {
                 emit(cx, "welcome", Value::Null);
@@ -261,6 +269,17 @@ impl Shell {
                 store.set_state("selection", args.get("selection").cloned().unwrap_or(Value::Null));
                 Ok(Value::Null)
             }
+            // Room the window buttons take at the top's left and right ends, for the page's bars
+            // (none with a standard title bar).
+            "window_chrome" => {
+                let (left, right) = cx.window_controls().map_or((0., 0.), |c| c.insets(cx.window_size().0));
+                Ok(json!({"left": left, "right": right}))
+            }
+            "drag_regions" => {
+                self.drag_regions = drag_regions(&args["rects"]);
+                cx.notify();
+                Ok(Value::Null)
+            }
             "copy_text" => {
                 cx.write_clipboard(ClipboardItem::new().text(arg("text").unwrap_or_default()));
                 Ok(Value::Null)
@@ -291,11 +310,16 @@ impl Shell {
             "new_doc" => (|| {
                 botgma_core::brief_docs::create(&store, &need("project")?, &need("name")?, &need("text")?).map(|(name, _)| json!(name))
             })(),
-            // A new mockup from the Mockups dialog: the agent works on it next.
-            "create_project" => (|| {
-                let p = store.create(&need("name")?)?;
-                store.set_active(&p.id, None);
-                Ok(json!({"project": p.id}))
+            // New folder… in the Brief view: answers the folder (an existing one is kept).
+            "new_folder" => (|| {
+                botgma_core::brief_docs::create_folder(&store, &need("project")?, &need("name")?).map(|name| json!(name))
+            })(),
+            // A direction ticked in the Moodboard: the agent builds the design system from it.
+            "choose_direction" => (|| {
+                let mut p = store.load(&need("project")?)?;
+                let name = p.brief.choose(&need("id")?)?;
+                store.save(&p)?;
+                Ok(json!(name))
             })(),
             // To Botgma's trash, as the agent's `projects` delete.
             "delete_project" => need("project").and_then(|p| store.trash(&p)).map(|_| Value::Null),
@@ -403,9 +427,10 @@ impl Shell {
                     )?])
                 });
             }
-            "pick_workspace" => {
+            // A project folder: an existing project (its maquette is added) or a new folder.
+            "open_folder" => {
                 cx.spawn(async move |this, cx| {
-                    let r = choose_workspace(&cx, &store).await;
+                    let r = choose_folder(&cx, &store).await;
                     cx.update_entity(&this, |_, cx| reply(cx, &id, r.map(|w| w.unwrap_or(Value::Null))));
                 });
                 return;
@@ -488,19 +513,13 @@ impl Shell {
         });
     }
 
-    /// File › Change Mockups Folder…
-    fn change_workspace(&mut self, cx: &mut Context<Self>) {
+    /// File › Open Folder…: a project folder, then its Brief in the page.
+    fn open_folder(&mut self, cx: &mut Context<Self>) {
         let store = self.store.clone();
         cx.spawn(async move |this, cx| {
-            let r = choose_workspace(&cx, &store).await;
+            let r = choose_folder(&cx, &store).await;
             cx.update_entity(&this, |_, cx| match r {
-                Ok(Some(w)) => alert(
-                    cx,
-                    &format!(
-                        "Mockups folder: {}\n\nEach mockup is a folder in it. Claude uses this folder from its next session.",
-                        w["path"].as_str().unwrap_or("")
-                    ),
-                ),
+                Ok(Some(opened)) => emit(cx, "opened", opened),
                 Ok(None) => {}
                 Err(e) => alert(cx, &e),
             });
@@ -510,13 +529,33 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(
-            web_view("app://main/")
-                .id(VIEWER)
-                .size_full()
-                .on_message(cx.listener(Self::on_message)),
-        )
+        div()
+            .size_full()
+            .child(
+                web_view("app://main/")
+                    .id(VIEWER)
+                    .size_full()
+                    .on_message(cx.listener(Self::on_message)),
+            )
+            // Over the page, transparent: pressing there moves the window, a double click zooms it.
+            .children(self.drag_regions.iter().map(|[x, y, w, h]| div().absolute().left(*x).top(*y).w(*w).h(*h).window_drag()))
     }
+}
+
+/// The page's drag regions: up to 8 `[x, y, width, height]` with finite, non-negative values
+/// (anything else is left out).
+fn drag_regions(rects: &Value) -> Vec<[f32; 4]> {
+    rects
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            let v: Vec<f32> = r.as_array()?.iter().map(|n| n.as_f64().map(|n| n as f32)).collect::<Option<_>>()?;
+            let rect: [f32; 4] = v.try_into().ok()?;
+            rect.iter().all(|n| n.is_finite() && *n >= 0.).then_some(rect)
+        })
+        .take(8)
+        .collect()
 }
 
 /// A live event for the page (`botgma:<name>` for the viewer).
@@ -542,20 +581,19 @@ fn import(store: &Store, path: &Path) -> Result<Value, String> {
     Ok(json!({"project": r.project, "report": figma::report_text(&r)}))
 }
 
-/// Asks for the mockups folder and makes it the app's default (the viewer follows through the
-/// change events). None when the user cancels.
-async fn choose_workspace(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, String> {
+/// Asks for a project folder (an existing project, or a new folder made in the panel) and
+/// opens its maquette (`<folder>/botgma/`, made when missing). None when the user cancels.
+async fn choose_folder(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, String> {
     let picked = cx
-        .pick_folder(PickFolder::new().title("Choose the mockups folder"))
+        .pick_folder(PickFolder::new().title("Open a project folder, or make a new one"))
         .await
         .map_err(|e| e.to_string())?;
     let Some(path) = picked.and_then(|f| f.path) else {
         return Ok(None);
     };
-    store
-        .set_workspace(Path::new(&path))
-        .map_err(|e| format!("This folder cannot be used: {e}"))?;
-    Ok(Some(viewer::workspace(store)))
+    let p = store.open_folder(Path::new(&path)).map_err(|e| format!("This folder cannot be opened: {e}"))?;
+    store.set_active(&p.id, None);
+    Ok(Some(json!({"project": p.id})))
 }
 
 /// The MCP server command an agent runs to use Botgma (for the welcome screen): the `botgma`
@@ -573,6 +611,14 @@ fn cli_command() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drag_regions_from_the_page() {
+        let rects = json!([[0, 0, 1280, 12], [400, 0, 600, 52.5], [1, 2, 3], [-1, 0, 10, 10], ["x", 0, 1, 1], null]);
+        assert_eq!(drag_regions(&rects), vec![[0., 0., 1280., 12.], [400., 0., 600., 52.5]]);
+        assert!(drag_regions(&json!(null)).is_empty());
+        assert_eq!(drag_regions(&json!(vec![[0, 0, 1, 1]; 20])).len(), 8);
+    }
 
     #[test]
     fn urls_of_the_scheme_reach_the_viewer_routes() {

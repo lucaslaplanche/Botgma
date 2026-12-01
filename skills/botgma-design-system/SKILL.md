@@ -9,13 +9,11 @@ Same model as Figma: **variables** (in collections, with modes) → **text style
 **components** (variants + props) → screens made of instances. Changing a variable or a main
 component updates every screen.
 
-Start from the brief: the documents (`brief {action: "files"}`: brand, constraints, look and
-feel in `brief.md`, the components the plan needs in its Components table in `plan.md`,
-whose Design status you keep up to date) and the structured brief
-(`brief {action: "get"}`): its `colors` and `fonts` become variables and text styles, its
-`direction`, `keywords` and `avoid` set the tone (radius, density, contrast), its references
-(`render {page: "Moodboard"}`) show what to aim for. Syntax: `reference {topic: "variables,
-text, components"}`.
+Start from the chosen graphic direction (`brief {action: "get"}`: the direction the user
+ticked, its type screen on the Moodboard): its colors, fonts, shapes and density become the
+variables, text styles and components. `brief.md` gives the brand and constraints, the
+Components table of `plan.md` the components to make (keep their Design status current).
+Syntax: `reference {topic: "variables, text, components"}`.
 
 ## 1. Variables
 
@@ -39,12 +37,11 @@ variables {action: "set", collection: "Theme", modes: ["light", "dark"], vars: {
   "color.text":    {"light": "$gray.900", "dark": "$gray.50"},
   "color.muted":   {"light": "$gray.500", "dark": "#9ca3af"},
   "color.border":  {"light": "#e5e7eb",   "dark": "#374151"},
-  "color.primary": "$brand.600", "color.danger": "$red.600"}}
+  "color.primary": "$brand.600", "color.on-primary": "#ffffff", "color.danger": "$red.600"}}
 ```
 
-- Name by category prefix (`color.`, `space.`, `radius.`, `font.`, `font-size.`, `weight.`,
-  `leading.`, `tracking.`, `shadow.`, `blur.`, `breakpoint.`): the Tailwind export maps them to
-  `--color-*`, `--spacing-*`, `--radius-*`, `--font-*`… Others stay plain CSS variables.
+- Name by category prefix (`color.`, `radius.`, `font.`…): the Tailwind export maps them
+  (`reference {topic: "variables"}`).
 - Install the font first if needed: `fonts {action: "add", family: "Inter"}`.
 - Rename later with `variables {action: "rename", name, to}` (updates every reference).
 
@@ -71,8 +68,8 @@ main per variant, sharing the component name; props declared on the main and use
  "props": {"label": "Button", "icon": "arrow-right", "showIcon": true},
  "layout": "row", "gap": "$space.2", "padding": ["$space.3", "$space.4"], "radius": "$radius.md",
  "fill": "$color.primary", "align": "center", "justify": "center",
- "children": [{"name": "Label", "text": "{label}", "textStyle": "label", "color": "#fff"},
-              {"name": "Icon", "icon": "{icon}", "size": 16, "color": "#fff", "visible": "{showIcon}"}]}
+ "children": [{"name": "Label", "text": "{label}", "textStyle": "label", "color": "$color.on-primary"},
+              {"name": "Icon", "icon": "{icon}", "size": 16, "color": "$color.on-primary", "visible": "{showIcon}"}]}
 ```
 
 - Make **every state** of an interactive component, as the last variant property `state`:
@@ -89,5 +86,4 @@ main per variant, sharing the component name; props declared on the main and use
 - Dark on a screen: duplicate it with `"modes": {"Theme": "dark"}` (or `pages {action:
   "set_modes"}` for a page); `render {mode: "dark"}` checks a mode.
 - `export_tokens {format: "tailwind" | "tailwind-v3" | "css" | "json"}` writes to
-  `<maquette>/exports/` (the user can also save them from the app's Export menu);
-  mode-dependent variables switch with `.dark` / `[data-theme="dark"]`.
+  `<maquette>/exports/` (the code side: the `botgma-handoff` skill).

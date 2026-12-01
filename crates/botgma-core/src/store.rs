@@ -495,8 +495,13 @@ fn remove_in(list: &mut Vec<Value>, id: &str, parent: &str) -> Option<(Value, St
 #[derive(Clone)]
 pub struct Store {
     pub root: PathBuf,
+    /// Where new projects are made (`<workspace>/<name>/botgma/`), and where maquettes of the
+    /// older layout (one folder of maquettes) are still found.
     workspace: Arc<RwLock<PathBuf>>,
     cache: Arc<Mutex<HashMap<String, (u128, Arc<Project>)>>>,
+    /// The project this process last made active (an agent's session): it wins over the
+    /// project of the folder the agent was started in.
+    chosen: Arc<Mutex<Option<String>>>,
 }
 
 /// On-disk project header (pages without their nodes).
@@ -536,6 +541,8 @@ struct PageFile {
 }
 
 const META_FILE: &str = "maquette.json";
+/// The maquette's folder in a project folder.
+pub const MAQUETTE_DIR: &str = "botgma";
 
 pub fn now_ms() -> u64 {
     SystemTime::now()
@@ -597,13 +604,14 @@ impl Store {
 
     /// Explicit machine dir and workspace (tests, tools).
     pub fn open_at(root: PathBuf, workspace: PathBuf) -> Store {
-        for d in ["history", "trash", "figma-cache", "thumbs"] {
+        for d in ["history", "trash", "figma-cache", "thumbs", "fonts", "inbox"] {
             let _ = fs::create_dir_all(root.join(d));
         }
         let store = Store {
             root,
             workspace: Arc::new(RwLock::new(workspace)),
             cache: Arc::new(Mutex::new(HashMap::new())),
+            chosen: Arc::new(Mutex::new(None)),
         };
         store.prepare_workspace();
         store
@@ -628,7 +636,7 @@ impl Store {
         write_atomic(&self.root.join("config.json"), &pretty(&Value::Object(cfg))?)
     }
 
-    /// Switch to another workspace folder (created if needed) and remember it.
+    /// Change the folder where new projects are made (created if needed) and remember it.
     pub fn set_workspace(&self, path: &Path) -> Result<(), String> {
         fs::create_dir_all(path).map_err(|e| format!("cannot create {}: {e}", path.display()))?;
         let path = path.canonicalize().map_err(|e| e.to_string())?;
@@ -640,17 +648,7 @@ impl Store {
     }
 
     fn prepare_workspace(&self) {
-        let ws = self.workspace();
-        for d in ["fonts", "inbox"] {
-            let _ = fs::create_dir_all(ws.join(d));
-        }
-        let readme = ws.join("README.md");
-        if !readme.exists() {
-            let _ = fs::write(
-                &readme,
-                "# Maquettes\n\nMockups made with [Botgma](https://github.com/lucaslaplanche/Botgma) — one folder per maquette:\n\n- `<maquette>/maquette.json`: name, pages, variables, text styles\n- `<maquette>/pages/<page>.json`: the layers of each page\n- `<maquette>/assets/`: images used by the maquette\n- `<maquette>/exports/`: PNG / SVG / design tokens exports\n- `fonts/`: fonts used by the maquettes\n- `inbox/`: drop `.fig` files here to import them\n",
-            );
-        }
+        let _ = fs::create_dir_all(self.workspace());
     }
 
     /// v1 stored projects as <data dir>/projects/<id>.json with shared assets.
@@ -690,10 +688,10 @@ impl Store {
             let _ = fs::create_dir_all(&done);
             let _ = fs::rename(&path, done.join(path.file_name().unwrap()));
         }
-        // Fonts installed by v1 move to the workspace.
-        if let Ok(rd) = fs::read_dir(self.root.join("fonts")) {
+        // Fonts installed in the folder of maquettes are shared by every project now.
+        if let Ok(rd) = fs::read_dir(self.workspace().join("fonts")) {
             for e in rd.flatten() {
-                let dest = self.workspace().join("fonts").join(e.file_name());
+                let dest = self.fonts_dir().join(e.file_name());
                 if !dest.exists() {
                     let _ = fs::copy(e.path(), dest);
                 }
@@ -701,8 +699,34 @@ impl Store {
         }
     }
 
+    /// The project folders Botgma knows (id → folder), from <root>/config.json `projects`.
+    fn registry(&self) -> BTreeMap<String, PathBuf> {
+        self.config()
+            .get("projects")
+            .and_then(Value::as_object)
+            .map(|o| o.iter().filter_map(|(id, path)| Some((id.clone(), PathBuf::from(path.as_str()?)))).collect())
+            .unwrap_or_default()
+    }
+
+    fn set_registry(&self, reg: &BTreeMap<String, PathBuf>) -> Result<(), String> {
+        let map: Map<String, Value> = reg.iter().map(|(id, p)| (id.clone(), Value::String(p.to_string_lossy().into_owned()))).collect();
+        self.set_config("projects", Value::Object(map))
+    }
+
+    /// The folder of a project (its code, its README…), holding the maquette in `botgma/`. None
+    /// for a maquette of the older layout (a folder of its own among other maquettes).
+    pub fn project_folder(&self, id: &str) -> Option<PathBuf> {
+        let folder = self.registry().remove(id)?;
+        (!folder.join(META_FILE).exists() || folder.join(MAQUETTE_DIR).join(META_FILE).exists()).then_some(folder)
+    }
+
+    /// The maquette's folder: `<project>/botgma/` (or, older layout, the maquette's own folder).
     pub fn project_dir(&self, id: &str) -> PathBuf {
-        self.workspace().join(id)
+        match self.registry().remove(id) {
+            Some(folder) if folder.join(META_FILE).exists() && !folder.join(MAQUETTE_DIR).join(META_FILE).exists() => folder,
+            Some(folder) => folder.join(MAQUETTE_DIR),
+            None => self.workspace().join(id),
+        }
     }
     fn meta_path(&self, id: &str) -> PathBuf {
         self.project_dir(id).join(META_FILE)
@@ -713,38 +737,114 @@ impl Store {
     pub fn exports_dir(&self, id: &str) -> PathBuf {
         self.project_dir(id).join("exports")
     }
-    /// Where fonts are installed (shared by the maquettes of the workspace).
+    /// Where fonts are installed (shared by every project).
     pub fn fonts_dir(&self) -> PathBuf {
-        self.workspace().join("fonts")
+        self.root.join("fonts")
     }
-    /// Font folders: the workspace's, then the machine's (v1 location).
+    /// Font folders: the shared one, then the older folder of maquettes'.
     pub fn font_dirs(&self) -> Vec<PathBuf> {
-        vec![self.fonts_dir(), self.root.join("fonts")]
+        vec![self.fonts_dir(), self.workspace().join("fonts")]
     }
 
+    /// Where `.fig` files dropped while the app runs are imported from.
     pub fn inbox_dir(&self) -> PathBuf {
-        self.workspace().join("inbox")
+        self.root.join("inbox")
     }
 
-    /// Maquette ids with their last modification time (ms), most recent first.
+    /// Maquette ids with their last modification time (ms), most recent first: the project
+    /// folders Botgma knows, and the maquettes of the older layout in the workspace folder.
     pub fn ids(&self) -> Vec<(String, u64)> {
-        let mut out: Vec<(String, u64)> = fs::read_dir(self.workspace())
-            .map(|rd| {
-                rd.flatten()
-                    .filter_map(|e| {
-                        let meta = e.path().join(META_FILE);
-                        meta.exists().then(|| {
-                            (
-                                e.file_name().to_string_lossy().into_owned(),
-                                (mtime(&meta) / 1_000_000) as u64,
-                            )
-                        })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let registry = self.registry();
+        let stamp = |meta: &Path| meta.exists().then(|| (mtime(meta) / 1_000_000) as u64);
+        let mut out: Vec<(String, u64)> = registry.keys().filter_map(|id| Some((id.clone(), stamp(&self.meta_path(id))?))).collect();
+        for e in fs::read_dir(self.workspace()).into_iter().flatten().flatten() {
+            let id = e.file_name().to_string_lossy().into_owned();
+            if !registry.contains_key(&id)
+                && let Some(m) = stamp(&e.path().join(META_FILE))
+            {
+                out.push((id, m));
+            }
+        }
         out.sort_by_key(|(_, m)| std::cmp::Reverse(*m));
         out
+    }
+
+    /// The project whose folder holds `dir` (the deepest one): an agent started in a project's
+    /// folder works on its maquette.
+    pub fn project_at(&self, dir: &Path) -> Option<String> {
+        let dir = dir.canonicalize().ok()?;
+        self.registry()
+            .into_iter()
+            .filter(|(id, folder)| dir.starts_with(folder) && self.exists(id))
+            .max_by_key(|(_, folder)| folder.components().count())
+            .map(|(id, _)| id)
+    }
+
+    /// A free id for a new maquette: its name as a slug, numbered when taken.
+    fn free_id(&self, name: &str) -> String {
+        let base = slug(name);
+        let mut id = base.clone();
+        let mut n = 2;
+        // Taken by a project, or by a maquette of the older layout.
+        while self.registry().contains_key(&id) || self.workspace().join(&id).join(META_FILE).exists() {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
+        id
+    }
+
+    /// Opens a project folder, new or existing (a code repository, an empty folder): its
+    /// maquette is `<folder>/botgma/`, made with the brief templates when missing. The folder's
+    /// own files are never changed. Returns the project.
+    pub fn open_folder(&self, folder: &Path) -> Result<Project, String> {
+        fs::create_dir_all(folder).map_err(|e| format!("cannot create {}: {e}", folder.display()))?;
+        let mut folder = folder.canonicalize().map_err(|e| format!("{}: {e}", folder.display()))?;
+        // A project's botgma/ folder stands for the project.
+        if folder.file_name().is_some_and(|n| n == MAQUETTE_DIR)
+            && folder.join(META_FILE).exists()
+            && let Some(parent) = folder.parent()
+        {
+            folder = parent.to_path_buf();
+        }
+        // The older layout: the folder of maquettes itself, or one of its maquettes (already
+        // listed under its folder name, so a second id would show the same files twice).
+        let workspace = self.workspace().canonicalize().unwrap_or_else(|_| self.workspace());
+        if folder == workspace {
+            return Err(format!(
+                "{} is Botgma's folder of maquettes: open one of its maquettes, or a project's folder",
+                folder.display()
+            ));
+        }
+        if folder.parent() == Some(workspace.as_path())
+            && folder.join(META_FILE).exists()
+            && let Some(id) = folder.file_name().map(|n| n.to_string_lossy().into_owned())
+            && !self.registry().contains_key(&id)
+        {
+            return self.load(&id);
+        }
+        let mut reg = self.registry();
+        if let Some((id, _)) = reg.iter().find(|(_, p)| **p == folder) {
+            let id = id.clone();
+            if self.exists(&id) {
+                return self.load(&id);
+            }
+        }
+        let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Project".into());
+        let before = reg.clone();
+        reg.retain(|_, p| *p != folder);
+        let id = self.free_id(&name);
+        reg.insert(id.clone(), folder.clone());
+        self.set_registry(&reg)?;
+        if self.exists(&id) {
+            // A maquette that does not load stays out of the list.
+            return self.load(&id).inspect_err(|_| {
+                let _ = self.set_registry(&before);
+            });
+        }
+        let p = Project::new(&id, &name);
+        self.write(&p)?;
+        crate::brief_docs::seed(self, &p.id)?;
+        Ok(p)
     }
 
     pub fn list(&self) -> Vec<(Arc<Project>, u64)> {
@@ -834,17 +934,21 @@ impl Store {
         self.write(p)
     }
 
+    /// A new project: the folder `<workspace>/<name>/` (numbered when taken) with its maquette,
+    /// named `name`.
     pub fn create(&self, name: &str) -> Result<Project, String> {
         let base = slug(name);
-        let mut id = base.clone();
+        let mut folder = self.workspace().join(&base);
         let mut n = 2;
-        while self.project_dir(&id).exists() {
-            id = format!("{base}-{n}");
+        while folder.exists() {
+            folder = self.workspace().join(format!("{base}-{n}"));
             n += 1;
         }
-        let p = Project::new(&id, name);
-        self.write(&p)?;
-        crate::brief_docs::seed(self, &p.id)?;
+        let mut p = self.open_folder(&folder)?;
+        if p.name != name {
+            p.name = name.to_string();
+            self.write(&p)?;
+        }
         Ok(p)
     }
 
@@ -859,6 +963,9 @@ impl Store {
             ..src
         };
         self.write(&copy)?;
+        for folder in crate::brief_docs::folders(self, id) {
+            crate::brief_docs::create_folder(self, &new_id, &folder)?;
+        }
         for doc in crate::brief_docs::list(self, id) {
             crate::brief_docs::write(self, &new_id, &doc.name, &doc.text)?;
         }
@@ -941,14 +1048,19 @@ impl Store {
         Ok(())
     }
 
-    /// Move a maquette folder to ~/.botgma/trash.
+    /// Move a maquette (`<project>/botgma/`, never the project's other files) to
+    /// ~/.botgma/trash, and forget the project.
     pub fn trash(&self, id: &str) -> Result<PathBuf, String> {
-        // Only a maquette of the folder: never the folder itself, nor anything above it.
+        // Only a maquette: never a folder of maquettes, nor anything above it.
         if id.contains(['/', '\\']) || !self.exists(id) {
             return Err(format!("no maquette \"{id}\""));
         }
         let dest = self.root.join("trash").join(format!("{id}-{}", now_ms()));
         fs::rename(self.project_dir(id), &dest).map_err(|e| e.to_string())?;
+        let mut reg = self.registry();
+        if reg.remove(id).is_some() {
+            self.set_registry(&reg)?;
+        }
         self.cache.lock().unwrap().remove(id);
         let _ = fs::remove_dir_all(self.root.join("history").join(id));
         Ok(dest)
@@ -1044,6 +1156,11 @@ impl Store {
         );
     }
 
+    /// The project this process made active, if it still exists (see `chosen`).
+    pub fn chosen_project(&self) -> Option<String> {
+        self.chosen.lock().unwrap().clone().filter(|id| self.exists(id))
+    }
+
     pub fn active_project(&self) -> Option<String> {
         self.state()
             .get("project")
@@ -1052,6 +1169,7 @@ impl Store {
     }
 
     pub fn set_active(&self, project: &str, page: Option<&str>) {
+        *self.chosen.lock().unwrap() = Some(project.to_string());
         self.set_state("project", json!(project));
         if let Some(p) = page {
             self.set_state("page", json!(p));
@@ -1136,4 +1254,72 @@ pub(crate) fn fnv1a(data: &[u8]) -> u64 {
         h = h.wrapping_mul(0x100000001b3);
     }
     h
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_maquette_in_each_project_folder() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-folders-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+
+        // An existing code project: its maquette goes in botgma/, its own files stay as they are.
+        let app = dir.join("code").join("kwitzy");
+        fs::create_dir_all(app.join("src")).unwrap();
+        fs::write(app.join("README.md"), "# Kwitzy\n").unwrap();
+        let p = store.open_folder(&app).unwrap();
+        assert_eq!(p.id, "kwitzy");
+        assert!(app.join(MAQUETTE_DIR).join(META_FILE).exists());
+        assert!(app.join(MAQUETTE_DIR).join("brief").join("plan.md").exists());
+        assert_eq!(fs::read_to_string(app.join("README.md")).unwrap(), "# Kwitzy\n");
+        assert_eq!(store.project_folder("kwitzy").unwrap(), app.canonicalize().unwrap());
+        // Opened again: the same project; an agent started in it (or below) works on it.
+        assert_eq!(store.open_folder(&app).unwrap().id, "kwitzy");
+        assert_eq!(store.project_at(&app.join("src")).as_deref(), Some("kwitzy"));
+        assert_eq!(store.project_at(&dir), None);
+
+        // Another folder of the same name gets another id; a new project gets its own folder.
+        let other = store.open_folder(&dir.join("other").join("kwitzy")).unwrap();
+        assert_eq!(other.id, "kwitzy-2");
+        let fresh = store.create("Fresh idea").unwrap();
+        assert!(store.workspace().join("fresh-idea").join(MAQUETTE_DIR).join(META_FILE).exists());
+        assert_eq!(fresh.name, "Fresh idea");
+
+        // A maquette of the older layout (its own folder among others) is still there.
+        let legacy = Project::new("old", "Old");
+        let legacy_dir = store.workspace().join("old");
+        fs::create_dir_all(&legacy_dir).unwrap();
+        fs::write(legacy_dir.join(META_FILE), serde_json::to_vec(&json!({"id": "old", "name": "Old", "pages": []})).unwrap()).unwrap();
+        let ids: Vec<String> = store.ids().into_iter().map(|(id, _)| id).collect();
+        for id in ["kwitzy", "kwitzy-2", "fresh-idea", "old"] {
+            assert!(ids.contains(&id.to_string()), "{id}: {ids:?}");
+        }
+        assert!(store.project_folder("old").is_none() && store.exists(&legacy.id));
+        // Opening a maquette of the older layout, a project's botgma/ folder or the folder of
+        // maquettes itself never makes a second id for the same files.
+        assert_eq!(store.open_folder(&legacy_dir).unwrap().id, "old");
+        assert_eq!(store.open_folder(&app.join(MAQUETTE_DIR)).unwrap().id, "kwitzy");
+        assert!(store.open_folder(&store.workspace()).is_err());
+        assert_eq!(store.ids().len(), 4, "{:?}", store.ids());
+
+        // A nested project that is gone leaves the folder to the project around it.
+        let nested = store.open_folder(&app.join("src")).unwrap();
+        assert_eq!(store.project_at(&app.join("src")), Some(nested.id.clone()));
+        fs::remove_dir_all(app.join("src").join(MAQUETTE_DIR)).unwrap();
+        assert_eq!(store.project_at(&app.join("src")).as_deref(), Some("kwitzy"));
+
+        // The project this process made active wins over the folder's.
+        assert_eq!(store.chosen_project(), None);
+        store.set_active("fresh-idea", None);
+        assert_eq!(store.chosen_project().as_deref(), Some("fresh-idea"));
+
+        // Deleting a maquette moves botgma/ to the trash, never the project's code.
+        store.trash("kwitzy").unwrap();
+        assert!(!app.join(MAQUETTE_DIR).exists() && app.join("README.md").exists() && app.join("src").exists());
+        assert!(!store.ids().iter().any(|(id, _)| id == "kwitzy"));
+        let _ = fs::remove_dir_all(dir);
+    }
 }

@@ -12,7 +12,7 @@ keeps **variables with their real names**, component properties, variants and li
 
 Ways to get one:
 - The user drops it on the Botgma app (or File › Import .fig File…), or into
-  `<workspace>/inbox/` while the app runs: it is imported automatically (moved to `inbox/imported/`, errors in `inbox/failed/`).
+  `~/.botgma/inbox/` while the app runs: it is imported automatically (moved to `inbox/imported/`, errors in `inbox/failed/`).
 - The user downloads it: Figma → main menu → File → **Save local copy…**.
 - If a browser tool is available and the user is signed in to Figma there, open the file URL,
   open the main menu (Figma logo), File → "Save local copy…", then find the newest `.fig` in
@@ -46,4 +46,4 @@ On a 429 error, tell the user how long Figma asks to wait and suggest the .fig r
    write `brief.md` with the user (`brief {action: "write"}`, or they write it in the app's
    Brief view) and list the imported screens in `plan.md`. Do not move Figma screens unless the user asks;
    new screens go to the device pages, in titled sections.
-6. Tell the user where the maquette lives (`workspace` action=info) and what to check.
+6. Tell the user where the maquette lives (`projects` action=list shows its folder) and what to check.

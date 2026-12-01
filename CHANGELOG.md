@@ -7,6 +7,48 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- Each project is a folder of its own, with its mockups, brief and plan in `botgma/`, next to the
+  code: open a new or existing project folder (**Open a folder…**, **File › Open Folder…**,
+  `projects` action=open `folder`, `botgma open <folder>`); the Brief view shows the project's
+  own Markdown files, read only. Agents started in a project's folder use its maquette. Older
+  maquettes still open.
+- The `botgma-from-code` skill: the maquette, brief and plan of an existing app, from its code.
+- Graphic directions: at the start of a project, the agent proposes at least three type screens
+  of your app at the top of the Moodboard (`brief` action=add `directions`); tick one to choose
+  the style, or ask for another one.
+- Folders in the Brief view: the documents show as a tree, like an editor's file explorer, with
+  **New folder…**; agents write `research/notes.md` with `brief` action=write.
+- A search button after the logo (⌘K, Ctrl+K on Linux). Buttons with a shortcut show it: ⌘ on
+  a Mac, Ctrl elsewhere (e.g. **Add ⌘↩** on an annotation).
+
+- `audit` lists symbols written as text (✓, ×, +, arrows): they belong in icons, a text glyph
+  is not centered in its box.
+
+### Changed
+
+- The window has no title bar on macOS: the page fills it, the window buttons sit beside the top
+  bar, and the empty top edge moves the window.
+- Images stay sharp at any zoom and large pictures keep pages light: the app loads each image
+  at the size it draws it at.
+- The Botgma skills start a project with graphic directions and steer away from generic
+  designs (defaults, copy, symbols as text); the handoff skill is shorter and starts from the
+  brief and the plan.
+- Agents resolve each annotation as soon as it is fixed (skills and MCP instructions): its pin
+  disappears in the app while the agent works through the others.
+- The Brief view's editor is the text alone: **Save** (or **Saved**) sits at its top right.
+- The agent activity button shows only while an agent works, with the agent's logo and name
+  (Claude, Codex, Cursor have their own logo, other agents a generic one).
+- Without an open mockup, the zoom, theme and export buttons are hidden.
+
+### Removed
+
+- Layout grids: the `#` button, the `G` shortcut and the `grids` property of frames.
+- The mockups folder and its button in the Mockups dialog (**File › Change Mockups Folder…**):
+  `workspace` action=set now picks where new projects go; fonts and the `.fig` inbox move to
+  `~/.botgma`.
+
 ## [0.5.1] - 2026-11-30
 
 ### Changed

@@ -40,6 +40,28 @@ pub struct Brief {
     /// Inspiration: images (screens, photos, textures, illustrations…) or links.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<Reference>,
+    /// Graphic directions the agent proposes at the start (at least three): each a type screen
+    /// of the project; the user ticks one in the Moodboard, the design system follows it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub directions: Vec<Direction>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
+pub struct Direction {
+    /// "d1", "d2"… stable, like references.
+    pub id: String,
+    /// E.g. "A · Neo-brutal".
+    pub name: String,
+    /// The style in a few words (palette, fonts, shapes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The type screen: the project's key screen in this style, showing every kind of element
+    /// (titles, text, numbers, badges, cards, a field, buttons, navigation), as nodes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<Value>,
+    /// Ticked by the user in the Moodboard (one at most).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chosen: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
@@ -77,7 +99,7 @@ pub struct Reference {
 
 /// Fields `set` accepts.
 pub const FIELDS: &[&str] = &[
-    "goal", "audience", "flows", "rules", "direction", "keywords", "avoid", "colors", "fonts", "references",
+    "goal", "audience", "flows", "rules", "direction", "keywords", "avoid", "colors", "fonts", "references", "directions",
 ];
 
 impl Brief {
@@ -124,6 +146,15 @@ impl Brief {
                     }
                     self.add_references(references(v)?);
                 }
+                "directions" => {
+                    if !append {
+                        self.directions.clear();
+                    }
+                    for d in list(v, k, direction)? {
+                        let id = self.next_id('d', self.directions.iter().map(|d| d.id.as_str()));
+                        self.directions.push(Direction { id, ..d });
+                    }
+                }
                 _ if ["project", "action", "ids"].contains(&k.as_str()) => {}
                 other => warnings.push(format!("unknown brief field '{other}' (fields: {})", FIELDS.join(", "))),
             }
@@ -136,7 +167,7 @@ impl Brief {
         let mut ids = vec![];
         for mut r in refs {
             if r.id.is_empty() || self.references.iter().any(|x| x.id == r.id) {
-                r.id = self.next_reference_id();
+                r.id = self.next_id('r', self.references.iter().map(|r| r.id.as_str()));
             }
             ids.push(r.id.clone());
             self.references.push(r);
@@ -145,20 +176,28 @@ impl Brief {
     }
 
     /// Remove references by id; returns how many were removed.
-    pub fn remove_references(&mut self, ids: &[String]) -> usize {
-        let before = self.references.len();
+    /// Removes references and directions by id. Returns how many were removed.
+    pub fn remove(&mut self, ids: &[String]) -> usize {
+        let before = self.references.len() + self.directions.len();
         self.references.retain(|r| !ids.contains(&r.id));
-        before - self.references.len()
+        self.directions.retain(|d| !ids.contains(&d.id));
+        before - self.references.len() - self.directions.len()
     }
 
-    fn next_reference_id(&self) -> String {
-        let max = self
-            .references
-            .iter()
-            .filter_map(|r| r.id.strip_prefix('r').and_then(|n| n.parse::<u32>().ok()))
-            .max()
-            .unwrap_or(0);
-        format!("r{}", max + 1)
+    /// Ticks a direction (the user's choice in the Moodboard; the others stay, unticked).
+    /// Returns its name.
+    pub fn choose(&mut self, id: &str) -> Result<String, String> {
+        let name = self.directions.iter().find(|d| d.id == id).map(|d| d.name.clone()).ok_or_else(|| format!("no direction {id}"))?;
+        for d in &mut self.directions {
+            d.chosen = d.id == id;
+        }
+        Ok(name)
+    }
+
+    /// The next free id with this prefix: "r3", "d2"…
+    fn next_id<'a>(&self, prefix: char, used: impl Iterator<Item = &'a str>) -> String {
+        let max = used.filter_map(|id| id.strip_prefix(prefix).and_then(|n| n.parse::<u32>().ok())).max().unwrap_or(0);
+        format!("{prefix}{}", max + 1)
     }
 
     /// Compact text for agents: one line per field, lists inline when short.
@@ -198,6 +237,23 @@ impl Brief {
                 .collect::<Vec<_>>()
                 .join(", "),
         );
+        if !self.directions.is_empty() {
+            out += &format!("Directions ({}):\n", self.directions.len());
+            for d in &self.directions {
+                let mut l = format!("  {} {}", d.id, d.name);
+                if d.chosen {
+                    l += " (chosen by the user: build the design system from it)";
+                }
+                if let Some(n) = &d.note {
+                    l += &format!(" — {n}");
+                }
+                if d.screen.is_none() {
+                    l += " [no type screen yet]";
+                }
+                out += &l;
+                out.push('\n');
+            }
+        }
         if !self.references.is_empty() {
             out += &format!("References ({}):\n", self.references.len());
             for r in &self.references {
@@ -329,6 +385,24 @@ fn font(v: &Value) -> Result<FontPick, String> {
 }
 
 /// References given to `set` / `add`: one or a list (see [`reference`]).
+/// A direction from an agent: `{"name", "note"?, "screen"?: {node}}`.
+fn direction(v: &Value) -> Result<Direction, String> {
+    let o = v.as_object().ok_or("a direction is an object: {\"name\", \"note\", \"screen\": {node}}")?;
+    let name = o.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).ok_or("a direction needs a 'name'")?;
+    let screen = match o.get("screen") {
+        None | Some(Value::Null) => None,
+        Some(s @ Value::Object(_)) => Some(s.clone()),
+        Some(_) => return Err(format!("direction '{name}': 'screen' is a node, e.g. {{\"type\":\"frame\",\"children\":[…]}}")),
+    };
+    Ok(Direction {
+        id: String::new(),
+        name: name.to_string(),
+        note: o.get("note").and_then(Value::as_str).map(str::to_string),
+        screen,
+        chosen: false,
+    })
+}
+
 pub fn references(v: Option<&Value>) -> Result<Vec<Reference>, String> {
     list(v, "references", reference)
 }
@@ -364,6 +438,29 @@ mod tests {
     }
 
     #[test]
+    fn directions_to_choose_from() {
+        let mut b = Brief::default();
+        let screen = json!({"type": "frame", "name": "Expenses", "w": 240, "children": [{"type": "text", "text": "Expenses"}]});
+        b.add(json!({"directions": [{"name": "A · Neo-brutal", "note": "ink and lime", "screen": screen}, {"name": "B · Soft"}]}).as_object().unwrap()).unwrap();
+        b.add(json!({"directions": [{"name": "C · Pastel"}]}).as_object().unwrap()).unwrap();
+        assert_eq!(b.directions.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["d1", "d2", "d3"]);
+        assert_eq!(b.directions[0].screen.as_ref().unwrap()["name"], "Expenses");
+        // The user ticks one; ticking another moves the tick, the others stay.
+        assert_eq!(b.choose("d2").unwrap(), "B · Soft");
+        assert_eq!(b.choose("d1").unwrap(), "A · Neo-brutal");
+        assert_eq!(b.directions.iter().filter(|d| d.chosen).count(), 1);
+        assert!(b.choose("d9").is_err());
+        let summary = b.summary();
+        assert!(summary.contains("d1 A · Neo-brutal (chosen by the user"), "{summary}");
+        assert!(summary.contains("d3 C · Pastel [no type screen yet]"), "{summary}");
+        // Bad input says what a direction is.
+        assert!(b.add(json!({"directions": [{"note": "x"}]}).as_object().unwrap()).is_err());
+        assert!(b.add(json!({"directions": [{"name": "D", "screen": "big"}]}).as_object().unwrap()).is_err());
+        assert_eq!(b.remove(&["d3".into()]), 1);
+        assert_eq!(b.directions.len(), 2);
+    }
+
+    #[test]
     fn set_merges_and_parses_short_forms() {
         let mut b = Brief::default();
         let w = set(&mut b, json!({
@@ -396,7 +493,7 @@ mod tests {
         let mut b = Brief::default();
         let ids = b.add_references(vec![reference(&json!({"note": "Calm"})).unwrap(), reference(&json!({"note": "Bold"})).unwrap()]);
         assert_eq!(ids, ["r1", "r2"]);
-        assert_eq!(b.remove_references(&["r1".into()]), 1);
+        assert_eq!(b.remove(&["r1".into()]), 1);
         assert_eq!(b.add_references(vec![reference(&json!({"id": "r2", "note": "Dup"})).unwrap()]), ["r3"]);
         assert!(reference(&json!({"tag": "layout"})).is_err());
         let text = b.summary();
