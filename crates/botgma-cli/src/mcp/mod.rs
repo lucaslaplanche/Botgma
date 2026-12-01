@@ -240,10 +240,11 @@ fn s<'a>(a: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
 fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
     let id = match s(a, "project") {
         Some(p) => p.to_string(),
-        // The maquette of the folder the agent works in, else the last used.
-        None => std::env::current_dir()
-            .ok()
-            .and_then(|dir| store.project_at(&dir))
+        // The project this session opened or worked on, else the maquette of the folder the
+        // agent works in, else the last used.
+        None => store
+            .chosen_project()
+            .or_else(|| std::env::current_dir().ok().and_then(|dir| store.project_at(&dir)))
             .or_else(|| store.active_project().filter(|p| store.exists(p)))
             .or_else(|| store.list().first().map(|(p, _)| p.id.clone()))
             .ok_or("no project yet: create one with projects action=create")?,

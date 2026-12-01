@@ -77,7 +77,10 @@ Each project is a folder of its own (an app's repository, or a new folder): its 
 
 `~/.botgma/config.json` lists the projects (`projects`: id → folder; `Store::open_folder` adds
 one) and the folder where new projects go (`workspace`). Maquettes of the older layout, one
-folder each in that folder, still open. Machine state lives in `~/.botgma` too: undo history,
+folder each in that folder, still open: opening one of them (or a project's `botgma/`) gives
+back its project, and that folder itself is refused, so one maquette never has two ids. An
+agent's calls without `project` use the project its session made active, else the one of the
+folder it was started in (`Store::project_at`), else the app's. Machine state lives in `~/.botgma` too: undo history,
 Figma cache, thumbnails, app state, the fonts every project shares (`fonts/`) and the `.fig`
 inbox (`inbox/`).
 
