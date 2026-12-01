@@ -7,6 +7,8 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-01
+
 ### Added
 
 - The activity button recognizes more agents: Gemini, GitHub Copilot (VS Code), Windsurf and
@@ -406,7 +408,8 @@ First release.
   signed with the release key.
 - `botgma --version`.
 
-[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.5.1...v0.6.0
