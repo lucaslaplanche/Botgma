@@ -2082,6 +2082,9 @@
               "of": "Top bar",
               "overrides": {
                 "Version": {
+                  "props": {
+                    "number": "2"
+                  },
                   "variant": {
                     "State": "Open"
                   }
@@ -2109,12 +2112,12 @@
               "children": [
                 {
                   "id": "n3777",
-                  "name": "New version",
-                  "note": "Opens the New version dialog.",
+                  "name": "New alternative",
+                  "note": "Opens the New alternative dialog.",
                   "of": "Menu item",
                   "props": {
                     "icon": "plus",
-                    "label": "New version…"
+                    "label": "New alternative…"
                   },
                   "variant": {
                     "Kind": "Action"
@@ -2145,11 +2148,39 @@
                   "w": "fill"
                 },
                 {
+                  "id": "n3809",
+                  "name": "Default",
+                  "note": "The default version, always first: the mockup as it always was.",
+                  "of": "Version row",
+                  "overrides": {
+                    "Description": {
+                      "color": "$color.muted"
+                    },
+                    "When": false
+                  },
+                  "props": {
+                    "description": "The mockup",
+                    "number": "Default",
+                    "when": ""
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Other"
+                  },
+                  "w": "fill"
+                },
+                {
                   "id": "n3779",
                   "name": "2",
                   "of": "Version row",
                   "props": {
-                    "description": "Darker header",
+                    "description": "Bolder header",
                     "number": "2",
                     "when": "just now"
                   },
@@ -2169,13 +2200,8 @@
                   "id": "n3780",
                   "name": "1",
                   "of": "Version row",
-                  "overrides": {
-                    "Description": {
-                      "color": "$color.muted"
-                    }
-                  },
                   "props": {
-                    "description": "No description",
+                    "description": "Darker palette",
                     "number": "1",
                     "when": "2 h ago"
                   },
@@ -2209,7 +2235,7 @@
           "h": 900,
           "id": "n3715",
           "name": "Versions",
-          "note": "The versions menu: start a new version (from any version), describe the current one, or switch to another by clicking it. Nothing is lost: the version left keeps its state.",
+          "note": "The versions menu while alternative 2 is shown. Versions are alternatives to compare (the user's or the agent's proposals), not releases: the default version is the mockup as it always was. New alternative… starts one from any version, Describe edits the current one, a click on a version switches to it; nothing is lost.",
           "w": 1440.0,
           "x": 7600
         },
@@ -2283,7 +2309,7 @@
                     {
                       "id": "n3795",
                       "name": "Label",
-                      "text": "New version",
+                      "text": "New alternative",
                       "textStyle": "Title"
                     },
                     {
@@ -2291,7 +2317,7 @@
                       "name": "Tag",
                       "of": "Version tag",
                       "props": {
-                        "number": "3"
+                        "number": "1"
                       }
                     }
                   ],
@@ -2315,7 +2341,7 @@
                         {
                           "id": "n3800",
                           "name": "Value",
-                          "text": "2 · Darker header (current)",
+                          "text": "Default (current)",
                           "textStyle": "Body"
                         },
                         {
@@ -2363,7 +2389,7 @@
                           "color": "$color.muted",
                           "id": "n3805",
                           "name": "Value",
-                          "text": "What sets it apart: a darker header, a shorter sign-up…",
+                          "text": "What it tries: a darker header, a shorter sign-up…",
                           "textStyle": "Body",
                           "w": "fill"
                         }
@@ -2408,7 +2434,7 @@
                     {
                       "id": "n3808",
                       "name": "Create",
-                      "note": "Creates the version and makes the mockup it. On an error the dialog stays open with what was typed.",
+                      "note": "Creates the alternative and makes the mockup it. On an error the dialog stays open with what was typed.",
                       "of": "Button",
                       "props": {
                         "label": "Create",
@@ -2446,8 +2472,8 @@
           "fill": "$color.void",
           "h": 900,
           "id": "n3781",
-          "name": "Versions · new version",
-          "note": "New version…: the version it starts from (the current one by default, or any other) and a description to tell it apart. Create makes the mockup that new version; the version left keeps its state. Describe opens the same dialog without From.",
+          "name": "Versions · new alternative",
+          "note": "New alternative…: the version it starts from (the current one by default, here the default version, or any other) and a description of what it tries. Create makes the mockup that alternative; the version left keeps its state. Describe opens the same dialog without From.",
           "w": 1440.0,
           "x": 7600
         },

@@ -2795,10 +2795,10 @@
             {
               "id": "n3694",
               "name": "Version",
-              "note": "The version the mockup is, a tag with its number: switch to another version, start a new one from any of them, or describe one.",
+              "note": "The version the mockup is: Default, or the number of the alternative shown. Opens the versions menu: alternatives to compare, not releases.",
               "of": "Version button",
               "props": {
-                "number": "2"
+                "number": "Default"
               },
               "stroke": {
                 "color": "$color.line",
@@ -2967,10 +2967,10 @@
             {
               "id": "n3695",
               "name": "Version",
-              "note": "The version the mockup is, a tag with its number: switch to another version, start a new one from any of them, or describe one.",
+              "note": "The version the mockup is: Default, or the number of the alternative shown. Opens the versions menu: alternatives to compare, not releases.",
               "of": "Version button",
               "props": {
-                "number": "2"
+                "number": "Default"
               },
               "stroke": {
                 "color": "$color.line",
@@ -3140,10 +3140,10 @@
             {
               "id": "n3696",
               "name": "Version",
-              "note": "The version the mockup is, a tag with its number: switch to another version, start a new one from any of them, or describe one.",
+              "note": "The version the mockup is: Default, or the number of the alternative shown. Opens the versions menu: alternatives to compare, not releases.",
               "of": "Version button",
               "props": {
-                "number": "2"
+                "number": "Default"
               },
               "stroke": {
                 "color": "$color.line",
@@ -5487,7 +5487,7 @@
           "id": "n3746",
           "layout": "row",
           "name": "Version tag",
-          "note": "A version's number: in the version selector, its menu and the New version dialog.",
+          "note": "A version: Default for the default version, or an alternative's number. In the version selector, its menu and the New alternative dialog.",
           "padding": [
             1,
             6,
@@ -5557,7 +5557,7 @@
           "justify": "center",
           "layout": "row",
           "name": "Version button",
-          "note": "The version the mockup is: its number beside a tag. Opens the versions menu.",
+          "note": "The version the mockup is: Default, or the number of the alternative shown, beside a tag. Opens the versions menu.",
           "padding": [
             6,
             12
@@ -5692,7 +5692,7 @@
           "id": "n3757",
           "layout": "row",
           "name": "Version row",
-          "note": "A version in the menu: its tag, its description (or No description, muted), when it was made, and a round box on the one the mockup is. A click switches to it.",
+          "note": "A version in the menu: its tag (Default, or the alternative's number), its description (muted when there is none: The mockup for the default, No description otherwise), when it was made (none for the default), and a round box on the one the mockup is. A click switches to it; the version left keeps its state.",
           "padding": [
             9,
             12

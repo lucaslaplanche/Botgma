@@ -411,6 +411,7 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
                 if undo { "undid" } else { "redid" }
             ))])
         }
+        "versions" => versions(store, a),
         "show" => {
             let p = load_project(store, a)?;
             let id = s(a, "id");
@@ -541,13 +542,33 @@ mod tests {
     }
 
     #[test]
+    fn versions_make_alternatives_and_keep_the_default() {
+        let (dir, store) = store("versions");
+        assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);
+        assert_eq!(tool(&store, "versions", json!({})).0, "versions of demo:\n- 0 default: no description (current: your edits go here)");
+        let (text, failed) = tool(&store, "versions", json!({"action": "create", "description": "Bolder header"}));
+        assert_eq!((text.as_str(), failed), ("created alternative 1 from the default version: the maquette is now alternative 1 (the user's app shows it; switch id=0 brings the default back)", false));
+        // A frame added in the alternative; the default does not have it.
+        assert!(!tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Proposal", "w": 390, "h": 844}]})).1);
+        assert!(!tool(&store, "versions", json!({"action": "describe", "id": 0, "description": "As shipped"})).1);
+        assert_eq!(tool(&store, "versions", json!({})).0, "versions of demo:\n- 0 default: As shipped\n- 1 alternative 1: Bolder header (current: your edits go here)");
+        assert_eq!(tool(&store, "versions", json!({"action": "switch", "id": 0})).0, "the maquette is now the default version");
+        assert!(store.load("demo").unwrap().page(Some("Mobile")).unwrap().children.is_empty());
+        // Mistakes say what to give.
+        assert_eq!(tool(&store, "versions", json!({"action": "switch"})), ("Error: give `id`: the version (0 = default)".to_string(), true));
+        assert_eq!(tool(&store, "versions", json!({"action": "switch", "id": 5})), ("Error: no version 5 of \"demo\"".to_string(), true));
+        assert!(tool(&store, "versions", json!({"action": "merge"})).1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn every_tool_is_described_and_handled() {
         let (dir, store) = store("tools");
         let list = handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), false).unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         // What the app can do, the agent can do too.
-        for name in ["workspace", "projects", "pages", "show", "export", "export_tokens", "import_figma", "history", "annotations", "selection", "skills"] {
+        for name in ["workspace", "projects", "pages", "show", "export", "export_tokens", "import_figma", "history", "versions", "annotations", "selection", "skills"] {
             assert!(names.contains(&name), "missing tool {name}");
         }
         for name in names {

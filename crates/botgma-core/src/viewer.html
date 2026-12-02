@@ -612,9 +612,9 @@
   <button id="search-btn" aria-label="Search" aria-haspopup="dialog" aria-controls="search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><kbd data-key="K"></kbd></button>
   <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
   <div id="version" hidden>
-    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: switch, start a new one, describe them"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe them)"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="version-menu" class="menu" role="menu" aria-label="Versions" data-align="start">
-      <button role="menuitem" id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg><span>New version…</span></button>
+      <button role="menuitem" id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg><span>New alternative…</span></button>
       <button role="menuitem" id="version-describe"><svg aria-hidden="true" focusable="false"><use href="#icon-pencil"/></svg><span>Describe</span><span id="version-describe-tag"></span></button>
       <div role="group" aria-label="Versions" id="version-list"></div>
     </div>
@@ -676,7 +676,7 @@
 <div id="version-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="version-title">
   <h2 id="version-title"></h2>
   <label id="version-from-field">From<select id="version-from"></select></label>
-  <label>Description<textarea id="version-text" rows="2" placeholder="What sets it apart: a darker header, a shorter sign-up…"></textarea></label>
+  <label>Description<textarea id="version-text" rows="2" placeholder="What it tries: a darker header, a shorter sign-up…"></textarea></label>
   <div class="row"><button id="version-cancel">Cancel</button><button id="version-save" class="primary"><span id="version-save-label"></span> <kbd data-key="↩"></kbd></button></div>
 </div>
 <div id="confirm-dialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
@@ -2210,8 +2210,9 @@
   }
 
   // --- versions of the mockup (the selector beside its name) -----------------------------------
-  // The mockup is one of its versions: switch to another, start a new one from any of them, or
-  // describe one (botgma_core::versions). Refreshed with each drawing of the page.
+  // The mockup's default version and alternatives of it (proposals to compare); the mockup is
+  // one of them: switch to another, start an alternative from any of them, or describe one
+  // (botgma_core::versions). Refreshed with each drawing of the page.
   let versions = null, versionsSeq = 0, versionMode = null;
   async function loadVersions() {
     const project = current.project, seq = ++versionsSeq;
@@ -2229,32 +2230,38 @@
     versions = answer;
     renderVersions();
   }
-  // A version's number in a tag, as on the selector (in `tag`, or a new element).
+  // Version 0 is the default one (botgma_core::versions::DEFAULT); alternatives have a number.
+  const isDefault = (id) => id === 0;
+  const versionWord = (id) => (isDefault(id) ? "the default version" : `alternative ${id}`);
+  // A version in a tag, as on the selector: "Default" or the alternative's number (in `tag`, or
+  // a new element).
   function versionTag(id, tag = document.createElement("span")) {
     tag.className = "version-tag";
     tag.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg>';
-    tag.append(String(id));
+    tag.append(isDefault(id) ? "Default" : String(id));
     return tag;
   }
+  // The default version first, then the alternatives, newest first.
+  const versionsInOrder = () => [...versions.versions].sort((a, b) => (isDefault(a.id) ? -1 : isDefault(b.id) ? 1 : b.id - a.id));
   const currentVersion = () => versions.versions.find((v) => v.id === versions.current);
   function renderVersions() {
     $("version").hidden = !versions;
     if (!versions) return;
     const now = currentVersion();
-    $("version-name").textContent = versions.current;
-    $("version-btn").setAttribute("aria-label", `Version ${versions.current}${now && now.description ? `, ${now.description}` : ""}: versions of this mockup`);
+    $("version-name").textContent = isDefault(versions.current) ? "Default" : versions.current;
+    $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${now.description}` : ""}: versions of this mockup`);
     versionTag(versions.current, $("version-describe-tag"));
     const list = $("version-list");
     list.replaceChildren();
-    for (const v of [...versions.versions].reverse()) {
+    for (const v of versionsInOrder()) {
       const b = document.createElement("button");
       b.setAttribute("role", "menuitemradio");
       b.setAttribute("aria-checked", String(v.id === versions.current));
       const text = document.createElement("span"), when = document.createElement("small");
       text.className = "version-text" + (v.description ? "" : " none");
-      text.textContent = v.description || "No description";
+      text.textContent = v.description || (isDefault(v.id) ? "The mockup" : "No description");
       when.textContent = v.created ? ago(v.created) : "";
-      b.setAttribute("aria-label", [`Version ${v.id}`, v.description || "no description", when.textContent].filter(Boolean).join(", "));
+      b.setAttribute("aria-label", [versionWord(v.id), v.description || "no description", when.textContent].filter(Boolean).join(", "));
       b.append(versionTag(v.id), text, when);
       b.onclick = () => switchVersion(v);
       list.appendChild(b);
@@ -2267,22 +2274,22 @@
     const project = current.project;
     try {
       await app.invoke("switch_version", { project, id: v.id });
-      toast(`The mockup is now version ${v.id}${v.description ? `: ${v.description}` : ""}`, 3000);
+      toast(`The mockup is now ${versionWord(v.id)}${v.description ? `: ${v.description}` : ""}`, 3000);
     } catch (err) {
-      return fail(`Could not switch to version ${v.id}: ${err.message || err}`);
+      return fail(`Could not switch to ${versionWord(v.id)}: ${err.message || err}`);
     }
     if (project === current.project) loadVersions();
   }
-  // The dialog of a new version (from which one, its description) or of the current one's
-  // description.
+  // The dialog of a new alternative (from which version, its description) or of the current
+  // version's description.
   function openVersionDialog(mode) {
     openMenu("version", false);
     const creating = mode === "new";
     versionMode = mode;
-    $("version-title").replaceChildren(creating ? "New version" : "Describe", versionTag(creating ? versions.next : versions.current));
+    $("version-title").replaceChildren(creating ? "New alternative" : "Describe", versionTag(creating ? versions.next : versions.current));
     $("version-from-field").hidden = !creating;
-    $("version-from").replaceChildren(...[...versions.versions].reverse().map((v) => {
-      const label = `${v.id}${v.description ? ` · ${v.description}` : ""}${v.id === versions.current ? " (current)" : ""}`;
+    $("version-from").replaceChildren(...versionsInOrder().map((v) => {
+      const label = `${isDefault(v.id) ? "Default" : v.id}${v.description ? ` · ${v.description}` : ""}${v.id === versions.current ? " (current)" : ""}`;
       return new Option(label, v.id, false, v.id === versions.current);
     }));
     $("version-text").defaultValue = $("version-text").value = creating ? "" : currentVersion()?.description || "";
@@ -2306,10 +2313,10 @@
         ? await app.invoke("create_version", { project, from: Number($("version-from").value), description })
         : await app.invoke("describe_version", { project, id: versions.current, description });
       if (versionMode === mode) closeVersionDialog();
-      toast(creating ? `The mockup is now the new version ${v.id}` : `Version ${v.id} described`, 3000);
+      toast(creating ? `The mockup is now alternative ${v.id}; the version it came from stays as it was` : `Description of ${versionWord(v.id)} saved`, 4000);
     } catch (err) {
       $("version-save").disabled = false;
-      return fail(`Could not ${creating ? "create the version" : "describe the version"}: ${err.message || err}`);
+      return fail(`Could not ${creating ? "create the alternative" : "describe the version"}: ${err.message || err}`);
     }
     if (project === current.project) loadVersions();
   };

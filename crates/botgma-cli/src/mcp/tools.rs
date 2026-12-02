@@ -10,6 +10,39 @@ fn inside_instance(id: &str) -> String {
     }
 }
 
+/// The default version and its alternatives (botgma_core::versions).
+pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    use botgma_core::versions::{self, DEFAULT, label};
+    let p = load_project(store, a)?;
+    let number = |k: &str| a.get(k).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
+    let need = |k: &str| number(k).ok_or_else(|| format!("give `{k}`: the version (0 = default)"));
+    let description = s(a, "description").unwrap_or("");
+    let text = match s(a, "action").unwrap_or("list") {
+        "list" => {
+            let l = versions::list(store, &p.id)?;
+            let lines: Vec<String> = l.index.versions.iter().map(|v| {
+                let what = if v.id == DEFAULT { "default".to_string() } else { format!("alternative {}", v.id) };
+                let current = if v.id == l.index.current { " (current: your edits go here)" } else { "" };
+                let about = if v.description.is_empty() { "no description" } else { &v.description };
+                format!("- {} {what}: {about}{current}", v.id)
+            }).collect();
+            format!("versions of {}:\n{}", p.id, lines.join("\n"))
+        }
+        "create" => {
+            let from = match number("from") {
+                Some(from) => from,
+                None => versions::list(store, &p.id)?.index.current,
+            };
+            let v = versions::create(store, &p.id, from, description)?;
+            format!("created alternative {} from {}: the maquette is now alternative {} (the user's app shows it; switch id=0 brings the default back)", v.id, label(from), v.id)
+        }
+        "switch" => format!("the maquette is now {}", label(versions::switch(store, &p.id, need("id")?)?.id)),
+        "describe" => format!("described {}", label(versions::describe(store, &p.id, need("id")?, description)?.id)),
+        other => return Err(format!("unknown action '{other}': list, create, switch or describe")),
+    };
+    Ok(vec![Content::Text(text)])
+}
+
 pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
     use botgma_core::annotations::Author;
     let p = load_project(store, a)?;

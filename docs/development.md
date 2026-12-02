@@ -76,7 +76,7 @@ Each project is a folder of its own (an app's repository, or a new folder): its 
     brief/               the brief documents (brief.md, plan.md, folders of .md), read and written over MCP
     pages/<page>.json    the layers of each page
     annotations.json     the notes of the user and of the agent, with their replies (while there are any)
-    versions/            index.json (versions, descriptions, the current one) and <id>.json (the whole maquette) of each other version
+    versions/            alternatives: index.json (versions, descriptions, the current one), default.json and <id>.json (the whole maquette of each version but the current one)
     assets/  exports/
 ```
 

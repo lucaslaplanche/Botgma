@@ -60,7 +60,7 @@ Desktop seulement (1440 × 900).
 | Annotate | Annotate · new note (Add, et « Add and send to ‹app› » quand une app d'agent est installée) | Desktop | review | done |
 | Annotate | Annotate · note (la bulle d'une épingle : auteur et calque, texte, réponses, Reply / Edit / Delete) | Desktop | review | done |
 | Menus | Settings (Theme : Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo Night, GitHub ; Light / dark : System, Light, Dark) | Desktop | review | done |
-| Menus | Versions (New version…, Describe, les versions : tag, description, date, ✓ la version courante) ; Versions · new version (From, Description, Create) | Desktop | review | done |
+| Menus | Versions (New alternative…, Describe, Default puis les alternatives : tag, description, date, ✓ la version courante) ; Versions · new alternative (From, Description, Create) | Desktop | review | done |
 | Menus | Export | Desktop | review | done |
 | Menus | Agent activity | Desktop | review | done |
 | Menus | Agent activity · agents | Desktop | review | done |
@@ -105,6 +105,13 @@ Chaque étape marche seule ; les colonnes Réalisation ci-dessus suivent le dét
 ## Questions
 
 ## Décisions
+
+- 2026-12-02 (version par défaut, alternatives) : chaque mockup a sa version par défaut (le
+  mockup tel qu'il a toujours été ; sans alternative, pas de dossier `versions/`, les anciennes
+  apps et les agents le lisent comme avant). Les versions servent aux alternatives et aux
+  propositions à comparer, pas aux versions livrées : tag « Default » ou numéro de
+  l'alternative, « New alternative… ». L'agent en crée aussi (outil MCP `versions`) quand on
+  lui demande une autre piste, et laisse une note.
 
 - 2026-12-02 (versions comme des branches) : le mockup est toujours une de ses versions ; le
   bouton après son nom montre son numéro dans un tag, sans le mot « Version ». Le menu crée une

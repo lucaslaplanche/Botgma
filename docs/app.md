@@ -1,7 +1,7 @@
 # Using the Botgma app
 
 The app shows your mockups. It does not edit them: changes come from the agent (Claude, Codex,
-Cursor… through MCP). You look, select, annotate, export, and keep versions.
+Cursor… through MCP). You look, select, annotate, export, and compare alternatives.
 
 The window has no title bar on macOS: the page fills it, the window buttons sit left of the top
 bar, and the empty parts of the top edge (above and between the bars) move the window; a
@@ -130,21 +130,29 @@ what the agent edited or suggested, with a link to go there.
 
 ## Versions
 
-The mockup is always one of its versions, like a branch: the button after its name shows that
-version's number beside a tag (a mockup starts as 1). Its menu:
+Versions are for **alternatives**: other takes on the mockup to compare (a layout, a palette,
+a flow), proposed by you or the agent, not releases. Every mockup has its **default version**:
+the mockup as it always was, untouched until you or the agent switch to an alternative. The
+mockup is always one of its versions, like a branch: the button after its name shows a tag
+with **Default** or the alternative's number. Its menu:
 
-- **New version…** opens a dialog: **From** picks the version it starts from (the current one,
-  or any other), **Description** says what sets it apart. **Create** (⌘↩) makes the mockup that
-  new version; the version left keeps its state.
+- **New alternative…** opens a dialog: **From** picks the version it starts from (the current
+  one, or any other), **Description** says what it tries. **Create** (⌘↩) makes the mockup that
+  new alternative; the version left keeps its state.
 - **Describe** edits the current version's description, in the same dialog.
-- The versions, newest first: each one's tag, description and when it was made (✓ the current
-  one). Click one to switch to it: the mockup becomes that version, and the version left keeps
-  its state, so nothing is lost.
+- The versions: the default one first, then the alternatives, newest first, each with its tag,
+  description and when it was made (✓ the current one). Click one to switch to it: the mockup
+  becomes that version, and the version left keeps its state, so nothing is lost.
 
-Each version other than the current one is a copy of the whole mockup (pages, variables, text
-styles) in the project's `botgma/versions/`, next to the mockup: they go into git with it.
-Images stay in `botgma/assets/`, shared by every version. Switching starts a new undo history
-for the agent: its steps belong to the version left.
+The agent makes alternatives too (MCP tool `versions`): when you ask it for another take or
+options, it creates an alternative, designs it there and leaves you a note. Its edits go to the
+current version.
+
+A mockup without alternatives has no `versions/` folder: older Botgma apps and agents read it
+as before. Each version other than the current one is a copy of the whole mockup (pages,
+variables, text styles) in the project's `botgma/versions/`, next to the mockup: they go into
+git with it. Images and annotations stay shared by every version. Switching starts a new undo
+history for the agent: its steps belong to the version left.
 
 ## Export
 

@@ -7,8 +7,9 @@ description: Work through every open Botgma annotation — the notes the user pi
 
 The user pins notes in the Botgma app instead of writing them in the chat. Each one is a
 request: make the change, then resolve the note so its pin disappears and the user follows
-your progress. Your own notes (proposals, questions: `annotations` action=add) sit in a tab of
-their own in the app, where the user answers them: each answer is a request too.
+your progress. Your own notes (proposals, questions: `annotations` action=add) are in the same
+list in the app, marked with your name, and the user answers them there: each answer is a
+request too.
 
 ## 1. Read them all first
 
@@ -40,7 +41,12 @@ proposed, "no" means drop it, anything else says what to do instead):
      maquette is already right and the project's code differs: change the file named by the
      layer's `source` (or find it), and keep the maquette in step;
    - both, when the note asks for a new behavior (a button, a view): draw it, then code it if
-     the project has code.
+     the project has code;
+   - an alternative, when the note asks for another take or options to compare ("try a darker
+     version", "show me two layouts"): `versions` action=create (from the default version, or
+     the one the note names) with a `description` of what it tries, design it there, then
+     resolve the note with a reply saying which alternative holds it. The default version stays
+     as it was; `versions` list says which version you are editing.
    A note about the look ("cramped", "hard to read", "looks cheap") gets the Polish checks of
    the `botgma` skill, and a fix that applies to every screen goes in a variable, a text style
    or a main component.

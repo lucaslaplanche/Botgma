@@ -1,3 +1,6 @@
+// The tool catalog is one `json!` literal (mcp/schema.rs), deeper than the default limit.
+#![recursion_limit = "256"]
+
 mod mcp;
 mod skills;
 

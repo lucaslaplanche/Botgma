@@ -1,14 +1,18 @@
-//! Versions of a maquette, like branches: the maquette is always one of its versions (the
-//! current one), and each other version's copy of the whole maquette (variables, styles, pages)
-//! waits in `<maquette>/versions/<id>.json`, listed with its description in
-//! `versions/index.json`. A new version starts from any version; switching keeps the current
-//! one's state in its file first, so nothing is lost. Images stay in the maquette's `assets/`,
-//! shared by its versions.
+//! Versions of a maquette: its default version and alternatives of it (proposals to compare),
+//! like branches. The maquette is always one of them (the current one); a maquette that never
+//! had an alternative is its default version, unchanged. Each other version's copy of the whole
+//! maquette (variables, styles, pages) waits in `<maquette>/versions/` (`default.json`,
+//! `<id>.json`), listed with its description in `versions/index.json`. An alternative starts
+//! from any version; switching keeps the current one's state in its file first, so nothing is
+//! lost. Images stay in the maquette's `assets/`, shared by its versions.
 
 use crate::store::{Project, Store, now_ms, write_atomic};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+
+/// The id of the default version; alternatives count from 1.
+pub const DEFAULT: u32 = 0;
 
 /// One change of versions at a time: each reads `index.json`, may pick an id, and writes the
 /// maquette and the index back (the app runs them off its main thread, so two can overlap).
@@ -17,22 +21,29 @@ static WRITING: Mutex<()> = Mutex::new(());
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Version {
     pub id: u32,
-    /// What sets it apart, written by the user; empty until then.
+    /// What it tries, written by the user or the agent; empty until then.
     #[serde(default, alias = "name")]
     pub description: String,
-    /// Milliseconds since the epoch; 0 for the maquette as it was before its first version.
+    /// Milliseconds since the epoch; 0 for the default version.
     #[serde(default)]
     pub created: u64,
 }
 
-/// `versions/index.json`: the versions, oldest first, and the one the maquette is.
+impl Version {
+    fn new(id: u32) -> Version {
+        Version { id, description: String::new(), created: 0 }
+    }
+}
+
+/// `versions/index.json`: the default version, then the alternatives, oldest first, and the one
+/// the maquette is.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Index {
     pub versions: Vec<Version>,
     pub current: u32,
 }
 
-/// The version selector: the versions and the id the next one gets.
+/// The version selector: the versions and the id the next alternative gets.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Versions {
     #[serde(flatten)]
@@ -44,17 +55,21 @@ fn dir(store: &Store, project: &str) -> PathBuf {
     store.project_dir(project).join("versions")
 }
 
-/// The ids of the version files on disk.
-fn files(store: &Store, project: &str) -> Vec<u32> {
-    let entries = std::fs::read_dir(dir(store, project)).into_iter().flatten().flatten();
-    let mut ids: Vec<u32> = entries.filter_map(|e| e.file_name().to_str()?.strip_suffix(".json")?.parse().ok()).collect();
-    ids.sort_unstable();
-    ids
+/// The file holding version `id` while the maquette is another one.
+fn file_name(id: u32) -> String {
+    if id == DEFAULT { "default.json".into() } else { format!("{id}.json") }
 }
 
-/// The index, whole: without one (lost, not committed, or a maquette that never had a version)
-/// the version files left are versions and the maquette is a version after them, so it never
-/// takes the place of one.
+/// The ids of the alternatives' files on disk.
+fn files(store: &Store, project: &str) -> Vec<u32> {
+    let entries = std::fs::read_dir(dir(store, project)).into_iter().flatten().flatten();
+    entries.filter_map(|e| e.file_name().to_str()?.strip_suffix(".json")?.parse().ok()).filter(|id| *id != DEFAULT).collect()
+}
+
+/// The index, whole, with the default version first. Without one, or without a current version
+/// (an index lost, not committed, or written before alternatives), the version files left are
+/// versions, and the maquette is the default version unless the default's own file is there:
+/// then it is an alternative after them. Either way it never takes the place of a version.
 fn read_index(store: &Store, project: &str) -> Result<Index, String> {
     #[derive(Deserialize, Default)]
     struct OnDisk {
@@ -68,14 +83,16 @@ fn read_index(store: &Store, project: &str) -> Result<Index, String> {
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
     let mut versions = on_disk.versions;
-    for id in files(store, project) {
+    for id in std::iter::once(DEFAULT).chain(files(store, project)) {
         if !versions.iter().any(|v| v.id == id) {
-            versions.push(Version { id, description: String::new(), created: 0 });
+            versions.push(Version::new(id));
         }
     }
-    let current = on_disk.current.unwrap_or_else(|| next_id(&versions));
+    let current = on_disk.current.unwrap_or_else(|| {
+        if dir(store, project).join(file_name(DEFAULT)).exists() { next_id(&versions) } else { DEFAULT }
+    });
     if !versions.iter().any(|v| v.id == current) {
-        versions.push(Version { id: current, description: String::new(), created: 0 });
+        versions.push(Version::new(current));
     }
     versions.sort_by_key(|v| v.id);
     Ok(Index { versions, current })
@@ -90,20 +107,25 @@ fn write(store: &Store, project: &str, name: &str, value: &impl Serialize) -> Re
 
 /// The id after every version (`read_index` counts every version file among them).
 fn next_id(versions: &[Version]) -> u32 {
-    versions.iter().map(|v| v.id).max().unwrap_or(0) + 1
+    versions.iter().map(|v| v.id).max().unwrap_or(DEFAULT) + 1
 }
 
 fn read_version(store: &Store, project: &str, id: u32) -> Result<Project, String> {
-    let path = dir(store, project).join(format!("{id}.json"));
-    let bytes = std::fs::read(&path).map_err(|e| format!("version {id} of \"{project}\" is missing ({e})"))?;
+    let path = dir(store, project).join(file_name(id));
+    let bytes = std::fs::read(&path).map_err(|e| format!("{} of \"{project}\" is missing ({e})", label(id)))?;
     let mut p: Project = serde_json::from_slice(&bytes).map_err(|e| format!("corrupt {}: {e}", path.display()))?;
     p.migrate();
     p.id = project.to_string();
     Ok(p)
 }
 
+/// "the default version" or "version 3", for messages.
+pub fn label(id: u32) -> String {
+    if id == DEFAULT { "the default version".into() } else { format!("version {id}") }
+}
+
 fn find(index: &Index, project: &str, id: u32) -> Result<usize, String> {
-    index.versions.iter().position(|v| v.id == id).ok_or_else(|| format!("no version {id} of \"{project}\""))
+    index.versions.iter().position(|v| v.id == id).ok_or_else(|| format!("no {} of \"{project}\"", label(id)))
 }
 
 /// Make the maquette `next` (another version's copy), keeping the current state in its file.
@@ -111,7 +133,7 @@ fn find(index: &Index, project: &str, id: u32) -> Result<usize, String> {
 /// of one made in the version left (an annotation may point at it). The undo history starts
 /// over: its steps belong to the version left.
 fn become_version(store: &Store, live: &Arc<Project>, index: &Index, mut next: Project) -> Result<(), String> {
-    write(store, &live.id, &format!("{}.json", index.current), &**live)?;
+    write(store, &live.id, &file_name(index.current), &**live)?;
     next.name.clone_from(&live.name);
     next.next_id = next.next_id.max(live.next_id);
     // An agent saves from its own process: a change it made since `live` was read would be in
@@ -130,7 +152,7 @@ pub fn list(store: &Store, project: &str) -> Result<Versions, String> {
     Ok(Versions { index, next })
 }
 
-/// A new version, from version `from` (the current one or any other), described by
+/// A new alternative, from version `from` (the current one or any other), described by
 /// `description`; the maquette becomes it.
 pub fn create(store: &Store, project: &str, from: u32, description: &str) -> Result<Version, String> {
     let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
@@ -205,62 +227,65 @@ mod tests {
     }
 
     #[test]
-    fn a_maquette_is_version_1_until_it_has_others() {
+    fn a_maquette_is_its_default_version_until_it_has_alternatives() {
         let (dir, store) = demo("first");
         let l = list(&store, "demo").unwrap();
-        let first = Version { id: 1, description: String::new(), created: 0 };
-        assert_eq!(l, Versions { index: Index { versions: vec![first], current: 1 }, next: 2 });
+        assert_eq!(l, Versions { index: Index { versions: vec![Version::new(DEFAULT)], current: DEFAULT }, next: 1 });
+        // Listing writes nothing: the maquette stays as older Botgma apps and agents know it.
         assert!(!dir.join("workspace/demo/botgma/versions").exists());
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
-    fn a_new_version_from_the_current_one_then_switching_back() {
+    fn an_alternative_of_the_default_then_switching_back() {
         let (dir, store) = demo("new");
         set_title(&store, "One");
-        let v2 = create(&store, "demo", 1, "  Darker header  ").unwrap();
-        assert_eq!((v2.id, v2.description.as_str()), (2, "Darker header"));
-        assert!(v2.created > 0);
-        assert_eq!(ids(&store), (vec![1, 2], 2, 3));
-        // Version 1 is kept as it was; the maquette, now version 2, moves on.
+        let v1 = create(&store, "demo", DEFAULT, "  Darker header  ").unwrap();
+        assert_eq!((v1.id, v1.description.as_str()), (1, "Darker header"));
+        assert!(v1.created > 0);
+        assert_eq!(ids(&store), (vec![0, 1], 1, 2));
+        // The default is kept as it was, in its own file; the maquette, now alternative 1, moves on.
         set_title(&store, "Two");
-        assert_eq!(file_title(&store, 1), "One");
+        assert!(dir.join("workspace/demo/botgma/versions/default.json").is_file());
+        assert_eq!(file_title(&store, DEFAULT), "One");
 
-        assert_eq!(switch(&store, "demo", 1).unwrap().id, 1);
+        assert_eq!(switch(&store, "demo", DEFAULT).unwrap().id, DEFAULT);
         assert_eq!(title(&store), "One");
-        assert_eq!(file_title(&store, 2), "Two");
-        switch(&store, "demo", 2).unwrap();
+        assert_eq!(file_title(&store, 1), "Two");
+        switch(&store, "demo", 1).unwrap();
         assert_eq!(title(&store), "Two");
         // Switching to the current version changes nothing.
-        switch(&store, "demo", 2).unwrap();
-        assert_eq!((title(&store), ids(&store).1), ("Two".to_string(), 2));
+        switch(&store, "demo", 1).unwrap();
+        assert_eq!((title(&store), ids(&store).1), ("Two".to_string(), 1));
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
-    fn a_new_version_from_another_one() {
+    fn an_alternative_of_another_version() {
         let (dir, store) = demo("from");
         set_title(&store, "One");
-        create(&store, "demo", 1, "").unwrap();
+        create(&store, "demo", DEFAULT, "").unwrap();
         set_title(&store, "Two");
-        let v3 = create(&store, "demo", 1, "Other menu").unwrap();
-        assert_eq!(v3.id, 3);
+        let v2 = create(&store, "demo", DEFAULT, "Other menu").unwrap();
+        assert_eq!(v2.id, 2);
         assert_eq!(title(&store), "One");
         // The version left keeps its changes.
-        assert_eq!(file_title(&store, 2), "Two");
-        assert_eq!(ids(&store), (vec![1, 2, 3], 3, 4));
+        assert_eq!(file_title(&store, 1), "Two");
+        assert_eq!(ids(&store), (vec![0, 1, 2], 2, 3));
+        let v3 = create(&store, "demo", 1, "").unwrap();
+        assert_eq!((v3.id, title(&store)), (3, "Two".to_string()));
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn describe_a_version() {
         let (dir, store) = demo("describe");
-        create(&store, "demo", 1, "").unwrap();
-        assert_eq!(describe(&store, "demo", 1, "  First try ").unwrap().description, "First try");
-        assert_eq!(describe(&store, "demo", 2, "Second").unwrap().description, "Second");
+        create(&store, "demo", DEFAULT, "").unwrap();
+        assert_eq!(describe(&store, "demo", DEFAULT, "  As shipped ").unwrap().description, "As shipped");
+        assert_eq!(describe(&store, "demo", 1, "Bolder").unwrap().description, "Bolder");
         let l = list(&store, "demo").unwrap();
         let described: Vec<&str> = l.index.versions.iter().map(|v| v.description.as_str()).collect();
-        assert_eq!(described, ["First try", "Second"]);
+        assert_eq!(described, ["As shipped", "Bolder"]);
         assert_eq!(describe(&store, "demo", 9, "x").unwrap_err(), "no version 9 of \"demo\"");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -268,18 +293,18 @@ mod tests {
     #[test]
     fn switching_keeps_the_name_and_refuses_a_maquette_changed_meanwhile() {
         let (dir, store) = demo("name");
-        create(&store, "demo", 1, "").unwrap();
+        create(&store, "demo", DEFAULT, "").unwrap();
         let mut p = store.load("demo").unwrap();
         p.name = "Renamed".into();
         store.save(&p).unwrap();
-        switch(&store, "demo", 1).unwrap();
+        switch(&store, "demo", DEFAULT).unwrap();
         assert_eq!(store.load("demo").unwrap().name, "Renamed");
         // An agent's save between reading the maquette and replacing it: nothing is replaced.
         set_title(&store, "One");
         let live = store.load_shared("demo").unwrap();
         let index = read_index(&store, "demo").unwrap();
         set_title(&store, "By the agent");
-        let err = become_version(&store, &live, &index, read_version(&store, "demo", 2).unwrap()).unwrap_err();
+        let err = become_version(&store, &live, &index, read_version(&store, "demo", 1).unwrap()).unwrap_err();
         assert!(err.starts_with("the mockup changed meanwhile"));
         assert_eq!(title(&store), "By the agent");
         let _ = std::fs::remove_dir_all(dir);
@@ -288,15 +313,15 @@ mod tests {
     #[test]
     fn switching_never_reuses_a_layer_id_and_starts_a_new_undo_history() {
         let (dir, store) = demo("ids");
-        create(&store, "demo", 1, "").unwrap();
-        // A layer made in version 2 (an annotation may point at it).
+        create(&store, "demo", DEFAULT, "").unwrap();
+        // A layer made in alternative 1 (an annotation may point at it).
         let mut p = store.load("demo").unwrap();
         let made = p.new_id("n");
         store.save(&p).unwrap();
-        switch(&store, "demo", 1).unwrap();
+        switch(&store, "demo", DEFAULT).unwrap();
         let mut back = store.load("demo").unwrap();
         assert_ne!(back.new_id("n"), made);
-        // The undo steps made in version 2 do not apply to version 1.
+        // The undo steps made in alternative 1 do not apply to the default.
         assert!(!store.step("demo", true).unwrap());
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -305,21 +330,25 @@ mod tests {
     fn a_lost_or_older_index_loses_no_version() {
         let (dir, store) = demo("lost");
         let versions = dir.join("workspace/demo/botgma/versions");
-        set_title(&store, "One");
-        create(&store, "demo", 1, "").unwrap();
-        set_title(&store, "Two");
-        create(&store, "demo", 2, "").unwrap();
-        // The index gone: the files left are versions, the maquette a version after them.
-        std::fs::remove_file(versions.join("index.json")).unwrap();
-        assert_eq!(ids(&store), (vec![1, 2, 3], 3, 4));
-        // An index from before current versions (kept versions and a base): the same.
+        // Versions kept before the default existed: version files, an index without `current`.
+        std::fs::create_dir_all(&versions).unwrap();
+        set_title(&store, "Kept");
+        std::fs::write(versions.join("1.json"), serde_json::to_vec(&store.load("demo").unwrap()).unwrap()).unwrap();
         let older = json!({"versions": [{"id": 1, "name": "Version 1", "created": 5}], "base": 1});
         std::fs::write(versions.join("index.json"), older.to_string()).unwrap();
+        set_title(&store, "Now");
+        // The maquette is the default; version 1 an alternative, with its name as description.
         let l = list(&store, "demo").unwrap();
-        assert_eq!((l.index.versions[0].description.as_str(), l.index.current), ("Version 1", 3));
-        // Switching away keeps the maquette in its own file, never over another version's.
+        assert_eq!((ids(&store), l.index.versions[1].description.as_str()), ((vec![0, 1], 0, 2), "Version 1"));
         switch(&store, "demo", 1).unwrap();
-        assert_eq!((title(&store), file_title(&store, 2), file_title(&store, 3)), ("One".into(), "Two".into(), "Two".into()));
+        assert_eq!((title(&store), file_title(&store, DEFAULT)), ("Kept".into(), "Now".into()));
+
+        // The index gone while an alternative is the maquette: the default's file is there, so
+        // the maquette is an alternative after the files, never written over the default.
+        std::fs::remove_file(versions.join("index.json")).unwrap();
+        assert_eq!(ids(&store), (vec![0, 1, 2], 2, 3));
+        switch(&store, "demo", DEFAULT).unwrap();
+        assert_eq!((title(&store), file_title(&store, 2)), ("Now".into(), "Kept".into()));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -329,13 +358,13 @@ mod tests {
         assert_eq!(switch(&store, "demo", 7).unwrap_err(), "no version 7 of \"demo\"");
         assert_eq!(create(&store, "demo", 7, "").unwrap_err(), "no version 7 of \"demo\"");
         assert!(list(&store, "nope").is_err());
-        assert!(create(&store, "nope", 1, "").is_err());
+        assert!(create(&store, "nope", DEFAULT, "").is_err());
         // A version file gone (deleted by hand): an error that names it, and the maquette stays.
         set_title(&store, "One");
-        create(&store, "demo", 1, "").unwrap();
-        std::fs::remove_file(dir.join("workspace/demo/botgma/versions/1.json")).unwrap();
-        assert!(switch(&store, "demo", 1).unwrap_err().starts_with("version 1 of \"demo\" is missing"));
-        assert_eq!((title(&store), ids(&store).1), ("One".to_string(), 2));
+        create(&store, "demo", DEFAULT, "").unwrap();
+        std::fs::remove_file(dir.join("workspace/demo/botgma/versions/default.json")).unwrap();
+        assert!(switch(&store, "demo", DEFAULT).unwrap_err().starts_with("the default version of \"demo\" is missing"));
+        assert_eq!((title(&store), ids(&store).1), ("One".to_string(), 1));
         let _ = std::fs::remove_dir_all(dir);
     }
 }
