@@ -254,18 +254,22 @@
   #version { display: flex; }
   #version[hidden] { display: none; }
   #version-btn { font-weight: 700; font-variant-numeric: tabular-nums; }
-  #version-btn .icon, .version-tag svg, #version-menu > button svg { width: 14px; height: 14px; flex: none; }
-  #version-menu > button { justify-content: flex-start; }
-  #version-menu > button > span, .version-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .version-tag svg, #version-menu svg { width: 14px; height: 14px; flex: none; }
   .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border: var(--edge); border-radius: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .version-text.none { color: var(--muted); }
-  #version-menu small { flex: none; }
+  /* Compact: tight rows, each a tag with its age, its description below in small type. */
+  #version-menu { min-width: 0; width: 260px; }
+  #version-menu > button { justify-content: flex-start; padding: 7px 10px; }
   #version-list { max-height: 50vh; overflow-y: auto; }
   /* A version: switch to it, or describe it (the pencil). */
   .version-row { display: flex; }
+  /* height: the menu sits in the bar's chip, whose buttons fill its height. */
+  #version-list .version-row > button { height: auto; padding: 6px 10px; gap: 8px; }
   .version-row > button:first-child { flex: 1; min-width: 0; }
-  .menu .version-row > .version-edit { flex: none; width: auto; padding-inline: 10px; border-left: var(--edge); }
-  .version-edit svg { width: 14px; height: 14px; }
+  #version-list .version-row > .version-edit { flex: none; width: auto; padding-inline: 9px; border-left: var(--edge); }
+  .version-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+  .version-head { display: flex; align-items: center; gap: 8px; }
+  .version-text { max-width: 100%; font-size: 11px; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .version-text.none { color: var(--muted); }
   #version-title { display: flex; align-items: center; gap: 8px; }
   #version-new-hint { margin: 0; color: var(--muted); }
   #version-dialog label:not([hidden]) { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
@@ -336,7 +340,7 @@
   .menu .menu-title { padding: 8px 12px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
   /* Fixed: a block clips what overflows it; openMenu places them under their block. */
   #settings-menu, #export-menu, #version-menu { position: fixed; }
-  #export-menu, #version-menu { min-width: 240px; }
+  #export-menu { min-width: 240px; }
 
   #drop {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20;
@@ -623,7 +627,7 @@
   <button id="search-btn" aria-label="Search" aria-haspopup="dialog" aria-controls="search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><kbd data-key="K"></kbd></button>
   <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
   <div id="version" hidden>
-    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe any)"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe any)"><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="version-menu" class="menu" role="menu" aria-label="Versions" data-align="start">
       <button role="menuitem" id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg><span>New alternative…</span></button>
       <div role="group" aria-label="Versions" id="version-list"></div>
@@ -2290,7 +2294,7 @@
     $("version").hidden = !versions;
     if (!versions) return;
     const now = currentVersion();
-    $("version-name").textContent = isDefault(versions.current) ? "Default" : versions.current;
+    versionTag(versions.current, $("version-name"));
     $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${now.description}` : ""}: versions of this mockup`);
     const list = $("version-list");
     list.replaceChildren();
@@ -2298,12 +2302,17 @@
       const b = document.createElement("button");
       b.setAttribute("role", "menuitemradio");
       b.setAttribute("aria-checked", String(v.id === versions.current));
+      const info = document.createElement("span"), head = document.createElement("span");
       const text = document.createElement("span"), when = document.createElement("small");
+      info.className = "version-info";
+      head.className = "version-head";
       text.className = "version-text" + (v.description ? "" : " none");
       text.textContent = v.description || (isDefault(v.id) ? "The mockup" : "No description");
       when.textContent = v.created ? ago(v.created) : "";
       b.setAttribute("aria-label", [versionWord(v.id), v.description || "no description", when.textContent].filter(Boolean).join(", "));
-      b.append(versionTag(v.id), text, when);
+      head.append(versionTag(v.id), when);
+      info.append(head, text);
+      b.append(info);
       b.onclick = () => switchVersion(v);
       const edit = document.createElement("button");
       edit.setAttribute("role", "menuitem");
