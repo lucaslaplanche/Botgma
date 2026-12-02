@@ -51,13 +51,20 @@ fn token_path(store: &Store) -> std::path::PathBuf {
 /// Save the Figma token (readable by the user only); returns the file written.
 pub fn save_token(store: &Store, token: &str) -> Result<std::path::PathBuf, String> {
     let path = token_path(store);
-    std::fs::write(&path, token.trim()).map_err(|e| e.to_string())?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    // Created private: never readable by other users, not even for a moment.
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
-            .map_err(|e| e.to_string())?;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        opts.mode(0o600);
+        // An older file may have been made with wider permissions.
+        if path.exists() {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
+        }
     }
+    std::io::Write::write_all(&mut opts.open(&path).map_err(|e| e.to_string())?, token.trim().as_bytes())
+        .map_err(|e| e.to_string())?;
     Ok(path)
 }
 
@@ -81,7 +88,8 @@ pub fn token(store: &Store) -> Result<String, String> {
 // --- API -------------------------------------------------------------------------------------
 
 fn get_json(url: &str, token: &str) -> Result<Value, String> {
-    let resp = ureq::get(url)
+    // A big file's JSON can take minutes.
+    let resp = crate::http_get(url, 300)
         .header("X-Figma-Token", token)
         .config()
         .http_status_as_error(false)
@@ -166,7 +174,15 @@ pub fn parse_url(url: &str) -> Result<(String, Option<String>), String> {
     let key = ["/design/", "/file/", "/proto/", "/board/"]
         .iter()
         .find_map(|m| url.split(m).nth(1))
-        .map(|rest| rest.split(['/', '?', '#']).next().unwrap_or("").to_string())
+        .map(|rest| {
+            let mut parts = rest.split(['?', '#']).next().unwrap_or("").split('/');
+            let key = parts.next().unwrap_or("");
+            // A branch link (/design/KEY/branch/BRANCHKEY/…) names the branch's own file.
+            match (parts.next(), parts.next()) {
+                (Some("branch"), Some(branch)) if !branch.is_empty() => branch.to_string(),
+                _ => key.to_string(),
+            }
+        })
         .unwrap_or_else(|| url.to_string());
     if key.is_empty() || key.contains(['/', ':', '?']) {
         return Err(format!("cannot read a Figma file key from '{url}'"));
@@ -195,7 +211,7 @@ fn r2(x: f64) -> Value {
     json!((x * 100.0).round() / 100.0)
 }
 
-fn hex(c: &Value, opacity: f64) -> String {
+pub(crate) fn hex(c: &Value, opacity: f64) -> String {
     let ch = |k: &str| (num(c, k).unwrap_or(0.0).clamp(0.0, 1.0) * 255.0).round() as u8;
     let a = (num(c, "a").unwrap_or(1.0) * opacity).clamp(0.0, 1.0);
     if a >= 0.999 {
@@ -293,7 +309,7 @@ struct Conv<'a> {
     next_id: u64,
     comps: HashMap<String, CompMeta>,
     sites: Vec<Site>,
-    style_meta: HashMap<String, (String, String)>,
+    style_meta: HashMap<String, String>,
     style_vars: BTreeMap<String, Value>,
     bound_vars: BTreeMap<String, Value>,
     text_styles: BTreeMap<String, Value>,
@@ -322,6 +338,11 @@ impl Conv<'_> {
                     None
                 }
             };
+        }
+        if self.image_urls.is_none() && (self.key == "local" || self.token.is_empty()) {
+            // A JSON file opened without its Figma link (or without a token): no API to ask.
+            self.warn("image fills need the file's Figma link and a token: import the link to get them".into());
+            self.image_urls = Some(HashMap::new());
         }
         if self.image_urls.is_none() {
             let url = format!("{API}/files/{}/images", self.key);
@@ -444,9 +465,8 @@ impl Conv<'_> {
     fn paints(&mut self, n: &Value, key: &str, w: f64, h: f64) -> Vec<Value> {
         n.get(key)
             .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-            .iter()
+            .into_iter()
+            .flatten()
             .filter_map(|p| self.paint(p, w, h))
             .collect()
     }
@@ -589,7 +609,7 @@ impl Conv<'_> {
                     o.insert("children".into(), Value::Array(self.children(n, &here)));
                     Value::Object(o)
                 }
-                _ => self.frame(n, o, w, h, tl, abs, parent, ty),
+                _ => self.frame(n, o, w, h, abs, parent, ty),
             }
         };
         let mut value = value;
@@ -707,7 +727,7 @@ impl Conv<'_> {
     }
 
     fn style_var(&mut self, sid: &str, cat: &str, val: &Value) -> Option<String> {
-        let (name, _) = self.style_meta.get(sid)?.clone();
+        let name = self.style_meta.get(sid)?.clone();
         let var = format!("{cat}.{}", token_name(&name));
         match self.style_vars.get(&var) {
             Some(existing) if existing != val => None,
@@ -741,7 +761,7 @@ impl Conv<'_> {
 
     /// Move a text node's typography into a named text style.
     fn text_style_ref(&mut self, sid: &str, o: &mut Map<String, Value>) {
-        let Some((name, _)) = self.style_meta.get(sid).cloned() else {
+        let Some(name) = self.style_meta.get(sid).cloned() else {
             return;
         };
         const KEYS: &[&str] = &[
@@ -781,9 +801,8 @@ impl Conv<'_> {
     fn children(&mut self, n: &Value, here: &Parent) -> Vec<Value> {
         n.get("children")
             .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-            .iter()
+            .into_iter()
+            .flatten()
             .filter_map(|c| self.convert(c, here))
             .collect()
     }
@@ -795,7 +814,6 @@ impl Conv<'_> {
         mut o: Map<String, Value>,
         w: f64,
         h: f64,
-        tl: (f64, f64),
         abs: (f64, f64),
         parent: &Parent,
         ty: &str,
@@ -931,7 +949,6 @@ impl Conv<'_> {
         if ty == "INSTANCE" {
             here.in_instance = true;
         }
-        let _ = tl;
         let mut kids = self.children(n, &here);
         if n.get("itemReverseZIndex").and_then(Value::as_bool) == Some(true) {
             kids.reverse();
@@ -1152,13 +1169,8 @@ impl Conv<'_> {
 
     fn effects(&mut self, n: &Value, o: &mut Map<String, Value>) {
         let mut shadows = vec![];
-        for e in n
-            .get("effects")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-        {
-            if !visible(&e) {
+        for e in n.get("effects").and_then(Value::as_array).into_iter().flatten() {
+            if !visible(e) {
                 continue;
             }
             let radius = num(&e, "radius").unwrap_or(0.0);
@@ -1871,12 +1883,7 @@ fn prepass(conv: &mut Conv, f: &Fetched) {
             .and_then(Value::as_str)
             .unwrap_or(id)
             .to_string();
-        let ty = s
-            .get("styleType")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        conv.style_meta.insert(id.clone(), (name, ty));
+        conv.style_meta.insert(id.clone(), name);
     }
 }
 
@@ -2073,7 +2080,7 @@ fn is_fig_file(path: &std::path::Path) -> bool {
     let mut head = [0u8; 8];
     std::fs::File::open(path)
         .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head))
-        .map(|_| head.starts_with(b"PK") || head.starts_with(b"fig-kiwi"))
+        .map(|_| head.starts_with(b"PK") || crate::fig::is_canvas(&head))
         .unwrap_or(false)
 }
 
@@ -2521,6 +2528,10 @@ mod tests {
         let (k, n) = parse_url("https://www.figma.com/file/ABC123/Name").unwrap();
         assert_eq!(k, "ABC123");
         assert!(n.is_none());
+        // A branch link names the branch's file, not the main one.
+        let (k, n) = parse_url("https://www.figma.com/design/MAIN1/branch/BRANCH2/Name?node-id=1-2").unwrap();
+        assert_eq!(k, "BRANCH2");
+        assert_eq!(n.as_deref(), Some("1:2"));
     }
 
     #[test]

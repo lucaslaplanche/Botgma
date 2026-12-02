@@ -591,7 +591,7 @@ pub fn download_google_font(store: &crate::store::Store, family: &str) -> Result
             .map(|v| {
                 s.spawn(move || {
                     let url = format!("https://fonts.googleapis.com/css2?family={v}");
-                    ureq::get(&url)
+                    crate::http_get(&url, 30)
                         .header("User-Agent", "curl/8.0")
                         .call()
                         .ok()
@@ -637,7 +637,7 @@ pub fn download_google_font(store: &crate::store::Store, family: &str) -> Result
             count += 1;
             continue;
         }
-        let bytes = ureq::get(&src)
+        let bytes = crate::http_get(&src, 60)
             .call()
             .map_err(|e| e.to_string())?
             .into_body()

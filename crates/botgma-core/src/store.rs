@@ -1206,7 +1206,7 @@ impl Store {
             return Ok(src.to_string());
         }
         let bytes: Vec<u8> = if src.starts_with("http://") || src.starts_with("https://") {
-            let resp = ureq::get(src)
+            let resp = crate::http_get(src, 60)
                 .call()
                 .map_err(|e| format!("download failed: {e}"))?;
             resp.into_body()

@@ -48,7 +48,7 @@ fn platform() -> &'static str {
 
 /// The newer version published, if any.
 pub fn check() -> Result<Option<Update>, String> {
-    let body = ureq::get(MANIFEST)
+    let body = botgma_core::http_get(MANIFEST, 30)
         .call()
         .map_err(|e| format!("cannot reach the update server: {e}"))?
         .body_mut()
@@ -88,7 +88,7 @@ pub fn install(update: &Update) -> Result<PathBuf, String> {
     let (url, signature) = update.archive.as_ref().ok_or("this release has no update for this platform")?;
     let bundle = current_bundle()?;
     let mut bytes = vec![];
-    ureq::get(url)
+    botgma_core::http_get(url, 600)
         .call()
         .map_err(|e| format!("cannot download the update: {e}"))?
         .body_mut()
