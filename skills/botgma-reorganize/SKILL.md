@@ -11,7 +11,7 @@ The goal is the structure every Botgma maquette follows, with nothing removed:
 | --- | --- |
 | Components | every main component, in sets: in the section of the device it is specific to (Mobile, Tablet, Desktop), else outside the sections (Shared) |
 | Moodboard · Design system · Icons | generated from the brief and the data (never edited) |
-| brief/ | the brief documents and their folders: kept as they are (the user's) |
+| project.md, docs/ | the project's documents: kept as they are (the user's) |
 | Mobile · Tablet · Desktop | screens only, grouped in titled scenario sections |
 
 ## Steps

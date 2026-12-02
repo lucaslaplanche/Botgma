@@ -332,7 +332,7 @@ fn decompress(chunk: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// Decode a "fig-kiwi" canvas: returns (version, schema, message).
-pub fn decode_canvas(data: &[u8]) -> Result<(u32, Schema, Value), String> {
+fn decode_canvas(data: &[u8]) -> Result<(u32, Schema, Value), String> {
     if data.len() < 12 || !data.starts_with(b"fig-kiwi") && !data.starts_with(b"fig-jam.") {
         return Err("not a Figma canvas (missing fig-kiwi header)".into());
     }
@@ -366,7 +366,7 @@ pub fn read(path: &std::path::Path) -> Result<(FigFile, Schema), String> {
     read_bytes(&bytes)
 }
 
-pub fn read_bytes(bytes: &[u8]) -> Result<(FigFile, Schema), String> {
+fn read_bytes(bytes: &[u8]) -> Result<(FigFile, Schema), String> {
     let mut images = HashMap::new();
     let mut meta = Value::Null;
     let canvas: Vec<u8> = if bytes.starts_with(b"PK") {
@@ -408,7 +408,7 @@ pub fn read_bytes(bytes: &[u8]) -> Result<(FigFile, Schema), String> {
 /// Path commands of a fill/stroke geometry blob, as SVG path data.
 /// Layout: repeated [command byte][f32 LE coordinates]: 0 close, 1 move (x y), 2 line (x y),
 /// 3 quadratic (x1 y1 x y), 4 cubic (x1 y1 x2 y2 x y).
-pub fn blob_to_path(bytes: &[u8]) -> Option<String> {
+fn blob_to_path(bytes: &[u8]) -> Option<String> {
     let mut out = String::new();
     let mut i = 0;
     let f = |i: usize| -> Option<f32> {
@@ -489,14 +489,6 @@ impl FigDoc {
 
 fn f(v: Option<&Value>) -> f64 {
     v.and_then(Value::as_f64).unwrap_or(0.0)
-}
-
-fn token_name(name: &str) -> String {
-    name.split('/')
-        .map(crate::tokens_export::slug)
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(".")
 }
 
 fn color_hex(c: &Value) -> String {
@@ -616,7 +608,7 @@ impl FigDoc {
                     collections.insert(id.clone(), (name, modes, BTreeMap::new()));
                 }
                 Some("VARIABLE") => {
-                    let name = token_name(n.get("name").and_then(Value::as_str).unwrap_or(id));
+                    let name = crate::figma::token_name(n.get("name").and_then(Value::as_str).unwrap_or(id));
                     var_names.insert(format!("VariableID:{id}"), name);
                 }
                 _ => {}
@@ -632,7 +624,7 @@ impl FigDoc {
             let Some((_, modes, vars)) = collections.get_mut(&set) else {
                 continue;
             };
-            let name = token_name(n.get("name").and_then(Value::as_str).unwrap_or("var"));
+            let name = crate::figma::token_name(n.get("name").and_then(Value::as_str).unwrap_or("var"));
             let mut per_mode = Map::new();
             for e in n
                 .get("variableDataValues")

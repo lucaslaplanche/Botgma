@@ -94,7 +94,10 @@ fn app_page(html: &str) -> Response {
          img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; \
          object-src 'none'; base-uri 'none'; form-action 'none'"
     );
-    let body = html.replacen("<script>", &format!("<script nonce=\"{nonce}\">\n{BRIDGE}"), 1);
+    // Every script of the page gets the nonce (the theme's in <head>, the page's at the end); the
+    // bridge comes first, in the first one.
+    let tag = format!("<script nonce=\"{nonce}\">");
+    let body = html.replacen("<script>", &format!("{tag}\n{BRIDGE}"), 1).replace("<script>", &tag);
     Response::new(200, "text/html; charset=utf-8", body).header("content-security-policy", csp)
 }
 
@@ -127,10 +130,19 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => thumb(store, &project, q("page")),
             None => Response::error(400, "missing field `project`"),
         },
-        // The Plan panel: progress of plan.md, its questions, and whether brief.md says anything yet.
-        ["api", "plan"] => match q("project") {
-            Some(project) => match crate::brief_docs::plan_status(store, &project) {
-                Ok(status) => Response::json(&json!(status)),
+        // The start card: whether project.md says anything yet.
+        ["api", "start"] => match q("project") {
+            Some(project) => match crate::project_docs::untouched(store, &project) {
+                Ok(untouched) => Response::json(&json!({"untouched": untouched})),
+                Err(e) => Response::error(404, &e),
+            },
+            None => Response::error(400, "missing field `project`"),
+        },
+        // The version selector: the versions kept, the one the maquette is at, and whether it
+        // changed since.
+        ["api", "versions"] => match q("project") {
+            Some(project) => match crate::versions::list(store, &project) {
+                Ok(versions) => Response::json(&json!(versions)),
                 Err(e) => Response::error(404, &e),
             },
             None => Response::error(400, "missing field `project`"),
@@ -165,9 +177,7 @@ pub fn handle(store: &Store, req: &Request) -> Response {
 /// A project's folder for the Mockups dialog: its short label (parent/folder), and its git
 /// branch and whether it is on GitHub when it is a repository.
 fn folder_json(store: &Store, id: &str) -> Value {
-    let Some(folder) = store.project_folder(id).or_else(|| Some(store.project_dir(id))) else {
-        return Value::Null;
-    };
+    let folder = store.work_folder(id);
     let name = |p: Option<&Path>| p.and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
     let label = match (name(folder.parent()), name(Some(&folder))) {
         (Some(parent), Some(f)) => format!("{parent}/{f}"),
@@ -487,7 +497,7 @@ pub fn export_file(
         Some(_) => 0,
         None => p.page_index(page)?,
     };
-    let (bytes, ext) = render::export(store, &p, id, idx, format, 2.0)?;
+    let (bytes, ext) = render::export(store, &p, id, idx, format, render::EXPORT_SCALE)?;
     let base = match id {
         Some(id) => node_name(&p, id).unwrap_or_else(|| id.to_string()),
         None => p.pages[idx].name.clone(),
@@ -661,7 +671,8 @@ fn refresh_fonts(store: &Store) {
     use std::sync::Mutex;
     static LAST: Mutex<u128> = Mutex::new(0);
     let m = crate::store::mtime(&store.fonts_dir());
-    let mut last = LAST.lock().unwrap();
+    // A poisoned lock still holds a usable timestamp.
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     if *last != 0 && *last != m {
         text::reload();
     }
@@ -670,8 +681,8 @@ fn refresh_fonts(store: &Store) {
 
 /// A live update for the viewer: `change` (a maquette was modified, added or removed, with the
 /// page that changed), `show` (the agent asked to show a page or node), `agent` (an agent used
-/// a tool: name and time), `annotations` (a maquette's annotations changed) or `brief` (its
-/// brief.md or plan.md changed).
+/// a tool: name and time), `annotations` (a maquette's annotations changed) or `project_doc` (its
+/// project.md changed).
 pub struct Event {
     pub name: &'static str,
     pub data: Value,
@@ -681,7 +692,7 @@ pub struct Event {
 pub struct Changes {
     snapshot: BTreeMap<String, u64>,
     notes: BTreeMap<String, u128>,
-    briefs: BTreeMap<String, u128>,
+    project_docs: BTreeMap<String, u128>,
     shown: u64,
     agent: u64,
 }
@@ -705,7 +716,7 @@ impl Changes {
         let state = store.state();
         Changes {
             notes: snapshot.keys().map(|id| (id.clone(), crate::annotations::stamp(store, id))).collect(),
-            briefs: snapshot.keys().map(|id| (id.clone(), crate::brief_docs::stamp(store, id))).collect(),
+            project_docs: snapshot.keys().map(|id| (id.clone(), crate::project_docs::stamp(store, id))).collect(),
             snapshot,
             shown: show_t(&state),
             agent: agent_t(&state),
@@ -733,12 +744,12 @@ impl Changes {
         if !changed.is_empty() {
             self.snapshot = now;
         }
-        // Files beside the maquette's own: its annotations, and brief.md and plan.md (the Plan
-        // panel; changed by the agent or in the user's editor).
+        // Files beside the maquette's own: its annotations, and its project.md (the start card
+        // reads it; changed by the agent or in the user's editor).
         for id in self.snapshot.keys() {
             for (name, stamps, stamp) in [
                 ("annotations", &mut self.notes, crate::annotations::stamp(store, id)),
-                ("brief", &mut self.briefs, crate::brief_docs::stamp(store, id)),
+                ("project_doc", &mut self.project_docs, crate::project_docs::stamp(store, id)),
             ] {
                 if stamps.get(id) != Some(&stamp) {
                     stamps.insert(id.clone(), stamp);
@@ -881,7 +892,9 @@ mod tests {
         let csp = &home.headers.iter().find(|(n, _)| *n == "content-security-policy").unwrap().1;
         let html = std::str::from_utf8(&home.body).unwrap();
         let nonce = csp.split("'nonce-").nth(1).unwrap().split('\'').next().unwrap();
-        assert!(html.contains(&format!("<script nonce=\"{nonce}\">\n{BRIDGE}")), "the bridge comes first in the page's script");
+        assert!(html.contains(&format!("<script nonce=\"{nonce}\">\n{BRIDGE}")), "the bridge comes first in the page's first script");
+        assert_eq!(html.matches(&format!("<script nonce=\"{nonce}\">")).count(), VIEWER_HTML.matches("<script>").count(), "every script has the nonce");
+        assert!(VIEWER_HTML.matches("<script>").count() > 1 && !html.contains("<script>"));
         let script_src = csp.split(';').find(|d| d.trim().starts_with("script-src")).unwrap();
         assert_eq!(script_src.trim(), format!("script-src 'nonce-{nonce}'"));
         assert!(csp.contains("img-src 'self' data: blob:;"));
@@ -985,18 +998,18 @@ mod tests {
         assert!(light.contains("#ffffff") && !light.contains("#123456"));
         assert!(dark.contains("#123456"));
 
-        // No composite page of every device, no node route, no brief documents (agents read and
-        // write them over MCP).
-        assert_eq!(get(&store, "/api/page", "project=demo&page=screens:all").0, 404);
-        assert_eq!(get(&store, "/api/node", &format!("project=demo&id={screen}")).0, 404);
-        assert_eq!(get(&store, "/api/docs", "project=demo").0, 404);
-        // The Plan panel: a new maquette's brief is still the template.
-        let (status, plan) = get(&store, "/api/plan", "project=demo");
-        assert_eq!((status, plan["template"].as_bool()), (200, Some(true)));
-        assert_eq!(plan["design"], json!({"todo": 0, "doing": 0, "review": 0, "done": 0}));
-        assert_eq!(plan["left"], json!([]));
-        assert_eq!(get(&store, "/api/plan", "project=nope").0, 404);
-        assert_eq!(get(&store, "/api/plan", "").0, 400);
+        // The start card: a new maquette's project.md is still the template.
+        assert_eq!(get(&store, "/api/start", "project=demo"), (200, json!({"untouched": true})));
+        assert_eq!(get(&store, "/api/start", "project=nope").0, 404);
+        assert_eq!(get(&store, "/api/start", "").0, 400);
+        // The version selector: the maquette is its default version, then an alternative of it.
+        let default = json!({"id": 0, "description": "", "created": 0});
+        assert_eq!(get(&store, "/api/versions", "project=demo"), (200, json!({"versions": [default], "current": 0, "next": 1})));
+        let v1 = crate::versions::create(&store, "demo", crate::versions::DEFAULT, "Darker").unwrap();
+        let alternative = json!({"id": 1, "description": "Darker", "created": v1.created});
+        assert_eq!(get(&store, "/api/versions", "project=demo"), (200, json!({"versions": [default, alternative], "current": 1, "next": 2})));
+        assert_eq!(get(&store, "/api/versions", "project=nope").0, 404);
+        assert_eq!(get(&store, "/api/versions", "").0, 400);
 
         let mobile = store.load("demo").unwrap().page(Some("Mobile")).unwrap().id.clone();
         crate::annotations::add(&store, "demo", crate::annotations::Author::User, Some(&mobile), Some((screen.clone(), "Home".into())), "Bigger title", (Some(390.0), Some(0.0))).unwrap();
@@ -1016,11 +1029,22 @@ mod tests {
 
         // Exports of the selection, in the theme shown.
         crate::text::init(&store.font_dirs());
-        for (format, magic) in [("png", &b"\x89PNG"[..]), ("pdf", b"%PDF"), ("svg", b"<svg")] {
+        for (format, magic) in [("png", &b"\x89PNG"[..]), ("webp", b"RIFF"), ("pdf", b"%PDF"), ("svg", b"<svg")] {
             let (name, bytes) = export_file(&store, "demo", Some(&screen), None, format, Some("dark")).unwrap();
             assert_eq!(name, format!("Demo - Home.{format}"));
             assert!(bytes.starts_with(magic), "{format}");
         }
+        // Images at 3×: the 390×844 screen gives 1170×2532, in PNG and in a WebP that decodes.
+        let (_, png) = export_file(&store, "demo", Some(&screen), None, "png", None).unwrap();
+        let size = imagesize::blob_size(&png).unwrap();
+        assert_eq!((size.width, size.height), (1170, 2532));
+        let (_, webp) = export_file(&store, "demo", Some(&screen), None, "webp", Some("dark")).unwrap();
+        let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(&webp)).unwrap();
+        assert_eq!(decoder.dimensions(), (1170, 2532));
+        let mut pixels = vec![0; decoder.output_buffer_size().unwrap()];
+        decoder.read_image(&mut pixels).unwrap();
+        assert_eq!(&pixels[..4], &[0x12, 0x34, 0x56, 0xff]);
+        assert_eq!(export_file(&store, "demo", Some(&screen), None, "gif", None).unwrap_err(), "unknown format 'gif': png, webp, svg or pdf");
         let (_, svg) = export_file(&store, "demo", Some(&screen), None, "svg", Some("dark")).unwrap();
         assert!(String::from_utf8(svg).unwrap().contains("#123456"));
         // Free-text maquette names never put a folder in the file name.
@@ -1193,11 +1217,13 @@ mod tests {
         let events: Vec<&str> = changes.poll(&store).iter().map(|e| e.name).collect();
         assert_eq!(events, vec!["annotations", "show", "agent"]);
         assert!(changes.poll(&store).is_empty());
-        // The plan changes (the agent writes it, or the user in their editor): the Plan panel
-        // refreshes.
+        // project.md changes (the agent writes it, or the user in their editor): the start card
+        // checks it again. Another document does not.
         std::thread::sleep(std::time::Duration::from_millis(20));
-        crate::brief_docs::write(&store, "demo", "plan.md", "# Plan\n\n- Home\n").unwrap();
-        assert_eq!(names(changes.poll(&store)), vec![("brief", json!({"project": "demo"}))]);
+        crate::project_docs::write(&store, "demo", "research", "# Research\n").unwrap();
+        assert!(changes.poll(&store).is_empty());
+        crate::project_docs::write(&store, "demo", "project.md", "# Project\n\nSplit expenses.\n").unwrap();
+        assert_eq!(names(changes.poll(&store)), vec![("project_doc", json!({"project": "demo"}))]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

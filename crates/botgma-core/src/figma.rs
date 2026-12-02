@@ -1,9 +1,9 @@
-//! Import a Figma file (or one node of it) through the Figma REST API.
-//! Docs: https://developers.figma.com/docs/rest-api/
+//! Import a Figma file (or one node of it): a local `.fig` file (`fig.rs`), a Figma JSON file, or
+//! the Figma REST API (https://developers.figma.com/docs/rest-api/).
 //!
 //! Auto-layout, sizing modes, text styles, paints, strokes and effects are converted to
 //! maquette props so the result stays editable. Vector shapes keep Figma's exact geometry
-//! (`geometry=paths`). Instances are imported as regular frames (detached).
+//! (`geometry=paths`). Instances stay linked to their components unless `Options::detach`.
 
 use crate::store::{Page, Project, Store};
 use crate::text;
@@ -38,7 +38,7 @@ pub struct Report {
     pub variables: usize,
     pub text_styles: usize,
     pub cached: bool,
-    /// "fig file", "Figma JSON file", "Figma API".
+    /// ".fig file", "Figma JSON file", "Figma API".
     pub source: &'static str,
 }
 
@@ -48,7 +48,8 @@ fn token_path(store: &Store) -> std::path::PathBuf {
     store.root.join("figma-token")
 }
 
-pub fn save_token(store: &Store, token: &str) -> Result<(), String> {
+/// Save the Figma token (readable by the user only); returns the file written.
+pub fn save_token(store: &Store, token: &str) -> Result<std::path::PathBuf, String> {
     let path = token_path(store);
     std::fs::write(&path, token.trim()).map_err(|e| e.to_string())?;
     #[cfg(unix)]
@@ -57,7 +58,7 @@ pub fn save_token(store: &Store, token: &str) -> Result<(), String> {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
             .map_err(|e| e.to_string())?;
     }
-    Ok(())
+    Ok(path)
 }
 
 pub fn token(store: &Store) -> Result<String, String> {
@@ -123,7 +124,7 @@ fn get_json(url: &str, token: &str) -> Result<Value, String> {
                 })
                 .unwrap_or_else(|| "a while".into());
             Err(format!(
-                "Figma API rate limit reached (plan: {}). Retry in {wait}. Files on Starter plans only allow a few API calls per month (https://developers.figma.com/docs/rest-api/rate-limits/); maquette caches each download, so re-import without refresh=true to reuse it.",
+                "Figma API rate limit reached (plan: {}). Retry in {wait}. Files on Starter plans only allow a few API calls per month (https://developers.figma.com/docs/rest-api/rate-limits/); Botgma caches each download, so re-import without refresh=true to reuse it.",
                 tier.unwrap_or_else(|| "unknown".into())
             ))
         }
@@ -1490,7 +1491,7 @@ fn prop_name(key: &str) -> String {
 }
 
 /// "Brand/Primary 500" -> "brand.primary-500".
-fn token_name(style: &str) -> String {
+pub(crate) fn token_name(style: &str) -> String {
     style
         .split('/')
         .map(crate::tokens_export::slug)
@@ -1568,7 +1569,6 @@ struct Fetched {
     file_name: String,
     roots: Vec<Root>,
     components: Map<String, Value>,
-    sets: Map<String, Value>,
     styles: Map<String, Value>,
     cached: bool,
 }
@@ -1641,7 +1641,6 @@ fn fetch_file(
                 file_name,
                 roots,
                 components: obj(&entry, "components"),
-                sets: obj(&entry, "componentSets"),
                 styles: obj(&entry, "styles"),
                 cached,
             })
@@ -1710,7 +1709,6 @@ fn file_from_value(v: &Value, opts: &Options, cached: bool) -> Fetched {
         file_name,
         roots,
         components: obj(v, "components"),
-        sets: obj(v, "componentSets"),
         styles: obj(v, "styles"),
         cached,
     }
@@ -2314,12 +2312,9 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
                 .map(str::to_string)
                 .unwrap_or(name);
             let doc = crate::fig::FigDoc::new(file, &file_name)?;
+            let fetched = file_from_value(&doc.rest, opts, true);
             fig_doc = Some(doc);
-            (
-                "".to_string(),
-                "local".to_string(),
-                file_from_value(&fig_doc.as_ref().unwrap().rest, opts, true),
-            )
+            ("".to_string(), "local".to_string(), fetched)
         }
         Some(path) => {
             let bytes =
@@ -2367,7 +2362,6 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         bound_vars: BTreeMap::new(),
         text_styles: BTreeMap::new(),
     };
-    let _ = &fetched.sets;
     prepass(&mut conv, &fetched);
 
     let mut project = store.create(opts.name.as_deref().unwrap_or(&fetched.file_name))?;
@@ -2394,7 +2388,7 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         page_counts.push((name.clone(), conv.nodes - before));
     }
     project.next_id = conv.next_id.max(fetched.roots.len() as u64) + 1;
-    // Same structure as maquettes made in maquette: roles for recognised pages + standard pages.
+    // Same structure as maquettes made in Botgma: roles for recognised pages + standard pages.
     project.ensure_standard_pages();
 
     // Variables and text styles from Figma styles / bound variables.

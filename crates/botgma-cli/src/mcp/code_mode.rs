@@ -27,12 +27,12 @@ const MAX_OUTPUT: usize = 100_000;
 pub(super) const INSTRUCTIONS: &str = r#"The user watches the Botgma desktop app: Figma-like mockups (maquettes) made of JSON nodes, with variables, text styles, components, auto-layout and device pages.
 
 Code mode: two tools take `code`, a JavaScript async arrow function run in a sandbox (fresh for each call; console.log output is returned).
-1. `search` reads the API. `reference` is the guide to read before designing (workflow first, then ## Node, Geometry & constraints, Auto-layout, Variables, Text styles, Style, Text, Images, Components, Tips); `api` lists the operations {name, description, inputSchema}.
+1. `search` reads the API. `reference` is the props guide, one `## ` section per topic (node, layout, variables, text, style, media, components, brief, code, export, figma); `api` lists the operations {name, description, inputSchema}.
    async () => reference.split("\n## ").slice(0, 3).join("\n## ")
    async () => api.filter(t => /variable|style/.test(t.name)).map(t => ({name: t.name, params: t.inputSchema.properties}))
 2. `execute` calls them: `await botgma.<name>({...args})` returns the tool's text and throws on error; images (render, render:true) are attached to the result. Chain the calls and return only what you need.
    async () => { await botgma.projects({action: "create", name: "Demo"}); return await botgma.add({page: "Mobile", nodes: [{name: "Home", w: 390, h: 844, layout: "column", children: [{text: "Hello"}]}], render: true}); }
-Before changing a maquette the user is looking at, read botgma.selection() and botgma.annotations()."#;
+Before changing a maquette the user is looking at, read project.md (botgma.brief({action: "files"})), botgma.selection() and botgma.annotations()."#;
 
 pub(super) fn tools() -> Value {
     let code = |what: &str| json!({"type": "object", "properties": {"code": {"type": "string", "description": what}}, "required": ["code"]});

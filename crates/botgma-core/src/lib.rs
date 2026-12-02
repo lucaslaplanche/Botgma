@@ -4,7 +4,7 @@
 pub mod annotations;
 pub mod codegen;
 pub mod brief;
-pub mod brief_docs;
+pub mod project_docs;
 pub mod components;
 pub mod docs;
 pub mod fig;
@@ -23,6 +23,7 @@ pub mod tailwind;
 pub mod text;
 pub mod tokens_export;
 pub mod vars;
+pub mod versions;
 pub mod viewer;
 
 use std::path::PathBuf;

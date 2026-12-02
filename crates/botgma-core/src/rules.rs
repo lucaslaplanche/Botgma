@@ -23,10 +23,10 @@ fn is_screen_candidate(v: &Value) -> bool {
 fn enforce_screen(v: &mut Value, size: (f32, f32), warnings: &mut Vec<String>) {
     let Some(o) = v.as_object_mut() else { return };
     let name = o.get("name").and_then(Value::as_str).unwrap_or("screen").to_string();
-    if let Some(w) = o.get("w").and_then(Value::as_f64) {
-        if (w as f32 - size.0).abs() > 0.5 {
-            warnings.push(format!("screen '{name}': width {w} replaced by the page width {}", size.0));
-        }
+    if let Some(w) = o.get("w").and_then(Value::as_f64)
+        && (w as f32 - size.0).abs() > 0.5
+    {
+        warnings.push(format!("screen '{name}': width {w} replaced by the page width {}", size.0));
     }
     o.insert("w".into(), json!(size.0));
     if !o.contains_key("h") && !o.contains_key("minH") {
@@ -861,12 +861,12 @@ fn signature(v: &Value, depth: usize) -> String {
     let Some(o) = v.as_object() else { return String::new() };
     let ty = node_type(o);
     let mut s = format!("{ty}:{}", o.get("layout").and_then(Value::as_str).unwrap_or(""));
-    if depth < 3 {
-        if let Some(Value::Array(kids)) = o.get("children") {
-            s += "(";
-            s += &kids.iter().map(|k| signature(k, depth + 1)).collect::<Vec<_>>().join(",");
-            s += ")";
-        }
+    if depth < 3
+        && let Some(Value::Array(kids)) = o.get("children")
+    {
+        s += "(";
+        s += &kids.iter().map(|k| signature(k, depth + 1)).collect::<Vec<_>>().join(",");
+        s += ")";
     }
     s
 }
@@ -910,11 +910,9 @@ pub fn audit(p: &Project) -> String {
             collect_strings(o.get(k), &mut strings);
             for s in strings {
                 let s = s.trim();
-                if s.contains('#') || s.starts_with("rgb") || s.starts_with("hsl") {
-                    if !s.contains('$') {
-                        let key = s.split_whitespace().find(|w| w.starts_with('#') || w.starts_with("rgb") || w.starts_with("hsl")).unwrap_or(s);
-                        *colors.entry(key.to_lowercase()).or_default() += 1;
-                    }
+                if (s.contains('#') || s.starts_with("rgb") || s.starts_with("hsl")) && !s.contains('$') {
+                    let key = s.split_whitespace().find(|w| w.starts_with('#') || w.starts_with("rgb") || w.starts_with("hsl")).unwrap_or(s);
+                    *colors.entry(key.to_lowercase()).or_default() += 1;
                 }
             }
         }

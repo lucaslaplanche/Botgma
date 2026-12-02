@@ -5,13 +5,14 @@ description: Turn maquette mockups into code — export design tokens to Tailwin
 
 # From Botgma to code
 
-## 1. The brief and the plan
+## 1. project.md
 
-`brief {action: "files"}`: `brief.md` says what the app must do, its data and rules; `plan.md`
-gives the stack, the build steps and the Components and Screens tables. The code does what
-they say; the screens show how it looks. Build in the plan's order, set each row's Build
-status in `plan.md` (`brief {action: "write"}`) as you go, and put questions for the user under
-Questions.
+`brief {action: "files"}`: `project.md` says what the app must do, its data and rules, its
+platforms, how it is built and where its code is, what must keep working, and what was
+decided. The code does what it says; the screens show how it looks. Build tokens first, then
+components, then the screens flow by flow. As you go, keep it true (`brief {action: "write"}`):
+the Code section (the files you create, how to run and test), a choice you make or the user
+makes in Decisions, and questions for the user in Open questions.
 
 ## 2. Tokens
 

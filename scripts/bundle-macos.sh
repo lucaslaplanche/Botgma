@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Build Botgma.app: the desktop app (PrismSDK) and the `botgma` CLI next to it (the MCP server,
-# the skills built in). Signed ad hoc: no Apple Developer account, so the cask removes the
-# quarantine flag of a downloaded copy.
+# the skills built in). No Apple Developer account, so the cask removes the quarantine flag of
+# a downloaded copy. Signed with the identity "Botgma Code Signing" (scripts/codesign-identity.sh)
+# when the keychain has it, or the one in $BOTGMA_CODESIGN_IDENTITY: macOS then keeps the
+# permissions users granted across updates. Without one, signed ad hoc (permissions asked again
+# after each update).
 #
 #   scripts/bundle-macos.sh [--out <folder>] [--target <rust target triple>]
 #   default: target/release/bundle/macos, this Mac's target
@@ -20,7 +23,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml" | head -1)"
+version="$(cd "$repo" && cargo xtask version show)"
 identifier="io.github.lucaslaplanche.botgma"
 build=(--release --locked)
 bin="$repo/target/release"
@@ -62,9 +65,17 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-echo "→ ad hoc signature"
-codesign --force --sign - "$app/Contents/MacOS/botgma"
-codesign --force --sign - "$app"
+identity="${BOTGMA_CODESIGN_IDENTITY:-}"
+if [ -z "$identity" ] && security find-identity -p codesigning | grep -qF '"Botgma Code Signing"'; then
+  identity="Botgma Code Signing"
+fi
+if [ -n "$identity" ]; then
+  echo "→ signature: $identity"
+else
+  echo "→ ad hoc signature (no \"Botgma Code Signing\" identity: scripts/codesign-identity.sh)"
+fi
+codesign --force --sign "${identity:--}" "$app/Contents/MacOS/botgma"
+codesign --force --sign "${identity:--}" "$app"
 codesign --verify --strict "$app"
 
 echo "done — $app"

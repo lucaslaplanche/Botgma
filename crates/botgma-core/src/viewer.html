@@ -5,6 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Botgma</title>
 <link rel="stylesheet" href="/fonts.css">
+<script>
+  // What the page keeps on this Mac (settings, camera, choices). Shared with the page's script.
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+  // The app's colors, set before the page draws: the theme chosen in the settings (data-theme,
+  // the themes of the settings menu) and light or dark (data-scheme: the system's unless one is
+  // chosen). The settings menu calls applyTheme again after a change.
+  const THEMES = ["botgma", "minimal", "catppuccin", "rose-pine", "tokyo-night", "github"];
+  const themeSettings = () => {
+    const theme = store.get("ui:theme"), scheme = store.get("ui:scheme");
+    return { theme: THEMES.includes(theme) ? theme : "botgma", scheme: scheme === "light" || scheme === "dark" ? scheme : "" };
+  };
+  const applyTheme = (() => {
+    const root = document.documentElement, system = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const { theme, scheme } = themeSettings();
+      root.dataset.theme = theme;
+      root.dataset.scheme = scheme || (system.matches ? "dark" : "light");
+    };
+    system.addEventListener("change", apply);
+    apply();
+    return apply;
+  })();
+</script>
 <style>
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Medium.woff2") format("woff2"); font-weight: 500; }
@@ -19,19 +45,25 @@
     --ui: #fbfaf7;
     --ink: #181611;
     --muted: #5b574f;
-    --line: #181611;
+    /* Outlines in the text color; thin ones (the default) lighter, still 3:1 on --ui and
+       --subtle (WCAG 1.4.11). */
+    --line: var(--ink);
+    --line-soft: color-mix(in srgb, var(--ink) 52%, transparent);
     --subtle: #f0ede5;
-    /* The logo's ink, in both themes: on pastels, handles and pins. */
+    /* The logo's ink, in every theme: on pastels, handles and pins. */
     --fixed-ink: #181611;
     --on-pastel: var(--fixed-ink);
+    /* Text on --bad: white on the dark reds of light themes, the logo's ink on the light reds of
+       dark themes. */
+    --on-bad: #fff;
     --orange: #ffb86a;
     --lavender: #e9d5ff;
     --lime: #d8f999;
     --blue: #bfdbfe;
     --pink: #fbcfe8;
     --handle: #feef84;
-    /* Thin borders (the default) are lighter too, still 3:1 on --ui and --subtle (WCAG 1.4.11). */
-    --line-soft: rgba(24, 22, 17, 0.52);
+    /* The logo's outline: the text color, unless its blocks need a dark one (Minimal dark). */
+    --logo-line: var(--ink);
     --void: #e9e6df;
     --dot: rgba(0, 0, 0, 0.16);
     --edge-w: 1.5px;
@@ -48,29 +80,46 @@
     /* The active view's color, from the logo's blocks (set per view below). */
     --view: var(--pink);
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --ui: #1e1c18;
-      --ink: #f4f1ea;
-      --muted: #b3ad9f;
-      --line: #f4f1ea;
-      --line-soft: rgba(244, 241, 234, 0.45);
-      --void: #100f0c;
-      --dot: rgba(255, 255, 255, 0.12);
-      --subtle: #2a2722;
-      --focus: #60a5fa;
-      --ok: #4ade80;
-      --bad: #f87171;
-    }
+  /* Light or dark (data-scheme: the system's, or the one chosen in the settings), set before
+     the page draws by the script in <head>. */
+  :root { color-scheme: light; }
+  :root[data-scheme="dark"] {
+    color-scheme: dark;
+    --on-bad: var(--fixed-ink);
+    --ui: #1e1c18;
+    --ink: #f4f1ea;
+    --muted: #b3ad9f;
+    --line-soft: color-mix(in srgb, var(--ink) 45%, transparent);
+    --void: #100f0c;
+    --dot: rgba(255, 255, 255, 0.12);
+    --subtle: #2a2722;
+    --focus: #60a5fa;
+    --ok: #4ade80;
+    --bad: #f87171;
   }
+  /* The other themes of the settings (data-theme), from the colors of VS Code themes with a light
+     and a dark variant: Catppuccin Latte / Mocha (catppuccin.com/palette), Rosé Pine Dawn / Main
+     (rosepinetheme.com/palette), Tokyo Night Light / Night (tokyo-night-vscode-theme), GitHub
+     Light / Dark (Primer primitives). A fill text sits on is lightened or darkened until the text
+     reaches 4.5:1 (WCAG 2.2 AA). The same colors as the Theme modes of Botgma's own maquette. */
+  :root[data-theme="minimal"] { --ui: #ffffff; --ink: #171717; --muted: #525252; --subtle: #f5f5f5; --void: #ebebeb; --focus: #2563eb; --ok: #16a34a; --bad: #b91c1c; --orange: #f2f2f2; --lavender: #ebebeb; --lime: #f5f5f5; --blue: #fafafa; --pink: #e5e5e5; --handle: #fde047; --fixed-ink: #171717; }
+  :root[data-theme="minimal"][data-scheme="dark"] { --ui: #171717; --ink: #ededed; --muted: #a3a3a3; --subtle: #262626; --void: #0a0a0a; --focus: #60a5fa; --ok: #4ade80; --bad: #f87171; --orange: #e5e5e5; --lavender: #d9d9d9; --lime: #f5f5f5; --blue: #e0e0e0; --pink: #d4d4d4; --handle: #fde047; --fixed-ink: #171717; --logo-line: #0a0a0a; }
+  :root[data-theme="catppuccin"] { --ui: #eff1f5; --ink: #4c4f69; --muted: #696c83; --subtle: #e6e9ef; --void: #dce0e8; --focus: #1e66f5; --ok: #40a02b; --bad: #d20f39; --orange: #feb285; --lavender: #d4b8f9; --lime: #a0d095; --blue: #aac5fb; --pink: #f3b0e1; --handle: #ecbb77; --fixed-ink: #4c4f69; }
+  :root[data-theme="catppuccin"][data-scheme="dark"] { --ui: #1e1e2e; --ink: #cdd6f4; --muted: #a6adc8; --subtle: #313244; --void: #11111b; --focus: #89b4fa; --ok: #a6e3a1; --bad: #f38ba8; --orange: #fab387; --lavender: #cba6f7; --lime: #a6e3a1; --blue: #89b4fa; --pink: #f5c2e7; --handle: #f9e2af; --fixed-ink: #11111b; }
+  :root[data-theme="rose-pine"] { --ui: #fffaf3; --ink: #464261; --muted: #74708e; --subtle: #f2e9e1; --void: #faf4ed; --focus: #286983; --ok: #56949f; --bad: #b4637a; --orange: #e2a5a2; --lavender: #bcafcb; --lime: #93bbc2; --blue: #9cbac6; --pink: #d5a8b5; --handle: #eca544; --fixed-ink: #464261; }
+  :root[data-theme="rose-pine"][data-scheme="dark"] { --ui: #1f1d2e; --ink: #e0def4; --muted: #908caa; --subtle: #26233a; --void: #191724; --focus: #c4a7e7; --ok: #9ccfd8; --bad: #eb6f92; --orange: #ebbcba; --lavender: #c4a7e7; --lime: #9ccfd8; --blue: #528aa1; --pink: #eb6f92; --handle: #f6c177; --fixed-ink: #191724; }
+  :root[data-theme="tokyo-night"] { --ui: #e6e7ed; --ink: #343b58; --muted: #656872; --subtle: #dcdee6; --void: #d5d6de; --focus: #2959aa; --ok: #385f0d; --bad: #8c4351; --orange: #c6a18a; --lavender: #b0a2c9; --lime: #9caf86; --blue: #90a9d3; --pink: #c39da5; --handle: #bea277; --fixed-ink: #343b58; }
+  :root[data-theme="tokyo-night"][data-scheme="dark"] { --ui: #1a1b26; --ink: #c0caf5; --muted: #9aa5ce; --subtle: #24283b; --void: #13141c; --focus: #7aa2f7; --ok: #9ece6a; --bad: #f7768e; --orange: #ff9e64; --lavender: #bb9af7; --lime: #9ece6a; --blue: #7aa2f7; --pink: #f7768e; --handle: #e0af68; --fixed-ink: #1a1b26; }
+  :root[data-theme="github"] { --ui: #ffffff; --ink: #1f2328; --muted: #59636e; --subtle: #f6f8fa; --void: #eff2f5; --focus: #0969da; --ok: #1a7f37; --bad: #d1242f; --orange: #fff1e5; --lavender: #fbefff; --lime: #dafbe1; --blue: #ddf4ff; --pink: #ffeff7; --handle: #fff8c5; --fixed-ink: #1f2328; }
+  :root[data-theme="github"][data-scheme="dark"] { --ui: #0d1117; --ink: #f0f6fc; --muted: #9198a1; --subtle: #151b23; --void: #010409; --focus: #4493f8; --ok: #3fb950; --bad: #f85149; --orange: #db6d28; --lavender: #ab7df8; --lime: #3fb950; --blue: #4493f8; --pink: #db61a2; --handle: #d29922; --fixed-ink: #0d1117; }
   /* Settings (the logo's menu): thin, lighter borders (default), smaller buttons. */
   body.thin { --edge-w: 1px; --line: var(--line-soft); }
   body.compact { --bar-h: 32px; --pad: 9px; --round: 11px; font-size: 11px; }
   body[data-view="moodboard"] { --view: var(--orange); }
   body[data-view="library"] { --view: var(--lavender); }
-  /* Titles and dots on the canvas follow the page's background (data-page, set per page). */
-  body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dot: rgba(0, 0, 0, 0.16); }
-  body[data-page="dark"] { --label: #d6d1c6; --label-strong: #f4f1ea; --accent: #fdba74; --dot: rgba(255, 255, 255, 0.12); }
+  /* Titles and backdrops on the canvas follow the page's background (data-page, set per page). */
+  body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dot: rgba(0, 0, 0, 0.16); --dash: rgba(0, 0, 0, 0.3); }
+  body[data-page="dark"] { --label: #d6d1c6; --label-strong: #f4f1ea; --accent: #fdba74; --dot: rgba(255, 255, 255, 0.12); --dash: rgba(255, 255, 255, 0.26); }
   * { box-sizing: border-box; }
   /* The page never scrolls or bounces as a whole (WebKit's elastic scroll): only its lists and
      text areas scroll. */
@@ -92,11 +141,15 @@
     position: fixed; inset: 0; cursor: grab; outline: none;
     /* The page's own background once a mockup is open; the app's canvas color before. */
     background-color: var(--canvas, var(--void));
-    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.4px);
   }
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-  #layer > svg { display: block; overflow: visible; }
+  #layer > svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  /* Under the drawing: a dotted sheet with a thin dashed edge behind each screen, frame and
+     component set (drawBackdrops). */
+  #backdrops { pointer-events: none; }
+  #backdrops circle { fill: var(--dot); }
+  #backdrops rect { fill: url(#mq-dots); stroke: var(--dash); stroke-width: 1px; stroke-dasharray: 4 3; }
   /* Zoomed out, a lighter drawing (measured on a page of 13,000 layers: about a third less
      drawing time): no shadows or blurs (lod-fx), and texts too small to read as bars of their
      lines (lod-text). The classes follow the zoom (commit). */
@@ -122,7 +175,7 @@
   .label.section { font-weight: 600; color: var(--label-strong); padding-bottom: 24px; }
   .label.set { font-weight: 600; color: var(--accent); padding-bottom: 6px; }
   .label.variant { font-size: 11px; color: var(--accent); }
-  .label.small, .label.hidden { display: none; }
+  .label.small { display: none; }
 
   /* Blocks: one outline; their visible parts are segments split by the same ink line. */
   .chip, .panel, .menu, .dialog, #picker, #toast { background: var(--ui); color: var(--ink); border: var(--edge); border-radius: var(--round); }
@@ -148,7 +201,7 @@
   button:disabled { cursor: default; opacity: 0.45; background: transparent; }
   select, button, .card, #stage { outline: none; }
   select:focus-visible, button:focus-visible, .card:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
-  /* Active segments take a color of the logo, with ink text in both themes. */
+  /* Active segments take a color of the logo, with ink text in every theme. */
   button[aria-pressed="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
   button[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
   #annotate-btn[aria-expanded="true"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
@@ -175,23 +228,25 @@
   #settings-btn { width: calc(var(--bar-h) + 4px); padding: 0; }
   #settings-btn svg { height: calc(var(--bar-h) * 0.58); width: auto; display: block; }
   #update-line[data-state="available"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
-  #settings-menu { min-width: 280px; }
-  /* A box at the end of a line: checkbox of a setting; state of an update line (a spinner while
+  #settings-menu { min-width: 280px; max-height: calc(100vh - var(--bar-h) - 40px); overflow-y: auto; }
+  /* A box at the end of a line: checkbox of a setting, round for a choice among several (theme,
+     light / dark, the version the mockup is); state of an update line (a spinner while
      checking or downloading, then the result: no toast). */
   #settings-menu > button { align-items: center; }
-  #settings-menu :is([role="menuitemcheckbox"], [data-state])::after {
+  .menu :is([role="menuitemcheckbox"], [role="menuitemradio"], [data-state])::after {
     content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px;
     font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
   }
-  #settings-menu [role="menuitemcheckbox"]::after { border: var(--edge); }
-  #settings-menu [aria-checked="true"]::after { content: "✓"; background: var(--lime); }
+  .menu :is([role="menuitemcheckbox"], [role="menuitemradio"])::after { border: var(--edge); }
+  .menu [role="menuitemradio"]::after { border-radius: 50%; }
+  .menu [aria-checked="true"]::after { content: "✓"; background: var(--lime); }
   #settings-menu [data-state=""]::after { content: none; }
   #settings-menu [data-state="busy"]::after { width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
   /* Up to date: a double check without a box, unlike the settings' checkboxes. */
   #settings-menu [data-state="latest"]::after { content: "✓✓"; width: auto; height: auto; letter-spacing: -4px; padding-right: 4px; font-size: 15px; line-height: 1; color: var(--ok); }
   /* A handle node: an update is waiting. */
   #update-dot, #settings-menu [data-state="available"]::after { width: 12px; height: 12px; border: 1.5px solid var(--fixed-ink); border-radius: 50%; background: var(--handle); }
-  #settings-menu [data-state="error"]::after { content: "!"; background: var(--bad); color: #fff; }
+  #settings-menu [data-state="error"]::after { content: "!"; background: var(--bad); color: var(--on-bad); }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { #settings-menu [data-state="busy"]::after { animation: none; border-top-color: currentColor; opacity: 0.5; } }
   /* "Hide the buttons": the mockup alone, with only the logo to bring them back. */
@@ -199,13 +254,35 @@
   /* On the logo's corner (the logo's menu installs the update). */
   #update-dot { position: absolute; left: calc(var(--bar-h) - 6px); top: -5px; pointer-events: none; }
   #picker-btn { font-weight: 700; max-width: 26vw; }
+  /* Beside the mockup's name: the version it is, a tag with its number. */
+  #version { display: flex; }
+  #version[hidden] { display: none; }
+  #version-btn { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .version-tag svg, #version-menu svg { width: 14px; height: 14px; flex: none; }
+  .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border: var(--edge); border-radius: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  /* Compact: tight rows, each a tag with its age, its description below in small type. */
+  #version-menu { min-width: 0; width: 260px; }
+  #version-menu > button { justify-content: flex-start; padding: 7px 10px; }
+  #version-list { max-height: 50vh; overflow-y: auto; }
+  /* A version: switch to it, or describe it (the pencil). */
+  .version-row { display: flex; }
+  /* height: the menu sits in the bar's chip, whose buttons fill its height. */
+  #version-list .version-row > button { height: auto; padding: 6px 10px; gap: 8px; }
+  .version-row > button:first-child { flex: 1; min-width: 0; }
+  #version-list .version-row > .version-edit { flex: none; width: auto; padding-inline: 9px; border-left: var(--edge); }
+  .version-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+  .version-head { display: flex; align-items: center; gap: 8px; }
+  .version-text { max-width: 100%; font-size: 11px; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .version-text.none { color: var(--muted); }
+  #version-title { display: flex; align-items: center; gap: 8px; }
+  #version-new-hint { margin: 0; color: var(--muted); }
+  #version-dialog label:not([hidden]) { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
   #search-btn .icon { width: 16px; height: 16px; flex: none; }
   /* A shortcut shown on its button, drawn as a key (⌘K on a Mac, Ctrl+K elsewhere: filled at
      start). */
   kbd { display: inline-flex; align-items: center; gap: 3px; font: inherit; font-size: 10px; font-weight: 400; line-height: 1.3; padding: 1px 5px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--subtle); color: var(--muted); }
   /* ⌘ and ↩ are icons, centered in the key (a text glyph sits on its baseline). */
   kbd svg { width: 10px; height: 10px; flex: none; display: block; }
-  body.no-mockup #search-btn { display: none; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #views { display: flex; align-items: stretch; }
   #views button { color: var(--muted); }
@@ -214,7 +291,7 @@
   /* Bottom right: the theme switch, then the zoom. */
   #corner { bottom: 12px; right: 12px; display: flex; align-items: center; gap: 10px; }
   /* No mockup open (first run, an empty folder): nothing to zoom, theme or export. */
-  body.no-mockup #corner, body.no-mockup #actions { display: none; }
+  body.no-mockup :is(#search-btn, #corner, #actions, #version) { display: none; }
   #theme-chip button { width: var(--bar-h); padding: 0; }
   #zoom button { min-width: calc(var(--bar-h) - 4px); }
 
@@ -261,13 +338,13 @@
 
   .menu { position: absolute; display: none; flex-direction: column; min-width: 200px; padding: 0; overflow: hidden; z-index: 12; }
   .menu.open { display: flex; }
-  .menu > button, .menu [role="group"] > button { width: 100%; text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .menu > button, .menu [role="group"] > button, .menu .version-row > button { width: 100%; text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .menu[role="menu"] > :not([hidden]) ~ :not([hidden]), .menu [role="group"] > :not([hidden]) ~ :not([hidden]) { border-top: var(--edge); }
   .menu small { color: var(--muted); }
   .menu .menu-title { padding: 8px 12px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
   /* Fixed: a block clips what overflows it; openMenu places them under their block. */
-  #settings-menu, #export-menu, #copy-menu { position: fixed; }
-  #export-menu, #copy-menu { min-width: 240px; }
+  #settings-menu, #export-menu, #version-menu { position: fixed; }
+  #export-menu { min-width: 240px; }
 
   #drop {
     position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20;
@@ -342,59 +419,45 @@
   .panel header button:hover { background: rgba(24, 22, 17, 0.1); }
   .panel h2 { font-size: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #notes-panel { width: 320px; }
-  /* Plan panel: where the brief and the plan are, in the Moodboard's color (the brief's view). */
-  #plan-panel { width: 340px; }
-  #plan-panel header { background: var(--orange); }
   .panel header button svg, #toast-close svg, .card-delete svg { width: 16px; height: 16px; display: block; }
-  .plan-section { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
-  .plan-section h3 { font-size: 12px; margin: 0; }
-  .plan-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .plan-label small, .plan-legend, .plan-empty, #plan-files small { color: var(--muted); }
-  .plan-bar { display: flex; height: 10px; border: var(--edge); border-radius: 4px; overflow: hidden; background: var(--subtle); }
-  .plan-bar .done, .plan-legend .done { background: var(--lime); }
-  .plan-bar .review, .plan-legend .review, #plan-left .review { background: var(--handle); }
-  .plan-bar .doing, .plan-legend .doing, #plan-left .doing { background: var(--blue); }
-  .plan-legend .todo, #plan-left .todo { background: var(--subtle); }
-  #plan-left[hidden] { display: none; }
-  #plan-left ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  #plan-left li { display: flex; align-items: center; gap: 8px; }
-  #plan-left li i { flex: none; width: 10px; height: 10px; border: var(--edge); border-radius: 2px; }
-  #plan-left li .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #plan-left small { color: var(--muted); }
-  .plan-legend { display: flex; gap: 12px; font-size: 11px; }
-  .plan-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border: var(--edge); border-radius: 2px; }
-  #plan-questions ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; user-select: text; -webkit-user-select: text; }
-  #plan-files { list-style: none; margin: 0; padding: 0; }
-  #plan-files li { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; }
-  #plan-files li + li { border-top: var(--edge); }
-  #plan-files .icon { width: 14px; height: 14px; flex: none; color: var(--muted); }
-  #plan-files div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  #plan-files strong { font-weight: 700; }
-  #plan-files button { display: inline-flex; align-items: center; gap: 6px; }
-  #plan-files button svg { width: 14px; height: 14px; }
   /* The note an agent is fixing: its pin ringed in lavender (the agent's color), pulsing. */
   .pin.working { outline: 3px solid var(--lavender); outline-offset: 1px; animation: pin-work 1.4s ease-in-out infinite; }
   @keyframes pin-work { 50% { outline-offset: 4px; } }
   @media (prefers-reduced-motion: reduce) { .pin.working { animation: none; } }
   .on-it { display: flex; align-items: center; gap: 6px; font-size: 11px; }
   .on-it svg { width: 14px; height: 14px; flex: none; }
-  /* Two tabs: the user's notes for the agent, and the agent's notes the user answers. */
-  #notes-tabs { display: flex; flex: none; }
-  #notes-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; font-weight: 600; color: var(--muted); }
-  #notes-tabs button + button { border-left: var(--edge); }
-  #notes-tabs button[aria-selected="true"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
-  #notes-tabs button.agent[aria-selected="true"] { background: var(--lavender); }
-  #notes-new { flex: none; text-align: left; padding: 8px 14px; font-weight: 700; }
-  #notes-new[hidden] { display: none; }
+  #notes-new { flex: none; display: inline-flex; align-items: center; gap: 6px; margin: 10px 14px; padding: 4px 10px; font-weight: 600; }
+  #notes-new svg { width: 14px; height: 14px; flex: none; }
+  /* Send the notes to an agent app installed here: [Send to | app | Send N]. */
+  #notes-send { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
+  #notes-send[hidden] { display: none; }
+  #notes-send label { color: var(--muted); font-weight: 600; white-space: nowrap; }
+  #notes-app { flex: 1; min-width: 0; border: var(--edge); border-radius: 8px; padding: 3px 6px; min-height: 28px; }
+  #notes-send-btn { padding: 3px 10px; white-space: nowrap; }
+  .dialog [hidden] { display: none; }
   #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   #notes-list > li { padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
   #notes-list > li + li { border-top: var(--edge); }
   #notes-list p { margin: 0; white-space: pre-wrap; }
   #notes-list small { color: var(--muted); font-weight: 600; }
+  /* Who wrote the note: its pin's number and color (yellow for you, lavender for the agent),
+     and a name, so the color is not the only cue. */
+  .note-by { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .note-by b { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--handle); color: var(--fixed-ink); border: 1.5px solid var(--fixed-ink); }
+  .note-by.agent b { background: var(--lavender); }
+  .note-by strong { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #notes-list .row button { padding: 3px 8px; min-height: 24px; border-radius: 6px; }
-  /* The replies under a note, each with who wrote it. */
-  .thread { list-style: none; margin: 2px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; white-space: pre-wrap; }
-  .thread b { font-weight: 700; }
+  /* The version a note is about (only once the mockup has alternatives): the one shown when
+     it was written. */
+  .note-by .version-tag { margin-left: auto; font-size: 11px; }
+  .note-by .version-tag svg { width: 12px; height: 12px; }
+  /* The replies under a note: message bubbles, each with who wrote it (the agent with its
+     logo), the user's on the right. */
+  .thread { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .thread li { padding: 6px 9px; border: var(--edge); border-radius: 10px; background: var(--subtle); white-space: pre-wrap; overflow-wrap: anywhere; margin-right: 24px; }
+  .thread li.user { margin: 0 0 0 24px; background: var(--ui); }
+  .thread .who { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 11px; font-weight: 700; white-space: normal; }
+  .thread .who svg { width: 14px; height: 14px; flex: none; }
 
   /* Media of the Screens view: a block at the bottom center. */
   #media-nav { bottom: 12px; left: 50%; transform: translateX(-50%); }
@@ -413,11 +476,11 @@
   body:has(.dialog.open) #scrim { display: block; }
   .dialog.open { display: flex; }
   .dialog h2 { font-size: 13px; margin: 0; }
-  .dialog textarea, .dialog input {
+  .dialog textarea, .dialog input, .dialog select {
     font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px;
     padding: 9px 11px; resize: vertical; outline: none; user-select: text; -webkit-user-select: text;
   }
-  .dialog textarea:focus-visible, .dialog input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .dialog :is(textarea, input, select):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; border: var(--edge); border-radius: 10px; }
   #search-list:empty { display: none; }
   #search-list li { padding: 8px 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
@@ -432,7 +495,7 @@
   .card-wrap:hover .card-delete, .card-delete:focus-visible { opacity: 1; }
   .card.new { align-items: center; justify-content: center; gap: 6px; min-height: 120px; border-style: dashed; color: var(--muted); }
   .card.new .plus { font-size: 26px; line-height: 1; }
-  .danger { background: var(--bad); color: #fff; font-weight: 700; border: var(--edge); border-radius: 10px; }
+  .danger { background: var(--bad); color: var(--on-bad); font-weight: 700; border: var(--edge); border-radius: 10px; }
   .danger:hover { background: var(--bad); filter: brightness(0.95); }
 
   /* First run. */
@@ -444,7 +507,7 @@
   #start.on { display: flex; }
   #start .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
   #start header { padding: 8px 8px 8px 18px; background: var(--orange); }
-  #start .plan-section { padding: 14px 18px; line-height: 1.5; }
+  #start .start-body { display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; line-height: 1.5; }
   #start p { margin: 0; }
   #start-prompt { padding: 8px 10px; border: var(--edge); border-radius: 10px; background: var(--subtle); user-select: text; -webkit-user-select: text; }
   #start .row { justify-content: flex-start; }
@@ -486,9 +549,11 @@
        branch (Lucide, ISC) for another one. -->
   <symbol id="logo-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
   <symbol id="icon-git-branch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></g></symbol>
-  <!-- Open a folder…, the Plan panel and the close buttons: Lucide icons (ISC). -->
+  <!-- Open a folder…, the notes, the start card and the close buttons: Lucide icons (ISC). -->
+  <symbol id="icon-tag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></g></symbol>
+  <symbol id="icon-pencil" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></g></symbol>
+  <symbol id="icon-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></g></symbol>
   <symbol id="icon-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></g></symbol>
-  <symbol id="icon-file-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></g></symbol>
   <symbol id="icon-external-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></g></symbol>
   <symbol id="icon-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></g></symbol>
   <symbol id="icon-folder-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g></symbol>
@@ -522,20 +587,20 @@
   <div id="settings">
     <button id="settings-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" aria-label="Botgma: settings" title="Settings">
     <svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false">
-      <!-- Outlined in the text color: ink in light, off-white in dark, like the bars. -->
-      <g stroke="currentColor" stroke-width="5" stroke-linejoin="round">
-        <path fill="#FFB86A" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
-        <path fill="#E9D5FF" d="M0 33.2 H28 V66.8 H0 Z"/>
-        <path fill="#D8F999" d="M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z"/>
-        <path fill="#BFDBFE" d="M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z"/>
-        <path fill="#FBCFE8" d="M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z"/>
+      <!-- In the theme's colors: its blocks, handle and outline (the text color, like the bars). -->
+      <g style="stroke: var(--logo-line)" stroke-width="5" stroke-linejoin="round">
+        <path style="fill: var(--orange)" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
+        <path style="fill: var(--lavender)" d="M0 33.2 H28 V66.8 H0 Z"/>
+        <path style="fill: var(--lime)" d="M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z"/>
+        <path style="fill: var(--blue)" d="M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z"/>
+        <path style="fill: var(--pink)" d="M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z"/>
       </g>
       <!-- The vector handle of the app icon, on the lower bowl (drawn a bit bolder: the logo is
            small here). -->
-      <g stroke="currentColor" stroke-width="3">
+      <g style="stroke: var(--logo-line)" stroke-width="3">
         <path d="M80.6 56 V88"/>
-        <circle cx="80.6" cy="56" r="4.5" fill="#FEEF84"/>
-        <circle cx="80.6" cy="88" r="4.5" fill="#FEEF84"/>
+        <circle cx="80.6" cy="56" r="4.5" style="fill: var(--handle)"/>
+        <circle cx="80.6" cy="88" r="4.5" style="fill: var(--handle)"/>
         <rect x="75.6" y="67" width="10" height="10" fill="#fff"/>
       </g>
     </svg>
@@ -548,31 +613,45 @@
       <div role="group" aria-labelledby="views-setting-title" id="views-setting">
         <div class="menu-title" id="views-setting-title">Views in the bar</div>
       </div>
+      <div role="group" aria-labelledby="theme-setting-title" id="theme-setting">
+        <div class="menu-title" id="theme-setting-title">Theme</div>
+        <button role="menuitemradio" data-theme="botgma">Botgma</button>
+        <button role="menuitemradio" data-theme="minimal">Minimal</button>
+        <button role="menuitemradio" data-theme="catppuccin">Catppuccin</button>
+        <button role="menuitemradio" data-theme="rose-pine">Rosé Pine</button>
+        <button role="menuitemradio" data-theme="tokyo-night">Tokyo Night</button>
+        <button role="menuitemradio" data-theme="github">GitHub</button>
+      </div>
+      <div role="group" aria-labelledby="scheme-setting-title" id="scheme-setting">
+        <div class="menu-title" id="scheme-setting-title">Light / dark</div>
+        <button role="menuitemradio" data-scheme="">System</button>
+        <button role="menuitemradio" data-scheme="light">Light</button>
+        <button role="menuitemradio" data-scheme="dark">Dark</button>
+      </div>
     </div>
   </div>
   <button id="search-btn" aria-label="Search" aria-haspopup="dialog" aria-controls="search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><kbd data-key="K"></kbd></button>
   <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+  <div id="version" hidden>
+    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe any)"><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <div id="version-menu" class="menu" role="menu" aria-label="Versions" data-align="start">
+      <button role="menuitem" id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg><span>New alternative…</span></button>
+      <div role="group" aria-label="Versions" id="version-list"></div>
+    </div>
+  </div>
   <div id="views" role="group" aria-label="View" hidden></div>
   </nav>
   <span id="update-dot" hidden></span>
 </div>
 <div id="actions" class="chip float">
-  <button id="plan-btn" hidden aria-expanded="false" aria-controls="plan-panel" title="Brief and plan (P): how far the design and the build are, the agent's questions, brief.md and plan.md">Plan</button>
   <button id="annotate-btn" hidden aria-expanded="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it, ⇧ click for a spot without a layer; every annotation is listed. Click again to close.">Annotate<span id="notes-count" class="count" hidden></span></button>
-  <div id="copy">
-    <button id="copy-btn" disabled aria-haspopup="menu" aria-expanded="false" aria-controls="copy-menu" title="Copy the selection: ⌘C as PNG, ⇧⌘C to choose the format">Copy<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
-    <div id="copy-menu" class="menu" role="menu" aria-label="Copy the selection">
-      <button role="menuitem" data-copy-format="png">PNG <small>image</small></button>
-      <button role="menuitem" data-copy-format="pdf">PDF <small>document</small></button>
-      <button role="menuitem" data-copy-format="svg">SVG <small>code</small></button>
-    </div>
-  </div>
   <div id="export">
     <button id="export-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="export-menu" class="menu" role="menu" aria-label="Export">
       <div id="export-selection" role="group" aria-labelledby="export-selection-title" hidden>
         <div class="menu-title" id="export-selection-title">Selection</div>
         <button role="menuitem" data-node-format="png">PNG <small>image</small></button>
+        <button role="menuitem" data-node-format="webp">WebP <small>smaller image</small></button>
         <button role="menuitem" data-node-format="pdf">PDF <small>document</small></button>
         <button role="menuitem" data-node-format="svg">SVG <small>vector</small></button>
       </div>
@@ -613,7 +692,14 @@
   <h2 id="note-title">Annotation</h2>
   <label class="sr" for="note-text">Note for the agent</label>
   <textarea id="note-text" rows="3" placeholder="What should the agent change here?"></textarea>
-  <div class="row"><button id="note-cancel">Cancel</button><button id="note-save" class="primary"><span id="note-save-label">Add</span> <kbd data-key="↩"></kbd></button></div>
+  <div class="row"><button id="note-cancel">Cancel</button><button id="note-add-send" hidden></button><button id="note-save" class="primary"><span id="note-save-label">Add</span> <kbd data-key="↩"></kbd></button></div>
+</div>
+<div id="version-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="version-title">
+  <h2 id="version-title"></h2>
+  <label id="version-from-field">From<select id="version-from"></select></label>
+  <p id="version-new-hint">Your agent describes it once it designs it. You can change the description any time, with the pencil beside it.</p>
+  <label id="version-text-field">Description<textarea id="version-text" rows="2" placeholder="What it tries: a darker header, a shorter sign-up…"></textarea></label>
+  <div class="row"><button id="version-cancel">Cancel</button><button id="version-save" class="primary"><span id="version-save-label"></span> <kbd data-key="↩"></kbd></button></div>
 </div>
 <div id="confirm-dialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
   <h2 id="confirm-title"></h2>
@@ -628,29 +714,23 @@
   <input id="search-input" placeholder="Search screens, components, pages" role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
   <ul id="search-list" role="listbox" aria-label="Results"></ul>
 </div>
-<aside id="plan-panel" class="float panel" aria-labelledby="plan-title" hidden>
-  <header><h2 id="plan-title">Brief and plan</h2><button id="plan-close" aria-label="Close the plan"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
-  <div class="plan-section" id="plan-progress"></div>
-  <div class="plan-section" id="plan-left" hidden></div>
-  <div class="plan-section" id="plan-questions"></div>
-  <ul id="plan-files" aria-label="Documents"></ul>
-</aside>
 <aside id="notes-panel" class="float panel" aria-label="Annotations" hidden>
-  <div id="notes-tabs" role="tablist" aria-label="Annotations">
-    <button id="notes-tab-user" role="tab" aria-selected="true" aria-controls="notes-list">Yours<span id="notes-user-count" class="count" hidden></span></button>
-    <button id="notes-tab-agent" class="agent" role="tab" aria-selected="false" aria-controls="notes-list" tabindex="-1"><span id="notes-agent-name">Agent</span><span id="notes-agent-count" class="count" hidden></span></button>
+  <button id="notes-new" class="outline" title="A note on the whole mockup, whatever the page, without choosing a layer"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg>Note on the whole mockup</button>
+  <div id="notes-send" hidden>
+    <label for="notes-app">Send to</label>
+    <select id="notes-app"></select>
+    <button id="notes-send-btn" class="primary" title="A new thread of this agent app fixes the notes not sent yet"></button>
   </div>
-  <button id="notes-new" title="A note on the whole maquette, whatever the page, without choosing a layer">Note on the whole maquette…</button>
-  <ul id="notes-list" role="tabpanel" aria-labelledby="notes-tab-user"></ul>
+  <ul id="notes-list" aria-label="Annotations"></ul>
 </aside>
 <nav id="media-nav" class="chip float" aria-label="Media" hidden></nav>
 <div id="start">
   <section class="panel" aria-labelledby="start-title">
-    <header><h2 id="start-title">Start with the brief</h2><button id="start-close" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
-    <div class="plan-section">
-      <p>Tell your agent what this app is for. It writes the brief and its plan in <strong>botgma/brief/</strong>, then proposes three graphic directions here, on the Moodboard.</p>
-      <p id="start-prompt">Ask me what this app is for, then write botgma/brief/brief.md and plan.md, and propose three graphic directions.</p>
-      <div class="row"><button id="start-copy" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy the prompt</button><button id="start-open" class="outline"><svg aria-hidden="true" focusable="false"><use href="#icon-external-link"/></svg>Open brief.md</button></div>
+    <header><h2 id="start-title">Describe the project</h2><button id="start-close" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
+    <div class="start-body">
+      <p>Tell your agent what this project is for and how it will be made. It writes it in <strong>botgma/project.md</strong>, keeps the decisions there, then proposes three graphic directions here, on the Moodboard.</p>
+      <p id="start-prompt">Ask me what this project is for and how it will be made, write it in botgma/project.md, and propose three graphic directions.</p>
+      <div class="row"><button id="start-copy" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy the prompt</button><button id="start-open" class="outline"><svg aria-hidden="true" focusable="false"><use href="#icon-external-link"/></svg>Open project.md</button></div>
     </div>
   </section>
 </div>
@@ -658,7 +738,7 @@
   <div class="panel" role="region" aria-labelledby="welcome-title">
     <header><h2 id="welcome-title">Welcome to Botgma</h2><button id="welcome-close" aria-label="Close the welcome"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
     <ol>
-      <li><div>Open a project folder: an existing project (code, README…) or a new folder. Botgma keeps its mockups, brief and plan in its <code>botgma/</code> folder, next to the code.<button id="welcome-folder" class="outline">Open a folder…</button></div></li>
+      <li><div>Open a project folder: an existing project (code, README…) or a new folder. Botgma keeps its mockups and its <code>project.md</code> in its <code>botgma/</code> folder, next to the code.<button id="welcome-folder" class="outline">Open a folder…</button></div></li>
       <li><div>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button><span id="welcome-agent" role="status" hidden></span></div></li>
       <li><div>Ask it: “design a sign-in screen”. It shows up here. In Claude Code, ask it once to “add the Botgma hook”: your code changes then update the mockups too.</div></li>
     </ol>
@@ -694,12 +774,11 @@
   const SHORTCUTS = [
     ["Search screens, components, pages", ["mod", "K"]],
     ["Mockups", ["M"]],
-    ["Brief and plan", ["P"]],
     ["Annotate (again: close)", ["N"]],
     ["Light / dark", ["T"]],
     ["Zoom in / out, fit, 100%", ["+", "-", "0", "1"]],
     ["Previous / next frame", ["[", "]"]],
-    ["Copy the selection as PNG (with Shift: choose the format)", ["mod", "C"]],
+    ["Copy the selection as PNG", ["mod", "C"]],
     ["First layer inside the selection (with Shift: the layer holding it)", ["↩"]],
     ["Next layer beside it (with Shift: previous)", ["Tab"]],
     ["Close, clear the selection", ["Esc"]],
@@ -755,7 +834,7 @@
   window.addEventListener("resize", () => { reportDragRegions(); placeForChrome(6); });
   const bridge = {
     // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
-    //      brief({ project }) when its brief.md or plan.md changed,
+    //      projectDoc({ project }) when its project.md changed,
     //      checkUpdate(), welcome() for File › Connect an Agent…, and for the File › Import
     //      menu: importing({ name }),
     //      imported({ project, name }), importFailed({ name, error }) }
@@ -768,7 +847,7 @@
       app.on("import-failed", h.importFailed);
       app.on("agent", h.agent);
       app.on("annotations", h.annotations);
-      app.on("brief", h.brief);
+      app.on("project_doc", h.projectDoc);
       app.on("check-update", () => h.checkUpdate());
       app.on("welcome", () => h.welcome());
     },
@@ -798,16 +877,15 @@
   let projects = [];
   let current = { project: null, page: null };
   let data = null; // last /api/page payload
+  // Screens, frames and component sets lie on a dotted sheet that extends this far around them
+  // (canvas units); their titles sit above it.
+  const BACKDROP_MARGIN = 16;
+  const onSheet = (f) => f.kind === "screen" || f.kind === "frame" || f.kind === "set";
   // Camera: screen = (world - cam.x) * cam.z
   let cam = { x: 0, y: 0, z: 1 };
   let committed = { x: 0, y: 0, z: 1 }; // camera the SVG viewBox was last rendered with
   let svgEl = null;
   let commitTimer = null;
-
-  const store = {
-    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
-  };
 
   // --- views, in the order a design is built: Moodboard · Library (Design system, Icons and
   // Components on one canvas) · Screens ------------------------------------------------------
@@ -969,9 +1047,16 @@
   function commit() {
     if (!svgEl) return;
     const { w, h } = viewSize();
-    svgEl.setAttribute("width", w);
-    svgEl.setAttribute("height", h);
-    svgEl.setAttribute("viewBox", `${cam.x} ${cam.y} ${w / cam.z} ${h / cam.z}`);
+    for (const el of [svgEl, backEl]) {
+      el.setAttribute("width", w);
+      el.setAttribute("height", h);
+      el.setAttribute("viewBox", `${cam.x} ${cam.y} ${w / cam.z} ${h / cam.z}`);
+    }
+    // Dots 24 px apart and 2 px wide on screen at every zoom.
+    const dots = backEl.querySelector("pattern");
+    for (const k of ["width", "height"]) dots.setAttribute(k, 24 / cam.z);
+    for (const k of ["cx", "cy"]) dots.firstChild.setAttribute(k, 12 / cam.z);
+    dots.firstChild.setAttribute("r", 1 / cam.z);
     committed = { ...cam };
     layer.style.transform = "none";
     layer.classList.toggle("lod-fx", cam.z < LOD_FX_BELOW);
@@ -1023,19 +1108,14 @@
     data.frames.forEach((f, i) => {
       const el = items[i];
       if (!el) return;
-      const x = (f.x - cam.x) * cam.z, y = (f.y - cam.y) * cam.z;
-      el.style.left = x + "px";
-      el.style.top = y + "px";
-      el.style.maxWidth = Math.max(f.w * cam.z, 60) + "px";
+      // A section's title stays above the titles of the sheets it holds.
+      const m = onSheet(f) || f.kind === "section" ? BACKDROP_MARGIN : 0;
+      el.style.left = (f.x - m - cam.x) * cam.z + "px";
+      el.style.top = (f.y - m - cam.y) * cam.z + "px";
+      el.style.maxWidth = Math.max((f.w + 2 * m) * cam.z, 60) + "px";
       // Small titles disappear when zoomed out, like in Figma.
       el.classList.toggle("small", (f.kind === "variant" && cam.z < 0.35) || ((f.kind === "screen" || f.kind === "set") && f.w * cam.z < 50));
     });
-    // Dotted canvas: the grid follows pan and zoom, and gets coarser when zoomed out.
-    let step = 24 * cam.z;
-    if (!(step > 0)) step = 24;
-    while (step < 12) step *= 4;
-    stage.style.backgroundSize = `${step}px ${step}px`;
-    stage.style.backgroundPosition = `${(-cam.x * cam.z) % step}px ${(-cam.y * cam.z) % step}px`;
   }
 
   function fit(b, pad = 48) {
@@ -1073,6 +1153,15 @@
   // the page on screen asks only for the parts that changed and keeps the others in place, so
   // an agent's edit on a big page costs WebKit the edited screens, not the whole page.
   const SVG_NS = "http://www.w3.org/2000/svg";
+  const backEl = document.createElementNS(SVG_NS, "svg");
+  backEl.id = "backdrops";
+  layer.append(backEl);
+  function drawBackdrops() {
+    const m = BACKDROP_MARGIN;
+    const sheets = (data ? data.frames : []).filter(onSheet);
+    backEl.innerHTML = '<defs><pattern id="mq-dots" patternUnits="userSpaceOnUse"><circle/></pattern></defs>'
+      + sheets.map((f) => `<rect x="${f.x - m}" y="${f.y - m}" width="${f.w + 2 * m}" height="${f.h + 2 * m}" rx="${m / 2}" vector-effect="non-scaling-stroke"/>`).join("");
+  }
   let shown = null; // { project, page, mode } of the drawing
   const shownHashes = () => (svgEl ? [...svgEl.children].map((g) => g.dataset.hash).filter(Boolean) : []);
   // Puts the parts in place (new ones parsed in one go, the others moved); false when a part
@@ -1119,8 +1208,9 @@
     document.body.style.background = data.background;
     stage.style.setProperty("--canvas", data.background);
     const dark = isDark(data.background);
-    // Titles and dots of the canvas follow the page (CSS: body[data-page]).
+    // Titles and backdrops of the canvas follow the page (CSS: body[data-page]).
     document.body.dataset.page = dark ? "dark" : "light";
+    drawBackdrops();
     hovered = null; // the annotate outline is measured again on the new drawing
     labelsEl.innerHTML = "";
     for (const f of data.frames) {
@@ -1147,7 +1237,7 @@
     refreshSelection();
     loadAnnotations();
     fillActions();
-    if (planOpen) loadPlan();
+    loadVersions();
     checkStart();
   }
 
@@ -1156,6 +1246,7 @@
     if (svgEl) svgEl.remove();
     labelsEl.innerHTML = "";
     data = null; svgEl = null; shown = null;
+    drawBackdrops();
   }
 
   // A page the maquette does not have (gone, or named by an older agent) opens its first page.
@@ -1267,9 +1358,6 @@
     $("selection").classList.toggle("on", !!selected);
     $("selection-name").textContent = selected ? `${selected.name} · ${Math.round(selected.box[2])} × ${Math.round(selected.box[3])}` : "";
     $("selection-status").textContent = selected ? `Selected ${selected.name}` : "";
-    // Copy stays in place (disabled), so the bar does not move under the pointer.
-    $("copy-btn").disabled = !selected;
-    if (!selected && $("copy-menu").classList.contains("open")) openMenu("copy", false);
     $("export-selection").hidden = !selected;
     placeSelection();
     fillActions();
@@ -1336,7 +1424,7 @@
 
   // The files an export wrote (null when the user cancelled the folder dialog).
   const exported = (paths) => paths && toast(`Exported to ${paths.join(", ")}`, 5000);
-  // Export / copy the selected layer as PNG, PDF or SVG.
+  // Export the selected layer as PNG, WebP, PDF or SVG.
   async function exportSelection(format) {
     if (!selected) return;
     try {
@@ -1346,11 +1434,11 @@
       fail(`Export failed: ${err.message || err}`);
     }
   }
-  async function copySelection(format) {
+  async function copySelection() {
     if (!selected) return;
     try {
-      await app.invoke("copy_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
-      toast(`${selected.name} copied as ${format.toUpperCase()}`, 3000);
+      await app.invoke("copy_export", { project: current.project, id: selected.id, page: null, mode: currentMode() });
+      toast(`${selected.name} copied as PNG`, 3000);
     } catch (err) {
       fail(`Copy failed: ${err.message || err}`);
     }
@@ -1364,12 +1452,13 @@
       openSearch(true);
       return;
     }
-    // Keep the keyboard inside the open dialog (Mockups, annotation, search, a confirmation).
+    // Keep the keyboard inside the open dialog (Mockups, annotation, version, search, a
+    // confirmation).
     const modal = (document.activeElement && document.activeElement.closest("#picker.open, .dialog.open")) || document.querySelector("#picker.open, .dialog.open");
     if (e.key === "Tab" && modal) {
       // Moved here, not left to the web view: macOS Tabs through buttons only with Full
       // Keyboard Access on.
-      const items = [...modal.querySelectorAll("button, input, textarea")].filter((el) => !el.disabled && el.offsetParent);
+      const items = [...modal.querySelectorAll("button, input, select, textarea")].filter((el) => !el.disabled && el.offsetParent);
       if (!items.length) return;
       const i = items.indexOf(document.activeElement);
       const next = i < 0 ? (e.shiftKey ? items.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length;
@@ -1378,12 +1467,11 @@
       return;
     }
     if (e.target.closest && e.target.closest(".dialog")) return;
-    // ⌘C / Ctrl+C copies the selection as PNG; with ⇧ it opens the Copy menu to choose the
-    // format. Selected text (a message) is copied as text.
+    // ⌘C / Ctrl+C copies the selection as PNG (Export has the other formats). Selected text (a
+    // message) is copied as text.
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && selected && !e.target.closest("input, textarea, select, .menu") && !String(window.getSelection())) {
       e.preventDefault();
-      if (e.shiftKey) openMenu("copy", true);
-      else copySelection("png");
+      copySelection();
       return;
     }
     if (e.target.closest && e.target.closest(".menu") && e.key !== "Escape") return;
@@ -1397,9 +1485,8 @@
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
-      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } if (planOpen && !document.querySelector(".menu.open, #picker.open")) { setPlanOpen(false); break; } openPicker(false); closeMenus(); openActivity(false); closePin(); setSelection(null); break;
+      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openActivity(false); closePin(); setSelection(null); break;
       case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
-      case "p": case "P": if (!$("plan-btn").hidden) setPlanOpen(!planOpen); break;
       case "?": openKeys(true); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
       case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
@@ -1453,7 +1540,7 @@
   let frameIndex = -1;
   function nextFrame(step) {
     if (!data) return;
-    const visible = data.frames.filter((f, i) => f.kind !== "variant" && !labelsEl.children[i].classList.contains("hidden"));
+    const visible = data.frames.filter((f) => f.kind !== "variant");
     if (!visible.length) return;
     frameIndex = (frameIndex + step + visible.length) % visible.length;
     const f = visible[frameIndex];
@@ -1536,7 +1623,7 @@
   }
 
   // A project folder, new (made in the panel) or existing (code, README…): its maquette lives
-  // in its botgma/ folder (made with the brief templates when missing).
+  // in its botgma/ folder (made with the template of project.md when missing).
   async function openFolder() {
     try {
       const opened = await app.invoke("open_folder");
@@ -1553,7 +1640,7 @@
     const p = projects.find((x) => x.id === project);
     const moodboard = p && p.pages.find((pg) => pg.kind === "moodboard");
     await select(project, moodboard ? moodboard.id : null);
-    toast("Botgma keeps this project's mockups in its botgma/ folder, with the brief and the plan for your agent.", 6000);
+    toast("Botgma keeps this project's mockups in its botgma/ folder, with project.md for your agent.", 6000);
   }
   // Moved to Botgma's trash (the agent's `projects` delete does the same), after a confirmation.
   async function deleteProject(p) {
@@ -1575,8 +1662,8 @@
     }
   }
 
-  // A destructive action to confirm: true on its button, false on Cancel or Esc; the focus then
-  // goes back where it was.
+  // A destructive action to confirm: true on its button, false on Cancel or Esc (Cancel has the
+  // focus); the focus then goes back where it was.
   function confirmAction({ title, message, action }) {
     $("confirm-title").textContent = title;
     $("confirm-text").textContent = message;
@@ -1650,10 +1737,10 @@
 
   $("open-folder").onclick = () => openFolder();
 
-  // --- Export and Copy menus ----------------------------------------------------------------
+  // --- the bars' menus ----------------------------------------------------------------------
   // The menus of the bars (each in an element with the menu's name: #export holds #export-btn
   // and #export-menu).
-  const MENUS = ["export", "copy", "settings"];
+  const MENUS = ["export", "version", "settings"];
   // Under its block, aligned on the block's start or end edge (data-align, end by default).
   function placeMenu(name) {
     const m = $(`${name}-menu`), block = $(`${name}-btn`).closest(".chip").getBoundingClientRect();
@@ -1669,7 +1756,7 @@
     if (on) placeMenu(name);
     m.classList.toggle("open", on);
     btn.setAttribute("aria-expanded", String(on));
-    if (on) [...m.querySelectorAll("button")].find((b) => b.offsetParent).focus();
+    if (on) [...m.querySelectorAll("button")].find((b) => b.offsetParent && !b.disabled).focus();
     else if (m.contains(document.activeElement)) btn.focus();
   }
   const closeMenus = () => MENUS.forEach((name) => openMenu(name, false));
@@ -1692,13 +1779,10 @@
   for (const b of $("export-menu").querySelectorAll("button[data-node-format]")) {
     b.onclick = () => { openExport(false); stage.focus(); exportSelection(b.dataset.nodeFormat); };
   }
-  for (const b of $("copy-menu").querySelectorAll("button")) {
-    b.onclick = () => { openMenu("copy", false); stage.focus(); copySelection(b.dataset.copyFormat); };
-  }
   // Arrow keys move between the choices of a menu.
   for (const m of document.querySelectorAll(".menu")) {
     m.addEventListener("keydown", (e) => {
-      const items = [...m.querySelectorAll("button")].filter((b) => b.offsetParent);
+      const items = [...m.querySelectorAll("button")].filter((b) => b.offsetParent && !b.disabled);
       const i = items.indexOf(document.activeElement);
       if (e.key === "ArrowDown") { items[(i + 1) % items.length].focus(); e.preventDefault(); }
       if (e.key === "ArrowUp") { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
@@ -1751,6 +1835,20 @@
     $("views-setting").appendChild(b);
   }
 
+  // The app's theme and light / dark (applyTheme, in <head>, applies them).
+  for (const [group, key] of [["theme-setting", "theme"], ["scheme-setting", "scheme"]]) {
+    const items = [...$(group).querySelectorAll("button")];
+    const sync = () => { for (const b of items) b.setAttribute("aria-checked", String(b.dataset[key] === themeSettings()[key])); };
+    for (const b of items) {
+      b.onclick = () => {
+        store.set(`ui:${key}`, b.dataset[key]);
+        applyTheme();
+        sync();
+      };
+    }
+    sync();
+  }
+
   // --- theme (light / dark modes of the maquette's variables) ------------------------------
   const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
   const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
@@ -1778,14 +1876,14 @@
     theme.setAttribute("aria-pressed", String(dark));
     theme.setAttribute("aria-label", dark ? "Light theme" : "Dark theme");
     $("annotate-btn").hidden = !current.project;
-    $("plan-btn").hidden = !current.project;
     if (annotating && $("annotate-btn").hidden) setAnnotating(false);
-    if (planOpen && $("plan-btn").hidden) setPlanOpen(false);
     syncAnnotating();
   }
 
   // --- annotations: notes for the agent, and the agent's notes for the user (MCP `annotations`)
   let notes = [];
+  // The mockup's versions (the selector beside its name, below): declared here, the pins use them.
+  let versions = null, versionsSeq = 0, versionMode = null;
   async function loadAnnotations() {
     if (!current.project) { notes = []; return renderPins(); }
     try {
@@ -1800,25 +1898,71 @@
   const onIt = (n) => !!n.working && n.working === agent.name && agentWorking();
   // The agent's notes, and the user's the agent answered, take a reply.
   const answerable = (n) => byAgent(n) || !!(n.replies || []).length;
+  // Agent apps installed here (T3 Code, Claude Code, Codex): the user's notes go to a new thread
+  // of the one chosen, which fixes them through MCP. Asked again each time the Annotations panel
+  // opens (an app installed meanwhile shows up).
+  let agentApps = null, appsRequest = null, sending = false, chosenAppId = store.get("agentApp");
+  function loadAgentApps() {
+    appsRequest ??= app.invoke("agent_apps")
+      .then((apps) => {
+        agentApps = apps;
+        const select = $("notes-app");
+        select.replaceChildren(...apps.map((a) => new Option(a.name, a.id)));
+        renderNotes();
+        if (noteMode && noteMode.kind === "add") showAddAndSend();
+      })
+      .catch((err) => fail(`Could not find the agent apps: ${err}`))
+      .finally(() => { appsRequest = null; });
+  }
+  const chosenApp = () => agentApps && (agentApps.find((a) => a.id === chosenAppId) || agentApps[0]);
+  const unsent = () => notes.filter((n) => !byAgent(n) && !n.sent);
+  // False when nothing was tried (no app, or a send still running).
+  async function sendNotes(ids) {
+    const to = chosenApp(), project = current.project;
+    if (!to || !ids.length || sending) return false;
+    sending = true;
+    renderNotes();
+    try {
+      const sent = await app.invoke("send_annotations", { project, app: to.id, ids });
+      const what = sent.length === 1 ? "Annotation sent" : `${sent.length} annotations sent`;
+      const them = sent.length === 1 ? "it" : "them";
+      toast(sent.some((n) => n.sent && n.sent.link) ? `${what}: a ${to.name} thread fixes ${them}.` : `${what}: ${to.name} fixes ${them} in a new terminal window.`, 5000);
+    } catch (err) { fail(`Could not send to ${to.name}: ${err}`); }
+    sending = false;
+    // Reloaded notes draw the panel again (and its buttons, enabled again).
+    if (project === current.project) await loadAnnotations();
+    else renderNotes();
+    return true;
+  }
+  $("notes-app").onchange = (e) => { chosenAppId = e.target.value; store.set("agentApp", chosenAppId); renderNotes(); };
+  $("notes-send-btn").onclick = () => sendNotes(unsent().map((n) => n.id));
   // The replies under a note, each with who wrote it.
   function fillThread(ol, replies) {
     ol.innerHTML = "";
     for (const r of replies) {
-      const item = document.createElement("li");
-      const who = document.createElement("b");
-      who.textContent = r.author === "agent" ? `${agentName()}: ` : "You: ";
+      const item = document.createElement("li"), who = document.createElement("div");
+      const byAi = r.author === "agent";
+      item.className = byAi ? "agent" : "user";
+      who.className = "who";
+      if (byAi) who.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="${agentLogo()}"/></svg>`;
+      who.append(byAi ? agent.name || "AI agent" : "You");
       item.append(who, r.text);
       ol.appendChild(item);
     }
     ol.hidden = !replies.length;
     return ol;
   }
+  // The mockup has alternatives: each note shows the version it is about.
+  const hasAlternatives = () => !!versions && versions.versions.length > 1;
+  // A note about another version than the one shown (none: every version).
+  const elsewhere = (n) => hasAlternatives() && n.version != null && n.version !== versions.current;
   function renderPins() {
     const pins = $("pins");
     pins.innerHTML = "";
     notes.forEach((n, i) => {
-      // A note on the whole maquette has no pin: it is in the Annotations panel.
-      if (n.general || !offsetOf(n.page)) return;
+      // A note on the whole maquette has no pin: it is in the Annotations panel; nor has one about
+      // another version (its pin would sit on a design it is not about).
+      if (n.general || elsewhere(n) || !offsetOf(n.page)) return;
       const b = document.createElement("button");
       b.className = (byAgent(n) ? "pin agent" : "pin") + (onIt(n) ? " working" : "");
       b.textContent = i + 1;
@@ -1878,8 +2022,9 @@
   // or reply to one (`note`).
   let noteMode = null;
   function showNoteDialog(title, text, action, placeholder) {
+    $("note-add-send").hidden = true;
     $("note-title").textContent = title;
-    $("note-text").value = text;
+    $("note-text").defaultValue = $("note-text").value = text;
     $("note-text").placeholder = placeholder;
     $("note-save-label").textContent = action;
     $("note-dialog").classList.add("open");
@@ -1889,8 +2034,16 @@
     if (!current.project) return;
     const at = target && (target.node || target.general) ? target : target ? { x: target[0], y: target[1] } : { x: cam.x + viewSize().w / 2 / cam.z, y: cam.y + viewSize().h / 2 / cam.z };
     noteMode = { kind: "add", at };
-    const title = at.name ? `Annotation on ${at.name}` : at.general ? "Annotation on the whole maquette" : "Annotation";
+    const title = at.name ? `Annotation on ${at.name}` : at.general ? "Annotation on the whole mockup" : "Annotation";
     showNoteDialog(title, text || "", "Add", "What should the agent change here?");
+    if (!agentApps) loadAgentApps();
+    showAddAndSend();
+  }
+  // Once the agent apps are known (the first note may open before).
+  function showAddAndSend() {
+    const to = chosenApp();
+    $("note-add-send").hidden = !to;
+    if (to) $("note-add-send").textContent = `Add and send to ${to.name}`;
   }
   function editNote(n) {
     noteMode = { kind: "edit", note: n };
@@ -1902,9 +2055,11 @@
   }
   function closeNote() { $("note-dialog").classList.remove("open"); noteMode = null; stage.focus(); }
   $("note-cancel").onclick = closeNote;
-  $("note-save").onclick = async () => {
+  // `send`: the new note goes to the chosen agent app right away.
+  async function saveNote(send) {
     const text = $("note-text").value.trim();
     if (!text) return $("note-text").focus();
+    let added = null;
     try {
       const { kind, at, note } = noteMode;
       if (kind === "reply") {
@@ -1916,13 +2071,19 @@
         // Without a layer or a spot (a note on the whole maquette), the app keeps no page.
         const [dx, dy] = offsetOf(current.page) || [0, 0];
         const spot = at.general ? {} : { page: current.page, node: at.node || null, x: at.x - dx, y: at.y - dy };
-        await app.invoke("add_annotation", { project: current.project, nodeName: at.name || null, text, ...spot });
-        toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
+        added = await app.invoke("add_annotation", { project: current.project, nodeName: at.name || null, text, ...spot });
+        if (!send) toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
       }
     } catch (err) { fail(`${err}`); }
     closeNote();
+    if (send && added) {
+      if (await sendNotes([added.id])) return;
+      toast("Annotation added, not sent: send it from the Annotations panel.", 5000);
+    }
     loadAnnotations();
-  };
+  }
+  $("note-save").onclick = () => saveNote(false);
+  $("note-add-send").onclick = () => saveNote(true);
 
   // Annotate (button or N) opens the Annotations panel and, on a device page, makes a click on
   // the canvas annotate the layer under the pointer — the deepest one, like a button inside a
@@ -1932,7 +2093,7 @@
   let hovered = null; // the outlined layer and camera, to skip unchanged pointer moves
   function setAnnotating(on) {
     annotating = on && !!current.project;
-    if (annotating && planOpen) setPlanOpen(false);
+    if (annotating) loadAgentApps();
     // Focus would vanish with the panel: it goes back to the button that opens it.
     if (!annotating && $("notes-panel").contains(document.activeElement)) $("annotate-btn").focus();
     $("notes-panel").hidden = !annotating;
@@ -1975,62 +2136,48 @@
   });
   $("annotate-btn").onclick = () => setAnnotating(!annotating);
 
-  // The panel's two tabs: the user's notes (show, edit or delete each one) and the agent's
-  // (show, reply or delete), numbered like their pins.
-  let notesTab = "user";
-  function setNotesTab(tab, focus) {
-    notesTab = tab;
-    for (const name of ["user", "agent"]) {
-      $(`notes-tab-${name}`).setAttribute("aria-selected", String(name === tab));
-      $(`notes-tab-${name}`).tabIndex = name === tab ? 0 : -1;
-    }
-    $("notes-list").setAttribute("aria-labelledby", `notes-tab-${tab}`);
-    if (focus) $(`notes-tab-${tab}`).focus();
-    renderNotes();
-  }
-  $("notes-tab-user").onclick = () => setNotesTab("user");
-  $("notes-tab-agent").onclick = () => setNotesTab("agent");
-  $("notes-tabs").addEventListener("keydown", (e) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    const tab = e.key === "Home" ? "user" : e.key === "End" ? "agent" : notesTab === "user" ? "agent" : "user";
-    setNotesTab(tab, true);
-  });
+  // The panel lists every note, numbered like its pin: the user's (show, edit or delete) and the
+  // agent's (show, reply or delete), each with who wrote it.
   const setCount = (el, n) => { el.hidden = !n; el.textContent = n; };
   function renderNotes() {
     setCount($("notes-count"), notes.length);
+    $("note-add-send").disabled = sending;
     if (!annotating) return;
-    const mine = notes.filter((n) => !byAgent(n));
-    setCount($("notes-user-count"), mine.length);
-    setCount($("notes-agent-count"), notes.length - mine.length);
-    $("notes-agent-name").textContent = agent.name || "Agent";
-    $("notes-new").hidden = notesTab !== "user";
+    const to = chosenApp(), waiting = unsent().length;
+    $("notes-send").hidden = !to;
+    if (to) {
+      $("notes-app").value = to.id;
+      const b = $("notes-send-btn");
+      b.textContent = sending ? "Sending…" : waiting ? `Send ${waiting === 1 ? "1 note" : `${waiting} notes`}` : "All sent";
+      b.disabled = sending || !waiting;
+    }
     const list = $("notes-list");
     list.innerHTML = "";
-    const shown = notes.map((n, i) => [n, i]).filter(([n]) => byAgent(n) === (notesTab === "agent"));
-    if (!shown.length) {
+    if (!notes.length) {
       const li = document.createElement("li");
-      li.textContent = notesTab === "user" ? "No annotation yet." : `No note from ${theAgent()} yet.`;
+      li.textContent = "No annotation yet.";
       list.appendChild(li);
       return;
     }
-    const cur = currentProject();
-    for (const [n, i] of shown) {
+    for (const [i, n] of notes.entries()) {
       const li = document.createElement("li");
-      const pg = cur && n.page && cur.pages.find((x) => x.id === n.page);
-      const where = document.createElement("small");
-      where.textContent = `${i + 1} · ${n.general ? "the whole maquette" : `${pg ? pageLabel(pg) : n.page}${n.node_name ? ` · on ${n.node_name}` : ""}`}`;
+      // Who wrote it (no place: Show goes there), and its version.
+      const by = document.createElement("div");
+      by.className = `note-by${byAgent(n) ? " agent" : ""}`;
+      by.append(document.createElement("b"), document.createElement("strong"));
+      by.children[0].textContent = i + 1;
+      by.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
+      if (hasAlternatives()) by.appendChild(noteVersion(n));
       const text = document.createElement("p");
       text.textContent = n.text;
       if (onIt(n)) {
         const status = document.createElement("small");
         status.className = "on-it";
-        const known = agent.logo && document.getElementById(`logo-${agent.logo}`);
-        status.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="#logo-${known ? agent.logo : "agent"}"/></svg><span></span>`;
+        status.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="${agentLogo()}"/></svg><span></span>`;
         status.querySelector("span").textContent = `${n.working} is on it`;
         li.appendChild(status);
       }
-      li.append(where, text);
+      li.append(by, text);
       const replies = n.replies || [];
       if (replies.length) {
         const thread = document.createElement("ol");
@@ -2044,22 +2191,38 @@
           li.appendChild(sent);
         }
       }
+      if (n.sent) {
+        const sent = document.createElement("small");
+        sent.textContent = `Sent to ${n.sent.app}`;
+        li.appendChild(sent);
+      }
       const row = document.createElement("div");
       row.className = "row";
-      const button = (label, run) => { const b = document.createElement("button"); b.textContent = label; b.onclick = run; row.appendChild(b); };
+      const button = (label, run) => { const b = document.createElement("button"); b.textContent = label; b.onclick = run; row.appendChild(b); return b; };
       if (!n.general) {
         button("Show", async () => {
+          // Its pin is on the version it is about.
+          if (elsewhere(n)) await switchVersion(versions.versions.find((v) => v.id === n.version) || { id: n.version });
           if (!offsetOf(n.page)) await select(current.project, n.page);
           const [dx, dy] = offsetOf(n.page) || [0, 0];
           fit([n.x + dx - 320, n.y + dy - 200, 640, 400]);
         });
       }
+      if (n.sent && n.sent.link) button("Open thread", () => app.invoke("open_thread", { link: n.sent.link }).catch((err) => fail(`${err}`)));
+      if (to && !byAgent(n) && !n.sent) button("Send", () => sendNotes([n.id])).disabled = sending;
       if (answerable(n)) button("Reply", () => replyTo(n));
       if (!byAgent(n)) button("Edit", () => editNote(n));
       button("Delete", () => deleteNotes([n.id]));
       li.appendChild(row);
       list.appendChild(li);
     }
+  }
+  // The tag of the version note `n` is about: the one shown when it was written (All for an
+  // older note, about every version). It says it; it does not change.
+  function noteVersion(n) {
+    const tag = versionTag(n.version);
+    tag.title = n.version == null ? "About every version" : `About ${versionWord(n.version)}`;
+    return tag;
   }
   // Deleted at once, with Undo for a few seconds (the notes come back whole: author, place and
   // replies).
@@ -2086,142 +2249,14 @@
     if (project === current.project) loadAnnotations();
   }
   $("notes-new").onclick = () => openNote({ general: true });
-  $("note-dialog").addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { e.preventDefault(); closeNote(); }
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("note-save").click(); }
-  });
-
-  // --- the Plan panel (P): the brief documents' progress, questions and files ---------------------
-  let planOpen = false, planSeq = 0;
-  function setPlanOpen(on) {
-    planOpen = on && !!current.project;
-    if (planOpen && annotating) setAnnotating(false);
-    if (!planOpen && $("plan-panel").contains(document.activeElement)) $("plan-btn").focus();
-    $("plan-panel").hidden = !planOpen;
-    $("plan-btn").setAttribute("aria-expanded", String(planOpen));
-    $("plan-btn").setAttribute("aria-pressed", String(planOpen));
-    if (planOpen) loadPlan();
+  // Escape cancels, ⌘↩ saves (the note and version dialogs).
+  for (const name of ["note", "version"]) {
+    $(`${name}-dialog`).addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); $(`${name}-cancel`).click(); }
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $(`${name}-save`).click(); }
+    });
   }
-  $("plan-btn").onclick = () => setPlanOpen(!planOpen);
-  $("plan-close").onclick = () => setPlanOpen(false);
-  async function fetchPlan(project) {
-    const r = await fetch(`/api/plan?project=${encodeURIComponent(project)}`);
-    if (!r.ok) throw new Error(await r.text());
-    return r.json();
-  }
-  async function loadPlan() {
-    const project = current.project, seq = ++planSeq;
-    let plan;
-    try {
-      plan = await fetchPlan(project);
-    } catch (err) {
-      return fail(`Could not read the plan: ${err.message || err}`);
-    }
-    if (seq === planSeq && project === current.project) renderPlan(plan);
-  }
-  function renderPlan(plan) {
-    const progress = $("plan-progress");
-    progress.innerHTML = "";
-    const STATUSES = ["done", "review", "doing", "todo"];
-    const column = (title, c) => {
-      const total = STATUSES.reduce((sum, k) => sum + c[k], 0);
-      const block = document.createElement("div");
-      block.className = "plan-section";
-      block.style.padding = "0";
-      const label = document.createElement("div");
-      label.className = "plan-label";
-      const name = document.createElement("h3");
-      name.textContent = title;
-      const count = document.createElement("small");
-      const extra = [c.review && `${c.review} to review`, c.doing && `${c.doing} in progress`].filter(Boolean).join(" · ");
-      count.textContent = total ? `${c.done} of ${total} done${extra ? ` · ${extra}` : ""}` : "nothing tracked yet";
-      label.append(name, count);
-      const bar = document.createElement("div");
-      bar.className = "plan-bar";
-      bar.setAttribute("role", "img");
-      bar.setAttribute("aria-label", `${title}: ${STATUSES.map((k) => `${c[k]} ${k}`).join(", ")}`);
-      for (const k of ["done", "review", "doing"]) {
-        if (!total || !c[k]) continue;
-        const seg = document.createElement("span");
-        seg.className = k;
-        seg.style.width = `${(100 * c[k]) / total}%`;
-        bar.appendChild(seg);
-      }
-      block.append(label, bar);
-      progress.appendChild(block);
-    };
-    column("Design", plan.design);
-    column("Build", plan.build);
-    const legend = document.createElement("div");
-    legend.className = "plan-legend";
-    legend.setAttribute("aria-hidden", "true");
-    legend.innerHTML = STATUSES.map((k) => `<span><i class="${k}"></i>${k}</span>`).join("");
-    progress.appendChild(legend);
 
-    // The rows not done yet: the first five, then how many more.
-    const SHOWN = 5;
-    const left = $("plan-left");
-    left.innerHTML = "";
-    const tracked = STATUSES.some((k) => plan.design[k] || plan.build[k]);
-    left.hidden = !tracked;
-    const leftLabel = document.createElement("div");
-    leftLabel.className = "plan-label";
-    const leftTitle = document.createElement("h3");
-    leftTitle.textContent = plan.left.length ? "What's left" : "Nothing left: every row is done";
-    leftLabel.appendChild(leftTitle);
-    left.appendChild(leftLabel);
-    if (plan.left.length) {
-      const count = document.createElement("small");
-      count.textContent = plural(plan.left.length, "row");
-      leftLabel.appendChild(count);
-      const ul = document.createElement("ul");
-      const PART = { design: "Design", build: "Build" };
-      for (const row of plan.left.slice(0, SHOWN)) {
-        const li = document.createElement("li");
-        li.innerHTML = '<i aria-hidden="true"></i><span class="name"></span><span class="sr"></span><small></small>';
-        li.querySelector("i").className = row.status;
-        li.querySelector(".name").textContent = row.name;
-        li.querySelector(".name").title = row.name;
-        li.querySelector(".sr").textContent = `, ${row.status}, `;
-        li.querySelector("small").textContent = PART[row.part] || row.part;
-        ul.appendChild(li);
-      }
-      left.appendChild(ul);
-      if (plan.left.length > SHOWN) {
-        const more = document.createElement("small");
-        more.textContent = `${plan.left.length - SHOWN} more in plan.md`;
-        left.appendChild(more);
-      }
-    }
-
-    const questions = $("plan-questions");
-    questions.innerHTML = "";
-    const title = document.createElement("h3");
-    title.textContent = plan.questions.length ? `${plural(plan.questions.length, "question")} for you` : "No open question";
-    questions.appendChild(title);
-    if (plan.questions.length) {
-      const ul = document.createElement("ul");
-      for (const q of plan.questions) { const li = document.createElement("li"); li.textContent = q; ul.appendChild(li); }
-      const hint = document.createElement("small");
-      hint.className = "plan-empty";
-      hint.textContent = "Answer in the chat, or in plan.md under Questions.";
-      questions.append(ul, hint);
-    }
-
-    const files = $("plan-files");
-    files.innerHTML = "";
-    const ROLE = { "brief.md": "what to build", "plan.md": "the agent's plan" };
-    for (const f of plan.files) {
-      const li = document.createElement("li");
-      li.innerHTML = '<svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-file-text"/></svg><div><strong></strong><small></small></div><button class="outline"><svg aria-hidden="true" focusable="false"><use href="#icon-external-link"/></svg>Open</button>';
-      li.querySelector("strong").textContent = f.name;
-      li.querySelector("small").textContent = `${ROLE[f.name] || ""} · ${ago(Number(f.modified))}`;
-      const open = li.querySelector("button");
-      open.setAttribute("aria-label", `Open ${f.name} in your editor`);
-      open.onclick = () => openDoc(f.name);
-      files.appendChild(li);
-    }
-  }
   async function openDoc(name) {
     try {
       await app.invoke("open_doc", { project: current.project, name });
@@ -2230,15 +2265,146 @@
     }
   }
 
-  // --- a new project's first step, on its Moodboard, while brief.md is the template ----------
+  // --- versions of the mockup (the selector beside its name) -----------------------------------
+  // The mockup's default version and alternatives of it (proposals to compare); the mockup is
+  // one of them: switch to another, start an alternative from any of them, or describe one
+  // (botgma_core::versions). Refreshed with each drawing of the page.
+  async function loadVersions() {
+    const project = current.project, seq = ++versionsSeq;
+    let answer = null;
+    if (project) {
+      try {
+        const r = await fetch(`/api/versions?project=${encodeURIComponent(project)}`);
+        if (!r.ok) throw new Error(await r.text());
+        answer = await r.json();
+      } catch (err) {
+        if (seq === versionsSeq) fail(`Could not read the versions: ${err.message || err}`);
+      }
+    }
+    if (seq !== versionsSeq || project !== current.project) return;
+    versions = answer;
+    renderVersions();
+  }
+  // Version 0 is the default one (botgma_core::versions::DEFAULT); alternatives have a number.
+  const isDefault = (id) => id === 0;
+  const versionWord = (id) => (isDefault(id) ? "the default version" : `alternative ${id}`);
+  // A version in a tag, as on the selector: "Default", the alternative's number, or "All" (none:
+  // a note about every version), in `tag` or a new element.
+  function versionTag(id, tag = document.createElement("span")) {
+    tag.className = "version-tag";
+    tag.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg>';
+    tag.append(id == null ? "All" : isDefault(id) ? "Default" : String(id));
+    return tag;
+  }
+  // The default version first, then the alternatives, newest first.
+  const versionsInOrder = () => [...versions.versions].sort((a, b) => (isDefault(a.id) ? -1 : isDefault(b.id) ? 1 : b.id - a.id));
+  const currentVersion = () => versions.versions.find((v) => v.id === versions.current);
+  function renderVersions() {
+    $("version").hidden = !versions;
+    if (!versions) return;
+    const now = currentVersion();
+    versionTag(versions.current, $("version-name"));
+    $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${now.description}` : ""}: versions of this mockup`);
+    const list = $("version-list");
+    list.replaceChildren();
+    for (const v of versionsInOrder()) {
+      const b = document.createElement("button");
+      b.setAttribute("role", "menuitemradio");
+      b.setAttribute("aria-checked", String(v.id === versions.current));
+      const info = document.createElement("span"), head = document.createElement("span");
+      const text = document.createElement("span"), when = document.createElement("small");
+      info.className = "version-info";
+      head.className = "version-head";
+      text.className = "version-text" + (v.description ? "" : " none");
+      text.textContent = v.description || (isDefault(v.id) ? "The mockup" : "No description");
+      when.textContent = v.created ? ago(v.created) : "";
+      b.setAttribute("aria-label", [versionWord(v.id), v.description || "no description", when.textContent].filter(Boolean).join(", "));
+      head.append(versionTag(v.id), when);
+      info.append(head, text);
+      b.append(info);
+      b.onclick = () => switchVersion(v);
+      const edit = document.createElement("button");
+      edit.setAttribute("role", "menuitem");
+      edit.className = "version-edit";
+      edit.title = "Describe";
+      edit.setAttribute("aria-label", `Describe ${versionWord(v.id)}`);
+      edit.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-pencil"/></svg>';
+      edit.onclick = () => openVersionDialog(v.id);
+      const row = document.createElement("div");
+      row.className = "version-row";
+      row.setAttribute("role", "none");
+      row.append(b, edit);
+      list.appendChild(row);
+    }
+    // The pins and the notes' tags follow the version shown.
+    renderPins();
+  }
+  // Nothing is lost: the version left keeps its state.
+  async function switchVersion(v) {
+    openMenu("version", false);
+    if (v.id === versions.current) return;
+    const project = current.project;
+    try {
+      await app.invoke("switch_version", { project, id: v.id });
+      toast(`The mockup is now ${versionWord(v.id)}${v.description ? `: ${v.description}` : ""}`, 3000);
+    } catch (err) {
+      return fail(`Could not switch to ${versionWord(v.id)}: ${err.message || err}`);
+    }
+    if (project === current.project) loadVersions();
+  }
+  // The dialog of a new alternative (`id` null: from which version; the agent describes it) or
+  // of version `id`'s description.
+  function openVersionDialog(id) {
+    openMenu("version", false);
+    const creating = id == null;
+    versionMode = creating ? "new" : id;
+    $("version-title").replaceChildren(creating ? "New alternative" : "Describe", versionTag(creating ? versions.next : id));
+    $("version-from-field").hidden = $("version-new-hint").hidden = !creating;
+    $("version-text-field").hidden = creating;
+    $("version-from").replaceChildren(...versionsInOrder().map((v) => {
+      const label = `${isDefault(v.id) ? "Default" : v.id}${v.description ? ` · ${v.description}` : ""}${v.id === versions.current ? " (current)" : ""}`;
+      return new Option(label, v.id, false, v.id === versions.current);
+    }));
+    $("version-text").defaultValue = $("version-text").value = creating ? "" : versions.versions.find((v) => v.id === id)?.description || "";
+    $("version-save-label").textContent = creating ? "Create" : "Save";
+    $("version-save").disabled = false;
+    $("version-dialog").classList.add("open");
+    $(creating ? "version-from" : "version-text").focus();
+  }
+  function closeVersionDialog() { $("version-dialog").classList.remove("open"); versionMode = null; stage.focus(); }
+  $("version-new").onclick = () => openVersionDialog(null);
+  $("version-cancel").onclick = closeVersionDialog;
+  // The dialog stays open on an error, with what was typed.
+  $("version-save").onclick = async () => {
+    const mode = versionMode, project = current.project, description = $("version-text").value;
+    // `mode`: "new", or the id of the version described (0 for the default one).
+    if (mode == null || $("version-save").disabled) return;
+    const creating = mode === "new";
+    $("version-save").disabled = true;
+    try {
+      const v = creating
+        ? await app.invoke("create_version", { project, from: Number($("version-from").value) })
+        : await app.invoke("describe_version", { project, id: mode, description });
+      if (versionMode === mode) closeVersionDialog();
+      toast(creating ? `The mockup is now alternative ${v.id}; the version it came from stays as it was` : `Description of ${versionWord(v.id)} saved`, 4000);
+    } catch (err) {
+      $("version-save").disabled = false;
+      return fail(`Could not ${creating ? "create the alternative" : "describe the version"}: ${err.message || err}`);
+    }
+    if (project === current.project) loadVersions();
+  };
+
+  // --- a new project's first step, on its Moodboard, while project.md is the template -------
   let startSeq = 0;
   async function checkStart() {
     const project = current.project, seq = ++startSeq;
     const wanted = !!project && currentView() === "moodboard" && !store.get(`start:closed:${project}`);
     if (!wanted) return $("start").classList.remove("on");
-    let plan;
-    try { plan = await fetchPlan(project); } catch { plan = null; }
-    if (seq === startSeq) $("start").classList.toggle("on", !!(plan && plan.template));
+    // No card when project.md cannot be read.
+    const untouched = await fetch(`/api/start?project=${encodeURIComponent(project)}`)
+      .then((r) => r.ok && r.json())
+      .then((b) => !!(b && b.untouched), () => false);
+    if (seq === startSeq) $("start").classList.toggle("on", untouched);
   }
   $("start-close").onclick = () => {
     store.set(`start:closed:${current.project}`, true);
@@ -2246,7 +2412,7 @@
     stage.focus();
   };
   $("start-copy").onclick = () => copyText($("start-prompt").textContent);
-  $("start-open").onclick = () => openDoc("brief.md");
+  $("start-open").onclick = () => openDoc("project.md");
 
   // --- keyboard shortcuts (?) -------------------------------------------------------------------
   function openKeys(on) {
@@ -2290,14 +2456,15 @@
     } else stage.focus();
   }
   $("search-btn").onclick = () => openSearch(true);
-  // A click on the scrim closes the dialog, like Cancel; a note being typed keeps it open (its
-  // text would be lost).
+  // A click on the scrim closes the dialog, like Cancel; text typed since it opened keeps it open
+  // (it would be lost).
   $("scrim").onclick = () => {
     const d = document.querySelector(".dialog.open");
     if (!d) return;
     if (d.id === "search") return openSearch(false);
     if (d.id === "keys-dialog") return openKeys(false);
-    if (d.id === "note-dialog") return $("note-text").value.trim() ? $("note-text").focus() : closeNote();
+    const typed = d.querySelector("textarea");
+    if (typed && typed.value.trim() && typed.value !== typed.defaultValue) return typed.focus();
     const cancel = d.querySelector("[id$='-cancel']");
     if (cancel) cancel.click();
   };
@@ -2474,6 +2641,8 @@
   let unseen = 0;
   const agentName = () => agent.name || "The agent";
   const theAgent = () => agent.name || "the agent"; // inside a sentence
+  // The agent's own logo when the page has it, the generic bot otherwise.
+  const agentLogo = () => `#logo-${agent.logo && document.getElementById(`logo-${agent.logo}`) ? agent.logo : "agent"}`;
   // The button shows while an agent works (its logo and name) and while its panel is open.
   // Redrawn on events, then again only while something can change on its own: "working" ends
   // 10 s after the agent's last call, and the open panel's "… ago" times age.
@@ -2487,7 +2656,7 @@
   function agentDoing() {
     const tool = agent.tool || "";
     if (tool === "annotations") return "working on the annotations";
-    if (tool === "brief") return "writing the brief and the plan";
+    if (tool === "brief") return "writing the project and its brief";
     const verb = Object.keys(VERBS).find((v) => VERBS[v].includes(tool));
     if (!verb) return "working";
     const recent = lastEdit && Date.now() - lastEdit.t < 15000;
@@ -2500,9 +2669,7 @@
     const open = panel.classList.contains("open");
     $("activity-wrap").hidden = !working && !open;
     $("activity").classList.toggle("working", !!working);
-    // The agent's own logo when the page has it, the generic bot otherwise.
-    const known = agent.logo && document.getElementById(`logo-${agent.logo}`);
-    $("activity-logo").setAttribute("href", `#logo-${known ? agent.logo : "agent"}`);
+    $("activity-logo").setAttribute("href", agentLogo());
     $("activity-text").textContent = working ? `${agentName()} · ${agentDoing()}` : agentName();
     // Pins of the note being fixed ring only while the agent works.
     if (!!working !== pinsWorking) { pinsWorking = !!working; renderPins(); }
@@ -2619,12 +2786,8 @@
       change: onChange,
       show: (d) => notifyClaude(`${agentName()} suggests ${describe(d.project, d.page)}`, d),
       agent: (d) => { agent = d; renderActivity(); agentConnected(); },
-      // brief.md or plan.md changed (the agent, or the user in their editor).
-      brief: (d) => {
-        if (d.project !== current.project) return;
-        if (planOpen) loadPlan();
-        checkStart();
-      },
+      // project.md changed (the agent, or the user in their editor).
+      projectDoc: (d) => { if (d.project === current.project) checkStart(); },
       welcome: () => { welcomeAsked = true; showWelcome(true); },
       annotations: (d) => { if (d.project === current.project) loadAnnotations(); },
       // Botgma › Check for Updates…: the logo's menu shows the check.

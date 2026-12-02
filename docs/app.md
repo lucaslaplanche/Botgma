@@ -1,7 +1,7 @@
 # Using the Botgma app
 
-The app shows your maquettes. It never edits them: changes come from the agent (Claude, Codex,
-Cursor… through MCP). You look, select, annotate and export.
+The app shows your mockups. It does not edit them: changes come from the agent (Claude, Codex,
+Cursor… through MCP). You look, select, annotate, export, and compare alternatives.
 
 The window has no title bar on macOS: the page fills it, the window buttons sit left of the top
 bar, and the empty parts of the top edge (above and between the bars) move the window; a
@@ -10,8 +10,8 @@ double click there zooms it. Linux keeps its standard title bar.
 ## First launch
 
 Each project is a folder of its own: an app you are starting (empty at first, its code comes
-later) or an existing project (its code, its README…). Botgma keeps the project's mockups,
-brief and plan in its `botgma/` folder, next to the code, and never changes the project's other
+later) or an existing project (its code, its README…). Botgma keeps the project's mockups
+and its `project.md` in its `botgma/` folder, next to the code, and never changes the project's other
 files. A welcome card offers to open a folder, gives the MCP command to give your agent (with a
 copy button), what to ask it first (in Claude Code, also the Botgma hook) and, once an agent
 has used Botgma, "✓ Connected" with its name. It stays while there is no mockup, and until an
@@ -21,20 +21,20 @@ agent makes opens on the page it edited.
 
 ## Mockups
 
-- **Mockups** (`M`, or the maquette name in the bar) lists your projects, most recently edited
+- **Mockups** (`M`, or the mockup name in the bar) lists your projects, most recently edited
   first, with their first screen, when they were edited, their folder and its git branch (after
   GitHub's mark when the repository is on GitHub, a branch icon for another one); from
   6 on, a field filters them by name (↩ opens the first one).
 - **New or existing folder…** (the first card), **Open a folder…** (top right of the dialog) or
   **File › Open Folder…** (⇧⌘O): pick a project's folder, or make a new one in the panel. A
-  folder without a maquette gets one (`botgma/`, with the brief and plan templates); it opens on
+  folder without a mockup gets one (`botgma/`, with the template of `project.md`); it opens on
   its first page.
-- **×** on a card (when the pointer is on it) deletes that project's maquette, after a
+- **×** on a card (when the pointer is on it) deletes that project's mockup, after a
   confirmation: its `botgma/` folder moves to Botgma's trash (`~/.botgma/trash`); the project's
   other files stay.
 - **File › Import .fig File…** (⌘O) or drop a `.fig` file on the window to import a Figma file.
   The agent can import too (`import_figma`, or a file dropped in `~/.botgma/inbox`).
-- Drop images (PNG, JPEG, GIF, WebP, SVG) on an open maquette: they are added to its
+- Drop images (PNG, JPEG, GIF, WebP, SVG) on an open mockup: they are added to its
   **Moodboard** as references (r1, r2…). Tell the agent what to take from each one.
 
 ## Views
@@ -44,10 +44,14 @@ In the order a design is built:
 | View | Shows |
 | --- | --- |
 | **Moodboard** | the graphic directions to choose from, the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
-| **Library** | one canvas: the **Design system** (variables and text styles, generated) and the **Icons** the maquette uses (generated) on the left, the **Components** on the right, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any maquette shows it, older ones included: it puts their three pages side by side |
+| **Library** | one canvas: the **Design system** (variables and text styles, generated) and the **Icons** the mockup uses (generated) on the left, the **Components** on the right, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their three pages side by side |
 | **Screens** | the Mobile, Tablet or Desktop page (bar at the bottom) |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
+
+The canvas is plain, in the page's background color. Each screen, frame and component set lies
+on a dotted sheet with a thin dashed edge, its title above it; the dots and the edge keep their
+size at every zoom.
 
 The view never gets lost in empty space: its center always stays on the content, so any element
 (even one at an edge) can be brought to the center when zoomed in, and you cannot zoom out past
@@ -60,49 +64,69 @@ The view never gets lost in empty space: its center always stays on the content,
 
 ## Annotations
 
-An annotation is a note on the maquette: yours for the agent ("more spacing here"), or the
+An annotation is a note on the mockup: yours for the agent ("more spacing here"), or the
 agent's for you (a proposal, a question), which you answer.
 
 - **Annotate** (or `N`) opens the Annotations panel (the count of every note shows on the
   button) and turns on annotate mode: click a layer, or an empty spot, then type the note and
-  **Add** (⌘↩). ⇧ click notes a spot without taking the layer under it; **Note on the whole
-  maquette…** (in **Yours**, under the tabs) notes the maquette as a whole, without a pin,
-  whatever page is open.
-- The panel has two tabs (← → switch between them):
-  - **Yours**: your notes, with **Show** (goes to it), **Edit** and **Delete**.
-  - The agent's (named after it, e.g. **Claude**): the notes it left you, with their lavender
-    pins. **Reply** sends it your answer: the agent reads it with the MCP tool `annotations`
-    and acts on it. The replies show under each note, and *Sent to …* once yours is the last.
+  **Add** (⌘↩). ⇧ click notes a spot without taking the layer under it; the **Note on the whole
+  mockup** button, at the top of the panel, notes the mockup as a whole, without a pin, whatever
+  page is open.
+- The panel lists every note, numbered like its pin. Each one says who wrote it: **You**, with
+  a yellow number, or the AI agent (named after it, e.g. **Claude**), with a lavender one like
+  its pin. It does not say where the note is: **Show** goes there.
+  - Yours have **Show** (goes to it), **Edit** and **Delete**.
+  - The agent's (a proposal, a question) have **Reply**, which sends it your answer: the agent
+    reads it with the MCP tool `annotations` and acts on it. The replies show under each note
+    as message bubbles, each with who wrote it (**You**, or the agent with its logo), yours on
+    the right, and *Sent to …* once yours is the last.
+- Each note is about a version of the mockup ([Versions](#versions)): the one shown when it
+  was written, for good. Once the mockup has alternatives, each note shows its version in a tag
+  (**All** for a note written before versions, **Default** or the alternative's number). Only the
+  pins of the version shown (and of **All**) sit on the canvas; **Show** on a note of another
+  version switches to it first. The agent fixes each note in its version.
 - The layer outlined under the pointer is the deepest one, with its name: a button inside a
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
 - **Annotate** again, `N` or `Esc` closes the panel and leaves annotate mode.
 - Numbered pins show the notes on a layer or a spot. Click a pin to read it, then **Edit** (or
   **Reply** to one of the agent's) or **Delete** it. A deleted note can be brought back with
   **Undo** for 10 seconds (it waits while the pointer is on it), replies included.
+- **Send to** (at the top of the panel) hands your notes to an agent app installed on this
+  computer: **T3 Code** (found by its `t3` command), **Claude Code** (`claude`) or **Codex**
+  (`codex`); the list shows only the ones found, and the choice is remembered. **Send N notes**
+  starts one new thread with every note not sent yet, **Send** on a note sends it alone, and
+  **Add and send to …** in the note dialog adds the note and sends it at once. T3 Code starts a
+  thread in the project (added to T3 Code if it is not one of its projects yet) and opens it in
+  the T3 Code app; Claude Code and Codex start in a new terminal window, in the project folder
+  (Terminal on macOS, or your app for `.command` files). The thread gets the notes and fixes them
+  with the Botgma MCP server, so that server must be connected in that app. A sent note shows
+  *Sent to …* (and **Open thread** for T3 Code) until you edit it.
 - The agent lists them with the MCP tool `annotations`. The note it is fixing gets a pulsing
   lavender ring and "Claude Code is on it" in the panel, while it works; it removes each one
   once it has made the change, so the pins disappear as the work gets done. In Claude Code, `/botgma-annotations`
   asks it to do them all.
-- Notes live in `<maquette>/annotations.json`.
+- Notes live in the project's `botgma/annotations.json`.
 
-## Brief and plan
+## project.md
 
-A maquette's documents are Markdown files in `botgma/brief/` (folders allowed): `brief.md`
-says what to build (problem and goal, users, key flows, scope, content and data, rules,
-platforms, constraints, look and feel), `plan.md` is the agent's plan, the design then the
-build, with the status of every component and screen. Your agent writes and reads them all
-before it works; tell it what to change, or edit them in your editor. The **Moodboard** shows
-the brief they lead to.
+`botgma/project.md` is the project's document, written with your agent: its goal, users and
+key flows (with their screens), scope, content and rules, platforms, look and feel, its code
+(where the screens and components are drawn, how to run, test and release it), its
+constraints (what must keep working), the decisions taken (when, why, the options left aside,
+and where: a note, an alternative, the Moodboard) and the open questions. Your agent reads it
+before it designs, codes, improves or fixes anything and keeps it current as you decide; edit
+it in your editor whenever you like. Other documents go in `botgma/docs/` (folders allowed).
+The **Moodboard** shows the brief it leads to.
 
-- **Plan** (`P`, in the actions bar) opens the Brief and plan panel: how far the design and the
-  build are (the statuses of the Design and Build columns of `plan.md`: done, review, doing,
-  todo), **What's left** (the rows not done yet: in progress, then to review, then to do; the
-  first five, then how many more), the agent's open questions (the items under
-  `## Questions`), and `brief.md` and `plan.md` with **Open**, which opens them in the system's
-  app for Markdown files. It refreshes when the agent writes them.
-- A new project opens on its **Moodboard**. While `brief.md` is still the template, a **Start
-  with the brief** card there gives the prompt to give your agent (**Copy the prompt**) and
-  **Open brief.md**; × hides it for that project.
+A new project opens on its **Moodboard**. While `project.md` is still the template, a
+**Describe the project** card there gives the prompt to give your agent (**Copy the prompt**)
+and **Open project.md** (in the system's app for Markdown files); × hides it for that project.
+
+A mockup made by an earlier Botgma kept `botgma/brief/brief.md` and `plan.md`: the first time
+it is opened, Botgma merges them word for word into `project.md` (your agent then reorganizes
+it into its sections) and moves the other documents of `brief/` to `docs/`. A file it cannot
+merge or move (not readable as text, or already in `docs/`) stays in `brief/`, and your agent
+is told to look at it: nothing is lost.
 
 ## Graphic directions
 
@@ -118,24 +142,57 @@ While an agent works, a button at the bottom left shows its logo and name ("Clau
 working"; Claude, Codex, Cursor, Gemini, GitHub Copilot, Windsurf and Zed have their own logo,
 other agents a generic one) and its dot
 pulses, with what it is doing: "Gemini · editing Mobile" (the page it edited last), "checking
-the design", "working on the annotations", "writing the brief and the plan". It hides 10
+the design", "working on the annotations", "writing the project and its brief". It hides 10
 seconds after the agent's last call. Click it to open the activity panel:
 what the agent edited or suggested, with a link to go there.
 
-## Export and copy
+## Versions
 
-**Export** saves the selection as PNG, vector PDF or SVG, or the variables as JSON, Tailwind or
-CSS: the system's save panel opens for each file, with its name (Botgma writes nothing before
-you choose where; the panel asks before replacing a file). **Copy** puts the
-selection on the clipboard as PNG, PDF or SVG: ⌘C copies it as PNG, ⇧⌘C opens the menu to
-choose. Exports use the theme shown. An error stays on screen until you close it (× or `Esc`),
-so it can be read and copied.
+Versions are for **alternatives**: other takes on the mockup to compare (a layout, a palette,
+a flow), proposed by you or the agent, not releases. Every mockup has its **default version**:
+the mockup as it always was, untouched until you or the agent switch to an alternative. The
+mockup is always one of its versions, like a branch: the button after its name shows a tag
+with **Default** or the alternative's number. Its menu:
 
-## Theme
+- **New alternative…** opens a dialog: **From** picks the version it starts from (the current
+  one, or any other). **Create** (⌘↩) makes the mockup that new alternative, numbered after the
+  others; the version left keeps its state.
+- The versions: the default one first, then the alternatives, newest first, each with its tag,
+  description and when it was made (✓ the current one). Click one to switch to it: the mockup
+  becomes that version, and the version left keeps its state, so nothing is lost. The pencil
+  beside a version edits its description, whichever version the mockup is.
 
-When the maquette has light and dark variable modes, the theme button (its own button left of
-the zoom, `T`) switches the whole maquette between them; without a dark mode it does not show.
-The choice is kept per maquette.
+A version has no title: it is **Default** or a number. Its description says what it holds; the
+agent writes it (for an alternative you started too, once it designs it), and you change it at
+will.
+
+The agent makes alternatives too (MCP tool `versions`): when you ask it for another take or
+options, it creates an alternative, designs it there and leaves you a note. Its edits go to the
+current version.
+
+A mockup without alternatives has no `versions/` folder: older Botgma apps and agents read it
+as before. Each version other than the current one is a copy of the whole mockup (pages,
+variables, text styles) in the project's `botgma/versions/`, next to the mockup: they go into
+git with it. Images and the list of annotations are shared by every version, each note saying
+the version it is about ([Annotations](#annotations)). Switching starts a new undo
+history for the agent: its steps belong to the version left.
+
+## Export
+
+**Export** saves the selection as PNG, WebP (lossless, smaller), vector PDF or SVG, or the
+variables as JSON, Tailwind or CSS: the system's save panel opens for each file, with its name
+(Botgma writes nothing before you choose where; the panel asks before replacing a file). PNG and
+WebP are drawn at 3× (a very large page at the largest scale that fits 120 megapixels). The PDF
+keeps text as text with its fonts; the SVG turns text into outlines and embeds images, so it
+looks the same on a computer without the fonts. ⌘C copies the selection to the clipboard as
+PNG. Exports use the mockup's light or dark mode shown. An error stays on screen
+until you close it (× or `Esc`), so it can be read and copied.
+
+## The mockup's light and dark
+
+When the mockup has light and dark variable modes, the moon / sun button (left of the zoom,
+`T`) switches the whole mockup between them; without a dark mode it does not show. The choice
+is kept per mockup. The app's own colors are a setting: [Theme](#settings).
 
 ## Settings
 
@@ -151,6 +208,13 @@ A click on the logo opens its menu, kept on this Mac:
   bring the buttons back. Keyboard shortcuts keep working.
 - **Views in the bar**: uncheck a view (Moodboard, Library, Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
   (from search or a suggestion of the agent), and one view at least stays.
+- **Theme**: the app's colors, the logo's included. **Botgma** (the default), **Minimal**
+  (black, white and greys), and four from VS Code themes that have a light and a dark variant:
+  **Catppuccin** (Latte / Mocha), **Rosé Pine** (Dawn / Main), **Tokyo Night** (Light / Night)
+  and **GitHub** (Light / Dark). Where a theme's color would leave text under 4.5:1, it is
+  lightened or darkened until the text reads (WCAG 2.2 AA).
+- **Light / dark**: **System** (the default: follows macOS), **Light** or **Dark**, for the
+  theme chosen. The mockup itself keeps its own light or dark (`T`).
 
 ## Updates
 
@@ -161,14 +225,15 @@ logo (and a badge on the app icon in the Dock), and the logo's menu installs it 
 
 ## Search
 
-⌘K (Ctrl+K on Linux), or the search button after the logo, searches pages, other maquettes,
-and the screens, sections, components and frames of every page of the maquette: a result on
+⌘K (Ctrl+K on Linux), or the search button after the logo, searches pages, other mockups,
+and the screens, sections, components and frames of every page of the mockup: a result on
 another page opens it. Buttons with a shortcut show it (⌘ on a Mac, Ctrl elsewhere).
 
 ## Undo
 
-There is no undo in the app: it does not edit anything. Ask the agent to undo; it uses the
-MCP tool `history`.
+There is no undo in the app: the only change it makes to the mockup is switching versions,
+which keeps the version left ([Versions](#versions)). Ask the agent to undo; it uses the MCP
+tool `history`.
 
 ## Keyboard
 
@@ -181,9 +246,8 @@ MCP tool `history`.
 | `T` | light / dark |
 | `N` | annotate: the Annotations panel, and a click annotates a layer or a spot (again: close) |
 | ⌘K | search |
-| `P` | the Brief and plan panel (again: close) |
 | `?` | the keyboard shortcuts |
 | ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |
 | `Tab` / ⇧`Tab` | with a layer selected: the next / previous layer beside it |
-| ⌘C, ⇧⌘C | copy the selection as PNG, choose the format |
+| ⌘C | copy the selection as PNG |
 | `Esc` | close an error, menus, clear the selection |

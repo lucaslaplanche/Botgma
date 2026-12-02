@@ -1620,13 +1620,13 @@ impl Gen<'_> {
                 if tag == "button" {
                     attrs.push(("type".into(), Attr::Str("button".into())));
                 }
-                let kids: Vec<Value> = o.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
+                let kids = o.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
                 if matches!(tag.as_str(), "input" | "textarea") {
                     if classes.get("position") == Some("relative") {
                         classes.remove("position");
                     }
                     // The first text inside is the placeholder.
-                    if let Some(t) = first_text(&kids) {
+                    if let Some(t) = first_text(kids) {
                         attrs.push(("placeholder".into(), Attr::Str(t)));
                     }
                     let body = if tag == "input" { Body::Void } else { Body::Empty };

@@ -3,12 +3,13 @@
     {
       "children": [
         {
-          "color": "$color.ink",
+          "color": "$color.logo-line",
           "component": "Logo",
           "h": 23,
           "id": "n8",
           "name": "Logo",
-          "svg": "<svg viewBox='-3 -3 92 106'><g stroke='currentColor' stroke-width='5' stroke-linejoin='round'><path fill='#FFB86A' d='M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z'/><path fill='#E9D5FF' d='M0 33.2 H28 V66.8 H0 Z'/><path fill='#D8F999' d='M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z'/><path fill='#BFDBFE' d='M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z'/><path fill='#FBCFE8' d='M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z'/></g><g stroke='currentColor' stroke-width='3'><path d='M80.6 56 V88'/><circle cx='80.6' cy='56' r='4.5' fill='#FEEF84'/><circle cx='80.6' cy='88' r='4.5' fill='#FEEF84'/><rect x='75.6' y='67' width='10' height='10' fill='#fff'/></g></svg>",
+          "note": "Its colors are the theme's: the blocks are $color.orange, lavender, lime, blue and pink, the handles $color.handle, the outline $color.logo-line. In the app, the same SVG with CSS variables.",
+          "svg": "<svg viewBox='-3 -3 92 106'><g stroke='currentColor' stroke-width='5' stroke-linejoin='round'><path fill='$color.orange' d='M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z'/><path fill='$color.lavender' d='M0 33.2 H28 V66.8 H0 Z'/><path fill='$color.lime' d='M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z'/><path fill='$color.blue' d='M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z'/><path fill='$color.pink' d='M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z'/></g><g stroke='currentColor' stroke-width='3'><path d='M80.6 56 V88'/><circle cx='80.6' cy='56' r='4.5' fill='$color.handle'/><circle cx='80.6' cy='88' r='4.5' fill='$color.handle'/><rect x='75.6' y='67' width='10' height='10' fill='$color.white'/></g></svg>",
           "w": 20
         }
       ],
@@ -1183,6 +1184,57 @@
           "as": "button",
           "children": [
             {
+              "id": "n3698",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "color": "$color.fixed-ink",
+                  "icon": "check",
+                  "id": "n3700",
+                  "name": "Icon",
+                  "size": 10,
+                  "strokeWidth": 2.5
+                }
+              ],
+              "fill": "$color.lime",
+              "h": 14,
+              "id": "n3699",
+              "justify": "center",
+              "layout": "row",
+              "name": "Box",
+              "radius": 7,
+              "stroke": "1 $color.line",
+              "w": 14
+            }
+          ],
+          "component": "Menu item",
+          "gap": 12,
+          "id": "n3697",
+          "justify": "between",
+          "layout": "row",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "hint": "hint",
+            "label": "Label"
+          },
+          "variant": {
+            "Kind": "Chosen"
+          },
+          "w": 280
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
               "id": "n60",
               "name": "Label",
               "text": "{label}",
@@ -1216,6 +1268,47 @@
           },
           "variant": {
             "Kind": "Unchecked"
+          },
+          "w": 280
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n3702",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "align": "center",
+              "children": [],
+              "h": 14,
+              "id": "n3703",
+              "justify": "center",
+              "layout": "row",
+              "name": "Box",
+              "radius": 7,
+              "stroke": "1 $color.line",
+              "w": 14
+            }
+          ],
+          "component": "Menu item",
+          "gap": 12,
+          "id": "n3701",
+          "justify": "between",
+          "layout": "row",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "hint": "hint",
+            "label": "Label"
+          },
+          "variant": {
+            "Kind": "Choice"
           },
           "w": 280
         },
@@ -1290,10 +1383,58 @@
             "Kind": "Update"
           },
           "w": 280
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "{icon}",
+              "id": "n3774",
+              "name": "Icon",
+              "size": 14
+            },
+            {
+              "id": "n3775",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body",
+              "w": "fill"
+            },
+            {
+              "id": "n3776",
+              "name": "Tag",
+              "of": "Version tag",
+              "props": {
+                "number": "{tag}"
+              },
+              "visible": "{showTag}"
+            }
+          ],
+          "component": "Menu item",
+          "gap": 12,
+          "id": "n3768",
+          "layout": "row",
+          "name": "Menu item",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Label",
+            "showTag": false,
+            "tag": "2"
+          },
+          "variant": {
+            "Kind": "Action"
+          },
+          "w": 280
         }
       ],
       "clip": false,
-      "columns": 5,
+      "columns": 8,
       "gap": 40,
       "id": "n135",
       "layout": "grid",
@@ -1312,7 +1453,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 432.79998779296875
+      "y": 432.7999877929687
     },
     {
       "children": [
@@ -1951,11 +2092,87 @@
               "visible": "{onIt}"
             },
             {
-              "id": "n2257",
-              "name": "On",
-              "text": "{on}",
-              "textStyle": "Small",
-              "weight": 600
+              "align": "center",
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "$color.fixed-ink",
+                      "id": "n2408",
+                      "name": "Number",
+                      "text": "{n}",
+                      "textStyle": "Small",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "$color.handle",
+                  "h": 20,
+                  "id": "n2407",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Your number",
+                  "radius": 10,
+                  "stroke": "1.5 $color.fixed-ink",
+                  "visible": "{mine}",
+                  "w": 20
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "$color.fixed-ink",
+                      "id": "n2410",
+                      "name": "Number",
+                      "text": "{n}",
+                      "textStyle": "Small",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "$color.lavender",
+                  "h": 20,
+                  "id": "n2409",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Agent number",
+                  "radius": 10,
+                  "stroke": "1.5 $color.fixed-ink",
+                  "visible": "{byAgent}",
+                  "w": 20
+                },
+                {
+                  "id": "n2411",
+                  "name": "Author",
+                  "text": "{author}",
+                  "textStyle": "Strong",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "id": "n3811",
+                      "name": "Tag",
+                      "of": "Version tag",
+                      "props": {
+                        "number": "{version}"
+                      }
+                    }
+                  ],
+                  "gap": 2,
+                  "id": "n3810",
+                  "layout": "row",
+                  "name": "Version",
+                  "note": "The version the note was written on, once the mockup has alternatives: All (older notes, every version), Default or an alternative's number. It says it; it does not change. Only the pins of the version shown sit on the canvas, and Show switches to the note's version.",
+                  "visible": "{versions}"
+                }
+              ],
+              "gap": 6,
+              "id": "n2406",
+              "layout": "row",
+              "name": "By",
+              "note": "Who wrote the note: its pin's number in the pin's color (yellow: you, lavender: the AI agent) and a name, so color is not the only cue. No place: Show goes to it.",
+              "w": "fill"
             },
             {
               "id": "n2258",
@@ -1971,49 +2188,124 @@
                   "as": "li",
                   "children": [
                     {
-                      "id": "n2261",
-                      "name": "Who",
-                      "text": "{who}",
-                      "textStyle": "Strong"
-                    },
-                    {
-                      "id": "n2262",
-                      "name": "Text",
-                      "text": "{reply}",
-                      "textStyle": "Body",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "h": 14,
+                              "id": "n3820",
+                              "name": "Logo",
+                              "of": "Agent logo",
+                              "variant": {
+                                "Agent": "Gemini"
+                              },
+                              "w": 14
+                            },
+                            {
+                              "id": "n3821",
+                              "name": "Name",
+                              "text": "{agent}",
+                              "textStyle": "Small",
+                              "weight": 700
+                            }
+                          ],
+                          "gap": 5,
+                          "id": "n3819",
+                          "layout": "row",
+                          "name": "Who",
+                          "type": "frame"
+                        },
+                        {
+                          "id": "n3822",
+                          "name": "Text",
+                          "text": "{reply}",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        }
+                      ],
+                      "fill": "$color.subtle",
+                      "gap": 2,
+                      "id": "n3818",
+                      "layout": "column",
+                      "name": "Bubble",
+                      "padding": [
+                        6,
+                        9
+                      ],
+                      "radius": 10,
+                      "stroke": "1 $color.line",
+                      "type": "frame",
                       "w": "fill"
                     }
                   ],
-                  "gap": 6,
-                  "id": "n2260",
+                  "id": "n3817",
                   "layout": "row",
-                  "name": "Reply",
+                  "name": "Agent reply",
+                  "note": "The agent's reply: a bubble on the left, its logo and name first.",
+                  "padding": [
+                    0,
+                    24,
+                    0,
+                    0
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "as": "li",
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "id": "n3815",
+                          "name": "Who",
+                          "text": "You",
+                          "textStyle": "Small",
+                          "weight": 700
+                        },
+                        {
+                          "id": "n3816",
+                          "name": "Text",
+                          "text": "{yourReply}",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        }
+                      ],
+                      "fill": "$color.ui",
+                      "gap": 2,
+                      "id": "n3814",
+                      "layout": "column",
+                      "name": "Bubble",
+                      "padding": [
+                        6,
+                        9
+                      ],
+                      "radius": 10,
+                      "stroke": "1 $color.line",
+                      "type": "frame",
+                      "w": "fill"
+                    }
+                  ],
+                  "id": "n3813",
+                  "layout": "row",
+                  "name": "Your reply",
+                  "note": "The user's reply: a bubble on the right.",
+                  "padding": [
+                    0,
+                    0,
+                    0,
+                    24
+                  ],
+                  "type": "frame",
                   "w": "fill"
                 }
               ],
-              "gap": 4,
+              "gap": 6,
               "id": "n2259",
               "layout": "column",
-              "margin": [
-                2,
-                0,
-                0,
-                0
-              ],
               "name": "Thread",
-              "padding": [
-                0,
-                0,
-                0,
-                10
-              ],
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 2
-              },
+              "note": "The replies, as message bubbles: who wrote it first (You, or the agent with its logo), then the text. The user's on the right, the agent's on the left on the subtle fill.",
               "visible": "{thread}",
               "w": "fill"
             },
@@ -2024,6 +2316,15 @@
               "text": "Sent to {agent}",
               "textStyle": "Small",
               "visible": "{sent}",
+              "weight": 600
+            },
+            {
+              "id": "n2394",
+              "name": "Handed",
+              "note": "Sent to an agent app from the panel (Send, Send N notes, Add and send): a new thread of that app fixes it. Editing the note clears it.",
+              "text": "Sent to {app}",
+              "textStyle": "Small",
+              "visible": "{handed}",
               "weight": 600
             },
             {
@@ -2050,6 +2351,52 @@
                   ],
                   "radius": "$radius.small",
                   "visible": "{show}"
+                },
+                {
+                  "align": "center",
+                  "as": "button",
+                  "children": [
+                    {
+                      "id": "n2396",
+                      "name": "Label",
+                      "text": "Open thread",
+                      "textStyle": "Body"
+                    }
+                  ],
+                  "id": "n2395",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Open thread",
+                  "note": "Opens the T3 Code thread the note was sent to, in the T3 Code app.",
+                  "padding": [
+                    3,
+                    8
+                  ],
+                  "radius": "$radius.small",
+                  "visible": "{canOpen}"
+                },
+                {
+                  "align": "center",
+                  "as": "button",
+                  "children": [
+                    {
+                      "id": "n2398",
+                      "name": "Label",
+                      "text": "Send",
+                      "textStyle": "Body"
+                    }
+                  ],
+                  "id": "n2397",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Send",
+                  "note": "Sends this note alone to the agent app chosen in the Send bar.",
+                  "padding": [
+                    3,
+                    8
+                  ],
+                  "radius": "$radius.small",
+                  "visible": "{canSend}"
                 },
                 {
                   "align": "center",
@@ -2130,23 +2477,32 @@
           "gap": 4,
           "id": "n103",
           "layout": "column",
-          "note": "A note in the Annotations panel: where it is (number · page · on its layer, or the whole maquette), its text, the replies, then its buttons. Show is missing on a note on the whole maquette, Reply on a note nobody answered yet, Edit on the agent's notes.",
+          "note": "A note in the Annotations panel: who wrote it (its number in the pin's color, then You or the AI agent's name) and the version it was written on, its text, the replies as message bubbles, the agent app it was sent to, then its buttons. No place: Show goes to it. Show is missing on a note on the whole mockup, Reply on a note nobody answered yet, Edit on the agent's note.",
           "padding": [
             10,
             14
           ],
           "props": {
             "agent": "Gemini",
+            "app": "T3 Code",
+            "author": "You",
+            "byAgent": false,
             "canEdit": true,
+            "canOpen": false,
             "canReply": false,
-            "on": "1 · Mobile · on Balance card",
+            "canSend": false,
+            "handed": false,
+            "mine": true,
+            "n": "1",
             "onIt": false,
             "reply": "C'est fait : 24 px au lieu de 12.",
             "sent": false,
             "show": true,
             "text": "Plus d'espace entre le montant et le badge.",
             "thread": false,
-            "who": "Gemini:"
+            "version": "2",
+            "versions": false,
+            "yourReply": "Oui, garde-la visible."
           },
           "w": 320
         }
@@ -2244,7 +2600,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 1367.3499755859375
+      "y": 1372.499984741211
     },
     {
       "children": [
@@ -2338,7 +2694,7 @@
       },
       "type": "frame",
       "x": 620.0,
-      "y": 1367.3499755859375
+      "y": 1372.499984741211
     },
     {
       "children": [
@@ -2408,7 +2764,7 @@
           "h": 36,
           "id": "n126",
           "layout": "row",
-          "note": "Shows while an agent works: its logo, its name and what it does (editing / checking a page, working on the annotations, writing the brief and the plan, working).",
+          "note": "Shows while an agent works: its logo, its name and what it does (editing / checking a page, working on the annotations, writing the project and its brief, working).",
           "props": {
             "text": "Claude Code · editing Mobile"
           },
@@ -2439,7 +2795,7 @@
       },
       "type": "frame",
       "x": 1672.0,
-      "y": 1367.3499755859375
+      "y": 1372.499984741211
     },
     {
       "children": [
@@ -2522,6 +2878,25 @@
                   "left"
                 ],
                 "width": 1
+              }
+            },
+            {
+              "id": "n3694",
+              "name": "Version",
+              "note": "The version the mockup is: Default, or the number of the alternative shown. Opens the versions menu: alternatives to compare, not releases.",
+              "of": "Version button",
+              "props": {
+                "number": "Default"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              },
+              "variant": {
+                "State": "Default"
               }
             },
             {
@@ -2675,6 +3050,25 @@
                   "left"
                 ],
                 "width": 1
+              }
+            },
+            {
+              "id": "n3695",
+              "name": "Version",
+              "note": "The version the mockup is: Default, or the number of the alternative shown. Opens the versions menu: alternatives to compare, not releases.",
+              "of": "Version button",
+              "props": {
+                "number": "Default"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              },
+              "variant": {
+                "State": "Default"
               }
             },
             {
@@ -2832,6 +3226,25 @@
               }
             },
             {
+              "id": "n3696",
+              "name": "Version",
+              "note": "The version the mockup is: Default, or the number of the alternative shown. Opens the versions menu: alternatives to compare, not releases.",
+              "of": "Version button",
+              "props": {
+                "number": "Default"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              },
+              "variant": {
+                "State": "Default"
+              }
+            },
+            {
               "id": "n199",
               "name": "Moodboard",
               "of": "Segment",
@@ -2978,22 +3391,13 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 1605.5499725341797
+      "y": 1610.6999816894531
     },
     {
       "children": [
         {
           "align": "stretch",
           "children": [
-            {
-              "id": "n2205",
-              "name": "Plan",
-              "note": "Opens the Brief and plan panel (P).",
-              "of": "Segment",
-              "props": {
-                "label": "Plan"
-              }
-            },
             {
               "id": "n211",
               "name": "Annotate",
@@ -3007,24 +3411,6 @@
                   "left"
                 ],
                 "width": 1
-              }
-            },
-            {
-              "id": "n212",
-              "name": "Copy",
-              "of": "Dropdown",
-              "props": {
-                "label": "Copy"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              },
-              "variant": {
-                "State": "Disabled"
               }
             },
             {
@@ -3058,15 +3444,6 @@
         {
           "align": "stretch",
           "children": [
-            {
-              "id": "n2206",
-              "name": "Plan",
-              "note": "Opens the Brief and plan panel (P); annotating closes it.",
-              "of": "Segment",
-              "props": {
-                "label": "Plan"
-              }
-            },
             {
               "align": "center",
               "as": "button",
@@ -3118,24 +3495,6 @@
               }
             },
             {
-              "id": "n219",
-              "name": "Copy",
-              "of": "Dropdown",
-              "props": {
-                "label": "Copy"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              },
-              "variant": {
-                "State": "Disabled"
-              }
-            },
-            {
               "id": "n220",
               "name": "Export",
               "of": "Dropdown",
@@ -3184,7 +3543,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 1845.5499725341797
+      "y": 1850.6999816894531
     },
     {
       "children": [
@@ -3277,8 +3636,8 @@
         "width": 1.5
       },
       "type": "frame",
-      "x": 865.0,
-      "y": 1845.5499725341797
+      "x": 609.0,
+      "y": 1850.6999816894531
     },
     {
       "children": [
@@ -3395,8 +3754,8 @@
         "width": 1.5
       },
       "type": "frame",
-      "x": 1276.0,
-      "y": 1845.5499725341797
+      "x": 1020.0,
+      "y": 1850.6999816894531
     },
     {
       "children": [
@@ -3560,8 +3919,8 @@
         "width": 1.5
       },
       "type": "frame",
-      "x": 1651.0,
-      "y": 1845.5499725341797
+      "x": 1395.0,
+      "y": 1850.6999816894531
     },
     {
       "children": [
@@ -3781,7 +4140,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 2301.649948120117
+      "y": 2306.7999572753906
     },
     {
       "children": [
@@ -4827,7 +5186,7 @@
       },
       "type": "frame",
       "x": 608.0,
-      "y": 2301.649948120117
+      "y": 2306.7999572753906
     },
     {
       "children": [
@@ -4933,7 +5292,7 @@
       },
       "type": "frame",
       "x": 1608.0,
-      "y": 2301.649948120117
+      "y": 2306.7999572753906
     },
     {
       "children": [
@@ -5075,7 +5434,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 3021.649948120117
+      "y": 3026.7999572753906
     },
     {
       "children": [
@@ -5190,253 +5549,55 @@
       },
       "type": "frame",
       "x": 720.0,
-      "y": 3021.649948120117
+      "y": 3026.7999572753906
     },
     {
       "children": [
         {
           "align": "center",
-          "as": "button",
           "children": [
             {
-              "color": "$color.fixed-ink",
-              "id": "n2274",
-              "name": "Label",
-              "text": "{label}",
+              "color": "$color.ink",
+              "icon": "tag",
+              "id": "n3747",
+              "name": "Icon",
+              "size": 12
+            },
+            {
+              "id": "n3748",
+              "name": "Number",
+              "text": "{number}",
               "textStyle": "Strong"
-            },
-            {
-              "align": "center",
-              "children": [
-                {
-                  "color": "$color.handle",
-                  "font": "JetBrains Mono",
-                  "id": "n2276",
-                  "lineHeight": 1.36,
-                  "name": "Value",
-                  "size": 11,
-                  "text": "{count}",
-                  "weight": 700
-                }
-              ],
-              "fill": "$color.fixed-ink",
-              "id": "n2275",
-              "layout": "row",
-              "name": "Count",
-              "padding": [
-                0,
-                5
-              ],
-              "radius": 4
             }
           ],
-          "component": "Notes tab",
-          "fill": "$color.handle",
-          "gap": 6,
-          "id": "n2273",
-          "justify": "center",
+          "component": "Version tag",
+          "gap": 4,
+          "id": "n3746",
           "layout": "row",
-          "minH": 36,
-          "name": "Notes tab",
-          "note": "A tab of the Annotations panel: your notes, or the agent's (named after it). The count hides at 0.",
+          "name": "Version tag",
+          "note": "A version: Default for the default version, or an alternative's number. In the version selector, its menu and the New alternative dialog.",
           "padding": [
-            0,
-            12
+            1,
+            6,
+            1,
+            5
           ],
           "props": {
-            "count": "3",
-            "label": "Yours"
+            "number": "2"
           },
-          "variant": {
-            "Author": "Yours",
-            "State": "Selected"
-          },
-          "w": 160
-        },
-        {
-          "align": "center",
-          "as": "button",
-          "children": [
-            {
-              "color": "$color.muted",
-              "id": "n2278",
-              "name": "Label",
-              "text": "{label}",
-              "textStyle": "Body",
-              "weight": 600
-            },
-            {
-              "align": "center",
-              "children": [
-                {
-                  "color": "$color.handle",
-                  "font": "JetBrains Mono",
-                  "id": "n2280",
-                  "lineHeight": 1.36,
-                  "name": "Value",
-                  "size": 11,
-                  "text": "{count}",
-                  "weight": 700
-                }
-              ],
-              "fill": "$color.fixed-ink",
-              "id": "n2279",
-              "layout": "row",
-              "name": "Count",
-              "padding": [
-                0,
-                5
-              ],
-              "radius": 4
-            }
-          ],
-          "component": "Notes tab",
-          "gap": 6,
-          "id": "n2277",
-          "justify": "center",
-          "layout": "row",
-          "minH": 36,
-          "name": "Notes tab",
-          "padding": [
-            0,
-            12
-          ],
-          "props": {
-            "count": "3",
-            "label": "Yours"
-          },
-          "variant": {
-            "Author": "Yours",
-            "State": "Default"
-          },
-          "w": 160
-        },
-        {
-          "align": "center",
-          "as": "button",
-          "children": [
-            {
-              "color": "$color.fixed-ink",
-              "id": "n2282",
-              "name": "Label",
-              "text": "{label}",
-              "textStyle": "Strong"
-            },
-            {
-              "align": "center",
-              "children": [
-                {
-                  "color": "$color.handle",
-                  "font": "JetBrains Mono",
-                  "id": "n2284",
-                  "lineHeight": 1.36,
-                  "name": "Value",
-                  "size": 11,
-                  "text": "{count}",
-                  "weight": 700
-                }
-              ],
-              "fill": "$color.fixed-ink",
-              "id": "n2283",
-              "layout": "row",
-              "name": "Count",
-              "padding": [
-                0,
-                5
-              ],
-              "radius": 4
-            }
-          ],
-          "component": "Notes tab",
-          "fill": "$color.lavender",
-          "gap": 6,
-          "id": "n2281",
-          "justify": "center",
-          "layout": "row",
-          "minH": 36,
-          "name": "Notes tab",
-          "padding": [
-            0,
-            12
-          ],
-          "props": {
-            "count": "1",
-            "label": "Gemini"
-          },
-          "variant": {
-            "Author": "Agent",
-            "State": "Selected"
-          },
-          "w": 160
-        },
-        {
-          "align": "center",
-          "as": "button",
-          "children": [
-            {
-              "color": "$color.muted",
-              "id": "n2286",
-              "name": "Label",
-              "text": "{label}",
-              "textStyle": "Body",
-              "weight": 600
-            },
-            {
-              "align": "center",
-              "children": [
-                {
-                  "color": "$color.handle",
-                  "font": "JetBrains Mono",
-                  "id": "n2288",
-                  "lineHeight": 1.36,
-                  "name": "Value",
-                  "size": 11,
-                  "text": "{count}",
-                  "weight": 700
-                }
-              ],
-              "fill": "$color.fixed-ink",
-              "id": "n2287",
-              "layout": "row",
-              "name": "Count",
-              "padding": [
-                0,
-                5
-              ],
-              "radius": 4
-            }
-          ],
-          "component": "Notes tab",
-          "gap": 6,
-          "id": "n2285",
-          "justify": "center",
-          "layout": "row",
-          "minH": 36,
-          "name": "Notes tab",
-          "padding": [
-            0,
-            12
-          ],
-          "props": {
-            "count": "1",
-            "label": "Gemini"
-          },
-          "variant": {
-            "Author": "Agent",
-            "State": "Default"
-          },
-          "w": 160
+          "radius": 6,
+          "stroke": "1 $color.line"
         }
       ],
       "clip": false,
-      "columns": 2,
+      "columns": 1,
       "gap": 40,
-      "id": "n2289",
+      "id": "n3771",
       "layout": "grid",
-      "name": "Notes tab",
+      "name": "Version tag",
       "padding": 40,
       "radius": 16,
-      "set": "Notes tab",
+      "set": "Version tag",
       "stroke": {
         "align": "inside",
         "color": "#9747ff",
@@ -5448,7 +5609,268 @@
       },
       "type": "frame",
       "x": 1022.0,
-      "y": 3021.649948120117
+      "y": 3026.7999572753906
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "tag",
+              "id": "n3750",
+              "name": "Icon",
+              "size": 14
+            },
+            {
+              "id": "n3751",
+              "name": "Number",
+              "text": "{number}",
+              "textStyle": "Strong"
+            },
+            {
+              "color": "$color.ink",
+              "icon": "chevron-down",
+              "id": "n3752",
+              "name": "Chevron",
+              "size": 14
+            }
+          ],
+          "component": "Version button",
+          "gap": 8,
+          "h": 40,
+          "id": "n3749",
+          "justify": "center",
+          "layout": "row",
+          "name": "Version button",
+          "note": "The version the mockup is: Default, or the number of the alternative shown, beside a tag. Opens the versions menu.",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "number": "2"
+          },
+          "variant": {
+            "State": "Default"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "tag",
+              "id": "n3754",
+              "name": "Icon",
+              "size": 14
+            },
+            {
+              "id": "n3755",
+              "name": "Number",
+              "text": "{number}",
+              "textStyle": "Strong"
+            },
+            {
+              "color": "$color.ink",
+              "icon": "chevron-down",
+              "id": "n3756",
+              "name": "Chevron",
+              "size": 14
+            }
+          ],
+          "component": "Version button",
+          "fill": "$color.subtle",
+          "gap": 8,
+          "h": 40,
+          "id": "n3753",
+          "justify": "center",
+          "layout": "row",
+          "name": "Version button",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "number": "2"
+          },
+          "variant": {
+            "State": "Open"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 2,
+      "gap": 40,
+      "id": "n3772",
+      "layout": "grid",
+      "name": "Version button",
+      "padding": 40,
+      "radius": 16,
+      "set": "Version button",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 1257.0,
+      "y": 3026.7999572753906
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n3758",
+              "name": "Tag",
+              "of": "Version tag",
+              "props": {
+                "number": "{number}"
+              }
+            },
+            {
+              "id": "n3759",
+              "name": "Description",
+              "text": "{description}",
+              "textStyle": "Body",
+              "w": "fill"
+            },
+            {
+              "color": "$color.muted",
+              "id": "n3760",
+              "name": "When",
+              "text": "{when}",
+              "textStyle": "Small"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "color": "$color.fixed-ink",
+                  "icon": "check",
+                  "id": "n3762",
+                  "name": "Icon",
+                  "size": 10,
+                  "strokeWidth": 2.5
+                }
+              ],
+              "fill": "$color.lime",
+              "h": 14,
+              "id": "n3761",
+              "justify": "center",
+              "layout": "row",
+              "name": "Box",
+              "radius": 7,
+              "stroke": "1 $color.line",
+              "w": 14
+            }
+          ],
+          "component": "Version row",
+          "gap": 12,
+          "id": "n3757",
+          "layout": "row",
+          "name": "Version row",
+          "note": "A version in the menu: its tag (Default, or the alternative's number), its description (muted when there is none: The mockup for the default, No description otherwise), when it was made (none for the default), and a round box on the one the mockup is. A click switches to it; the version left keeps its state.",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "description": "Darker header",
+            "number": "2",
+            "when": "just now"
+          },
+          "variant": {
+            "Kind": "Current"
+          },
+          "w": 300
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n3764",
+              "name": "Tag",
+              "of": "Version tag",
+              "props": {
+                "number": "{number}"
+              }
+            },
+            {
+              "id": "n3765",
+              "name": "Description",
+              "text": "{description}",
+              "textStyle": "Body",
+              "w": "fill"
+            },
+            {
+              "color": "$color.muted",
+              "id": "n3766",
+              "name": "When",
+              "text": "{when}",
+              "textStyle": "Small"
+            },
+            {
+              "h": 14,
+              "id": "n3767",
+              "name": "Box",
+              "radius": 7,
+              "stroke": "1 $color.line",
+              "w": 14
+            }
+          ],
+          "component": "Version row",
+          "gap": 12,
+          "id": "n3763",
+          "layout": "row",
+          "name": "Version row",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "description": "First draft",
+            "number": "1",
+            "when": "2 h ago"
+          },
+          "variant": {
+            "Kind": "Other"
+          },
+          "w": 300
+        }
+      ],
+      "clip": false,
+      "columns": 2,
+      "gap": 40,
+      "id": "n3773",
+      "layout": "grid",
+      "name": "Version row",
+      "padding": 40,
+      "radius": 16,
+      "set": "Version row",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 1649.0,
+      "y": 3026.7999572753906
     }
   ]
 }

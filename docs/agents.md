@@ -62,16 +62,18 @@ writes its file).
 | Theme switch (light / dark) | `show`, `render`, `export` with `mode` |
 | Open a project folder (new or existing) | `projects` action=open `folder` (or create with `folder`) |
 | Import a `.fig` file | `import_figma` file=… (or a file in `~/.botgma/inbox`) |
-| Export PNG / PDF / SVG | `export` (format, path, scale, mode) |
+| Export PNG / WebP / PDF / SVG | `export` (format, path, scale (default 3), mode) |
 | See a screen | `render` (returns a PNG) |
 | Inspect a layer | `get_tree` (ids, computed sizes, props) |
 | Search | `projects` action=list, `pages`, `get_tree` |
 | Select a layer | `selection` reads what the user selected |
 | Annotations (yours, and the agent's notes you answer) | `annotations` list / start (the note being fixed: its pin rings) / resolve / add / update / reply; the `botgma-annotations` skill does them all |
+| A note's version (its tag) | `annotations` list says the version of each note (the one current when it was written, for good); the agent switches to it (`versions`) before fixing it |
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
-| Plan panel (`P`: progress, what's left, questions, the two files) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`: statuses in its Design and Build columns, questions as `- ` items under `## Questions`) |
-| Moodboard (drop images, tick a direction) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references, directions) |
+| Describe the project (the card of a new project), `project.md` | `brief` files / write (`project.md`, and documents in `docs/`) |
+| Versions: the default one and alternatives to compare | `versions` list / create (from a version, with a description) / switch / describe any version (no titles: Default, then numbers; the agent writes the descriptions, the user edits them); the agent edits the current version, and its `history` starts over at each switch |
+| Moodboard (drop images, tick a direction) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references, directions) |
 | — (no undo in the app) | `history` undo / redo |
 
 The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `variables`, `styles`,
@@ -79,14 +81,17 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 
 ## Working with the user
 
-- **Brief**: the user says what to build, in the chat or in `botgma/brief/brief.md` (in their
-  editor); the agent reads the documents first (`brief` action=files), writes its
-  plan in `plan.md` (action=write) and follows them. The plan has two parts, the design
-  (direction, Components and Screens tables) then the build (stack, steps); each component
-  and screen has a Design and a Build status (todo, doing, review, done) that the agents
-  update, so a design agent and a coding agent pick up where the other stopped. It then fills
-  the structured brief (goal, audience, key flows, business rules, design direction, palette,
-  fonts, references), shown on the Moodboard, and keeps the screens in line with both. `projects` action=open lists the
+- **project.md**: the user says what the project is for and how it will be made, in the chat
+  or in `botgma/project.md` (in their editor). Every agent reads it first (`brief`
+  action=files) and keeps it current (action=write): the decisions as they are made (the
+  user's answer to a note, a direction ticked, an alternative kept or dropped), the open
+  questions, and the Code section (where the screens and components are drawn, how to run and
+  test), so a design agent and a coding agent pick up where the other stopped, and a later one
+  can improve or fix the project. After project.md, `files` says what to do with it now (the
+  template to fill, older documents to reorganize), the maquette's alternatives and the
+  project files that draw its layers. The agent then fills the structured brief (goal,
+  audience, key flows, business rules, design direction, colors, fonts, references), shown on
+  the Moodboard, and keeps the screens in line with both. `projects` action=open lists the
   documents and returns the structured brief.
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
@@ -95,7 +100,10 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   proposals and questions as notes (`annotations` action=add, on a layer, a spot or the whole
   maquette); the app lists them in a tab of their own, where the user answers them. The
   answers show under each note in `annotations` list: the agent acts on them (or answers with
-  action=reply), then resolves the note.
+  action=reply), then resolves the note. The user can also hand notes to an agent app installed
+  on their computer (T3 Code, Claude Code, Codex: [Annotations](app.md#annotations)): a new
+  thread gets them in its first message, and the list marks them "sent to …" so that other
+  sessions leave them to it.
 - **Show, don't move**: `show` offers the user a shortcut ("<agent> suggests …"); the app never
   moves the view by itself.
 - **Undo**: only through `history`.
@@ -130,7 +138,7 @@ always match its tools:
 | `botgma-annotations` | `annotations` | fixing every open annotation, resolving each one when done |
 | `botgma-design-system` | `design-system` | variables with modes, text styles, components, tokens |
 | `botgma-figma` | `figma` | importing a `.fig` file or a Figma link |
-| `botgma-from-code` | `from-code` | the maquette, brief and plan of an existing app |
+| `botgma-from-code` | `from-code` | the maquette and project.md of an existing app |
 | `botgma-handoff` | `handoff` | turning screens into code with Tailwind |
 | `botgma-reorganize` | `reorganize` | putting a maquette's pages and components in order |
 

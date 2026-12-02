@@ -851,22 +851,27 @@ fn flex_layout<'a>(
     let used: f32 =
         laid.iter().flatten().map(&main_of).sum::<f32>() + gap * (items.len().max(1) - 1) as f32;
     let total_grow: f32 = grows.iter().flatten().sum();
-    if total_grow > 0.0 {
-        let remaining = (inner_main.unwrap_or(0.0) - used).max(0.0);
-        for (i, c) in items.iter().enumerate() {
-            if let Some(g) = grows[i] {
-                let (w, h) = to_wh(Some(remaining * g / total_grow), cross_imposed(c));
-                laid[i] = Some(compute(c, w, h, pass));
+    let remaining = (inner_main.unwrap_or(0.0) - used).max(0.0);
+    let mut laid: Vec<Laid<'a>> = items
+        .iter()
+        .zip(laid)
+        .zip(&grows)
+        .map(|((c, l), g)| match (l, g) {
+            (Some(l), _) => l,
+            // A fill child: its share of the room left (none when every grow is 0, "fill:0").
+            (None, g) => {
+                let share = if total_grow > 0.0 { remaining * g.unwrap_or(0.0) / total_grow } else { 0.0 };
+                let (w, h) = to_wh(Some(share), cross_imposed(c));
+                compute(c, w, h, pass)
             }
-        }
-    }
-    let mut laid: Vec<Laid<'a>> = laid.into_iter().map(|l| l.unwrap()).collect();
+        })
+        .collect();
 
     // Break into lines.
     let mut lines: Vec<Vec<usize>> = vec![vec![]];
     let mut line_main = 0.0;
-    for i in 0..laid.len() {
-        let m = main_of(&laid[i]);
+    for (i, item) in laid.iter().enumerate() {
+        let m = main_of(item);
         let cur = lines.last_mut().unwrap();
         if wrap && !cur.is_empty() && line_main + gap + m > inner_main.unwrap() + 0.01 {
             lines.push(vec![i]);
@@ -953,7 +958,8 @@ fn grid_layout<'a>(
     let col_gap = n.num("colGap").or(n.num("gap")).unwrap_or(0.0);
     let row_gap = n.num("rowGap").or(n.num("gap")).unwrap_or(0.0);
     let tracks: Vec<Track> = match n.p.get("columns") {
-        Some(Value::Array(a)) => a
+        // An empty list falls back to the default two columns below.
+        Some(Value::Array(a)) if !a.is_empty() => a
             .iter()
             .map(|t| match t {
                 Value::String(s) if s.ends_with("fr") => {
@@ -1199,8 +1205,6 @@ fn list_prefix(text: &str, list: Option<&str>) -> String {
 
 // ---------------------------------------------------------------------------------------------
 
-/// Build and lay out a whole page. The returned N tree must outlive the Laid tree, so the
-/// caller keeps both.
 /// Layers of a generated page (Design system, Icons), built from the maquette's data at
 /// render time; None for a page with its own layers.
 pub fn generated_nodes(p: &Project, page_idx: usize) -> Option<Vec<Value>> {
@@ -1237,26 +1241,14 @@ pub fn page_root_from(p: &Project, page_idx: usize, ctx: &Ctx, nodes: &[Value]) 
     }
 }
 
+/// Lay out a page tree (from `page_root`), which the caller keeps alive as long as the result.
 pub fn layout_page<'a>(root: &'a N, ctx: &Ctx) -> Laid<'a> {
     let pass = Pass { ctx, done: RefCell::new(HashMap::new()) };
     let mut l = compute(root, None, None, &pass);
-    // A page has no size of its own: report the union of its children.
-    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for c in l.children.iter() {
-        x0 = x0.min(c.x);
-        y0 = y0.min(c.y);
-        x1 = x1.max(c.x + c.w);
-        y1 = y1.max(c.y + c.h);
-    }
-    if x0 > x1 {
-        (x0, y0, x1, y1) = (0.0, 0.0, 0.0, 0.0);
-    }
-    l.x = 0.0;
-    l.y = 0.0;
-    l.w = x1;
-    l.h = y1;
+    // A page has no size of its own: it reaches the right and bottom edges of its children.
+    let (x0, y0, w, h) = page_bounds(&l);
+    (l.x, l.y, l.w, l.h) = (0.0, 0.0, x0 + w, y0 + h);
     l.text = None;
-    let _ = (x0, y0);
     l
 }
 
@@ -1312,6 +1304,23 @@ mod tests {
 
     fn sizes(p: &Project) -> Vec<Value> {
         ["Mobile", "Tablet", "Desktop", "Components"].iter().map(|pg| built(p, pg).0["size"].clone()).collect()
+    }
+
+    #[test]
+    fn odd_values_from_an_agent_lay_out_without_panicking() {
+        // A fill child with no grow, an empty grid, colors and gradients with their parentheses
+        // reversed: laid out (the colors refused with a warning), never a panic.
+        let row = json!({"id": "r", "type": "frame", "layout": "row", "w": 200, "h": 40, "children": [
+            {"id": "a", "type": "frame", "w": "fill:0", "h": 10}, {"id": "b", "type": "frame", "w": 50, "h": 10}]});
+        let grid = json!({"id": "g", "type": "frame", "layout": "grid", "columns": [], "gap": 8, "w": 208, "children": [
+            {"id": "c", "type": "frame", "h": 10}, {"id": "d", "type": "frame", "h": 10}]});
+        let colors = json!({"id": "k", "type": "frame", "w": 10, "h": 10, "fill": "rgb)(", "stroke": "linear-gradient)("});
+        let p = project(&[row, grid, colors]);
+        let ctx = Ctx::new(&p, std::env::temp_dir());
+        let root = page_root(&p, p.page_index(Some("Mobile")).unwrap(), &ctx);
+        let laid = layout_page(&root, &ctx);
+        // The fill child gets no room; the empty grid has the default two columns of 100.
+        assert_eq!((laid.children[0].children[0].w, laid.children[1].children[1].x), (0.0, 108.0));
     }
 
     #[test]

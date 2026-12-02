@@ -10,8 +10,52 @@ fn inside_instance(id: &str) -> String {
     }
 }
 
+/// The default version and its alternatives (botgma_core::versions).
+pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    use botgma_core::versions::{self, DEFAULT, label};
+    let p = load_project(store, a)?;
+    let number = |k: &str| a.get(k).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
+    let need = |k: &str| number(k).ok_or_else(|| format!("give `{k}`: the version (0 = default)"));
+    let description = s(a, "description").unwrap_or("");
+    let text = match s(a, "action").unwrap_or("list") {
+        "list" => {
+            let l = versions::list(store, &p.id)?;
+            let alternatives = l.index.versions.len() > 1;
+            let lines: Vec<String> = l.index.versions.iter().map(|v| {
+                let what = if v.id == DEFAULT { "default".to_string() } else { format!("alternative {}", v.id) };
+                let current = if v.id == l.index.current { " (current: your edits go here)" } else { "" };
+                // Versions have no title: next to the others, one says what it holds by its
+                // description, which the agent writes (an alternative the user started has none).
+                let about = match v.description.as_str() {
+                    "" if alternatives => format!("no description: describe what it holds (action=describe id={})", v.id),
+                    "" => "no description".into(),
+                    text => text.into(),
+                };
+                format!("- {} {what}: {about}{current}", v.id)
+            }).collect();
+            format!("versions of {}:\n{}", p.id, lines.join("\n"))
+        }
+        "create" => {
+            let from = match number("from") {
+                Some(from) => from,
+                None => versions::list(store, &p.id)?.index.current,
+            };
+            if description.trim().is_empty() {
+                return Err("give a `description`: what this alternative tries (the user can change it)".into());
+            }
+            let v = versions::create(store, &p.id, from, description)?;
+            format!("created alternative {} from {}: the maquette is now alternative {} (the user's app shows it; switch id=0 brings the default back). Once the user keeps or drops it, write the decision in project.md", v.id, label(from), v.id)
+        }
+        "switch" => format!("the maquette is now {}", label(versions::switch(store, &p.id, need("id")?)?.id)),
+        "describe" => format!("described {}", label(versions::describe(store, &p.id, need("id")?, description)?.id)),
+        other => return Err(format!("unknown action '{other}': list, create, switch or describe")),
+    };
+    Ok(vec![Content::Text(text)])
+}
+
 pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
     use botgma_core::annotations::Author;
+    use botgma_core::versions::label;
     let p = load_project(store, a)?;
     let who = |author: Author| match author {
         Author::User => "user",
@@ -23,6 +67,10 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
             if notes.is_empty() {
                 return Ok(vec![Content::Text(format!("no annotation on {}", p.id))]);
             }
+            // With alternatives, each note says the version it is about; one about another version
+            // than the current is fixed there.
+            let versions = botgma_core::versions::list(store, &p.id).ok().filter(|v| v.index.versions.len() > 1);
+            let current = versions.as_ref().map(|v| v.index.current);
             let lines: Vec<String> = notes
                 .iter()
                 .map(|n| {
@@ -38,18 +86,32 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                         };
                         format!("page {page}{on}")
                     };
-                    let mut line = format!("{} · {} · {place}: {}", n.id, who(n.author), n.text);
+                    let version = match (current, n.version) {
+                        (None, _) => String::new(),
+                        (Some(_), Some(v)) => format!(" · {}", label(v)),
+                        (Some(_), None) => " · every version".into(),
+                    };
+                    let mut line = format!("{} · {} · {place}{version}: {}", n.id, who(n.author), n.text);
+                    if let (Some(now), Some(v)) = (current, n.version)
+                        && v != now
+                    {
+                        line.push_str(&format!("\n  (about {}: `versions` action=switch id={v} before you fix it)", label(v)));
+                    }
                     for r in &n.replies {
                         line.push_str(&format!("\n  ↳ {}: {}", who(r.author), r.text));
                     }
                     if n.replies.last().is_some_and(|r| r.author == Author::User) {
                         line.push_str("\n  (the user answered: act on it)");
                     }
+                    if let Some(sent) = &n.sent {
+                        line.push_str(&format!("\n  (sent to {}: the thread started for it fixes it; leave it unless you are that thread)", sent.app));
+                    }
                     line
                 })
                 .collect();
+            let now = current.map(|v| format!(" (the maquette is now {})", label(v))).unwrap_or_default();
             Ok(vec![Content::Text(format!(
-                "{} annotation(s) on {} — the user's notes: resolve each one as soon as it is fixed; yours: act on the user's answers, then resolve them:\n{}",
+                "{} annotation(s) on {}{now} — the user's notes: resolve each one as soon as it is fixed; yours: act on the user's answers (a choice they make goes in project.md, Decisions), then resolve them:\n{}",
                 notes.len(),
                 p.id,
                 lines.join("\n")
@@ -80,7 +142,8 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 None if s(a, "page").is_some() => "the whole maquette (`page` alone is ignored: give a layer `id` or `x`,`y` to note one page)".into(),
                 None => "the whole maquette".into(),
             };
-            Ok(vec![Content::Text(format!("added annotation {} on {place}: the user answers it in the app", n.id))])
+            let about = n.version.map(|v| format!(", about {}", label(v))).unwrap_or_default();
+            Ok(vec![Content::Text(format!("added annotation {} on {place}{about}: the user answers it in the app", n.id))])
         }
         "start" => {
             // The note the agent fixes now: the app rings its pin and names the agent.
@@ -96,9 +159,10 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         "update" => {
             let id = id_list(a)?.into_iter().next().ok_or("'ids' needs the note to update")?;
-            let text = s(a, "text").ok_or("'text' is required")?;
+            let text = s(a, "text").ok_or("give the new 'text' (a note keeps the version it was written on)")?;
             let n = botgma_core::annotations::update(store, &p.id, &id, text)?;
-            Ok(vec![Content::Text(format!("{}: {}", n.id, n.text))])
+            let about = n.version.map(|v| format!(" (about {})", label(v))).unwrap_or_default();
+            Ok(vec![Content::Text(format!("{}{about}: {}", n.id, n.text))])
         }
         "reply" => {
             let id = id_list(a)?.into_iter().next().ok_or("'ids' needs the note to answer")?;
@@ -114,23 +178,28 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
 pub(super) fn brief_text(p: &Project) -> String {
     if p.brief.is_empty() {
         return format!(
-            "no brief for {} yet: brief action=set {{goal, audience, flows, rules, direction, keywords, avoid, colors, fonts}}, inspiration with brief action=add {{references:[{{src, note, tag}}]}}",
+            "no brief for {} yet: fill it from project.md with brief action=set {{goal, audience, flows, rules, direction, keywords, avoid, colors, fonts}}, inspiration with brief action=add {{references:[{{src, note, tag}}]}}",
             p.id
         );
     }
     format!("brief of {} (Moodboard page):\n{}", p.id, p.brief.summary())
 }
 
-/// The brief documents (brief/, with folders): their paths, the user's starting point.
+/// The maquette's documents (project.md, docs/): their paths, then the project's own Markdown files.
 pub(super) fn docs_text(store: &Store, id: &str) -> String {
-    let docs = botgma_core::brief_docs::list(store, id);
-    if docs.is_empty() {
-        return "no brief documents (brief/): ask the user what to build, then `brief` action=write name=brief.md".into();
-    }
-    let names: Vec<&str> = docs.iter().map(|d| d.name.as_str()).collect();
-    let mut text = format!("brief documents (read them first: `brief` action=files): {}", names.join(", "));
+    let docs = match botgma_core::project_docs::list(store, id) {
+        Ok(docs) => docs,
+        Err(e) => return format!("the documents could not be read: {e}"),
+    };
+    let mut text = if docs.iter().any(|d| d.name == botgma_core::project_docs::FILE) {
+        let names: Vec<&str> = docs.iter().map(|d| d.name.as_str()).collect();
+        format!("documents (read them first: `brief` action=files): {}", names.join(", "))
+    } else {
+        "no project.md: ask the user what the project is for and how it will be made, then write it (`brief` action=files gives its template)".into()
+    };
+    text += &leftovers_text(store, id);
     // The project's own Markdown files: the user's, never to change.
-    let own = botgma_core::brief_docs::project_files(store, id);
+    let own = botgma_core::project_docs::project_files(store, id);
     if let Some(folder) = store.project_folder(id).filter(|_| !own.is_empty()) {
         let names: Vec<&str> = own.iter().map(|d| d.name.as_str()).take(40).collect();
         text += &format!(
@@ -143,6 +212,55 @@ pub(super) fn docs_text(store: &Store, id: &str) -> String {
     text
 }
 
+/// The files an earlier Botgma left in brief/ that were not merged into project.md or moved.
+fn leftovers_text(store: &Store, id: &str) -> String {
+    let left = botgma_core::project_docs::leftovers(store, id);
+    if left.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\nbotgma/brief/ still holds {}: documents of an earlier Botgma that were not merged (not readable as text, already in docs/, not Markdown, or written by an older app since): read them, put what still matters in project.md or docs/, then tell the user they can delete brief/",
+        left.join(", ")
+    )
+}
+
+/// What follows project.md when the agent reads it: what to do with it now, the maquette's
+/// alternatives and the code that draws it, so its decisions and Code section stay true.
+fn project_hints(store: &Store, p: &Project, text: &str) -> Result<String, String> {
+    use botgma_core::project_docs::{MERGED, TEMPLATE};
+    use botgma_core::versions::label;
+    let mut out = leftovers_text(store, &p.id).replacen('\n', "\n\n", 1);
+    if botgma_core::project_docs::untouched(store, &p.id)? {
+        out += "\n\nproject.md is still the template: ask the user what the project is for and how it will be made (read its code first, if any), then write it.";
+    } else if text.contains(MERGED) {
+        out += &format!("\n\nproject.md holds an older brief.md and plan.md, merged word for word: rewrite it into the sections below, keeping every decision, question and word of the user (the older plan's status tables can go: the maquette shows what is done), and remove the comment line.\n\n{}", TEMPLATE.trim_end());
+    }
+    if let Some(v) = botgma_core::versions::list(store, &p.id).ok().map(|v| v.index).filter(|v| v.versions.len() > 1) {
+        let list: Vec<String> = v
+            .versions
+            .iter()
+            .map(|x| if x.description.is_empty() { label(x.id) } else { format!("{} \"{}\"", label(x.id), x.description) })
+            .collect();
+        let undescribed = if v.versions.iter().any(|x| x.description.is_empty()) { " Describe those without a description from what they hold (`versions` action=describe)." } else { "" };
+        out += &format!(
+            "\n\nThe maquette's versions (`versions`): {}; it is now {}.{undescribed} Once the user keeps or drops an alternative, write in Decisions what it tried and why.",
+            list.join(", "),
+            label(v.current)
+        );
+    }
+    let sources = botgma_core::sync::sources(p);
+    if let Some(folder) = store.project_folder(&p.id).filter(|_| !sources.is_empty()) {
+        out += &format!(
+            "\n\nThe code in {} that draws the maquette (layers' `source`): {}{}. Keep the Code section in step with it.",
+            folder.display(),
+            sources.iter().take(30).cloned().collect::<Vec<_>>().join(", "),
+            if sources.len() > 30 { "…" } else { "" }
+        );
+    }
+    out += "\n\nKeep project.md current (action=write, the whole text): each decision as soon as it is made, with why and where it was settled (a note, an alternative, the Moodboard, the chat); the open questions; the code you find or change.";
+    Ok(out)
+}
+
 pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let action = s(a, "action").unwrap_or("get");
@@ -150,23 +268,36 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
         return Ok(vec![Content::Text(brief_text(&p))]);
     }
     if action == "files" {
-        let docs = botgma_core::brief_docs::list(store, &p.id);
-        let wanted = s(a, "name").map(botgma_core::brief_docs::file_name).transpose()?;
-        let docs: Vec<_> = docs.into_iter().filter(|d| wanted.as_ref().is_none_or(|w| *w == d.name)).collect();
-        if docs.is_empty() {
-            return Err(match wanted {
-                Some(w) => format!("no document {w}: {}", docs_text(store, &p.id)),
-                None => docs_text(store, &p.id),
-            });
+        use botgma_core::project_docs::{FILE, TEMPLATE};
+        let docs = botgma_core::project_docs::list(store, &p.id)?;
+        let wanted = s(a, "name").map(botgma_core::project_docs::file_name).transpose()?;
+        let project_md = docs.iter().find(|d| d.name == FILE);
+        if project_md.is_none() && wanted.as_deref().is_none_or(|w| w == FILE) {
+            return Ok(vec![Content::Text(format!(
+                "no project.md yet in {}: ask the user what the project is for and how it will be made (read its code first, if any), then write it with `brief` action=write name=project.md from this template:\n\n{}",
+                p.id,
+                TEMPLATE.trim_end()
+            ))]);
         }
-        let text = docs.iter().map(|d| format!("=== brief/{} ===\n{}", d.name, d.text.trim_end())).collect::<Vec<_>>().join("\n\n");
+        let picked: Vec<_> = docs.iter().filter(|d| wanted.as_ref().is_none_or(|w| *w == d.name)).collect();
+        if picked.is_empty() {
+            return Err(format!("no document {}: {}", wanted.unwrap_or_default(), docs_text(store, &p.id)));
+        }
+        let mut text = picked.iter().map(|d| format!("=== {} ===\n{}", d.name, d.text.trim_end())).collect::<Vec<_>>().join("\n\n");
+        if let Some(doc) = project_md.filter(|_| wanted.as_deref().is_none_or(|w| w == FILE)) {
+            text += &project_hints(store, &p, &doc.text)?;
+        }
         return Ok(vec![Content::Text(text)]);
     }
     if action == "write" {
-        let name = s(a, "name").ok_or("'name' is required to write a document")?;
+        let name = s(a, "name").ok_or("'name' is required to write a document (project.md, or a file in docs/)")?;
         let text = s(a, "text").ok_or("'text' is required to write a document")?;
-        let name = botgma_core::brief_docs::write(store, &p.id, name, text)?;
-        return Ok(vec![Content::Text(format!("wrote brief/{name} (botgma/brief/{name} in the project)"))]);
+        let name = botgma_core::project_docs::write(store, &p.id, name, text)?;
+        let mut out = format!("wrote {name} (botgma/{name} in the project)");
+        if text.contains(botgma_core::project_docs::MERGED) {
+            out += ": it still holds the older brief and plan merged word for word; reorganize them into its sections and remove the comment line";
+        }
+        return Ok(vec![Content::Text(out)]);
     }
     let mut fields = a.clone();
     for k in ["project", "action", "ids"] {
@@ -227,9 +358,7 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
         warnings.extend(r.warnings.into_iter().filter(|w| w.starts_with("font '")));
     }
     let mut text = format!("brief of {} saved: {} (shown on the Moodboard page)", p.id, done.join("; "));
-    if !warnings.is_empty() {
-        text += &format!("\nWarnings:\n- {}", warnings.join("\n- "));
-    }
+    append_warnings(&mut text, &warnings);
     Ok(vec![Content::Text(text)])
 }
 
@@ -298,12 +427,8 @@ pub(super) fn skills(a: &Map<String, Value>) -> ToolResult {
 
 pub(super) fn id_list(a: &Map<String, Value>) -> Result<Vec<String>, String> {
     match a.get("ids") {
-        Some(Value::Array(v)) => Ok(v
-            .iter()
-            .filter_map(|x| x.as_str().map(str::to_string))
-            .collect()),
         Some(Value::String(s)) => Ok(vec![s.clone()]),
-        _ => Err("'ids' is required".into()),
+        _ => strings(a, "ids").ok_or_else(|| "'ids' is required".into()),
     }
 }
 
@@ -323,7 +448,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 } else {
                     ""
                 };
-                let folder = store.project_folder(&p.id).unwrap_or_else(|| store.project_dir(&p.id));
+                let folder = store.work_folder(&p.id);
                 out += &format!("{} \"{}\"{mark} in {}: {}\n", p.id, p.name, folder.display(), pages.join(", "));
             }
             if out.is_empty() {
@@ -364,7 +489,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} in {} (now active) with the standard pages: {}. Start with the brief: ask the user what the app is for and write it in brief/brief.md, or read it if they did (`brief` action=files), fill plan.md from it (action=write; keep its template: the design, then the build, a status per component and screen), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
+                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
                 p.id,
                 store.project_dir(&p.id).display(),
                 pages.join(", ")
@@ -424,12 +549,13 @@ pub(super) fn workspace(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if s(a, "action") == Some("set") {
         let path = s(a, "path").ok_or("'path' is required")?;
         store.set_workspace(&botgma_core::store::shellexpand(path))?;
-        text::reload_with(&store.font_dirs());
+        // The font folders of the workspace now open.
+        text::init(&store.font_dirs());
     }
     let list: Vec<String> = store
         .ids()
         .into_iter()
-        .map(|(id, _)| format!("{id} in {}", store.project_folder(&id).unwrap_or_else(|| store.project_dir(&id)).display()))
+        .map(|(id, _)| format!("{id} in {}", store.work_folder(&id).display()))
         .collect();
     Ok(vec![Content::Text(format!(
         "{} project(s), each in its own folder (its maquette in botgma/):\n{}\nnew projects go to: {} (projects action=create with `folder` to choose)\ninbox (drop .fig files to import): {}\nfonts: {}\nmachine state (history, Figma cache, token): {}",
@@ -481,11 +607,8 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let mut page = Page::new(&id, &name);
             page.background = s(a, "background").map(str::to_string);
             if let Some(kind) = s(a, "kind") {
-                let std = botgma_core::store::STANDARD_PAGES
-                    .iter()
-                    .find(|(k, ..)| *k == kind);
                 page.kind = Some(kind.to_string());
-                page.device = std.and_then(|s| s.2);
+                page.device = botgma_core::store::standard_page(kind).and_then(|(_, device)| device);
             }
             p.pages.push(page);
             store.set_active(&p.id, Some(&id));
@@ -536,13 +659,10 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let h = a.get("h").and_then(Value::as_f64).unwrap_or(900.0) as f32;
             p.pages[i].device = Some((w, h));
             // Re-apply the width to the screens already on the page.
-            let mut warnings = vec![];
-            let page_id = p.pages[i].id.clone();
             let mut kids = std::mem::take(&mut p.pages[i].children);
             for k in kids.iter_mut() {
                 if k.get("type").and_then(Value::as_str) == Some("section") {
                     if let Some(Value::Array(screens)) = k.get_mut("children") {
-                        botgma_core::rules::prepare_nodes(&p, &page_id, &mut [], &mut warnings)?;
                         for sc in screens.iter_mut() {
                             if sc.get("type").and_then(Value::as_str) == Some("frame")
                                 && sc.get("component").is_none()
@@ -612,24 +732,28 @@ pub(super) fn import_assets(store: &Store, project: &str, v: &mut Value, warning
     }
 }
 
+/// "Warnings:" and one line per warning after a tool's answer, when there are any.
+pub(super) fn append_warnings(text: &mut String, warnings: &[String]) {
+    if !warnings.is_empty() {
+        text.push_str(&format!("\nWarnings:\n- {}", warnings.join("\n- ")));
+    }
+}
+
+/// Props of node `o` (named `who` in the warnings) that are unknown or have a bad value.
+fn key_warnings(who: &str, o: &Map<String, Value>, warnings: &mut Vec<String>) {
+    let unknown = model::unknown_keys(o);
+    if !unknown.is_empty() {
+        warnings.push(format!("{who}: unknown props {} (ignored)", unknown.join(", ")));
+    }
+    for bad in model::bad_values(o) {
+        warnings.push(format!("{who}: unsupported {bad}"));
+    }
+}
+
 pub(super) fn check_keys(v: &Value, warnings: &mut Vec<String>) {
     if let Some(o) = v.as_object() {
-        let unknown = model::unknown_keys(o);
-        if !unknown.is_empty() {
-            let who = o
-                .get("name")
-                .and_then(Value::as_str)
-                .or(o.get("id").and_then(Value::as_str))
-                .unwrap_or("node");
-            warnings.push(format!(
-                "{who}: unknown props {} (ignored)",
-                unknown.join(", ")
-            ));
-        }
-        for bad in model::bad_values(o) {
-            let who = o.get("name").and_then(Value::as_str).or(o.get("id").and_then(Value::as_str)).unwrap_or("node");
-            warnings.push(format!("{who}: unsupported {bad}"));
-        }
+        let who = o.get("name").and_then(Value::as_str).or(o.get("id").and_then(Value::as_str)).unwrap_or("node");
+        key_warnings(who, o, warnings);
         if let Some(Value::Array(kids)) = o.get("children") {
             for k in kids {
                 check_keys(k, warnings);
@@ -679,12 +803,13 @@ pub(super) fn report(
     // Each page once, even when the ids alternate between pages.
     pages.sort_unstable();
     pages.dedup();
-    let touched = subtree_ids(p, &top_levels(p, ids));
+    let tops = top_levels(p, ids);
+    let touched = subtree_ids(p, &tops);
     for idx in pages {
         warnings.extend(warnings_for(render::page(store, p, idx, Mode::Web, 0.0, false).warnings, &touched));
     }
     if with_render {
-        for top in top_levels(p, ids).into_iter().take(4) {
+        for top in tops.into_iter().take(4) {
             match render::node(store, p, &top, Mode::Raster, None).and_then(|r| {
                 let scale = auto_scale(r.bounds.2, r.bounds.3);
                 render::png(&r.svg, scale)
@@ -695,9 +820,7 @@ pub(super) fn report(
         }
     }
     warnings.dedup();
-    if !warnings.is_empty() {
-        text += &format!("\nWarnings:\n- {}", warnings.join("\n- "));
-    }
+    append_warnings(&mut text, &warnings);
     let mut out = vec![Content::Text(text)];
     out.extend(images);
     Ok(out)
@@ -843,19 +966,12 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
         import_assets(store, &p.id, &mut u, &mut warnings);
         let mut patch = u.as_object().cloned().unwrap_or_default();
         patch.remove("id");
-        if let Some(mut kids) = patch.remove("children") {
-            if let Value::Array(list) = &mut kids {
-                for k in list.iter_mut() {
-                    check_keys(k, &mut warnings);
-                    p.assign_ids(k, false);
-                }
+        // New children get their ids first; `null` (remove the prop) is applied below.
+        if let Some(Value::Array(list)) = patch.get_mut("children") {
+            for k in list.iter_mut() {
+                check_keys(k, &mut warnings);
+                p.assign_ids(k, false);
             }
-            let node = p
-                .find_mut(&id)
-                .ok_or_else(|| format!("node '{id}' not found"))?;
-            node.as_object_mut()
-                .unwrap()
-                .insert("children".into(), kids);
         }
         let device = screen_device(&p, &id);
         let node = p
@@ -870,33 +986,16 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
             }
         }
         // Screens of device pages keep the page width.
-        if obj.contains_key("w") {
-            if let Some((w, _)) = device {
-                if obj
-                    .get("w")
-                    .and_then(Value::as_f64)
-                    .map(|x| (x as f32 - w).abs() > 0.5)
-                    .unwrap_or(true)
-                    && model::node_type(obj) == "frame"
-                    && !obj.contains_key("component")
-                {
-                    warnings.push(format!(
-                        "{id}: screens of this page are {w} wide; width kept"
-                    ));
-                    obj.insert("w".into(), json!(w));
-                }
-            }
+        if obj.contains_key("w")
+            && let Some((w, _)) = device
+            && obj.get("w").and_then(Value::as_f64).is_none_or(|x| (x as f32 - w).abs() > 0.5)
+            && model::node_type(obj) == "frame"
+            && !obj.contains_key("component")
+        {
+            warnings.push(format!("{id}: screens of this page are {w} wide; width kept"));
+            obj.insert("w".into(), json!(w));
         }
-        let unknown = model::unknown_keys(obj);
-        if !unknown.is_empty() {
-            warnings.push(format!(
-                "{id}: unknown props {} (ignored)",
-                unknown.join(", ")
-            ));
-        }
-        for bad in model::bad_values(obj) {
-            warnings.push(format!("{id}: unsupported {bad}"));
-        }
+        key_warnings(&id, obj, &mut warnings);
         ids.push(id);
     }
     store.save(&p)?;
@@ -1039,9 +1138,7 @@ pub(super) fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
         r.bounds.3.round(),
         (scale * 100.0).round() / 100.0
     );
-    if !r.warnings.is_empty() {
-        text += &format!("\nWarnings:\n- {}", r.warnings.join("\n- "));
-    }
+    append_warnings(&mut text, &r.warnings);
     Ok(vec![Content::Image(png), Content::Text(text)])
 }
 
@@ -1060,7 +1157,7 @@ pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
         Some(_) => 0,
         None => page_idx(store, &p, a)?,
     };
-    let scale = a.get("scale").and_then(Value::as_f64).unwrap_or(2.0) as f32;
+    let scale = a.get("scale").and_then(Value::as_f64).map_or(render::EXPORT_SCALE, |s| s as f32);
     let (bytes, ext) = render::export(store, &p, id, idx, &format, scale)?;
     let path = match s(a, "path") {
         Some(path) => botgma_core::store::shellexpand(path),
@@ -1152,11 +1249,7 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
         "get" => Ok(vec![Content::Text(variables_summary(&p))]),
         "set" => {
             let name = s(a, "collection").unwrap_or("Tokens").to_string();
-            let modes: Option<Vec<String>> = a.get("modes").and_then(Value::as_array).map(|m| {
-                m.iter()
-                    .filter_map(|x| x.as_str().map(str::to_string))
-                    .collect()
-            });
+            let modes = strings(a, "modes");
             if p.collection_mut(&name).is_none() {
                 p.variables.push(botgma_core::store::Collection {
                     name: name.clone(),
@@ -1213,9 +1306,7 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
             }
             store.save(&p)?;
             let mut text = variables_summary(&p);
-            if !warnings.is_empty() {
-                text += &format!("\nWarnings:\n- {}", warnings.join("\n- "));
-            }
+            append_warnings(&mut text, &warnings);
             Ok(vec![Content::Text(text)])
         }
         "delete" => {
@@ -1301,9 +1392,7 @@ pub(super) fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
         store.save(&p)?;
     }
     let mut text = serde_json::to_string(&p.styles.text).unwrap_or_default();
-    if !warnings.is_empty() {
-        text += &format!("\nWarnings:\n- {}", warnings.join("\n- "));
-    }
+    append_warnings(&mut text, &warnings);
     Ok(vec![Content::Text(text)])
 }
 

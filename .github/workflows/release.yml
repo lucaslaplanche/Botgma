@@ -2,8 +2,10 @@
 # CHANGELOG.md (docs/versioning.md#release-a-version), with the same scripts as a release from a
 # Mac: the .deb is built on Linux, then the macOS job runs `mise run release` (tests, version
 # bump, macOS installers, notes, cask, manifest) and `mise run publish`.
-# Secrets: TAURI_SIGNING_PRIVATE_KEY (the update signing key, docs/install.md#release-key) and
-# TAP_TOKEN (a fine-grained token, Contents: read and write on lucaslaplanche/homebrew-tap).
+# Secrets: TAURI_SIGNING_PRIVATE_KEY (the update signing key, docs/install.md#release-key),
+# TAP_TOKEN (a fine-grained token, Contents: read and write on lucaslaplanche/homebrew-tap),
+# BOTGMA_CODESIGN_P12 and BOTGMA_CODESIGN_PASSWORD (the app's code signing identity,
+# docs/install.md#code-signing-identity).
 name: Release
 
 on:
@@ -82,6 +84,27 @@ jobs:
         with:
           name: deb
           path: ${{ runner.temp }}/deb
+      # In a keychain of this run only, which scripts/bundle-macos.sh signs the app from.
+      - name: Code signing identity
+        env:
+          P12: ${{ secrets.BOTGMA_CODESIGN_P12 }}
+          P12_PASSWORD: ${{ secrets.BOTGMA_CODESIGN_PASSWORD }}
+        run: |
+          if [ -z "$P12" ]; then
+            echo "::warning::No BOTGMA_CODESIGN_P12 secret: the app is signed ad hoc and users grant its permissions again after the update."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/codesign.keychain-db"
+          unlock="$(openssl rand -hex 24)"
+          security create-keychain -p "$unlock" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$unlock" "$keychain"
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/codesign.p12"
+          security import "$RUNNER_TEMP/codesign.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
+          rm "$RUNNER_TEMP/codesign.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$unlock" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "BOTGMA_CODESIGN_IDENTITY=Botgma Code Signing" >> "$GITHUB_ENV"
       - name: Build
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

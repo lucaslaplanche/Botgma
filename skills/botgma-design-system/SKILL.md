@@ -11,8 +11,9 @@ component updates every screen.
 
 Start from the chosen graphic direction (`brief {action: "get"}`: the direction the user
 ticked, its type screen on the Moodboard): its colors, fonts, shapes and density become the
-variables, text styles and components. `brief.md` gives the brand and constraints, the
-Components table of `plan.md` the components to make (keep their Design status current).
+variables, text styles and components. `project.md` gives the brand, the platforms and the
+constraints, and its key flows the components to make; write a choice the user makes (a
+palette, a type scale) in its Decisions.
 Syntax: `reference {topic: "variables, text, components"}`.
 The values in the examples below only illustrate the syntax: take every color, font, radius
 and shadow from the chosen direction, never from these examples.

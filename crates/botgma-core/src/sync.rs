@@ -10,10 +10,10 @@ use std::path::{Component, Path};
 
 /// Whether `source` is a path inside the project: relative, without `..`, not empty.
 pub fn is_relative_source(source: &str) -> bool {
-    let path = Path::new(source.trim());
-    !source.trim().is_empty()
+    let source = source.trim();
+    !source.is_empty()
         && !source.starts_with('~')
-        && path.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        && Path::new(source).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
 }
 
 /// A layer drawn by a project file.
@@ -70,6 +70,19 @@ pub fn drawn_by(p: &Project, file: &str) -> Vec<Drawn> {
     out
 }
 
+/// The project files that draw layers of the maquette (their `source`), each once, by path.
+pub fn sources(p: &Project) -> Vec<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for page in &p.pages {
+        visit(&page.children, &mut |node| {
+            if let Some(src) = node.get("source").and_then(Value::as_str).filter(|s| is_relative_source(s)) {
+                out.insert(normalize(src));
+            }
+        });
+    }
+    out.into_iter().collect()
+}
+
 fn visit(list: &[Value], f: &mut impl FnMut(&Value)) {
     for v in list {
         f(v);
@@ -124,7 +137,7 @@ pub fn after_edit(open: impl FnOnce() -> Store, cwd: &Path, file: &str) -> Optio
     let rel = path.strip_prefix(&folder).ok()?;
     // The maquette's own files, and what the project does not ship.
     let first = rel.components().next()?.as_os_str().to_string_lossy();
-    if matches!(first.as_ref(), "botgma" | "node_modules" | ".git" | "dist" | "build" | "target") || (ui == Ui::Maybe && !holds_markup(&path)) {
+    if matches!(first.as_ref(), crate::store::MAQUETTE_DIR | "node_modules" | ".git" | "dist" | "build" | "target") || (ui == Ui::Maybe && !holds_markup(&path)) {
         return None;
     }
     let rel = normalize(&rel.to_string_lossy());
@@ -173,6 +186,7 @@ mod tests {
         assert!(!is_relative_source("/etc/passwd"));
         assert!(!is_relative_source("../other/x.tsx"));
         assert!(!is_relative_source("~/x.tsx"));
+        assert!(!is_relative_source(" ~/x.tsx"));
         assert!(!is_relative_source(" "));
         let bad = json!({"source": "../x.tsx"});
         assert_eq!(crate::model::bad_values(bad.as_object().unwrap()).len(), 1);
@@ -206,6 +220,8 @@ mod tests {
         let p = store.load(&store.project_at(&code).unwrap()).unwrap();
         let home = drawn_by(&p, "src/Home.tsx");
         assert_eq!(home.iter().map(|d| (d.id.as_str(), d.kind)).collect::<Vec<_>>(), [("s1", "screen"), ("t", "layer")]);
+        // Every file that draws the maquette, once ("./src/Home.tsx" is "src/Home.tsx").
+        assert_eq!(sources(&p), ["src/Home.tsx", "src/components/Button.tsx"]);
 
         std::fs::write(code.join("src/components/Button.tsx"), "export const Button = () => <button className=\"p-2\" />;").unwrap();
         let out = hook(&json!({"hook_event_name": "PostToolUse", "cwd": code, "tool_name": "Edit", "tool_input": {"file_path": "src/components/Button.tsx"}}).to_string(), || store.clone()).unwrap();

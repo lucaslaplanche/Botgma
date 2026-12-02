@@ -1,3 +1,6 @@
+// The tool catalog is one `json!` literal (mcp/schema.rs), deeper than the default limit.
+#![recursion_limit = "256"]
+
 mod mcp;
 mod skills;
 
@@ -64,7 +67,7 @@ fn main() {
                 std::process::exit(1);
             }
             match figma::save_token(&store, &t) {
-                Ok(()) => eprintln!("saved to {}", store.root.join("figma-token").display()),
+                Ok(path) => eprintln!("saved to {}", path.display()),
                 Err(e) => {
                     eprintln!("error: {e}");
                     std::process::exit(1);
@@ -133,11 +136,7 @@ fn main() {
                 eprintln!("usage: botgma import <file.fig | figma.json> [--name <name>]");
                 std::process::exit(1);
             };
-            let name = args
-                .iter()
-                .position(|a| a == "--name")
-                .and_then(|i| args.get(i + 1))
-                .cloned();
+            let name = opt(&args, "--name").cloned();
             match viewer::import_file(&store, &store::shellexpand(path), name) {
                 Ok(r) => println!(
                     "{}\nfolder: {}",
@@ -177,12 +176,7 @@ fn main() {
                 );
                 std::process::exit(1);
             };
-            let format = args
-                .iter()
-                .position(|a| a == "--format")
-                .and_then(|i| args.get(i + 1))
-                .map(String::as_str)
-                .unwrap_or("tailwind");
+            let format = opt(&args, "--format").map_or("tailwind", String::as_str);
             // The main file (for Tailwind v3, the config); the others are named on stderr.
             match store.load(project).and_then(|p| tokens_export::files(&p, format)) {
                 Ok(files) => {
@@ -226,30 +220,29 @@ fn cli_hook(args: &[String]) {
     }
 }
 
+/// The value after option `name` (`--name value`) in the command's arguments.
+fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a String> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1))
+}
+
 fn cli_render(store: &Store, args: &[String]) -> Result<(), String> {
     let project = args.first().ok_or("project required")?;
-    let opt = |name: &str| {
-        args.iter()
-            .position(|a| a == name)
-            .and_then(|i| args.get(i + 1))
-            .cloned()
-    };
     let p = store.load(project)?;
-    let r = match opt("--id") {
+    let r = match opt(args, "--id").cloned() {
         Some(id) => render::node(store, &p, &id, svg::Mode::Raster, None)?,
         None => {
-            let idx = p.page_index(opt("--page").as_deref())?;
+            let idx = p.page_index(opt(args, "--page").map(String::as_str))?;
             render::page(store, &p, idx, svg::Mode::Raster, 40.0, true)
         }
     };
     for w in &r.warnings {
         eprintln!("warning: {w}");
     }
-    let out = opt("-o").unwrap_or_else(|| format!("{}.png", p.id));
+    let out = opt(args, "-o").cloned().unwrap_or_else(|| format!("{}.png", p.id));
     if out.ends_with(".svg") {
         std::fs::write(&out, &r.svg).map_err(|e| e.to_string())?;
     } else {
-        let scale = opt("--scale").and_then(|s| s.parse().ok()).unwrap_or(2.0);
+        let scale = opt(args, "--scale").and_then(|s| s.parse().ok()).unwrap_or(2.0);
         std::fs::write(&out, render::png(&r.svg, scale)?).map_err(|e| e.to_string())?;
     }
     println!("{out}");

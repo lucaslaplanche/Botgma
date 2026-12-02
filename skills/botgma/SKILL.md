@@ -6,17 +6,33 @@ description: Design app or website mockups in Botgma, the local Figma-like tool 
 # Designing with Botgma
 
 You edit through the `botgma` MCP tools; the user watches live in the Botgma app and answers
-with annotations and the brief. The server instructions give the pages and the node syntax;
+with annotations and project.md. The server instructions give the pages and the node syntax;
 `reference {topic: "…"}` gives the details, only the topics you need, once per session.
 
-## The brief documents come first
+## project.md comes first
 
-Every maquette has Markdown documents in `botgma/brief/` (folders allowed), which you write
-with the user (they may also edit them in their editor): `brief.md` says what to build, `plan.md` is your plan (its template:
-the design, then the build, with a status per component and screen), and any other document
-either of you adds. Read them all before designing (`brief {action: "files"}`) and again when
-the user says they changed something. They win: when the structured brief, a screen or your
-plan disagrees with them, follow them and say so.
+Every maquette has `botgma/project.md`, written with the user (they may also edit it in their
+editor): what the project is for and for whom, its key flows and their screens, scope, rules,
+platforms, look, its code, what must keep working, the decisions taken and the open questions.
+Other documents go in `botgma/docs/`. Read it before you design, code, improve or fix
+(`brief {action: "files"}`, which also says what to do with it now, the maquette's alternatives
+and the code that draws it), and again when the user says they changed it. It wins: when the
+structured brief or a screen disagrees with it, follow it and say so.
+
+Keep it true as you work, not at the end (`brief {action: "write", name: "project.md"}`, the
+whole text):
+
+- A decision as soon as it is made, newest first: the date, what and why, the options left
+  aside, and where it was settled (a note and its answer, an alternative kept or dropped, the
+  direction ticked on the Moodboard, the chat).
+- Open questions, one `- ` item each, moved to Decisions once answered.
+- Code when you find or change it: the files that draw the screens and components, the stack,
+  how to run, test and release.
+- Constraints when the user says what must keep working (older data, files, APIs, installed
+  versions).
+
+Keep it short: what someone needs to build, improve or fix the project, not a log of your
+steps (the maquette shows what is done).
 
 ## Workflow
 
@@ -24,48 +40,55 @@ plan disagrees with them, follow them and say so.
    `botgma/`. `projects {action: "list"}`, then `open` the one the user means; for an existing
    code project, `open` its `folder` (and the `botgma-from-code` skill to draw what exists);
    for a new app, `create` it (`folder` optional). Only `botgma/` is yours to change.
-2. **Brief**: if `brief.md` is still the template, ask the user what to build and write it with
-   them.
-3. **Plan**: fill `plan.md`: one Screens row per screen of each key flow, empty, error and
-   confirmation states included, on the devices the brief asks for; the components they need;
-   the open questions. Give the user its path (`botgma/brief/plan.md`) and ask them to check it
-   before you design.
-   Keep it current: a status per row (todo, doing, review, done), each open question as a `- `
-   item under `## Questions` (removed once answered), choices under Decisions. The app's Plan
-   panel shows the progress and the questions from them.
-4. **Moodboard**: fill the structured brief from `brief.md` (`brief {action: "set"}`) and
+2. **Project**: if `project.md` is still the template, ask the user what the project is for
+   and how it will be made, and write it with them: the key flows with their screens (empty,
+   error and confirmation states included) on the devices it needs, scope, rules, platforms,
+   code, constraints. Give them its path (`botgma/project.md`) and ask them to check it before
+   you design.
+3. **Moodboard**: fill the structured brief from `project.md` (`brief {action: "set"}`) and
    gather inspiration (`brief {action: "add", references}`).
-5. **Directions** (new project): propose at least three graphic directions
+4. **Directions** (new project): propose at least three graphic directions
    (`brief {action: "add", directions: [{name, note, screen}]}`), more when the user asks
    ("Another direction: …" annotation on the Moodboard). For each, first a compact plan —
    4–6 named colors, the fonts and their roles, the layout idea, the one bold element — then
-   check it against the brief: anything you would draw for any similar app is a default, not
-   a choice; change it. The `screen` is the project's key screen in that style, with real
+   check it against `project.md`: anything you would draw for any similar app is a default,
+   not a choice; change it. The `screen` is the project's key screen in that style, with real
    content and every kind of element (titles, text, numbers, badges, a card, a field, buttons,
-   navigation). The user ticks one in the Moodboard (`brief {action: "get"}` says which); the
-   others stay, so they can switch.
-6. **Foundations**: from the chosen direction, variables (light/dark), text styles and
+   navigation). The user ticks one in the Moodboard (`brief {action: "get"}` says which; write
+   the choice in Decisions); the others stay, so they can switch.
+5. **Foundations**: from the chosen direction, variables (light/dark), text styles and
    components with every state: the `botgma-design-system` skill.
-7. **Screens**: on a device page, one titled `section` per scenario, each screen a named frame
-   built from instances and variables. Only the devices the plan asks for.
-8. **Annotations**: fix the user's notes one at a time: `annotations {action: "start", ids}`
+6. **Screens**: on a device page, one titled `section` per scenario, each screen a named frame
+   built from instances and variables. Only the devices `project.md` asks for.
+7. **Annotations**: fix the user's notes one at a time: `annotations {action: "start", ids}`
    when you begin one (its pin rings in the app), and resolve it right after its fix
    (`annotations {action: "resolve", ids}`): its pin disappears, so the user follows your
    progress. Read them again before each one: the user may add or edit notes while you work.
    Your own proposals and questions go in notes too (`annotations {action: "add"}`); act on the
-   user's answers listed under them, then resolve them.
-9. **Check**: `render` what you changed, fix it with one `update` carrying every patch, then
+   user's answers listed under them (a choice goes in Decisions), then resolve them. A proposal
+   bigger than a tweak (another layout, palette or flow, or options the user asked to compare)
+   goes in an **alternative**: `versions {action: "create", from: 0, description}` (from the
+   default version unless the user names another), design it there, then add a note saying
+   what it tries (a note is about the current version, so add it while the alternative is
+   current). The default version stays as it was; the user switches between them in the app's
+   version selector. Versions have no title (Default, then 1, 2…): the description says what
+   each holds, so describe an alternative the user started once you design it
+   (`versions {action: "describe", id, description}`), and keep it true when you change a
+   version. Once the user keeps or drops an alternative, write it in Decisions with
+   what it tried. Fix each note in the version it is about (`annotations` list says it;
+   `versions {action: "switch", id}` first), and switch back to the version the user was on
+   when you are done.
+8. **Check**: `render` what you changed, fix it with one `update` carrying every patch, then
    `audit` (missing instances, raw values, missing states, symbols written as text).
-10. **Polish**: score the screens and raise them to the bar (below) before you hand them over.
-11. **Hand over**: `show` the screen, set its Design status to `review` in `plan.md`, and say
-    what you made and where. Once the plan's screens are `done`, the build follows its Build
-    part (`botgma-handoff` skill).
+9. **Polish**: score the screens and raise them to the bar (below) before you hand them over.
+10. **Hand over**: `show` the screen and say what you made and where. Once the user validates
+    the screens, the build follows (`botgma-handoff` skill).
 
 ## Design choices
 
 - Ground every choice in the subject: its world, its users, its real content (names, prices,
   dates in the user's language), never lorem ipsum.
-- Defaults read as generated, so use them only when the brief asks for them: a cream
+- Defaults read as generated, so use them only when `project.md` asks for them: a cream
   background with a terracotta accent, near-black with one acid accent, identical rounded
   cards with the same soft shadow, an uppercase label above every heading, meta joined with
   middle dots, a monospace face for small labels, "→" after button text, italic accent words
@@ -86,7 +109,7 @@ Do it before you hand screens over, and when the user asks to polish, restyle or
 look of a maquette.
 
 - **Scope**: the look only: typography, spacing, hierarchy, contrast, radius, borders, color,
-  light / dark. No new screen, feature or copy while polishing; note those for the plan.
+  light / dark. No new screen, feature or copy while polishing; add those to the open questions of `project.md`.
 - **The bar**: two to four best-in-class products of the same domain, audience and language:
   the Moodboard's references, or ones you propose and the user confirms (then add them with
   `brief {action: "add", references}`). The goal is to beat each of them in every category,

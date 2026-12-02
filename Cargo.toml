@@ -10,6 +10,8 @@ edition = "2024"
 botgma-core = { path = "crates/botgma-core" }
 base64 = "0.23.1"
 flate2 = "1.1.11"
+# Lossless WebP export: the version resvg already builds to read WebP images.
+image-webp = "0.2.4"
 imagesize = "0.13"
 # resvg, imagesize and svgtypes follow the usvg version svg2pdf uses (0.45), and skrifa the one
 # of its subsetter (0.42): one copy of usvg, tiny-skia, fontdb, svgtypes and skrifa is built.

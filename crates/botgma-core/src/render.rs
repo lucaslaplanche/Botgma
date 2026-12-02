@@ -41,24 +41,11 @@ pub fn page(
     pad: f32,
     with_bg: bool,
 ) -> Rendered {
-    page_view(store, p, page_idx, mode, pad, with_bg).0
-}
-
-/// A page's SVG and its viewer titles (see `frames`), from a single layout pass.
-pub fn page_view(
-    store: &Store,
-    p: &Project,
-    page_idx: usize,
-    mode: Mode,
-    pad: f32,
-    with_bg: bool,
-) -> (Rendered, Vec<Value>) {
     let ctx = ctx(store, p);
     let generated = layout::generated_nodes(p, page_idx);
     let nodes = generated.as_deref().unwrap_or(&p.pages[page_idx].children);
     let root = layout::page_root_from(p, page_idx, &ctx, nodes);
     let laid = layout::layout_page(&root, &ctx);
-    let frames = frames_of(&laid, nodes, &p.pages[page_idx]);
     let mut e = Emitter::new(&ctx, mode);
     e.emit(&laid, &laid, 0.0, 0.0);
     let (x, y, w, h) = layout::page_bounds(&laid);
@@ -75,12 +62,7 @@ pub fn page_view(
             .unwrap_or_else(|| CANVAS_BG.to_string())
     });
     let svg = svg::document(&e, vb, 1.0, bg.as_deref());
-    let rendered = Rendered {
-        svg,
-        bounds: vb,
-        warnings: finish_warnings(&ctx),
-    };
-    (rendered, frames)
+    Rendered { svg, bounds: vb, warnings: finish_warnings(&ctx) }
 }
 
 /// A top-level layer of a page as a self-contained SVG group: its own clips, gradients and
@@ -172,22 +154,21 @@ pub fn library_parts(store: &Store, p: &Project) -> PageParts {
             (*i, laid, frames)
         })
         .collect();
-    let bounds_of = |laid: &Laid| layout::page_bounds(laid);
     let components = pages.iter().find(|(i, ..)| p.pages[*i].kind.as_deref() == Some("components"));
     // The left column ends one gap before the Components, at their top.
     let (right, top) = components.map_or((0.0, 0.0), |(_, laid, _)| {
-        let (x, y, _, _) = bounds_of(laid);
+        let (x, y, _, _) = layout::page_bounds(laid);
         (x - LIBRARY_GAP, y)
     });
     let column = pages
         .iter()
         .filter(|(i, ..)| p.pages[*i].kind.as_deref() != Some("components"))
-        .map(|(_, laid, _)| bounds_of(laid).2)
+        .map(|(_, laid, _)| layout::page_bounds(laid).2)
         .fold(0.0f32, f32::max);
     let (mut y, mut parts, mut frames, mut offsets) = (top, vec![], vec![], vec![]);
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for (i, laid, page_frames) in &pages {
-        let (bx, by, bw, bh) = bounds_of(laid);
+        let (bx, by, bw, bh) = layout::page_bounds(laid);
         let offset = if p.pages[*i].kind.as_deref() == Some("components") {
             (0.0, 0.0)
         } else {
@@ -463,18 +444,39 @@ pub fn png_top(svg: &str, scale: f32, max_height: u32) -> Result<Vec<u8>, String
     pixmap(svg, scale, Some(max_height))?.encode_png().map_err(|e| e.to_string())
 }
 
+/// The scale of the app's raster exports: sharp on any screen, and on a zoomed-in look.
+pub const EXPORT_SCALE: f32 = 3.0;
+
 /// An export of a node (or of a whole page): file content and extension.
-/// `format`: png | svg | pdf. PNG is rendered at `scale` (2 = retina); SVG and PDF are vectors.
+/// `format`: png | webp (lossless) rendered at `scale`; svg (text as outlines, images
+/// embedded: the same look without the fonts) | pdf (text kept as text, fonts embedded).
 pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize, format: &str, scale: f32) -> Result<(Vec<u8>, &'static str), String> {
+    if !["png", "webp", "svg", "pdf"].contains(&format) {
+        return Err(format!("unknown format '{format}': png, webp, svg or pdf"));
+    }
     let r = match node_id {
         Some(id) => node(store, p, id, Mode::Raster, None)?,
         None => page(store, p, page_idx, Mode::Raster, 0.0, p.pages[page_idx].background.is_some()),
     };
     Ok(match format {
-        "svg" => (standalone_svg(&r.svg).into_bytes(), "svg"),
+        "svg" => (parse(&r.svg)?.to_string(&resvg::usvg::WriteOptions::default()).into_bytes(), "svg"),
         "pdf" => (pdf(&r.svg)?, "pdf"),
+        "webp" => (webp(&pixmap(&r.svg, scale, None)?)?, "webp"),
         _ => (png(&r.svg, scale)?, "png"),
     })
+}
+
+/// Lossless WebP of a rendered image (tiny-skia keeps its colors premultiplied by alpha).
+fn webp(pix: &resvg::tiny_skia::Pixmap) -> Result<Vec<u8>, String> {
+    let rgba: Vec<u8> = pix.pixels().iter().flat_map(|c| {
+        let c = c.demultiply();
+        [c.red(), c.green(), c.blue(), c.alpha()]
+    }).collect();
+    let mut out = vec![];
+    image_webp::WebPEncoder::new(&mut out)
+        .encode(&rgba, pix.width(), pix.height(), image_webp::ColorType::Rgba8)
+        .map_err(|e| format!("webp error: {e}"))?;
+    Ok(out)
 }
 
 /// MIME type of a file, from its extension.
@@ -492,54 +494,31 @@ pub(crate) fn mime(f: &str) -> &'static str {
     }
 }
 
-/// SVG file that stands on its own: images are embedded as data URIs.
-pub fn standalone_svg(svg: &str) -> String {
-    use base64::Engine;
-    let mut out = String::with_capacity(svg.len());
-    let mut rest = svg;
-    while let Some(i) = rest.find("href=\"/") {
-        out.push_str(&rest[..i + 6]);
-        let after = &rest[i + 6..];
-        let end = after.find('"').unwrap_or(after.len());
-        let path = &after[..end];
-        match std::fs::read(path) {
-            Ok(bytes) => {
-                let mime = mime(path);
-                out.push_str(&format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)));
-            }
-            Err(_) => out.push_str(path),
-        }
-        rest = &after[end..];
-    }
-    out.push_str(rest);
-    out
-}
-
 /// Vector PDF of an SVG (shapes and text stay vectors, fonts are embedded), at the design's
 /// size (1px = 0.75pt).
 pub fn pdf(svg: &str) -> Result<Vec<u8>, String> {
     let tree = parse(svg)?;
     let page = svg2pdf::PageOptions { dpi: 96.0 };
-    svg2pdf::to_pdf(&tree, svg2pdf::ConversionOptions::default(), page).map_err(|e| format!("pdf error: {e}"))
+    // Shadows and blurs are drawn as images: at 3× (default 1.5×) they stay sharp when zoomed.
+    let options = svg2pdf::ConversionOptions { raster_scale: 3.0, ..Default::default() };
+    svg2pdf::to_pdf(&tree, options, page).map_err(|e| format!("pdf error: {e}"))
 }
 
 /// SVG tree with the fonts already loaded for the renderer (no new font scan per export).
 fn parse(svg: &str) -> Result<resvg::usvg::Tree, String> {
-    let mut opts = resvg::usvg::Options::default();
-    opts.font_family = text::DEFAULT_FONT.to_string();
-    opts.fontdb = text::db();
+    let opts = resvg::usvg::Options { font_family: text::DEFAULT_FONT.to_string(), fontdb: text::db(), ..Default::default() };
     resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))
 }
 
 fn pixmap(svg: &str, scale: f32, max_height: Option<u32>) -> Result<resvg::tiny_skia::Pixmap, String> {
     let tree = parse(svg)?;
     let size = tree.size();
+    // A large page at a high scale takes the largest scale that fits in 120 Mpx, rather than
+    // failing.
+    let scale = scale.min((120_000_000.0 / (size.width() * size.height()).max(1.0)).sqrt());
     let w = (size.width() * scale).ceil().max(1.0) as u32;
     let h = (size.height() * scale).ceil().max(1.0) as u32;
     let h = max_height.map_or(h, |m| h.min(m.max(1)));
-    if (w as u64) * (h as u64) > 120_000_000 {
-        return Err(format!("image too large ({w}×{h}); lower the scale"));
-    }
     let mut pix = resvg::tiny_skia::Pixmap::new(w, h).ok_or("cannot allocate image")?;
     resvg::render(
         &tree,

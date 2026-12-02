@@ -4,12 +4,13 @@
 | --- | --- |
 | `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, code-to-maquette links (`sync.rs`: `source` props, the Claude Code hook), the app's viewer page (`viewer.html`), its bridge to the app (`bridge.js`: commands, live events, file drops) and its routes (`viewer.rs`) |
 | `crates/botgma-cli` | `botgma` binary: CLI (with `botgma hook`, run by Claude Code after each edit), skills built in from `skills/` (`skills.rs`, served by the `skills` tool and as MCP prompts), MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the `--code-mode` JavaScript sandbox) |
-| `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`) |
+| `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`), sending notes to the agent apps installed (`agent_apps.rs`: T3 Code through its `t3` command, Claude Code and Codex in a terminal) |
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
 The app's own maquette is in `botgma/` (open this repository's folder in Botgma): its screens
-and components follow `viewer.html`, its brief and plan are in `botgma/brief/`. A change to
-the app's interface updates it in the same pull request.
+and components follow `viewer.html`, and its `project.md` says what the app is for, how it is
+made, what must keep working and what was decided. A change to the app's interface updates
+them in the same pull request.
 
 ## Run and test
 
@@ -46,8 +47,8 @@ there, which move and zoom the window.
 ## How the app stays live
 
 - The app polls the projects' maquettes every 250 ms (`viewer::Changes`): file stamps of each
-  maquette, its annotations, and `state.json` (`show`, `agent`). It emits `change` (with the
-  edited page), `annotations`, `show` and `agent` events.
+  maquette, its annotations, its `project.md` and `state.json` (`show`, `agent`). It emits
+  `change` (with the edited page), `annotations`, `project_doc`, `show` and `agent` events.
 - The viewer refreshes only the view on screen (debounced, slower when the window is in the
   background, skipped when hidden), with one heavy render at a time.
 - A page reaches the viewer as parts: one self-contained SVG group per top-level layer
@@ -73,9 +74,11 @@ Each project is a folder of its own (an app's repository, or a new folder): its 
   …                      the project's code and Markdown files (agents read them, never change them)
   botgma/
     maquette.json        name, pages, variables, text styles, brief (Moodboard)
-    brief/               the brief documents (brief.md, plan.md, folders of .md), read and written over MCP
+    project.md           the project's document (goal, flows, platforms, code, constraints, decisions, questions), read and written over MCP
+    docs/                other documents (folders of .md), read and written over MCP
     pages/<page>.json    the layers of each page
     annotations.json     the notes of the user and of the agent, with their replies (while there are any)
+    versions/            alternatives: index.json (versions, descriptions, the current one), default.json and <id>.json (the whole maquette of each version but the current one)
     assets/  exports/
 ```
 

@@ -31,10 +31,10 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "brief",
-            "description": "The brief. Documents (botgma/brief/, Markdown files and folders: the user's brief.md, written with them, and your plan.md; read them first and follow them): files (all, or `name`); write (`name`, `text`: keep your plan in plan.md). Structured brief, shown on the Moodboard, fill it from the documents: get; set (replaces the given fields, null clears); add (appends to lists, e.g. inspiration `references` or graphic `directions`); remove (references and directions `ids`). Fields: goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references, directions (at the start: at least three, each a type screen the user ticks in the Moodboard). Syntax: `reference` topic=brief.",
+            "description": "The project and its brief. project.md (botgma/project.md, written with the user: goal, flows, scope, rules, platforms, look, code, constraints, decisions, open questions; read it before you design, code, improve or fix, and keep it current: each decision as soon as it is made, the code you find or change) and other documents in botgma/docs/ (folders allowed): files (all, or `name`; also says what to do with project.md now, the maquette's alternatives and the code that draws it); write (`name`, `text`: the whole document). Structured brief, shown on the Moodboard, fill it from project.md: get; set (replaces the given fields, null clears); add (appends to lists, e.g. inspiration `references` or graphic `directions`); remove (references and directions `ids`). Fields: goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references, directions (at the start: at least three, each a type screen the user ticks in the Moodboard). Syntax: `reference` topic=brief.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["files", "write", "get", "set", "add", "remove"]},
-                "name": {"type": "string", "description": "files, write: a document, e.g. plan.md, or research/notes.md in a folder (made when missing)"},
+                "name": {"type": "string", "description": "files, write: project.md, or a document in docs/, e.g. research.md or research/notes.md (folders made when missing)"},
                 "text": {"type": "string", "description": "write: the whole Markdown text"},
                 "project": project,
                 "goal": {"type": "string"}, "audience": {"type": "string"}, "direction": {"type": "string"},
@@ -125,11 +125,11 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "export",
-            "description": "Write a node or page to a PNG, SVG or PDF file (default: <maquette>/exports/).",
+            "description": "Write a node or page to a PNG, WebP (lossless), SVG (text as outlines) or PDF file (default: <maquette>/exports/). PNG and WebP at `scale` (default 3).",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page, "id": {"type": "string"},
                 "path": {"type": "string"},
-                "format": {"type": "string", "enum": ["png", "svg", "pdf"]},
+                "format": {"type": "string", "enum": ["png", "webp", "svg", "pdf"]},
                 "scale": {"type": "number"},
                 "mode": mode
             }}
@@ -206,6 +206,17 @@ pub(super) fn tools() -> Value {
             }, "required": ["action"]}
         },
         {
+            "name": "versions",
+            "description": "The maquette's default version and its alternatives: other takes to propose or compare (a layout, a palette, a flow) without touching the default. list them (the current one marked); create an alternative `from` a version (default: the current one) with a `description` of what it tries (required): the maquette becomes it, in the user's app too; switch to version `id` (0 = default); describe version `id`, any of them: versions have no title (Default, then 1, 2…), their description says what each holds, so write it for one the user started and keep it true when you change a version. Your edits go to the current version; switching swaps the whole maquette and starts a new undo history.",
+            "inputSchema": {"type": "object", "properties": {
+                "project": project,
+                "action": {"type": "string", "enum": ["list", "create", "switch", "describe"]},
+                "from": {"type": "integer", "description": "create: the version it starts from (0 = default)"},
+                "id": {"type": "integer", "description": "switch, describe: the version (0 = default)"},
+                "description": {"type": "string", "description": "create, describe: what the version tries or holds, in a short sentence"}
+            }}
+        },
+        {
             "name": "show",
             "description": "Suggest a maquette, page or node to the user (the app offers a shortcut; the view never jumps).",
             "inputSchema": {"type": "object", "properties": {
@@ -232,7 +243,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "annotations",
-            "description": "Notes on the maquette: the user's, pinned in the app for you, and yours, which the user answers in the app. list shows both, with every reply; start `ids` when you begin fixing one (the app rings its pin and shows you on it); resolve `ids` as soon as each one is fixed, not all at the end (the user sees its pin go); add a note for the user (a proposal or a question: `text` on layer `id`, at `x`,`y` of `page`, or with neither on the whole maquette); reply `text` to note `ids[0]`; update the `text` of note `ids[0]` (the user can edit notes too).",
+            "description": "Notes on the maquette: the user's, pinned in the app for you, and yours, which the user answers in the app. list shows both, with every reply (and 'sent to <app>' on a note the user handed to a thread of that agent app: leave it to that thread); start `ids` when you begin fixing one (the app rings its pin and shows you on it); resolve `ids` as soon as each one is fixed, not all at the end (the user sees its pin go); add a note for the user (a proposal or a question: `text` on layer `id`, at `x`,`y` of `page`, or with neither on the whole maquette); reply `text` to note `ids[0]`; update the `text` of note `ids[0]` (the user can edit notes too). Each note is about the version of the maquette current when it was written (`versions`), for good; list says which when there are alternatives: fix a note in its version, and add a proposal's note in the alternative that holds it.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "action": {"type": "string", "enum": ["list", "start", "resolve", "add", "update", "reply"]},

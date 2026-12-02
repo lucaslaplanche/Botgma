@@ -1,13 +1,13 @@
 ---
 name: botgma-from-code
-description: Rebuild a Botgma maquette of an existing app from its code — its screens, components and design tokens, plus a brief.md and a plan.md that match what the code does — without changing the project's own files. Use when the user wants mockups of an app that already exists, to redesign it or plan its next changes, or asks to "make the mockups of this project" or to bring an existing codebase into Botgma.
+description: Rebuild a Botgma maquette of an existing app from its code — its screens, components and design tokens, plus a project.md that says what the code does and where — without changing the project's own files. Use when the user wants mockups of an app that already exists, to redesign it or plan its next changes, or asks to "make the mockups of this project" or to bring an existing codebase into Botgma.
 ---
 
 # From code to Botgma
 
-The goal: a maquette that shows the app as it is today, with a brief and a plan that say what
-it does, so the user can change the design and the plan in Botgma; the code then follows
-(`botgma-handoff` skill).
+The goal: a maquette that shows the app as it is today, with a `project.md` that says what it
+does, how it is made and where its code is, so the user can change the design in Botgma and
+any agent can improve or fix the app later; the code then follows (`botgma-handoff` skill).
 
 Botgma writes only in the project's `botgma/` folder. The project's code and its own Markdown
 files (README, docs, AGENTS.md…) are the user's: read them, never change them.
@@ -15,12 +15,13 @@ files (README, docs, AGENTS.md…) are the user's: read them, never change them.
 ## 1. Open the project
 
 `projects {action: "open", folder: "<the project's folder>"}`: it adds `botgma/` (the maquette,
-with the brief and plan templates) and lists the project's Markdown files. Later calls in this
+with the template of `project.md`) and lists the project's Markdown files. Later calls in this
 folder use this maquette without naming it.
 
 ## 2. Read the code, only what you need
 
-- The project's Markdown files: what the app is for, its users, its rules, its plan.
+- The project's Markdown files: what the app is for, its users, its rules, its plans and
+  what must keep working (changelog, versioning, migrations).
 - The stack and the entry points (`package.json`, `Cargo.toml`, `pubspec.yaml`…), the routes
   or screens (router, `pages/`, `screens/`) and the navigation between them.
 - The design tokens: Tailwind config, CSS variables, theme files (colors with their light and
@@ -29,21 +30,24 @@ folder use this maquette without naming it.
   error, loading, empty).
 - The real copy and data: strings, translation files, fixtures, sample data.
 
-## 3. Write the brief and the plan
+## 3. Write project.md
 
-In `botgma/brief/` (`brief {action: "write"}`), never in the project's own files:
+`botgma/project.md` (`brief {action: "write", name: "project.md"}`), never the project's own
+files. Its sections, from the code:
 
-- `brief.md`: problem and goal, users, key flows (from the routes), scope (what exists),
-  content and data (the models), rules (validations, business logic), platforms, constraints
-  (the stack), look and feel (the current style). State what the code does; what you infer
-  goes under questions. Point to the project's documents (`../README.md`) instead of copying
-  them.
-- `plan.md`: the Components and Screens tables from the code, one Screens row per route and
-  state (empty, error, loading). Build is `done` (the code exists), Design is `todo` until the
-  screen is drawn. Gaps and doubts go under Questions.
+- Goal, users, key flows (from the routes, each with its screens and states: empty, error,
+  loading), scope (what exists), content and rules (the models, validations, business logic),
+  platforms, look and feel (the current style).
+- Code: the stack, where the screens and components are drawn (folders and main files: the
+  layers' `source` will point at them), the design tokens' file, how to run, test and release.
+- Constraints: what must keep working (data formats, public APIs, installed versions, the
+  project's versioning rules).
+- Decisions: the choices the code and its docs show, when they say why (a changelog entry, a
+  comment); Open questions: what you infer, gaps and doubts.
 
-Then give the user their paths (`botgma/brief/brief.md`, `plan.md`) and ask them to check both
-before you draw.
+State what the code does. Point to the project's documents (`../README.md`) instead of copying
+them. Then give the user its path (`botgma/project.md`) and ask them to check it before you
+draw.
 
 ## 4. Foundations from the code
 
@@ -71,6 +75,5 @@ says which layers right after each edit.
 
 ## 7. Hand over
 
-Set each screen's Design status to `review` in `plan.md`, `show` the maquette, and tell the
-user: they change the design with annotations, the brief or the plan; the code follows with
-the `botgma-handoff` skill.
+`show` the maquette and tell the user: they change the design with annotations or
+`project.md`; the code follows with the `botgma-handoff` skill.
