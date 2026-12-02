@@ -26,6 +26,7 @@ the Homebrew tap and in the update manifest.
 
 ### Changed
 
+- The canvas dots keep the same size and spacing at every zoom.
 - Replies under an annotation are message bubbles, each with who wrote it: **You**, or the AI
   agent with its logo.
 - **project.md** replaces the brief and the plan: one document in `botgma/project.md` that says

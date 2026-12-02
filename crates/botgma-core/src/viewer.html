@@ -141,7 +141,9 @@
     position: fixed; inset: 0; cursor: grab; outline: none;
     /* The page's own background once a mockup is open; the app's canvas color before. */
     background-color: var(--canvas, var(--void));
+    /* Dots 24 px apart on screen at every zoom: the same look zoomed in or out. */
     background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.4px);
+    background-size: 24px 24px;
   }
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -1099,12 +1101,8 @@
       // Small titles disappear when zoomed out, like in Figma.
       el.classList.toggle("small", (f.kind === "variant" && cam.z < 0.35) || ((f.kind === "screen" || f.kind === "set") && f.w * cam.z < 50));
     });
-    // Dotted canvas: the grid follows pan and zoom, and gets coarser when zoomed out.
-    let step = 24 * cam.z;
-    if (!(step > 0)) step = 24;
-    while (step < 12) step *= 4;
-    stage.style.backgroundSize = `${step}px ${step}px`;
-    stage.style.backgroundPosition = `${(-cam.x * cam.z) % step}px ${(-cam.y * cam.z) % step}px`;
+    // The dots move with the canvas when it pans (their size and spacing stay: CSS).
+    stage.style.backgroundPosition = `${(-cam.x * cam.z) % 24}px ${(-cam.y * cam.z) % 24}px`;
   }
 
   function fit(b, pad = 48) {
