@@ -1131,11 +1131,9 @@ impl<'c> Emitter<'c> {
     /// Whether a clipping frame at (nx, ny) is outside the area a backdrop blur reads: none of
     /// its content shows there (and a layer it hides entirely needs no backdrop).
     fn outside_cull(&self, l: &Laid, nx: f32, ny: f32) -> bool {
-        let clips = l.n.ty == crate::model::Ty::Frame
-            && l.n.p.get("clip").and_then(Value::as_bool).unwrap_or(true);
         match self.cull {
             Some((x0, y0, x1, y1))
-                if clips && self.turned == 0 && !self.keep.contains(&std::ptr::from_ref(l.n)) =>
+                if clips(l) && self.turned == 0 && !self.keep.contains(&std::ptr::from_ref(l.n)) =>
             {
                 nx > x1 || ny > y1 || nx + l.w < x0 || ny + l.h < y0
             }
@@ -1144,8 +1142,7 @@ impl<'c> Emitter<'c> {
     }
 
     fn children(&mut self, l: &Laid, root: &Laid, nx: f32, ny: f32, shape: Option<&Shape>) {
-        let clip = l.n.ty == crate::model::Ty::Frame
-            && l.n.p.get("clip").and_then(Value::as_bool).unwrap_or(true);
+        let clip = clips(l);
         if self.outside_cull(l, nx, ny) {
             return;
         }
@@ -1683,3 +1680,8 @@ pub fn document(
         e.out
     )
 }
+/// Whether a layer clips its content: frames do unless `clip` is false.
+fn clips(l: &Laid) -> bool {
+    l.n.ty == crate::model::Ty::Frame && l.n.p.get("clip").and_then(Value::as_bool).unwrap_or(true)
+}
+

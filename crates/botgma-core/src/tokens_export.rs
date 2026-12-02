@@ -539,7 +539,7 @@ pub fn files(p: &Project, format: &str) -> Result<Vec<(&'static str, String)>, S
     })
 }
 
-pub fn tailwind_v4(p: &Project) -> String {
+fn tailwind_v4(p: &Project) -> String {
     let vars = Vars::new(&p.variables);
     let tokens = collect(p, &vars);
     let styles = text_styles(p, &vars, &tokens);
@@ -664,7 +664,7 @@ fn mode_blocks(p: &Project, vars: &Vars, tokens: &[Token], v4: bool, media: &mut
     s
 }
 
-pub fn css(p: &Project) -> String {
+fn css(p: &Project) -> String {
     let vars = Vars::new(&p.variables);
     let tokens = collect(p, &vars);
     let mut s = header(p, "CSS variables");
@@ -700,7 +700,7 @@ pub fn css(p: &Project) -> String {
     s
 }
 
-pub fn tailwind_v3(p: &Project) -> String {
+fn tailwind_v3(p: &Project) -> String {
     let vars = Vars::new(&p.variables);
     let tokens = collect(p, &vars);
     let styles = text_styles(p, &vars, &tokens);
@@ -779,7 +779,7 @@ pub fn tailwind_v3(p: &Project) -> String {
 
 /// W3C Design Tokens (DTCG) JSON. Modes go in $extensions.modes, aliases use {name}; the
 /// device modes and text style overrides also give their `breakpoints` (min widths).
-pub fn dtcg_json(p: &Project) -> String {
+fn dtcg_json(p: &Project) -> String {
     let vars = Vars::new(&p.variables);
     let tokens = collect(p, &vars);
     /// Min width of each device mode.
