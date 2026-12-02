@@ -96,9 +96,10 @@ the brief they lead to.
 
 - **Plan** (`P`, in the actions bar) opens the Brief and plan panel: how far the design and the
   build are (the statuses of the Design and Build columns of `plan.md`: done, review, doing,
-  todo), the agent's open questions (the items under `## Questions`), and `brief.md` and
-  `plan.md` with **Open**, which opens them in the system's app for Markdown files. It
-  refreshes when the agent writes them.
+  todo), **What's left** (the rows not done yet: in progress, then to review, then to do; the
+  first five, then how many more), the agent's open questions (the items under
+  `## Questions`), and `brief.md` and `plan.md` with **Open**, which opens them in the system's
+  app for Markdown files. It refreshes when the agent writes them.
 - A new project opens on its **Moodboard**. While `brief.md` is still the template, a **Start
   with the brief** card there gives the prompt to give your agent (**Copy the prompt**) and
   **Open brief.md**; × hides it for that project.

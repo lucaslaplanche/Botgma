@@ -994,6 +994,7 @@ mod tests {
         let (status, plan) = get(&store, "/api/plan", "project=demo");
         assert_eq!((status, plan["template"].as_bool()), (200, Some(true)));
         assert_eq!(plan["design"], json!({"todo": 0, "doing": 0, "review": 0, "done": 0}));
+        assert_eq!(plan["left"], json!([]));
         assert_eq!(get(&store, "/api/plan", "project=nope").0, 404);
         assert_eq!(get(&store, "/api/plan", "").0, 400);
 

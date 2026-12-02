@@ -352,9 +352,15 @@
   .plan-label small, .plan-legend, .plan-empty, #plan-files small { color: var(--muted); }
   .plan-bar { display: flex; height: 10px; border: var(--edge); border-radius: 4px; overflow: hidden; background: var(--subtle); }
   .plan-bar .done, .plan-legend .done { background: var(--lime); }
-  .plan-bar .review, .plan-legend .review { background: var(--handle); }
-  .plan-bar .doing, .plan-legend .doing { background: var(--blue); }
-  .plan-legend .todo { background: var(--subtle); }
+  .plan-bar .review, .plan-legend .review, #plan-left .review { background: var(--handle); }
+  .plan-bar .doing, .plan-legend .doing, #plan-left .doing { background: var(--blue); }
+  .plan-legend .todo, #plan-left .todo { background: var(--subtle); }
+  #plan-left[hidden] { display: none; }
+  #plan-left ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  #plan-left li { display: flex; align-items: center; gap: 8px; }
+  #plan-left li i { flex: none; width: 10px; height: 10px; border: var(--edge); border-radius: 2px; }
+  #plan-left li .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #plan-left small { color: var(--muted); }
   .plan-legend { display: flex; gap: 12px; font-size: 11px; }
   .plan-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border: var(--edge); border-radius: 2px; }
   #plan-questions ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; user-select: text; -webkit-user-select: text; }
@@ -625,6 +631,7 @@
 <aside id="plan-panel" class="float panel" aria-labelledby="plan-title" hidden>
   <header><h2 id="plan-title">Brief and plan</h2><button id="plan-close" aria-label="Close the plan"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
   <div class="plan-section" id="plan-progress"></div>
+  <div class="plan-section" id="plan-left" hidden></div>
   <div class="plan-section" id="plan-questions"></div>
   <ul id="plan-files" aria-label="Documents"></ul>
 </aside>
@@ -2150,6 +2157,42 @@
     legend.setAttribute("aria-hidden", "true");
     legend.innerHTML = STATUSES.map((k) => `<span><i class="${k}"></i>${k}</span>`).join("");
     progress.appendChild(legend);
+
+    // The rows not done yet: the first five, then how many more.
+    const SHOWN = 5;
+    const left = $("plan-left");
+    left.innerHTML = "";
+    const tracked = STATUSES.some((k) => plan.design[k] || plan.build[k]);
+    left.hidden = !tracked;
+    const leftLabel = document.createElement("div");
+    leftLabel.className = "plan-label";
+    const leftTitle = document.createElement("h3");
+    leftTitle.textContent = plan.left.length ? "What's left" : "Nothing left: every row is done";
+    leftLabel.appendChild(leftTitle);
+    left.appendChild(leftLabel);
+    if (plan.left.length) {
+      const count = document.createElement("small");
+      count.textContent = plural(plan.left.length, "row");
+      leftLabel.appendChild(count);
+      const ul = document.createElement("ul");
+      const PART = { design: "Design", build: "Build" };
+      for (const row of plan.left.slice(0, SHOWN)) {
+        const li = document.createElement("li");
+        li.innerHTML = '<i aria-hidden="true"></i><span class="name"></span><span class="sr"></span><small></small>';
+        li.querySelector("i").className = row.status;
+        li.querySelector(".name").textContent = row.name;
+        li.querySelector(".name").title = row.name;
+        li.querySelector(".sr").textContent = `, ${row.status}, `;
+        li.querySelector("small").textContent = PART[row.part] || row.part;
+        ul.appendChild(li);
+      }
+      left.appendChild(ul);
+      if (plan.left.length > SHOWN) {
+        const more = document.createElement("small");
+        more.textContent = `${plan.left.length - SHOWN} more in plan.md`;
+        left.appendChild(more);
+      }
+    }
 
     const questions = $("plan-questions");
     questions.innerHTML = "";
