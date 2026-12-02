@@ -3216,7 +3216,7 @@
                     }
                   },
                   "props": {
-                    "text": "GitHub Copilot · writing the brief and the plan"
+                    "text": "GitHub Copilot · writing the project and its brief"
                   },
                   "variant": {
                     "State": "Working"
@@ -3618,7 +3618,7 @@
                       "color": "$color.fixed-ink",
                       "id": "n2132",
                       "name": "Title",
-                      "text": "Start with the brief",
+                      "text": "Describe the project",
                       "textStyle": "Strong",
                       "w": "fill"
                     },
@@ -3670,14 +3670,14 @@
                       "name": "Text",
                       "spans": [
                         {
-                          "text": "Tell your agent what this app is for. It writes the brief and its plan in "
+                          "text": "Tell your agent what this project is for and how it will be made. It writes it in "
                         },
                         {
-                          "text": "botgma/brief/",
+                          "text": "botgma/project.md",
                           "weight": 700
                         },
                         {
-                          "text": ", then proposes three graphic directions here, on the Moodboard."
+                          "text": ", keeps the decisions there, then proposes three graphic directions here, on the Moodboard."
                         }
                       ],
                       "textStyle": "Body",
@@ -3689,7 +3689,7 @@
                           "id": "n2138",
                           "lineHeight": 1.5,
                           "name": "Text",
-                          "text": "Ask me what this app is for, then write botgma/brief/brief.md and plan.md, and propose three graphic directions.",
+                          "text": "Ask me what this project is for and how it will be made, write it in botgma/project.md, and propose three graphic directions.",
                           "textStyle": "Body",
                           "w": "fill"
                         }
@@ -3725,12 +3725,12 @@
                         },
                         {
                           "id": "n2141",
-                          "name": "Open brief.md",
+                          "name": "Open project.md",
                           "note": "For a user who prefers to write it: opens the template in their editor.",
                           "of": "Button",
                           "props": {
                             "icon": "external-link",
-                            "label": "Open brief.md",
+                            "label": "Open project.md",
                             "showIcon": true
                           },
                           "variant": {
@@ -3791,7 +3791,7 @@
           "h": 900,
           "id": "n2127",
           "name": "Moodboard · new project",
-          "note": "A project folder just opened, nothing designed yet: it opens on the Moodboard with the first step, what to tell the agent. The card shows while brief.md is still the template; × hides it for this project.",
+          "note": "A project folder just opened, nothing designed yet: it opens on the Moodboard with the first step, what to tell the agent. The card shows while project.md is still the template; × hides it for this project.",
           "source": "crates/botgma-core/src/viewer.html",
           "type": "frame",
           "w": 1440.0
@@ -3961,7 +3961,7 @@
               "bottom": 12,
               "id": "n2162",
               "name": "Activity",
-              "note": "The action and its target come from the agent's last tool call: editing (add, update…) or checking (render, audit…) the page it changed in the last 15 s, else “working on the annotations”, “writing the brief and the plan” or “working”.",
+              "note": "The action and its target come from the agent's last tool call: editing (add, update…) or checking (render, audit…) the page it changed in the last 15 s, else “working on the annotations”, “writing the project and its brief” or “working”.",
               "of": "Activity",
               "overrides": {
                 "Info/Logo": {

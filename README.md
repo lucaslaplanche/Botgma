@@ -16,9 +16,11 @@ JSON files you can version with git.
 - **Point at things**: select a layer and say "change this"; pin **annotations** on the
   maquette, the agent reads them and removes each one once fixed. Its own proposals come as
   notes you answer in the app.
-- **Start from a brief**: tell your agent what to build; it writes it in `botgma/brief/brief.md`
-  and its plan in `plan.md` (open them in your editor to change them), reads both before designing, and turns them into the design
-  direction the **Moodboard** view shows with the palette, fonts and inspiration images (drop
+- **One project.md**: tell your agent what the project is for and how it will be made; it
+  writes it in `botgma/project.md` with the platforms, the code, what must keep working, the
+  decisions and the open questions (open it in your editor to change it), reads it before it
+  designs, codes or fixes anything, keeps it current, and turns it into the design direction
+  the **Moodboard** view shows with the palette, fonts and inspiration images (drop
   images on it, or let the agent add them).
 - **Browse a maquette** by view: **Moodboard**, **Library** (design system, icons and
   components on one canvas), **Screens** (Mobile, Tablet, Desktop); ⌘K search, light / dark

@@ -130,9 +130,9 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => thumb(store, &project, q("page")),
             None => Response::error(400, "missing field `project`"),
         },
-        // The start card: whether brief.md says anything yet.
-        ["api", "brief"] => match q("project") {
-            Some(project) => match crate::brief_docs::brief_untouched(store, &project) {
+        // The start card: whether project.md says anything yet.
+        ["api", "start"] => match q("project") {
+            Some(project) => match crate::project_docs::untouched(store, &project) {
                 Ok(untouched) => Response::json(&json!({"untouched": untouched})),
                 Err(e) => Response::error(404, &e),
             },
@@ -680,8 +680,8 @@ fn refresh_fonts(store: &Store) {
 
 /// A live update for the viewer: `change` (a maquette was modified, added or removed, with the
 /// page that changed), `show` (the agent asked to show a page or node), `agent` (an agent used
-/// a tool: name and time), `annotations` (a maquette's annotations changed) or `brief` (its
-/// brief.md or plan.md changed).
+/// a tool: name and time), `annotations` (a maquette's annotations changed) or `project_doc` (its
+/// project.md changed).
 pub struct Event {
     pub name: &'static str,
     pub data: Value,
@@ -691,7 +691,7 @@ pub struct Event {
 pub struct Changes {
     snapshot: BTreeMap<String, u64>,
     notes: BTreeMap<String, u128>,
-    briefs: BTreeMap<String, u128>,
+    project_docs: BTreeMap<String, u128>,
     shown: u64,
     agent: u64,
 }
@@ -715,7 +715,7 @@ impl Changes {
         let state = store.state();
         Changes {
             notes: snapshot.keys().map(|id| (id.clone(), crate::annotations::stamp(store, id))).collect(),
-            briefs: snapshot.keys().map(|id| (id.clone(), crate::brief_docs::stamp(store, id))).collect(),
+            project_docs: snapshot.keys().map(|id| (id.clone(), crate::project_docs::stamp(store, id))).collect(),
             snapshot,
             shown: show_t(&state),
             agent: agent_t(&state),
@@ -743,12 +743,12 @@ impl Changes {
         if !changed.is_empty() {
             self.snapshot = now;
         }
-        // Files beside the maquette's own: its annotations, and its brief documents (the start
-        // card reads brief.md; changed by the agent or in the user's editor).
+        // Files beside the maquette's own: its annotations, and its project.md (the start card
+        // reads it; changed by the agent or in the user's editor).
         for id in self.snapshot.keys() {
             for (name, stamps, stamp) in [
                 ("annotations", &mut self.notes, crate::annotations::stamp(store, id)),
-                ("brief", &mut self.briefs, crate::brief_docs::stamp(store, id)),
+                ("project_doc", &mut self.project_docs, crate::project_docs::stamp(store, id)),
             ] {
                 if stamps.get(id) != Some(&stamp) {
                     stamps.insert(id.clone(), stamp);
@@ -997,15 +997,15 @@ mod tests {
         assert!(light.contains("#ffffff") && !light.contains("#123456"));
         assert!(dark.contains("#123456"));
 
-        // No composite page of every device, no node route, no brief documents (agents read and
-        // write them over MCP).
+        // No composite page of every device, no node route, no documents (agents read and write
+        // project.md and docs/ over MCP).
         assert_eq!(get(&store, "/api/page", "project=demo&page=screens:all").0, 404);
         assert_eq!(get(&store, "/api/node", &format!("project=demo&id={screen}")).0, 404);
         assert_eq!(get(&store, "/api/docs", "project=demo").0, 404);
-        // The start card: a new maquette's brief is still the template.
-        assert_eq!(get(&store, "/api/brief", "project=demo"), (200, json!({"untouched": true})));
-        assert_eq!(get(&store, "/api/brief", "project=nope").0, 404);
-        assert_eq!(get(&store, "/api/brief", "").0, 400);
+        // The start card: a new maquette's project.md is still the template.
+        assert_eq!(get(&store, "/api/start", "project=demo"), (200, json!({"untouched": true})));
+        assert_eq!(get(&store, "/api/start", "project=nope").0, 404);
+        assert_eq!(get(&store, "/api/start", "").0, 400);
         // The version selector: the maquette is its default version, then an alternative of it.
         let default = json!({"id": 0, "description": "", "created": 0});
         assert_eq!(get(&store, "/api/versions", "project=demo"), (200, json!({"versions": [default], "current": 0, "next": 1})));
@@ -1210,11 +1210,13 @@ mod tests {
         let events: Vec<&str> = changes.poll(&store).iter().map(|e| e.name).collect();
         assert_eq!(events, vec!["annotations", "show", "agent"]);
         assert!(changes.poll(&store).is_empty());
-        // A brief document changes (the agent writes it, or the user in their editor): the start
-        // card checks brief.md again.
+        // project.md changes (the agent writes it, or the user in their editor): the start card
+        // checks it again. Another document does not.
         std::thread::sleep(std::time::Duration::from_millis(20));
-        crate::brief_docs::write(&store, "demo", "plan.md", "# Plan\n\n- Home\n").unwrap();
-        assert_eq!(names(changes.poll(&store)), vec![("brief", json!({"project": "demo"}))]);
+        crate::project_docs::write(&store, "demo", "research", "# Research\n").unwrap();
+        assert!(changes.poll(&store).is_empty());
+        crate::project_docs::write(&store, "demo", "project.md", "# Project\n\nSplit expenses.\n").unwrap();
+        assert_eq!(names(changes.poll(&store)), vec![("project_doc", json!({"project": "demo"}))]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

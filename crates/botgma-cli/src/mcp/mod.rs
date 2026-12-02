@@ -547,7 +547,7 @@ mod tests {
         assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);
         assert_eq!(tool(&store, "versions", json!({})).0, "versions of demo:\n- 0 default: no description (current: your edits go here)");
         let (text, failed) = tool(&store, "versions", json!({"action": "create", "description": "Bolder header"}));
-        assert_eq!((text.as_str(), failed), ("created alternative 1 from the default version: the maquette is now alternative 1 (the user's app shows it; switch id=0 brings the default back)", false));
+        assert_eq!((text.as_str(), failed), ("created alternative 1 from the default version: the maquette is now alternative 1 (the user's app shows it; switch id=0 brings the default back). Once the user keeps or drops it, write the decision in project.md", false));
         // A frame added in the alternative; the default does not have it.
         assert!(!tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Proposal", "w": 390, "h": 844}]})).1);
         assert!(!tool(&store, "versions", json!({"action": "describe", "id": 0, "description": "As shipped"})).1);
@@ -636,25 +636,59 @@ mod tests {
     fn brief_and_moodboard() {
         let (dir, store) = store("brief");
         let (created, _) = tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
-        assert!(created.contains("Start with the brief"), "{created}");
+        assert!(created.contains("Start with project.md"), "{created}");
         assert!(store.load("demo").unwrap().page(Some("Moodboard")).is_ok());
         assert!(tool(&store, "brief", json!({})).0.contains("no brief for demo yet"));
 
-        // The brief documents: the user's brief.md and plan.md templates, then the agent's plan.
+        // project.md: its template first, with what to do with it.
         let (files, failed) = tool(&store, "brief", json!({"action": "files"}));
-        assert!(!failed && files.contains("=== brief/brief.md ===\n# Brief") && files.contains("=== brief/plan.md ==="), "{files}");
-        let (wrote, failed) = tool(&store, "brief", json!({"action": "write", "name": "plan", "text": "# Plan\n\n1. Sign in\n"}));
-        assert!(!failed && wrote.contains("wrote brief/plan.md"), "{wrote}");
-        let (plan, _) = tool(&store, "brief", json!({"action": "files", "name": "plan.md"}));
-        assert_eq!(plan, "=== brief/plan.md ===\n# Plan\n\n1. Sign in");
-        // A document in a folder (made when missing).
+        assert!(!failed && files.starts_with("=== project.md ===\n# Project\n"), "{files}");
+        assert!(files.contains("project.md is still the template: ask the user what the project is for"), "{files}");
+        let (wrote, _) = tool(&store, "brief", json!({"action": "write", "name": "project", "text": "# Project\n\n## Goal\n\nSplit expenses.\n"}));
+        assert_eq!(wrote, "wrote project.md (botgma/project.md in the project)");
+        // Read again: the user's words, the alternatives to decide on and the code that draws the
+        // maquette, so its decisions and Code section stay true.
+        botgma_core::versions::create(&store, "demo", 0, "Darker").unwrap();
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"name": "Home", "type": "frame", "w": 390, "h": 844, "source": "./src/Home.tsx"}]}));
+        let (files, _) = tool(&store, "brief", json!({"action": "files", "name": "project.md"}));
+        assert!(files.starts_with("=== project.md ===\n# Project\n\n## Goal\n\nSplit expenses.\n\n"), "{files}");
+        assert!(files.contains("The maquette's versions (`versions`): the default version, alternative 1 \"Darker\"; it is now alternative 1."), "{files}");
+        assert!(files.contains("that draws the maquette (layers' `source`): src/Home.tsx."), "{files}");
+        assert!(files.ends_with("the open questions; the code you find or change."), "{files}");
+        // The older documents are part of project.md now; others go in docs/, folders allowed.
+        let (wrote, failed) = tool(&store, "brief", json!({"action": "write", "name": "plan", "text": "# Plan\n"}));
+        assert!(failed && wrote.contains("plan.md is now part of project.md"), "{wrote}");
         let (wrote, failed) = tool(&store, "brief", json!({"action": "write", "name": "research/interviews", "text": "# Interviews\n"}));
-        assert!(!failed && wrote.contains("wrote brief/research/interviews.md"), "{wrote}");
+        assert!(!failed && wrote.contains("wrote docs/research/interviews.md (botgma/docs/research/interviews.md"), "{wrote}");
         let (read, _) = tool(&store, "brief", json!({"action": "files", "name": "research/interviews.md"}));
-        assert!(read.starts_with("=== brief/research/interviews.md ==="), "{read}");
+        assert_eq!(read, "=== docs/research/interviews.md ===\n# Interviews");
         assert!(tool(&store, "brief", json!({"action": "files", "name": "nope.md"})).1);
         assert!(tool(&store, "brief", json!({"action": "write", "name": "../x", "text": "x"})).1);
-        assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("brief documents (read them first"));
+        let (opened, _) = tool(&store, "projects", json!({"action": "open", "project": "demo"}));
+        assert!(opened.contains("documents (read them first: `brief` action=files): project.md, docs/research/interviews.md"), "{opened}");
+
+        // An older maquette: its brief.md and plan.md, merged word for word, for the agent to
+        // reorganize; without them, the template to start from.
+        let older = store.create("Older").unwrap();
+        let root = store.project_dir(&older.id);
+        std::fs::remove_file(root.join("project.md")).unwrap();
+        std::fs::create_dir_all(root.join("brief")).unwrap();
+        std::fs::write(root.join("brief/brief.md"), "# Brief\n\nA shared shopping list.\n").unwrap();
+        std::fs::write(root.join("brief/sketch.png"), [0u8]).unwrap();
+        let (files, _) = tool(&store, "brief", json!({"action": "files", "project": "older"}));
+        assert!(files.contains("A shared shopping list.") && files.contains("holds an older brief.md and plan.md, merged word for word"), "{files}");
+        // What could not be merged or moved is named, for the agent to read.
+        assert!(files.contains("\n\nbotgma/brief/ still holds brief/sketch.png: documents of an earlier Botgma"), "{files}");
+        let (opened, _) = tool(&store, "projects", json!({"action": "open", "project": "older"}));
+        assert!(opened.contains("\nbotgma/brief/ still holds brief/sketch.png"), "{opened}");
+        let merged = std::fs::read_to_string(root.join("project.md")).unwrap();
+        let (wrote, _) = tool(&store, "brief", json!({"action": "write", "project": "older", "name": "project.md", "text": merged}));
+        assert!(wrote.contains("it still holds the older brief and plan"), "{wrote}");
+        std::fs::remove_file(root.join("project.md")).unwrap();
+        std::fs::remove_dir_all(root.join("brief")).unwrap();
+        let (files, failed) = tool(&store, "brief", json!({"action": "files", "project": "older"}));
+        assert!(!failed && files.starts_with("no project.md yet in older") && files.ends_with("One `- ` item per question for you; once answered, it moves to Decisions."), "{files}");
+        tool(&store, "projects", json!({"action": "open", "project": "demo"}));
 
         let (set, failed) = tool(&store, "brief", json!({"action": "set", "goal": "Split expenses", "flows": ["Add an expense", "Settle up"],
             "colors": ["Terracotta #c2410c"], "fonts": ["Inter (body)"]}));
@@ -762,7 +796,7 @@ mod tests {
 
         // The reference comes by topic.
         let (topics, _) = tool(&store, "reference", json!({}));
-        assert!(topics.contains("brief — Brief and moodboard"), "{topics}");
+        assert!(topics.contains("brief — project.md, brief and moodboard"), "{topics}");
         let (layout, _) = tool(&store, "reference", json!({"topic": "layout, brief"}));
         assert!(layout.starts_with("## layout") && layout.contains("## brief") && !layout.contains("## figma"), "{layout}");
         assert!(tool(&store, "reference", json!({"topic": "nope"})).1);

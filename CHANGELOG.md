@@ -25,6 +25,12 @@ the Homebrew tap and in the update manifest.
 
 ### Changed
 
+- **project.md** replaces the brief and the plan: one document in `botgma/project.md` that says
+  what the project is for, how it is made (platforms, code), what must keep working, the
+  decisions taken and the open questions. AI agents read it before they design, code or fix,
+  and keep it current as you decide. Mockups made by an earlier Botgma keep every word: their
+  `brief/brief.md` and `plan.md` are merged into `project.md` when first opened, and their
+  other documents move to `botgma/docs/`.
 - The Annotations panel lists your notes and the AI agent's in one list, each marked **You** or
   with the agent's name, without tabs; **Note on the whole mockup** is a button at its top.
 - macOS keeps the permissions you grant Botgma (Documents folder, Accessibility) across updates:
@@ -32,7 +38,8 @@ the Homebrew tap and in the update manifest.
 
 ### Removed
 
-- The **Plan** panel (`P`): the agent keeps the plan in `plan.md`, open it in your editor.
+- The **Plan** panel (`P`): the agent keeps the decisions and open questions in `project.md`,
+  open it in your editor.
 - The **Copy** button: ⌘C still copies the selection as PNG, and **Export** saves PNG, PDF or
   SVG.
 

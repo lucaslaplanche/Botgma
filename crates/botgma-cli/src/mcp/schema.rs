@@ -31,10 +31,10 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "brief",
-            "description": "The brief. Documents (botgma/brief/, Markdown files and folders: the user's brief.md, written with them, and your plan.md; read them first and follow them): files (all, or `name`); write (`name`, `text`: keep your plan in plan.md). Structured brief, shown on the Moodboard, fill it from the documents: get; set (replaces the given fields, null clears); add (appends to lists, e.g. inspiration `references` or graphic `directions`); remove (references and directions `ids`). Fields: goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references, directions (at the start: at least three, each a type screen the user ticks in the Moodboard). Syntax: `reference` topic=brief.",
+            "description": "The project and its brief. project.md (botgma/project.md, written with the user: goal, flows, scope, rules, platforms, look, code, constraints, decisions, open questions; read it before you design, code, improve or fix, and keep it current: each decision as soon as it is made, the code you find or change) and other documents in botgma/docs/ (folders allowed): files (all, or `name`; also says what to do with project.md now, the maquette's alternatives and the code that draws it); write (`name`, `text`: the whole document). Structured brief, shown on the Moodboard, fill it from project.md: get; set (replaces the given fields, null clears); add (appends to lists, e.g. inspiration `references` or graphic `directions`); remove (references and directions `ids`). Fields: goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references, directions (at the start: at least three, each a type screen the user ticks in the Moodboard). Syntax: `reference` topic=brief.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["files", "write", "get", "set", "add", "remove"]},
-                "name": {"type": "string", "description": "files, write: a document, e.g. plan.md, or research/notes.md in a folder (made when missing)"},
+                "name": {"type": "string", "description": "files, write: project.md, or a document in docs/, e.g. research.md or research/notes.md (folders made when missing)"},
                 "text": {"type": "string", "description": "write: the whole Markdown text"},
                 "project": project,
                 "goal": {"type": "string"}, "audience": {"type": "string"}, "direction": {"type": "string"},

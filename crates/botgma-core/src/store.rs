@@ -855,7 +855,7 @@ impl Store {
         }
         let p = Project::new(&id, &name);
         self.write(&p)?;
-        crate::brief_docs::seed(self, &p.id)?;
+        crate::project_docs::seed(self, &p.id)?;
         Ok(p)
     }
 
@@ -973,11 +973,11 @@ impl Store {
             ..src
         };
         self.write(&copy)?;
-        for folder in crate::brief_docs::folders(self, id) {
-            crate::brief_docs::create_folder(self, &new_id, &folder)?;
+        for folder in crate::project_docs::folders(self, id)? {
+            crate::project_docs::create_folder(self, &new_id, &folder)?;
         }
-        for doc in crate::brief_docs::list(self, id) {
-            crate::brief_docs::write(self, &new_id, &doc.name, &doc.text)?;
+        for doc in crate::project_docs::list(self, id)? {
+            crate::project_docs::write(self, &new_id, &doc.name, &doc.text)?;
         }
         if let Ok(rd) = fs::read_dir(self.project_assets(id)) {
             let _ = fs::create_dir_all(self.project_assets(&new_id));
@@ -1289,7 +1289,7 @@ mod tests {
         let p = store.open_folder(&app).unwrap();
         assert_eq!(p.id, "kwitzy");
         assert!(app.join(MAQUETTE_DIR).join(META_FILE).exists());
-        assert!(app.join(MAQUETTE_DIR).join("brief").join("plan.md").exists());
+        assert!(app.join(MAQUETTE_DIR).join("project.md").exists());
         assert_eq!(fs::read_to_string(app.join("README.md")).unwrap(), "# Kwitzy\n");
         assert_eq!(store.project_folder("kwitzy").unwrap(), app.canonicalize().unwrap());
         // Opened again: the same project; an agent started in it (or below) works on it.

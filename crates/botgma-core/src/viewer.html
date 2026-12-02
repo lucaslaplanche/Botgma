@@ -709,11 +709,11 @@
 <nav id="media-nav" class="chip float" aria-label="Media" hidden></nav>
 <div id="start">
   <section class="panel" aria-labelledby="start-title">
-    <header><h2 id="start-title">Start with the brief</h2><button id="start-close" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
+    <header><h2 id="start-title">Describe the project</h2><button id="start-close" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
     <div class="start-body">
-      <p>Tell your agent what this app is for. It writes the brief and its plan in <strong>botgma/brief/</strong>, then proposes three graphic directions here, on the Moodboard.</p>
-      <p id="start-prompt">Ask me what this app is for, then write botgma/brief/brief.md and plan.md, and propose three graphic directions.</p>
-      <div class="row"><button id="start-copy" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy the prompt</button><button id="start-open" class="outline"><svg aria-hidden="true" focusable="false"><use href="#icon-external-link"/></svg>Open brief.md</button></div>
+      <p>Tell your agent what this project is for and how it will be made. It writes it in <strong>botgma/project.md</strong>, keeps the decisions there, then proposes three graphic directions here, on the Moodboard.</p>
+      <p id="start-prompt">Ask me what this project is for and how it will be made, write it in botgma/project.md, and propose three graphic directions.</p>
+      <div class="row"><button id="start-copy" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy the prompt</button><button id="start-open" class="outline"><svg aria-hidden="true" focusable="false"><use href="#icon-external-link"/></svg>Open project.md</button></div>
     </div>
   </section>
 </div>
@@ -721,7 +721,7 @@
   <div class="panel" role="region" aria-labelledby="welcome-title">
     <header><h2 id="welcome-title">Welcome to Botgma</h2><button id="welcome-close" aria-label="Close the welcome"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
     <ol>
-      <li><div>Open a project folder: an existing project (code, README…) or a new folder. Botgma keeps its mockups, brief and plan in its <code>botgma/</code> folder, next to the code.<button id="welcome-folder" class="outline">Open a folder…</button></div></li>
+      <li><div>Open a project folder: an existing project (code, README…) or a new folder. Botgma keeps its mockups and its <code>project.md</code> in its <code>botgma/</code> folder, next to the code.<button id="welcome-folder" class="outline">Open a folder…</button></div></li>
       <li><div>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button><span id="welcome-agent" role="status" hidden></span></div></li>
       <li><div>Ask it: “design a sign-in screen”. It shows up here. In Claude Code, ask it once to “add the Botgma hook”: your code changes then update the mockups too.</div></li>
     </ol>
@@ -817,7 +817,7 @@
   window.addEventListener("resize", () => { reportDragRegions(); placeForChrome(6); });
   const bridge = {
     // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
-    //      brief({ project }) when its brief.md or plan.md changed,
+    //      projectDoc({ project }) when its project.md changed,
     //      checkUpdate(), welcome() for File › Connect an Agent…, and for the File › Import
     //      menu: importing({ name }),
     //      imported({ project, name }), importFailed({ name, error }) }
@@ -830,7 +830,7 @@
       app.on("import-failed", h.importFailed);
       app.on("agent", h.agent);
       app.on("annotations", h.annotations);
-      app.on("brief", h.brief);
+      app.on("project_doc", h.projectDoc);
       app.on("check-update", () => h.checkUpdate());
       app.on("welcome", () => h.welcome());
     },
@@ -1589,7 +1589,7 @@
   }
 
   // A project folder, new (made in the panel) or existing (code, README…): its maquette lives
-  // in its botgma/ folder (made with the brief templates when missing).
+  // in its botgma/ folder (made with the template of project.md when missing).
   async function openFolder() {
     try {
       const opened = await app.invoke("open_folder");
@@ -1606,7 +1606,7 @@
     const p = projects.find((x) => x.id === project);
     const moodboard = p && p.pages.find((pg) => pg.kind === "moodboard");
     await select(project, moodboard ? moodboard.id : null);
-    toast("Botgma keeps this project's mockups in its botgma/ folder, with the brief and the plan for your agent.", 6000);
+    toast("Botgma keeps this project's mockups in its botgma/ folder, with project.md for your agent.", 6000);
   }
   // Moved to Botgma's trash (the agent's `projects` delete does the same), after a confirmation.
   async function deleteProject(p) {
@@ -2359,14 +2359,14 @@
     if (project === current.project) loadVersions();
   };
 
-  // --- a new project's first step, on its Moodboard, while brief.md is the template ----------
+  // --- a new project's first step, on its Moodboard, while project.md is the template -------
   let startSeq = 0;
   async function checkStart() {
     const project = current.project, seq = ++startSeq;
     const wanted = !!project && currentView() === "moodboard" && !store.get(`start:closed:${project}`);
     if (!wanted) return $("start").classList.remove("on");
-    // No card when the brief cannot be read.
-    const untouched = await fetch(`/api/brief?project=${encodeURIComponent(project)}`)
+    // No card when project.md cannot be read.
+    const untouched = await fetch(`/api/start?project=${encodeURIComponent(project)}`)
       .then((r) => r.ok && r.json())
       .then((b) => !!(b && b.untouched), () => false);
     if (seq === startSeq) $("start").classList.toggle("on", untouched);
@@ -2377,7 +2377,7 @@
     stage.focus();
   };
   $("start-copy").onclick = () => copyText($("start-prompt").textContent);
-  $("start-open").onclick = () => openDoc("brief.md");
+  $("start-open").onclick = () => openDoc("project.md");
 
   // --- keyboard shortcuts (?) -------------------------------------------------------------------
   function openKeys(on) {
@@ -2619,7 +2619,7 @@
   function agentDoing() {
     const tool = agent.tool || "";
     if (tool === "annotations") return "working on the annotations";
-    if (tool === "brief") return "writing the brief and the plan";
+    if (tool === "brief") return "writing the project and its brief";
     const verb = Object.keys(VERBS).find((v) => VERBS[v].includes(tool));
     if (!verb) return "working";
     const recent = lastEdit && Date.now() - lastEdit.t < 15000;
@@ -2751,8 +2751,8 @@
       change: onChange,
       show: (d) => notifyClaude(`${agentName()} suggests ${describe(d.project, d.page)}`, d),
       agent: (d) => { agent = d; renderActivity(); agentConnected(); },
-      // brief.md or plan.md changed (the agent, or the user in their editor).
-      brief: (d) => { if (d.project === current.project) checkStart(); },
+      // project.md changed (the agent, or the user in their editor).
+      projectDoc: (d) => { if (d.project === current.project) checkStart(); },
       welcome: () => { welcomeAsked = true; showWelcome(true); },
       annotations: (d) => { if (d.project === current.project) loadAnnotations(); },
       // Botgma › Check for Updates…: the logo's menu shows the check.

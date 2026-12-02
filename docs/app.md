@@ -10,8 +10,8 @@ double click there zooms it. Linux keeps its standard title bar.
 ## First launch
 
 Each project is a folder of its own: an app you are starting (empty at first, its code comes
-later) or an existing project (its code, its README…). Botgma keeps the project's mockups,
-brief and plan in its `botgma/` folder, next to the code, and never changes the project's other
+later) or an existing project (its code, its README…). Botgma keeps the project's mockups
+and its `project.md` in its `botgma/` folder, next to the code, and never changes the project's other
 files. A welcome card offers to open a folder, gives the MCP command to give your agent (with a
 copy button), what to ask it first (in Claude Code, also the Botgma hook) and, once an agent
 has used Botgma, "✓ Connected" with its name. It stays while there is no mockup, and until an
@@ -27,7 +27,7 @@ agent makes opens on the page it edited.
   6 on, a field filters them by name (↩ opens the first one).
 - **New or existing folder…** (the first card), **Open a folder…** (top right of the dialog) or
   **File › Open Folder…** (⇧⌘O): pick a project's folder, or make a new one in the panel. A
-  folder without a mockup gets one (`botgma/`, with the brief and plan templates); it opens on
+  folder without a mockup gets one (`botgma/`, with the template of `project.md`); it opens on
   its first page.
 - **×** on a card (when the pointer is on it) deletes that project's mockup, after a
   confirmation: its `botgma/` folder moves to Botgma's trash (`~/.botgma/trash`); the project's
@@ -102,18 +102,26 @@ agent's for you (a proposal, a question), which you answer.
   asks it to do them all.
 - Notes live in the project's `botgma/annotations.json`.
 
-## Brief and plan
+## project.md
 
-A mockup's documents are Markdown files in `botgma/brief/` (folders allowed): `brief.md`
-says what to build (problem and goal, users, key flows, scope, content and data, rules,
-platforms, constraints, look and feel), `plan.md` is the agent's plan, the design then the
-build, with the status of every component and screen. Your agent writes and reads them all
-before it works; tell it what to change, or edit them in your editor. The **Moodboard** shows
-the brief they lead to.
+`botgma/project.md` is the project's document, written with your agent: its goal, users and
+key flows (with their screens), scope, content and rules, platforms, look and feel, its code
+(where the screens and components are drawn, how to run, test and release it), its
+constraints (what must keep working), the decisions taken (when, why, the options left aside,
+and where: a note, an alternative, the Moodboard) and the open questions. Your agent reads it
+before it designs, codes, improves or fixes anything and keeps it current as you decide; edit
+it in your editor whenever you like. Other documents go in `botgma/docs/` (folders allowed).
+The **Moodboard** shows the brief it leads to.
 
-A new project opens on its **Moodboard**. While `brief.md` is still the template, a **Start
-with the brief** card there gives the prompt to give your agent (**Copy the prompt**) and
-**Open brief.md** (in the system's app for Markdown files); × hides it for that project.
+A new project opens on its **Moodboard**. While `project.md` is still the template, a
+**Describe the project** card there gives the prompt to give your agent (**Copy the prompt**)
+and **Open project.md** (in the system's app for Markdown files); × hides it for that project.
+
+A mockup made by an earlier Botgma kept `botgma/brief/brief.md` and `plan.md`: the first time
+it is opened, Botgma merges them word for word into `project.md` (your agent then reorganizes
+it into its sections) and moves the other documents of `brief/` to `docs/`. A file it cannot
+merge or move (not readable as text, or already in `docs/`) stays in `brief/`, and your agent
+is told to look at it: nothing is lost.
 
 ## Graphic directions
 
@@ -129,7 +137,7 @@ While an agent works, a button at the bottom left shows its logo and name ("Clau
 working"; Claude, Codex, Cursor, Gemini, GitHub Copilot, Windsurf and Zed have their own logo,
 other agents a generic one) and its dot
 pulses, with what it is doing: "Gemini · editing Mobile" (the page it edited last), "checking
-the design", "working on the annotations", "writing the brief and the plan". It hides 10
+the design", "working on the annotations", "writing the project and its brief". It hides 10
 seconds after the agent's last call. Click it to open the activity panel:
 what the agent edited or suggested, with a link to go there.
 

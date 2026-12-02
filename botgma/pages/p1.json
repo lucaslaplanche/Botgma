@@ -1453,7 +1453,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 432.79998779296875
+      "y": 432.7999877929687
     },
     {
       "children": [
@@ -2706,7 +2706,7 @@
           "h": 36,
           "id": "n126",
           "layout": "row",
-          "note": "Shows while an agent works: its logo, its name and what it does (editing / checking a page, working on the annotations, writing the brief and the plan, working).",
+          "note": "Shows while an agent works: its logo, its name and what it does (editing / checking a page, working on the annotations, writing the project and its brief, working).",
           "props": {
             "text": "Claude Code · editing Mobile"
           },

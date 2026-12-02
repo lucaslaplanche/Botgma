@@ -34,7 +34,7 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 None => versions::list(store, &p.id)?.index.current,
             };
             let v = versions::create(store, &p.id, from, description)?;
-            format!("created alternative {} from {}: the maquette is now alternative {} (the user's app shows it; switch id=0 brings the default back)", v.id, label(from), v.id)
+            format!("created alternative {} from {}: the maquette is now alternative {} (the user's app shows it; switch id=0 brings the default back). Once the user keeps or drops it, write the decision in project.md", v.id, label(from), v.id)
         }
         "switch" => format!("the maquette is now {}", label(versions::switch(store, &p.id, need("id")?)?.id)),
         "describe" => format!("described {}", label(versions::describe(store, &p.id, need("id")?, description)?.id)),
@@ -106,7 +106,7 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .collect();
             let now = current.map(|v| format!(" (the maquette is now {})", label(v))).unwrap_or_default();
             Ok(vec![Content::Text(format!(
-                "{} annotation(s) on {}{now} — the user's notes: resolve each one as soon as it is fixed; yours: act on the user's answers, then resolve them:\n{}",
+                "{} annotation(s) on {}{now} — the user's notes: resolve each one as soon as it is fixed; yours: act on the user's answers (a choice they make goes in project.md, Decisions), then resolve them:\n{}",
                 notes.len(),
                 p.id,
                 lines.join("\n")
@@ -185,23 +185,28 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
 pub(super) fn brief_text(p: &Project) -> String {
     if p.brief.is_empty() {
         return format!(
-            "no brief for {} yet: brief action=set {{goal, audience, flows, rules, direction, keywords, avoid, colors, fonts}}, inspiration with brief action=add {{references:[{{src, note, tag}}]}}",
+            "no brief for {} yet: fill it from project.md with brief action=set {{goal, audience, flows, rules, direction, keywords, avoid, colors, fonts}}, inspiration with brief action=add {{references:[{{src, note, tag}}]}}",
             p.id
         );
     }
     format!("brief of {} (Moodboard page):\n{}", p.id, p.brief.summary())
 }
 
-/// The brief documents (brief/, with folders): their paths, the user's starting point.
+/// The maquette's documents (project.md, docs/): their paths, then the project's own Markdown files.
 pub(super) fn docs_text(store: &Store, id: &str) -> String {
-    let docs = botgma_core::brief_docs::list(store, id);
-    if docs.is_empty() {
-        return "no brief documents (brief/): ask the user what to build, then `brief` action=write name=brief.md".into();
-    }
-    let names: Vec<&str> = docs.iter().map(|d| d.name.as_str()).collect();
-    let mut text = format!("brief documents (read them first: `brief` action=files): {}", names.join(", "));
+    let docs = match botgma_core::project_docs::list(store, id) {
+        Ok(docs) => docs,
+        Err(e) => return format!("the documents could not be read: {e}"),
+    };
+    let mut text = if docs.iter().any(|d| d.name == botgma_core::project_docs::FILE) {
+        let names: Vec<&str> = docs.iter().map(|d| d.name.as_str()).collect();
+        format!("documents (read them first: `brief` action=files): {}", names.join(", "))
+    } else {
+        "no project.md: ask the user what the project is for and how it will be made, then write it (`brief` action=files gives its template)".into()
+    };
+    text += &leftovers_text(store, id);
     // The project's own Markdown files: the user's, never to change.
-    let own = botgma_core::brief_docs::project_files(store, id);
+    let own = botgma_core::project_docs::project_files(store, id);
     if let Some(folder) = store.project_folder(id).filter(|_| !own.is_empty()) {
         let names: Vec<&str> = own.iter().map(|d| d.name.as_str()).take(40).collect();
         text += &format!(
@@ -214,6 +219,54 @@ pub(super) fn docs_text(store: &Store, id: &str) -> String {
     text
 }
 
+/// The files an earlier Botgma left in brief/ that were not merged into project.md or moved.
+fn leftovers_text(store: &Store, id: &str) -> String {
+    let left = botgma_core::project_docs::leftovers(store, id);
+    if left.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\nbotgma/brief/ still holds {}: documents of an earlier Botgma that were not merged (not readable as text, already in docs/, not Markdown, or written by an older app since): read them, put what still matters in project.md or docs/, then tell the user they can delete brief/",
+        left.join(", ")
+    )
+}
+
+/// What follows project.md when the agent reads it: what to do with it now, the maquette's
+/// alternatives and the code that draws it, so its decisions and Code section stay true.
+fn project_hints(store: &Store, p: &Project, text: &str) -> Result<String, String> {
+    use botgma_core::project_docs::{MERGED, TEMPLATE};
+    use botgma_core::versions::label;
+    let mut out = leftovers_text(store, &p.id).replacen('\n', "\n\n", 1);
+    if botgma_core::project_docs::untouched(store, &p.id)? {
+        out += "\n\nproject.md is still the template: ask the user what the project is for and how it will be made (read its code first, if any), then write it.";
+    } else if text.contains(MERGED) {
+        out += &format!("\n\nproject.md holds an older brief.md and plan.md, merged word for word: rewrite it into the sections below, keeping every decision, question and word of the user (the older plan's status tables can go: the maquette shows what is done), and remove the comment line.\n\n{}", TEMPLATE.trim_end());
+    }
+    if let Some(v) = botgma_core::versions::list(store, &p.id).ok().map(|v| v.index).filter(|v| v.versions.len() > 1) {
+        let list: Vec<String> = v
+            .versions
+            .iter()
+            .map(|x| if x.description.is_empty() { label(x.id) } else { format!("{} \"{}\"", label(x.id), x.description) })
+            .collect();
+        out += &format!(
+            "\n\nThe maquette's versions (`versions`): {}; it is now {}. Once the user keeps or drops an alternative, write in Decisions what it tried and why.",
+            list.join(", "),
+            label(v.current)
+        );
+    }
+    let sources = botgma_core::sync::sources(p);
+    if let Some(folder) = store.project_folder(&p.id).filter(|_| !sources.is_empty()) {
+        out += &format!(
+            "\n\nThe code in {} that draws the maquette (layers' `source`): {}{}. Keep the Code section in step with it.",
+            folder.display(),
+            sources.iter().take(30).cloned().collect::<Vec<_>>().join(", "),
+            if sources.len() > 30 { "…" } else { "" }
+        );
+    }
+    out += "\n\nKeep project.md current (action=write, the whole text): each decision as soon as it is made, with why and where it was settled (a note, an alternative, the Moodboard, the chat); the open questions; the code you find or change.";
+    Ok(out)
+}
+
 pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let action = s(a, "action").unwrap_or("get");
@@ -221,23 +274,36 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
         return Ok(vec![Content::Text(brief_text(&p))]);
     }
     if action == "files" {
-        let docs = botgma_core::brief_docs::list(store, &p.id);
-        let wanted = s(a, "name").map(botgma_core::brief_docs::file_name).transpose()?;
-        let docs: Vec<_> = docs.into_iter().filter(|d| wanted.as_ref().is_none_or(|w| *w == d.name)).collect();
-        if docs.is_empty() {
-            return Err(match wanted {
-                Some(w) => format!("no document {w}: {}", docs_text(store, &p.id)),
-                None => docs_text(store, &p.id),
-            });
+        use botgma_core::project_docs::{FILE, TEMPLATE};
+        let docs = botgma_core::project_docs::list(store, &p.id)?;
+        let wanted = s(a, "name").map(botgma_core::project_docs::file_name).transpose()?;
+        let project_md = docs.iter().find(|d| d.name == FILE);
+        if project_md.is_none() && wanted.as_deref().is_none_or(|w| w == FILE) {
+            return Ok(vec![Content::Text(format!(
+                "no project.md yet in {}: ask the user what the project is for and how it will be made (read its code first, if any), then write it with `brief` action=write name=project.md from this template:\n\n{}",
+                p.id,
+                TEMPLATE.trim_end()
+            ))]);
         }
-        let text = docs.iter().map(|d| format!("=== brief/{} ===\n{}", d.name, d.text.trim_end())).collect::<Vec<_>>().join("\n\n");
+        let picked: Vec<_> = docs.iter().filter(|d| wanted.as_ref().is_none_or(|w| *w == d.name)).collect();
+        if picked.is_empty() {
+            return Err(format!("no document {}: {}", wanted.unwrap_or_default(), docs_text(store, &p.id)));
+        }
+        let mut text = picked.iter().map(|d| format!("=== {} ===\n{}", d.name, d.text.trim_end())).collect::<Vec<_>>().join("\n\n");
+        if let Some(doc) = project_md.filter(|_| wanted.as_deref().is_none_or(|w| w == FILE)) {
+            text += &project_hints(store, &p, &doc.text)?;
+        }
         return Ok(vec![Content::Text(text)]);
     }
     if action == "write" {
-        let name = s(a, "name").ok_or("'name' is required to write a document")?;
+        let name = s(a, "name").ok_or("'name' is required to write a document (project.md, or a file in docs/)")?;
         let text = s(a, "text").ok_or("'text' is required to write a document")?;
-        let name = botgma_core::brief_docs::write(store, &p.id, name, text)?;
-        return Ok(vec![Content::Text(format!("wrote brief/{name} (botgma/brief/{name} in the project)"))]);
+        let name = botgma_core::project_docs::write(store, &p.id, name, text)?;
+        let mut out = format!("wrote {name} (botgma/{name} in the project)");
+        if text.contains(botgma_core::project_docs::MERGED) {
+            out += ": it still holds the older brief and plan merged word for word; reorganize them into its sections and remove the comment line";
+        }
+        return Ok(vec![Content::Text(out)]);
     }
     let mut fields = a.clone();
     for k in ["project", "action", "ids"] {
@@ -435,7 +501,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} in {} (now active) with the standard pages: {}. Start with the brief: ask the user what the app is for and write it in brief/brief.md, or read it if they did (`brief` action=files), fill plan.md from it (action=write; keep its template: the design, then the build, a status per component and screen), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
+                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
                 p.id,
                 store.project_dir(&p.id).display(),
                 pages.join(", ")

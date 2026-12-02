@@ -70,6 +70,19 @@ pub fn drawn_by(p: &Project, file: &str) -> Vec<Drawn> {
     out
 }
 
+/// The project files that draw layers of the maquette (their `source`), each once, by path.
+pub fn sources(p: &Project) -> Vec<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for page in &p.pages {
+        visit(&page.children, &mut |node| {
+            if let Some(src) = node.get("source").and_then(Value::as_str).filter(|s| is_relative_source(s)) {
+                out.insert(normalize(src));
+            }
+        });
+    }
+    out.into_iter().collect()
+}
+
 fn visit(list: &[Value], f: &mut impl FnMut(&Value)) {
     for v in list {
         f(v);
@@ -206,6 +219,8 @@ mod tests {
         let p = store.load(&store.project_at(&code).unwrap()).unwrap();
         let home = drawn_by(&p, "src/Home.tsx");
         assert_eq!(home.iter().map(|d| (d.id.as_str(), d.kind)).collect::<Vec<_>>(), [("s1", "screen"), ("t", "layer")]);
+        // Every file that draws the maquette, once ("./src/Home.tsx" is "src/Home.tsx").
+        assert_eq!(sources(&p), ["src/Home.tsx", "src/components/Button.tsx"]);
 
         std::fs::write(code.join("src/components/Button.tsx"), "export const Button = () => <button className=\"p-2\" />;").unwrap();
         let out = hook(&json!({"hook_event_name": "PostToolUse", "cwd": code, "tool_name": "Edit", "tool_input": {"file_path": "src/components/Button.tsx"}}).to_string(), || store.clone()).unwrap();

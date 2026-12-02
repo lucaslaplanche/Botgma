@@ -291,7 +291,8 @@ impl Shell {
                 cx.notify();
                 Ok(Value::Null)
             }
-            // A brief document (brief.md, plan.md) in the user's editor: the system's app for .md.
+            // A document of the maquette (project.md, docs/…) in the user's editor: the system's
+            // app for .md.
             "open_doc" => {
                 let (project, name) = match (need("project"), need("name")) {
                     (Ok(p), Ok(n)) => (p, n),
@@ -299,7 +300,7 @@ impl Shell {
                 };
                 // Off the main thread: the opener may take a moment to answer.
                 return self.later(cx, id, "opening the document", move |store| {
-                    open_in_default_app(&botgma_core::brief_docs::file(store, &project, &name)?)
+                    open_in_default_app(&botgma_core::project_docs::file(store, &project, &name)?)
                 }, |_, _, _| Ok(Value::Null));
             }
             "copy_text" => {

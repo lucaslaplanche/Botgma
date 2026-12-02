@@ -25,7 +25,9 @@ request too.
 - The version of each note: once the maquette has alternatives (`versions` list), each note
   is about one of them, the default version or an alternative ("· alternative 2"; "every
   version" for older notes), and the list says which version the maquette is now.
-- `brief` action=files: the brief and the plan the notes may refer to.
+- `brief` action=files: `project.md`, what the project is for, how it is made and what was
+  already decided. A note that contradicts a decision there is still the user's call: do it,
+  and update the decision.
 - Group notes by version first (fix all the notes of one version, then switch), then those
   that touch the same screen or component, and spot the ones that conflict or are unclear. Ask about those only (one short question each), and do the others meanwhile.
 
@@ -58,7 +60,12 @@ proposed, "no" means drop it, anything else says what to do instead):
    the `botgma` skill, and a fix that applies to every screen goes in a variable, a text style
    or a main component.
 3. Check: `render` the screen (and run the project's tests when you changed code).
-4. Resolve it right away: `annotations` action=resolve `ids:[id]`. Not all at the end. A
+4. Write what it settled in `project.md` (`brief` action=write, the whole text), only when it
+   settles a choice: the user's answer to your proposal or question, an alternative kept or
+   dropped, a rule, a platform, a change in the code's structure. One entry in Decisions
+   (date, what and why, "note aN"), a question moved out of Open questions, the Code section
+   when you changed where things are drawn. A tweak (more spacing, a color) needs none.
+5. Resolve it right away: `annotations` action=resolve `ids:[id]`. Not all at the end. A
    proposal the user turned down is resolved too, with nothing changed.
 
 A note that needs the web (a logo, a reference): look it up, then draw it faithfully (an `svg`

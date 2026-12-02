@@ -8,8 +8,9 @@
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
 The app's own maquette is in `botgma/` (open this repository's folder in Botgma): its screens
-and components follow `viewer.html`, its brief and plan are in `botgma/brief/`. A change to
-the app's interface updates it in the same pull request.
+and components follow `viewer.html`, and its `project.md` says what the app is for, how it is
+made, what must keep working and what was decided. A change to the app's interface updates
+them in the same pull request.
 
 ## Run and test
 
@@ -73,7 +74,8 @@ Each project is a folder of its own (an app's repository, or a new folder): its 
   …                      the project's code and Markdown files (agents read them, never change them)
   botgma/
     maquette.json        name, pages, variables, text styles, brief (Moodboard)
-    brief/               the brief documents (brief.md, plan.md, folders of .md), read and written over MCP
+    project.md           the project's document (goal, flows, platforms, code, constraints, decisions, questions), read and written over MCP
+    docs/                other documents (folders of .md), read and written over MCP
     pages/<page>.json    the layers of each page
     annotations.json     the notes of the user and of the agent, with their replies (while there are any)
     versions/            alternatives: index.json (versions, descriptions, the current one), default.json and <id>.json (the whole maquette of each version but the current one)
