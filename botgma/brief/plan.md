@@ -37,8 +37,7 @@ Blocs + poignées (voir le brief, Ambiance). Couleurs : `color.ui`, `color.ink`,
 | Mockups dialog | — | review | done |
 | Toast | Message, Action, Error | review | done |
 | Pin | — | review | done |
-| Note row (où, texte, réponses, « … is on it », « Sent to … » et l'app d'agent qui l'a reçue ; Show, Open thread, Send, Reply, Edit, Delete selon la note) | — | review | done |
-| Notes tab (onglets Yours et ‹agent› du panneau Annotations, avec le nombre de notes) | Yours, Agent × Selected, Default | review | done |
+| Note row (qui l'a écrite : son numéro à la couleur de sa pin et You ou le nom de l'agent IA ; où, texte, réponses, « … is on it », « Sent to … » et l'app d'agent qui l'a reçue ; Show, Open thread, Send, Reply, Edit, Delete selon la note) | — | review | done |
 | Kbd (une touche ; ⌘ en icône) | Letter, Enter | review | done |
 | Search row | Default, Selected | review | done |
 | Log row | — | review | done |
@@ -55,7 +54,7 @@ Desktop seulement (1440 × 900).
 | Mockups | Drop a file (un .fig importé, des images ajoutées au Moodboard) | Desktop | review | done |
 | Views | Moodboard | Desktop | review | done |
 | Views | Screens | Desktop | review | done |
-| Annotate | Annotate (onglets Yours et ‹agent›, Note on the whole maquette…, barre « Send to ‹app› · Send N notes », une réponse de l'agent) | Desktop | review | done |
+| Annotate | Annotate (bouton Note on the whole mockup, barre « Send to ‹app› · Send N notes », une seule liste, notes de l'utilisateur et de l'agent IA, une réponse de l'agent) | Desktop | review | done |
 | Annotate | Annotate · new note (Add, et « Add and send to ‹app› » quand une app d'agent est installée) | Desktop | review | done |
 | Annotate | Annotate · note (la bulle d'une épingle : auteur et calque, texte, réponses, Reply / Edit / Delete) | Desktop | review | done |
 | Menus | Settings | Desktop | review | done |
@@ -104,7 +103,8 @@ Chaque étape marche seule ; les colonnes Réalisation ci-dessus suivent le dét
 
 ## Questions
 
-Aucune pour l'instant.
+- Quel thème pour l'app (Moodboard, pistes d1–d3) : A · Blueprint, B · Swiss ou C · Darkroom ? Le
+  logo, l'icône de l'app et les variables suivront la piste cochée.
 
 ## Décisions
 
@@ -112,6 +112,10 @@ Aucune pour l'instant.
   Code, Codex, trouvées par leur commande) : un nouveau thread les corrige. Barre « Send to » du
   panneau, bouton Send par note, « Add and send » dans le dialogue ; « Sent to ‹app› » et « Open
   thread » (T3 Code) sur la note, effacés quand on la modifie.
+- 2026-12-02 (annotations) : plus d'onglets dans le panneau Annotations : une seule liste où
+  chaque note dit qui l'a écrite (son numéro à la couleur de sa pin, You ou le nom de l'agent
+  IA). « Note on the whole mockup » devient un bouton en haut du panneau ; l'app dit « mockup »
+  partout (elle est en anglais). Le composant Notes tab est retiré.
 - 2026-12-02 (annotations) : la sélection n'a plus de poignées (un calque ne se redimensionne pas
   dans l'app) ; le menu du clic droit (Copy ID, Copy name, Add annotation…) est retiré ; le
   panneau Plan liste « What's left » (validé et codé).

@@ -11,8 +11,9 @@ brew install --cask lucaslaplanche/tap/botgma
 This installs `Botgma.app` in Applications and the `botgma` command (the MCP server). The cask
 comes from the public tap [lucaslaplanche/homebrew-tap](https://github.com/lucaslaplanche/homebrew-tap),
 which holds the built app. Botgma needs a Mac with Apple silicon and macOS 14 or later. The app
-is signed ad hoc (no Apple Developer account): the cask removes the quarantine flag so
-Gatekeeper does not block it.
+is signed with Botgma's own certificate, not an Apple Developer one: the cask removes the
+quarantine flag so Gatekeeper does not block it. The permissions you grant it (the Documents
+folder, Accessibility) stay granted across updates ([Code signing identity](#code-signing-identity)).
 
 Then connect your agent to the MCP server, `botgma mcp` (stdio), with your agent's own
 command or settings: see [Botgma for agents](agents.md#setup).
@@ -25,8 +26,8 @@ projects and their `botgma/` folders are never touched).
 
 Download `Botgma_<version>_aarch64.dmg` from the
 [latest release](https://github.com/lucaslaplanche/Botgma/releases/latest), then drag Botgma to
-Applications. The app is signed ad hoc, so macOS blocks its first launch: remove the
-quarantine flag once,
+Applications. The app is not signed by an Apple Developer account, so macOS blocks its first
+launch: remove the quarantine flag once,
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Botgma.app
@@ -40,7 +41,8 @@ Homebrew does both for you.
 
 ### From a clone
 
-`mise run app -- --out /Applications` builds `Botgma.app` (signed ad hoc) and
+`mise run app -- --out /Applications` builds `Botgma.app` (signed with the
+[code signing identity](#code-signing-identity) when your keychain has it, ad hoc otherwise) and
 `mise run install -- --copy` installs the `botgma` CLI, the MCP server in Claude Code and the
 skills: [Development › Run and test](development.md#run-and-test).
 
@@ -95,6 +97,9 @@ Secrets of this repository, for the workflow (once):
   `gh secret set TAURI_SIGNING_PRIVATE_KEY -R lucaslaplanche/Botgma < ~/.tauri/botgma-updater.key`
 - `TAP_TOKEN`: a fine-grained token limited to `lucaslaplanche/homebrew-tap` with
   **Contents: read and write**, to publish there. `gh secret set TAP_TOKEN -R lucaslaplanche/Botgma`
+- `BOTGMA_CODESIGN_P12` and `BOTGMA_CODESIGN_PASSWORD`: the
+  [code signing identity](#code-signing-identity). Without them the workflow warns and signs ad
+  hoc.
 
 ### Release key
 
@@ -103,3 +108,22 @@ archive: `scripts/build-installers.sh`), is `~/.tauri/botgma-updater.key` on the
 releases (`BOTGMA_SIGNING_KEY` points elsewhere) and the workflow's `TAURI_SIGNING_PRIVATE_KEY` secret. Its public half is in `updater.rs`: without
 this key no installed app accepts an update, so keep a copy somewhere safe, and never commit or
 share it.
+
+### Code signing identity
+
+macOS ties the permissions a user grants an app to its signature. An ad hoc signature changes
+with every build, so each update would ask again; `scripts/bundle-macos.sh` signs with the
+self-signed certificate "Botgma Code Signing" instead, the same in every version (an Apple
+Developer ID would also remove the quarantine step). Users grant the permissions once more on
+the first version signed with it, then never again.
+
+`scripts/codesign-identity.sh <folder>` makes it once: it adds the certificate and its private
+key to the login keychain and writes the workflow's two secrets in `<folder>`:
+
+```sh
+gh secret set BOTGMA_CODESIGN_P12 -R lucaslaplanche/Botgma < <folder>/codesign.p12.b64
+gh secret set BOTGMA_CODESIGN_PASSWORD -R lucaslaplanche/Botgma < <folder>/codesign.password
+```
+
+Then delete `<folder>`. Keep the identity (Keychain Access can export it): a new certificate
+means one more permission prompt for every user. Never commit or share it.

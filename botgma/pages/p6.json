@@ -943,73 +943,29 @@
                 {
                   "children": [
                     {
-                      "id": "n2291",
-                      "name": "Yours",
-                      "of": "Notes tab",
+                      "id": "n2414",
+                      "name": "Note on the whole mockup",
+                      "note": "A note on the whole mockup, whatever the page, without choosing a layer: it has no pin and shows in this list. In annotate mode, ⇧ click notes a spot without a layer.",
+                      "of": "Button",
                       "props": {
-                        "count": "3",
-                        "label": "Yours"
+                        "icon": "plus",
+                        "label": "Note on the whole mockup",
+                        "showIcon": true,
+                        "showShortcut": false
                       },
                       "variant": {
-                        "Author": "Yours",
-                        "State": "Selected"
-                      },
-                      "w": "fill"
-                    },
-                    {
-                      "id": "n2292",
-                      "name": "Agent",
-                      "of": "Notes tab",
-                      "props": {
-                        "count": "1",
-                        "label": "Claude Code"
-                      },
-                      "stroke": {
-                        "color": "$color.line",
-                        "sides": [
-                          "left"
-                        ],
-                        "width": 1
-                      },
-                      "variant": {
-                        "Author": "Agent",
-                        "State": "Default"
-                      },
-                      "w": "fill"
+                        "State": "Default",
+                        "Type": "Outline"
+                      }
                     }
                   ],
-                  "id": "n2290",
+                  "id": "n2413",
                   "layout": "row",
-                  "name": "Tabs",
-                  "note": "role=tablist; arrows, Home and End move between the tabs.",
-                  "w": "fill"
-                },
-                {
-                  "align": "center",
-                  "as": "button",
-                  "children": [
-                    {
-                      "id": "n2294",
-                      "name": "Label",
-                      "text": "Note on the whole maquette…",
-                      "textStyle": "Strong"
-                    }
-                  ],
-                  "id": "n2293",
-                  "layout": "row",
-                  "name": "Note on the whole maquette",
-                  "note": "A note on the whole maquette, whatever the page, without choosing a layer: it has no pin and shows in this list. Only in the Yours tab. In annotate mode, ⇧ click notes a spot without a layer.",
+                  "name": "New note",
                   "padding": [
-                    8,
+                    10,
                     14
                   ],
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
                   "w": "fill"
                 },
                 {
@@ -1072,7 +1028,7 @@
                   "id": "n2399",
                   "layout": "row",
                   "name": "Send bar",
-                  "note": "Only in the Yours tab, when an agent app is installed (T3 Code: its `t3` command; Claude Code, Codex: their command). The choice is remembered. Send N notes starts one new thread of that app with every note not sent yet (T3 Code: a thread in the project, opened in the T3 Code app; Claude Code, Codex: a session in a new terminal window, in the project folder); All sent (disabled) when none is left.",
+                  "note": "When an agent app is installed (T3 Code: its `t3` command; Claude Code, Codex: their command). The choice is remembered. Send N notes starts one new thread of that app with every note of yours not sent yet (T3 Code: a thread in the project, opened in the T3 Code app; Claude Code, Codex: a session in a new terminal window, in the project folder); All sent (disabled) when none is left.",
                   "padding": [
                     8,
                     14
@@ -1097,7 +1053,8 @@
                       "props": {
                         "agent": "Claude Code",
                         "canReply": true,
-                        "on": "1 · Mobile · on Continuer avec Apple",
+                        "n": "1",
+                        "on": "Mobile · on Continuer avec Apple",
                         "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                         "text": "Mettre Apple et Google côte à côte ?",
                         "thread": true,
@@ -1113,7 +1070,8 @@
                         "app": "T3 Code",
                         "canOpen": true,
                         "handed": true,
-                        "on": "2 · Mobile · on Dépenses · vide",
+                        "n": "2",
+                        "on": "Mobile · on Dépenses · vide",
                         "text": "Raccourcir le texte : une ligne suffit."
                       },
                       "stroke": {
@@ -1131,9 +1089,34 @@
                       "of": "Note row",
                       "props": {
                         "canSend": true,
-                        "on": "3 · the whole maquette",
+                        "n": "3",
+                        "on": "the whole mockup",
                         "show": false,
                         "text": "Un peu plus d'air entre les sections."
+                      },
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n2417",
+                      "name": "Note 4",
+                      "of": "Note row",
+                      "props": {
+                        "author": "Claude Code",
+                        "byAgent": true,
+                        "canEdit": false,
+                        "canReply": true,
+                        "mine": false,
+                        "n": "4",
+                        "on": "the whole mockup",
+                        "show": false,
+                        "text": "Three theme directions are on the Moodboard: which one?"
                       },
                       "stroke": {
                         "color": "$color.line",
@@ -1164,7 +1147,7 @@
               "id": "n1398",
               "layout": "column",
               "name": "Annotations panel",
-              "note": "Annotate (N) opens it: your notes and the agent's in two tabs, a note on the whole maquette, then the list. Each tab counts its notes.",
+              "note": "Annotate (N) opens it: a button for a note on the whole mockup, the Send bar, then every note, yours and the AI agent's, numbered like their pins and marked You or with the agent's name.",
               "radius": "$radius.block",
               "stroke": "1 $color.line",
               "w": 320,
@@ -4323,73 +4306,28 @@
                 {
                   "children": [
                     {
-                      "id": "n2300",
-                      "name": "Yours",
-                      "of": "Notes tab",
+                      "id": "n2416",
+                      "name": "Note on the whole mockup",
+                      "of": "Button",
                       "props": {
-                        "count": "2",
-                        "label": "Yours"
+                        "icon": "plus",
+                        "label": "Note on the whole mockup",
+                        "showIcon": true,
+                        "showShortcut": false
                       },
                       "variant": {
-                        "Author": "Yours",
-                        "State": "Selected"
-                      },
-                      "w": "fill"
-                    },
-                    {
-                      "id": "n2301",
-                      "name": "Agent",
-                      "of": "Notes tab",
-                      "overrides": {
-                        "Count": false
-                      },
-                      "props": {
-                        "label": "Gemini"
-                      },
-                      "stroke": {
-                        "color": "$color.line",
-                        "sides": [
-                          "left"
-                        ],
-                        "width": 1
-                      },
-                      "variant": {
-                        "Author": "Agent",
-                        "State": "Default"
-                      },
-                      "w": "fill"
+                        "State": "Default",
+                        "Type": "Outline"
+                      }
                     }
                   ],
-                  "id": "n2299",
+                  "id": "n2415",
                   "layout": "row",
-                  "name": "Tabs",
-                  "w": "fill"
-                },
-                {
-                  "align": "center",
-                  "as": "button",
-                  "children": [
-                    {
-                      "id": "n2303",
-                      "name": "Label",
-                      "text": "Note on the whole maquette…",
-                      "textStyle": "Strong"
-                    }
-                  ],
-                  "id": "n2302",
-                  "layout": "row",
-                  "name": "Note on the whole maquette",
+                  "name": "New note",
                   "padding": [
-                    8,
+                    10,
                     14
                   ],
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
                   "w": "fill"
                 },
                 {
@@ -4402,7 +4340,8 @@
                       "of": "Note row",
                       "props": {
                         "agent": "Gemini",
-                        "on": "1 · Mobile · on Continuer avec Apple",
+                        "n": "1",
+                        "on": "Mobile · on Continuer avec Apple",
                         "onIt": true,
                         "text": "Mettre Apple et Google côte à côte ?"
                       },
@@ -4413,7 +4352,8 @@
                       "name": "Note 2",
                       "of": "Note row",
                       "props": {
-                        "on": "2 · Mobile · on Dépenses · vide",
+                        "n": "2",
+                        "on": "Mobile · on Dépenses · vide",
                         "text": "Raccourcir le texte : une ligne suffit."
                       },
                       "stroke": {

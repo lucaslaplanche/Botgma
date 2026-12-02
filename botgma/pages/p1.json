@@ -1951,11 +1951,75 @@
               "visible": "{onIt}"
             },
             {
-              "id": "n2257",
-              "name": "On",
-              "text": "{on}",
-              "textStyle": "Small",
-              "weight": 600
+              "align": "center",
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "$color.fixed-ink",
+                      "id": "n2408",
+                      "name": "Number",
+                      "text": "{n}",
+                      "textStyle": "Small",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "$color.handle",
+                  "h": 20,
+                  "id": "n2407",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Your number",
+                  "radius": 10,
+                  "stroke": "1.5 $color.fixed-ink",
+                  "visible": "{mine}",
+                  "w": 20
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "$color.fixed-ink",
+                      "id": "n2410",
+                      "name": "Number",
+                      "text": "{n}",
+                      "textStyle": "Small",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "$color.lavender",
+                  "h": 20,
+                  "id": "n2409",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Agent number",
+                  "radius": 10,
+                  "stroke": "1.5 $color.fixed-ink",
+                  "visible": "{byAgent}",
+                  "w": 20
+                },
+                {
+                  "id": "n2411",
+                  "name": "Author",
+                  "text": "{author}",
+                  "textStyle": "Strong"
+                },
+                {
+                  "color": "$color.muted",
+                  "id": "n2412",
+                  "name": "On",
+                  "text": "{on}",
+                  "textStyle": "Small",
+                  "weight": 600
+                }
+              ],
+              "gap": 6,
+              "id": "n2406",
+              "layout": "row",
+              "name": "By",
+              "note": "Who wrote the note: its pin's number in the pin's color (yellow: you, lavender: the AI agent) and a name, so color is not the only cue.",
+              "w": "fill"
             },
             {
               "id": "n2258",
@@ -2185,7 +2249,7 @@
           "gap": 4,
           "id": "n103",
           "layout": "column",
-          "note": "A note in the Annotations panel: where it is (number · page · on its layer, or the whole maquette), its text, the replies, the agent app it was sent to, then its buttons. Show is missing on a note on the whole maquette, Reply on a note nobody answered yet, Edit on the agent's notes, Send on a note already sent (or when no agent app is installed); Open thread shows only on a note sent to T3 Code (Claude Code and Codex run in a terminal, without a link).",
+          "note": "A note in the Annotations panel: who wrote it (its number in the pin's color, then You or the AI agent's name), where it is (page · on its layer, or the whole mockup), its text, the replies, the agent app it was sent to, then its buttons. Show is missing on a note on the whole mockup, Reply on a note nobody answered yet, Edit on the agent's notes, Send on a note already sent (or when no agent app is installed); Open thread shows only on a note sent to T3 Code (Claude Code and Codex run in a terminal, without a link).",
           "padding": [
             10,
             14
@@ -2193,12 +2257,16 @@
           "props": {
             "agent": "Gemini",
             "app": "T3 Code",
+            "author": "You",
+            "byAgent": false,
             "canEdit": true,
             "canOpen": false,
             "canReply": false,
             "canSend": false,
             "handed": false,
-            "on": "1 · Mobile · on Balance card",
+            "mine": true,
+            "n": "1",
+            "on": "Mobile · on Balance card",
             "onIt": false,
             "reply": "C'est fait : 24 px au lieu de 12.",
             "sent": false,
@@ -5249,264 +5317,6 @@
       },
       "type": "frame",
       "x": 720.0,
-      "y": 3021.649948120117
-    },
-    {
-      "children": [
-        {
-          "align": "center",
-          "as": "button",
-          "children": [
-            {
-              "color": "$color.fixed-ink",
-              "id": "n2274",
-              "name": "Label",
-              "text": "{label}",
-              "textStyle": "Strong"
-            },
-            {
-              "align": "center",
-              "children": [
-                {
-                  "color": "$color.handle",
-                  "font": "JetBrains Mono",
-                  "id": "n2276",
-                  "lineHeight": 1.36,
-                  "name": "Value",
-                  "size": 11,
-                  "text": "{count}",
-                  "weight": 700
-                }
-              ],
-              "fill": "$color.fixed-ink",
-              "id": "n2275",
-              "layout": "row",
-              "name": "Count",
-              "padding": [
-                0,
-                5
-              ],
-              "radius": 4
-            }
-          ],
-          "component": "Notes tab",
-          "fill": "$color.handle",
-          "gap": 6,
-          "id": "n2273",
-          "justify": "center",
-          "layout": "row",
-          "minH": 36,
-          "name": "Notes tab",
-          "note": "A tab of the Annotations panel: your notes, or the agent's (named after it). The count hides at 0.",
-          "padding": [
-            0,
-            12
-          ],
-          "props": {
-            "count": "3",
-            "label": "Yours"
-          },
-          "variant": {
-            "Author": "Yours",
-            "State": "Selected"
-          },
-          "w": 160
-        },
-        {
-          "align": "center",
-          "as": "button",
-          "children": [
-            {
-              "color": "$color.muted",
-              "id": "n2278",
-              "name": "Label",
-              "text": "{label}",
-              "textStyle": "Body",
-              "weight": 600
-            },
-            {
-              "align": "center",
-              "children": [
-                {
-                  "color": "$color.handle",
-                  "font": "JetBrains Mono",
-                  "id": "n2280",
-                  "lineHeight": 1.36,
-                  "name": "Value",
-                  "size": 11,
-                  "text": "{count}",
-                  "weight": 700
-                }
-              ],
-              "fill": "$color.fixed-ink",
-              "id": "n2279",
-              "layout": "row",
-              "name": "Count",
-              "padding": [
-                0,
-                5
-              ],
-              "radius": 4
-            }
-          ],
-          "component": "Notes tab",
-          "gap": 6,
-          "id": "n2277",
-          "justify": "center",
-          "layout": "row",
-          "minH": 36,
-          "name": "Notes tab",
-          "padding": [
-            0,
-            12
-          ],
-          "props": {
-            "count": "3",
-            "label": "Yours"
-          },
-          "variant": {
-            "Author": "Yours",
-            "State": "Default"
-          },
-          "w": 160
-        },
-        {
-          "align": "center",
-          "as": "button",
-          "children": [
-            {
-              "color": "$color.fixed-ink",
-              "id": "n2282",
-              "name": "Label",
-              "text": "{label}",
-              "textStyle": "Strong"
-            },
-            {
-              "align": "center",
-              "children": [
-                {
-                  "color": "$color.handle",
-                  "font": "JetBrains Mono",
-                  "id": "n2284",
-                  "lineHeight": 1.36,
-                  "name": "Value",
-                  "size": 11,
-                  "text": "{count}",
-                  "weight": 700
-                }
-              ],
-              "fill": "$color.fixed-ink",
-              "id": "n2283",
-              "layout": "row",
-              "name": "Count",
-              "padding": [
-                0,
-                5
-              ],
-              "radius": 4
-            }
-          ],
-          "component": "Notes tab",
-          "fill": "$color.lavender",
-          "gap": 6,
-          "id": "n2281",
-          "justify": "center",
-          "layout": "row",
-          "minH": 36,
-          "name": "Notes tab",
-          "padding": [
-            0,
-            12
-          ],
-          "props": {
-            "count": "1",
-            "label": "Gemini"
-          },
-          "variant": {
-            "Author": "Agent",
-            "State": "Selected"
-          },
-          "w": 160
-        },
-        {
-          "align": "center",
-          "as": "button",
-          "children": [
-            {
-              "color": "$color.muted",
-              "id": "n2286",
-              "name": "Label",
-              "text": "{label}",
-              "textStyle": "Body",
-              "weight": 600
-            },
-            {
-              "align": "center",
-              "children": [
-                {
-                  "color": "$color.handle",
-                  "font": "JetBrains Mono",
-                  "id": "n2288",
-                  "lineHeight": 1.36,
-                  "name": "Value",
-                  "size": 11,
-                  "text": "{count}",
-                  "weight": 700
-                }
-              ],
-              "fill": "$color.fixed-ink",
-              "id": "n2287",
-              "layout": "row",
-              "name": "Count",
-              "padding": [
-                0,
-                5
-              ],
-              "radius": 4
-            }
-          ],
-          "component": "Notes tab",
-          "gap": 6,
-          "id": "n2285",
-          "justify": "center",
-          "layout": "row",
-          "minH": 36,
-          "name": "Notes tab",
-          "padding": [
-            0,
-            12
-          ],
-          "props": {
-            "count": "1",
-            "label": "Gemini"
-          },
-          "variant": {
-            "Author": "Agent",
-            "State": "Default"
-          },
-          "w": 160
-        }
-      ],
-      "clip": false,
-      "columns": 2,
-      "gap": 40,
-      "id": "n2289",
-      "layout": "grid",
-      "name": "Notes tab",
-      "padding": 40,
-      "radius": 16,
-      "set": "Notes tab",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
-      "type": "frame",
-      "x": 1022.0,
       "y": 3021.649948120117
     }
   ]

@@ -193,6 +193,3890 @@
       {
         "family": "JetBrains Mono"
       }
+    ],
+    "directions": [
+      {
+        "id": "d1",
+        "name": "A · Blueprint",
+        "note": "Drafting table: a blueprint-blue canvas with a fine grid, white line work, safety-orange pins and teal for the agent. DIN Condensed titles, Avenir Next text. Square-ish corners (4 px), no shadows. Logo: the B drawn as a construction drawing (dimension line, compass circle) with an orange handle.",
+        "screen": {
+          "children": [
+            {
+              "absolute": true,
+              "children": [
+                {
+                  "name": "Grid 1",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 64,
+                  "x2": 64,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 2",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 128,
+                  "x2": 128,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 3",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 192,
+                  "x2": 192,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 4",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 256,
+                  "x2": 256,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 5",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 320,
+                  "x2": 320,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 6",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 384,
+                  "x2": 384,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 7",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 448,
+                  "x2": 448,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 8",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 512,
+                  "x2": 512,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 9",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 576,
+                  "x2": 576,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 10",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 640,
+                  "x2": 640,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 11",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 704,
+                  "x2": 704,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 12",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 768,
+                  "x2": 768,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 13",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 832,
+                  "x2": 832,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 14",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 896,
+                  "x2": 896,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 15",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 960,
+                  "x2": 960,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 16",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 1024,
+                  "x2": 1024,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 17",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 1088,
+                  "x2": 1088,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 18",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 1152,
+                  "x2": 1152,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid 19",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 1216,
+                  "x2": 1216,
+                  "y": 0,
+                  "y2": 800
+                },
+                {
+                  "name": "Grid row 1",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 64,
+                  "y2": 64
+                },
+                {
+                  "name": "Grid row 2",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 128,
+                  "y2": 128
+                },
+                {
+                  "name": "Grid row 3",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 192,
+                  "y2": 192
+                },
+                {
+                  "name": "Grid row 4",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 256,
+                  "y2": 256
+                },
+                {
+                  "name": "Grid row 5",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 320,
+                  "y2": 320
+                },
+                {
+                  "name": "Grid row 6",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 384,
+                  "y2": 384
+                },
+                {
+                  "name": "Grid row 7",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 448,
+                  "y2": 448
+                },
+                {
+                  "name": "Grid row 8",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 512,
+                  "y2": 512
+                },
+                {
+                  "name": "Grid row 9",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 576,
+                  "y2": 576
+                },
+                {
+                  "name": "Grid row 10",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 640,
+                  "y2": 640
+                },
+                {
+                  "name": "Grid row 11",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 704,
+                  "y2": 704
+                },
+                {
+                  "name": "Grid row 12",
+                  "stroke": "1 #ffffff14",
+                  "type": "line",
+                  "x": 0,
+                  "x2": 1280,
+                  "y": 768,
+                  "y2": 768
+                },
+                {
+                  "absolute": true,
+                  "color": "#9fb7d4",
+                  "font": "Avenir Next",
+                  "name": "Screen label",
+                  "size": 12,
+                  "text": "Mobile · Home",
+                  "weight": 600,
+                  "x": 150,
+                  "y": 48
+                },
+                {
+                  "absolute": true,
+                  "children": [
+                    {
+                      "color": "#111827",
+                      "font": "Helvetica Neue",
+                      "name": "Title",
+                      "size": 24,
+                      "text": "Lisbon trip",
+                      "weight": 700
+                    },
+                    {
+                      "color": "#6b7280",
+                      "font": "Helvetica Neue",
+                      "name": "Subtitle",
+                      "size": 13,
+                      "text": "4 friends · 12 expenses",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#6b7280",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 12,
+                          "text": "You are owed",
+                          "weight": 500
+                        },
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#111827",
+                              "font": "Helvetica Neue",
+                              "name": "Amount",
+                              "size": 28,
+                              "text": "€1,240.50",
+                              "weight": 700
+                            },
+                            {
+                              "children": [
+                                {
+                                  "color": "#166534",
+                                  "font": "Helvetica Neue",
+                                  "name": "Text",
+                                  "size": 11,
+                                  "text": "Settled",
+                                  "weight": 600
+                                }
+                              ],
+                              "fill": "#dcfce7",
+                              "layout": "row",
+                              "name": "Badge",
+                              "padding": [
+                                3,
+                                8
+                              ],
+                              "radius": 6
+                            }
+                          ],
+                          "justify": "between",
+                          "layout": "row",
+                          "name": "Row",
+                          "w": "fill"
+                        }
+                      ],
+                      "fill": "#f3f4f6",
+                      "gap": 8,
+                      "layout": "column",
+                      "name": "Balance card",
+                      "padding": 16,
+                      "radius": 16,
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#9ca3af",
+                          "font": "Helvetica Neue",
+                          "name": "Placeholder",
+                          "size": 14,
+                          "text": "Search expenses",
+                          "weight": 400
+                        }
+                      ],
+                      "h": 44,
+                      "layout": "row",
+                      "name": "Field",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "radius": 10,
+                      "stroke": "1 #d1d5db",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Name",
+                          "size": 14,
+                          "text": "Dinner at Taberna",
+                          "weight": 500
+                        },
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Amount",
+                          "size": 14,
+                          "text": "€86.00",
+                          "weight": 600
+                        }
+                      ],
+                      "justify": "between",
+                      "layout": "row",
+                      "name": "Expense",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Name",
+                          "size": 14,
+                          "text": "Tram 28",
+                          "weight": 500
+                        },
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Amount",
+                          "size": 14,
+                          "text": "€12.00",
+                          "weight": 600
+                        }
+                      ],
+                      "justify": "between",
+                      "layout": "row",
+                      "name": "Expense",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#ffffff",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 15,
+                          "text": "Add an expense",
+                          "weight": 600
+                        }
+                      ],
+                      "fill": "#111827",
+                      "h": 46,
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Button",
+                      "radius": 12,
+                      "w": "fill"
+                    },
+                    {
+                      "h": "fill",
+                      "name": "Spacer",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#111827",
+                          "h": 20,
+                          "icon": "house",
+                          "name": "house",
+                          "size": 20,
+                          "w": 20
+                        },
+                        {
+                          "color": "#6b7280",
+                          "h": 20,
+                          "icon": "receipt",
+                          "name": "receipt",
+                          "size": 20,
+                          "w": 20
+                        },
+                        {
+                          "color": "#6b7280",
+                          "h": 20,
+                          "icon": "users",
+                          "name": "users",
+                          "size": 20,
+                          "w": 20
+                        }
+                      ],
+                      "justify": "around",
+                      "layout": "row",
+                      "name": "Nav",
+                      "w": "fill"
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "#ffffff",
+                  "gap": 16,
+                  "h": 560,
+                  "layout": "column",
+                  "name": "Mockup · Trip expenses",
+                  "padding": [
+                    28,
+                    20
+                  ],
+                  "radius": 28,
+                  "stroke": "1 #d1d5db",
+                  "w": 300,
+                  "x": 150,
+                  "y": 70
+                },
+                {
+                  "absolute": true,
+                  "h": 92,
+                  "name": "Selection",
+                  "radius": 16,
+                  "stroke": "2 #ff7a3d",
+                  "w": 268,
+                  "x": 166,
+                  "y": 171
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#0b1d33",
+                      "font": "Avenir Next",
+                      "name": "Number",
+                      "size": 12,
+                      "text": "1",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#ff7a3d",
+                  "h": 26,
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Pin 1",
+                  "radius": 4,
+                  "stroke": "2 #0b1d33",
+                  "w": 26,
+                  "x": 421,
+                  "y": 158
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#0b1d33",
+                      "font": "Avenir Next",
+                      "name": "Number",
+                      "size": 12,
+                      "text": "2",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#ff7a3d",
+                  "h": 26,
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Pin 2",
+                  "radius": 4,
+                  "stroke": "2 #0b1d33",
+                  "w": 26,
+                  "x": 437,
+                  "y": 410
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#0b1d33",
+                      "font": "Avenir Next",
+                      "name": "Number",
+                      "size": 12,
+                      "text": "3",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#6ee0cf",
+                  "h": 26,
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Pin 3",
+                  "radius": 4,
+                  "stroke": "2 #0b1d33",
+                  "w": 26,
+                  "x": 437,
+                  "y": 287
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "h": 168,
+                      "name": "Icon",
+                      "svg": "<svg viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='#0d2c4d'/><circle cx='52' cy='36' r='22' fill='none' stroke='#6f95c2' stroke-width='1.5' stroke-dasharray='3 3'/><path d='M22 22v56M18 22h8M18 78h8' stroke='#9fb7d4' stroke-width='2.5' fill='none'/><path d='M34 22h20a14 14 0 0 1 0 28H34zM34 50h24a14 14 0 0 1 0 28H34z' fill='none' stroke='#eef4fb' stroke-width='6' stroke-linejoin='round'/><rect x='62' y='45' width='10' height='10' fill='#ff7a3d' stroke='#0b1d33' stroke-width='2'/></svg>",
+                      "w": 168
+                    },
+                    {
+                      "color": "#eef4fb",
+                      "font": "DIN Condensed",
+                      "letterSpacing": "0.08em",
+                      "name": "Wordmark",
+                      "size": 30,
+                      "text": "Botgma",
+                      "weight": 700
+                    },
+                    {
+                      "color": "#9fb7d4",
+                      "font": "Avenir Next",
+                      "name": "Tagline",
+                      "size": 13,
+                      "text": "Mockups drawn by your agent",
+                      "weight": 400
+                    }
+                  ],
+                  "gap": 12,
+                  "layout": "column",
+                  "name": "App icon",
+                  "x": 560,
+                  "y": 230
+                }
+              ],
+              "clip": true,
+              "fill": "#123a63",
+              "h": 800,
+              "name": "Canvas",
+              "w": 1280,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "absolute": true,
+              "align": "center",
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "h": 26,
+                          "name": "Logo",
+                          "svg": "<svg viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='#0d2c4d'/><circle cx='52' cy='36' r='22' fill='none' stroke='#6f95c2' stroke-width='1.5' stroke-dasharray='3 3'/><path d='M22 22v56M18 22h8M18 78h8' stroke='#9fb7d4' stroke-width='2.5' fill='none'/><path d='M34 22h20a14 14 0 0 1 0 28H34zM34 50h24a14 14 0 0 1 0 28H34z' fill='none' stroke='#eef4fb' stroke-width='6' stroke-linejoin='round'/><rect x='62' y='45' width='10' height='10' fill='#ff7a3d' stroke='#0b1d33' stroke-width='2'/></svg>",
+                          "w": 26
+                        }
+                      ],
+                      "h": "fill",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Logo button",
+                      "w": 44
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#eef4fb",
+                          "h": 15,
+                          "icon": "search",
+                          "name": "search",
+                          "size": 15,
+                          "w": 15
+                        }
+                      ],
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Search",
+                      "padding": [
+                        0,
+                        10
+                      ],
+                      "stroke": {
+                        "color": "#2f5784",
+                        "sides": [
+                          "left"
+                        ],
+                        "width": 1
+                      }
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Name",
+                          "size": 13,
+                          "text": "Lisbon trip",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#eef4fb",
+                          "h": 14,
+                          "icon": "chevron-down",
+                          "name": "chevron-down",
+                          "size": 14,
+                          "w": 14
+                        }
+                      ],
+                      "gap": 6,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Project",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "stroke": {
+                        "color": "#2f5784",
+                        "sides": [
+                          "left",
+                          "right"
+                        ],
+                        "width": 1
+                      }
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Moodboard",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Moodboard",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Library",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Library",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#0d2c4d",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Screens",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#eef4fb",
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Screens",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "#0d2c4d",
+                  "h": 36,
+                  "layout": "row",
+                  "name": "Navigation",
+                  "radius": 4,
+                  "stroke": "1 #4f79a8"
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Plan",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Plan",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#0b1d33",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Annotate",
+                          "weight": 700
+                        },
+                        {
+                          "children": [
+                            {
+                              "color": "#ff7a3d",
+                              "font": "Avenir Next",
+                              "name": "N",
+                              "size": 11,
+                              "text": "3",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#0b1d33",
+                          "layout": "row",
+                          "name": "Count",
+                          "padding": [
+                            0,
+                            5
+                          ],
+                          "radius": 4
+                        }
+                      ],
+                      "fill": "#ff7a3d",
+                      "gap": 6,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Annotate",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Export",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Export",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "#0d2c4d",
+                  "h": 36,
+                  "layout": "row",
+                  "name": "Actions",
+                  "radius": 4,
+                  "stroke": "1 #4f79a8"
+                }
+              ],
+              "justify": "between",
+              "layout": "row",
+              "name": "Top bar",
+              "w": 1248,
+              "x": 16,
+              "y": 14
+            },
+            {
+              "absolute": true,
+              "children": [
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#eef4fb",
+                          "h": 14,
+                          "icon": "plus",
+                          "name": "plus",
+                          "size": 14,
+                          "w": 14
+                        },
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 12,
+                          "text": "Note on the whole mockup",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "Note on the whole mockup",
+                      "padding": [
+                        5,
+                        10
+                      ],
+                      "radius": 3,
+                      "stroke": "1 #6f95c2"
+                    }
+                  ],
+                  "layout": "row",
+                  "name": "New note",
+                  "padding": [
+                    12,
+                    14
+                  ]
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#9fb7d4",
+                      "font": "Avenir Next",
+                      "name": "Label",
+                      "size": 12,
+                      "text": "Send to",
+                      "weight": 600
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Value",
+                          "size": 12,
+                          "text": "T3 Code",
+                          "weight": 500
+                        },
+                        {
+                          "color": "#eef4fb",
+                          "h": 14,
+                          "icon": "chevron-down",
+                          "name": "chevron-down",
+                          "size": 14,
+                          "w": 14
+                        }
+                      ],
+                      "justify": "between",
+                      "layout": "row",
+                      "name": "App",
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "radius": 3,
+                      "stroke": "1 #6f95c2",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#0b1d33",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 12,
+                          "text": "Send 2 notes",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#ff7a3d",
+                      "layout": "row",
+                      "name": "Send",
+                      "padding": [
+                        5,
+                        10
+                      ],
+                      "radius": 3
+                    }
+                  ],
+                  "gap": 8,
+                  "layout": "row",
+                  "name": "Send bar",
+                  "padding": [
+                    8,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#2f5784",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#0b1d33",
+                              "font": "Avenir Next",
+                              "name": "N",
+                              "size": 11,
+                              "text": "1",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#ff7a3d",
+                          "h": 20,
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 4,
+                          "stroke": "1.5 #0b1d33",
+                          "w": 20
+                        },
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Author",
+                          "size": 13,
+                          "text": "You",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#9fb7d4",
+                          "font": "Avenir Next",
+                          "name": "Where",
+                          "size": 12,
+                          "text": "Screens · on Balance card",
+                          "weight": 500
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "By"
+                    },
+                    {
+                      "color": "#eef4fb",
+                      "font": "Avenir Next",
+                      "lineHeight": 1.4,
+                      "name": "Text",
+                      "size": 13,
+                      "text": "More room between the amount and the badge.",
+                      "w": "fill",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Show",
+                          "size": 12,
+                          "text": "Show",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Edit",
+                          "size": 12,
+                          "text": "Edit",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Delete",
+                          "size": 12,
+                          "text": "Delete",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 14,
+                      "justify": "end",
+                      "layout": "row",
+                      "name": "Actions",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "layout": "column",
+                  "name": "Note 1",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#2f5784",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#0b1d33",
+                              "font": "Avenir Next",
+                              "name": "N",
+                              "size": 11,
+                              "text": "2",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#ff7a3d",
+                          "h": 20,
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 4,
+                          "stroke": "1.5 #0b1d33",
+                          "w": 20
+                        },
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Author",
+                          "size": 13,
+                          "text": "You",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#9fb7d4",
+                          "font": "Avenir Next",
+                          "name": "Where",
+                          "size": 12,
+                          "text": "Screens · on Button",
+                          "weight": 500
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "By"
+                    },
+                    {
+                      "color": "#eef4fb",
+                      "font": "Avenir Next",
+                      "lineHeight": 1.4,
+                      "name": "Text",
+                      "size": 13,
+                      "text": "Make the button sticky above the nav.",
+                      "w": "fill",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Show",
+                          "size": 12,
+                          "text": "Show",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Edit",
+                          "size": 12,
+                          "text": "Edit",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Delete",
+                          "size": 12,
+                          "text": "Delete",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 14,
+                      "justify": "end",
+                      "layout": "row",
+                      "name": "Actions",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "layout": "column",
+                  "name": "Note 2",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#2f5784",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#0b1d33",
+                              "font": "Avenir Next",
+                              "name": "N",
+                              "size": 11,
+                              "text": "3",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#6ee0cf",
+                          "h": 20,
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 4,
+                          "stroke": "1.5 #0b1d33",
+                          "w": 20
+                        },
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Author",
+                          "size": 13,
+                          "text": "Claude",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#9fb7d4",
+                          "font": "Avenir Next",
+                          "name": "Where",
+                          "size": 12,
+                          "text": "Screens · on Search field",
+                          "weight": 500
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "By"
+                    },
+                    {
+                      "color": "#eef4fb",
+                      "font": "Avenir Next",
+                      "lineHeight": 1.4,
+                      "name": "Text",
+                      "size": 13,
+                      "text": "Should the search field filter as you type?",
+                      "w": "fill",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Reply",
+                          "size": 12,
+                          "text": "Reply",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#eef4fb",
+                          "font": "Avenir Next",
+                          "name": "Delete",
+                          "size": 12,
+                          "text": "Delete",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 14,
+                      "justify": "end",
+                      "layout": "row",
+                      "name": "Actions",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "layout": "column",
+                  "name": "Note 3",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#2f5784",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "#0d2c4d",
+              "layout": "column",
+              "name": "Annotations panel",
+              "radius": 4,
+              "right": 16,
+              "stroke": "1 #4f79a8",
+              "w": 330,
+              "y": 62
+            },
+            {
+              "absolute": true,
+              "align": "center",
+              "bottom": 16,
+              "children": [
+                {
+                  "fill": "#6ee0cf",
+                  "h": 8,
+                  "name": "Dot",
+                  "type": "ellipse",
+                  "w": 8
+                },
+                {
+                  "color": "#eef4fb",
+                  "font": "Avenir Next",
+                  "name": "Text",
+                  "size": 12,
+                  "text": "Claude is on note 1",
+                  "weight": 600
+                }
+              ],
+              "fill": "#0d2c4d",
+              "gap": 8,
+              "h": 36,
+              "layout": "row",
+              "name": "Activity",
+              "padding": [
+                0,
+                12
+              ],
+              "radius": 4,
+              "stroke": "1 #4f79a8",
+              "x": 16
+            },
+            {
+              "absolute": true,
+              "align": "center",
+              "bottom": 16,
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#eef4fb",
+                      "h": 14,
+                      "icon": "minus",
+                      "name": "minus",
+                      "size": 14,
+                      "w": 14
+                    }
+                  ],
+                  "h": "fill",
+                  "layout": "row",
+                  "name": "Out",
+                  "padding": [
+                    0,
+                    12
+                  ]
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#eef4fb",
+                      "font": "Avenir Next",
+                      "name": "T",
+                      "size": 12,
+                      "text": "100%",
+                      "weight": 600
+                    }
+                  ],
+                  "h": "fill",
+                  "layout": "row",
+                  "name": "Value",
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "stroke": {
+                    "color": "#2f5784",
+                    "sides": [
+                      "left",
+                      "right"
+                    ],
+                    "width": 1
+                  }
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#eef4fb",
+                      "h": 14,
+                      "icon": "plus",
+                      "name": "plus",
+                      "size": 14,
+                      "w": 14
+                    }
+                  ],
+                  "h": "fill",
+                  "layout": "row",
+                  "name": "In",
+                  "padding": [
+                    0,
+                    12
+                  ]
+                }
+              ],
+              "clip": true,
+              "fill": "#0d2c4d",
+              "h": 36,
+              "layout": "row",
+              "name": "Zoom",
+              "radius": 4,
+              "right": 16,
+              "stroke": "1 #4f79a8"
+            }
+          ],
+          "clip": true,
+          "fill": "#123a63",
+          "h": 800,
+          "name": "A · Blueprint",
+          "type": "frame",
+          "w": 1280
+        }
+      },
+      {
+        "id": "d2",
+        "name": "B · Swiss",
+        "note": "Poster grid: pure white, black rules and type, one signal red for your pins and a blue for the agent's. Helvetica Neue Bold, square corners, 2 px black rules, no shadows. Logo: the B built from three black blocks (stem and two bowls) with a red selection square.",
+        "screen": {
+          "children": [
+            {
+              "absolute": true,
+              "children": [
+                {
+                  "absolute": true,
+                  "color": "#555555",
+                  "font": "Helvetica Neue",
+                  "name": "Screen label",
+                  "size": 12,
+                  "text": "Mobile · Home",
+                  "weight": 600,
+                  "x": 150,
+                  "y": 48
+                },
+                {
+                  "absolute": true,
+                  "children": [
+                    {
+                      "color": "#111827",
+                      "font": "Helvetica Neue",
+                      "name": "Title",
+                      "size": 24,
+                      "text": "Lisbon trip",
+                      "weight": 700
+                    },
+                    {
+                      "color": "#6b7280",
+                      "font": "Helvetica Neue",
+                      "name": "Subtitle",
+                      "size": 13,
+                      "text": "4 friends · 12 expenses",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#6b7280",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 12,
+                          "text": "You are owed",
+                          "weight": 500
+                        },
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#111827",
+                              "font": "Helvetica Neue",
+                              "name": "Amount",
+                              "size": 28,
+                              "text": "€1,240.50",
+                              "weight": 700
+                            },
+                            {
+                              "children": [
+                                {
+                                  "color": "#166534",
+                                  "font": "Helvetica Neue",
+                                  "name": "Text",
+                                  "size": 11,
+                                  "text": "Settled",
+                                  "weight": 600
+                                }
+                              ],
+                              "fill": "#dcfce7",
+                              "layout": "row",
+                              "name": "Badge",
+                              "padding": [
+                                3,
+                                8
+                              ],
+                              "radius": 6
+                            }
+                          ],
+                          "justify": "between",
+                          "layout": "row",
+                          "name": "Row",
+                          "w": "fill"
+                        }
+                      ],
+                      "fill": "#f3f4f6",
+                      "gap": 8,
+                      "layout": "column",
+                      "name": "Balance card",
+                      "padding": 16,
+                      "radius": 16,
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#9ca3af",
+                          "font": "Helvetica Neue",
+                          "name": "Placeholder",
+                          "size": 14,
+                          "text": "Search expenses",
+                          "weight": 400
+                        }
+                      ],
+                      "h": 44,
+                      "layout": "row",
+                      "name": "Field",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "radius": 10,
+                      "stroke": "1 #d1d5db",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Name",
+                          "size": 14,
+                          "text": "Dinner at Taberna",
+                          "weight": 500
+                        },
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Amount",
+                          "size": 14,
+                          "text": "€86.00",
+                          "weight": 600
+                        }
+                      ],
+                      "justify": "between",
+                      "layout": "row",
+                      "name": "Expense",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Name",
+                          "size": 14,
+                          "text": "Tram 28",
+                          "weight": 500
+                        },
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Amount",
+                          "size": 14,
+                          "text": "€12.00",
+                          "weight": 600
+                        }
+                      ],
+                      "justify": "between",
+                      "layout": "row",
+                      "name": "Expense",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#ffffff",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 15,
+                          "text": "Add an expense",
+                          "weight": 600
+                        }
+                      ],
+                      "fill": "#111827",
+                      "h": 46,
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Button",
+                      "radius": 12,
+                      "w": "fill"
+                    },
+                    {
+                      "h": "fill",
+                      "name": "Spacer",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#111827",
+                          "h": 20,
+                          "icon": "house",
+                          "name": "house",
+                          "size": 20,
+                          "w": 20
+                        },
+                        {
+                          "color": "#6b7280",
+                          "h": 20,
+                          "icon": "receipt",
+                          "name": "receipt",
+                          "size": 20,
+                          "w": 20
+                        },
+                        {
+                          "color": "#6b7280",
+                          "h": 20,
+                          "icon": "users",
+                          "name": "users",
+                          "size": 20,
+                          "w": 20
+                        }
+                      ],
+                      "justify": "around",
+                      "layout": "row",
+                      "name": "Nav",
+                      "w": "fill"
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "#ffffff",
+                  "gap": 16,
+                  "h": 560,
+                  "layout": "column",
+                  "name": "Mockup · Trip expenses",
+                  "padding": [
+                    28,
+                    20
+                  ],
+                  "radius": 28,
+                  "stroke": "1 #d1d5db",
+                  "w": 300,
+                  "x": 150,
+                  "y": 70
+                },
+                {
+                  "absolute": true,
+                  "h": 92,
+                  "name": "Selection",
+                  "radius": 16,
+                  "stroke": "2 #000000",
+                  "w": 268,
+                  "x": 166,
+                  "y": 171
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#ffffff",
+                      "font": "Helvetica Neue",
+                      "name": "Number",
+                      "size": 12,
+                      "text": "1",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#e4002b",
+                  "h": 26,
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Pin 1",
+                  "radius": 0,
+                  "stroke": "2 #000000",
+                  "w": 26,
+                  "x": 421,
+                  "y": 158
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#ffffff",
+                      "font": "Helvetica Neue",
+                      "name": "Number",
+                      "size": 12,
+                      "text": "2",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#e4002b",
+                  "h": 26,
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Pin 2",
+                  "radius": 0,
+                  "stroke": "2 #000000",
+                  "w": 26,
+                  "x": 437,
+                  "y": 410
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#ffffff",
+                      "font": "Helvetica Neue",
+                      "name": "Number",
+                      "size": 12,
+                      "text": "3",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#1f4fff",
+                  "h": 26,
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Pin 3",
+                  "radius": 0,
+                  "stroke": "2 #000000",
+                  "w": 26,
+                  "x": 437,
+                  "y": 287
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "h": 168,
+                      "name": "Icon",
+                      "svg": "<svg viewBox='0 0 100 100'><rect width='100' height='100' fill='#ffffff'/><rect x='22' y='20' width='17' height='60' fill='#000'/><path d='M43 20h15a15 15 0 0 1 0 30H43z' fill='#000'/><path d='M43 52h19a14 14 0 0 1 0 28H43z' fill='#000'/><rect x='68' y='14' width='14' height='14' fill='#e4002b'/></svg>",
+                      "w": 168
+                    },
+                    {
+                      "color": "#000000",
+                      "font": "Helvetica Neue",
+                      "letterSpacing": "-0.02em",
+                      "name": "Wordmark",
+                      "size": 30,
+                      "text": "Botgma",
+                      "weight": 800
+                    },
+                    {
+                      "color": "#555555",
+                      "font": "Helvetica Neue",
+                      "name": "Tagline",
+                      "size": 13,
+                      "text": "Mockups drawn by your agent",
+                      "weight": 400
+                    }
+                  ],
+                  "gap": 12,
+                  "layout": "column",
+                  "name": "App icon",
+                  "x": 560,
+                  "y": 230
+                }
+              ],
+              "clip": true,
+              "fill": "#ededed",
+              "h": 800,
+              "name": "Canvas",
+              "w": 1280,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "absolute": true,
+              "align": "center",
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "h": 26,
+                          "name": "Logo",
+                          "svg": "<svg viewBox='0 0 100 100'><rect width='100' height='100' fill='#ffffff'/><rect x='22' y='20' width='17' height='60' fill='#000'/><path d='M43 20h15a15 15 0 0 1 0 30H43z' fill='#000'/><path d='M43 52h19a14 14 0 0 1 0 28H43z' fill='#000'/><rect x='68' y='14' width='14' height='14' fill='#e4002b'/></svg>",
+                          "w": 26
+                        }
+                      ],
+                      "h": "fill",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Logo button",
+                      "w": 44
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#000000",
+                          "h": 15,
+                          "icon": "search",
+                          "name": "search",
+                          "size": 15,
+                          "w": 15
+                        }
+                      ],
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Search",
+                      "padding": [
+                        0,
+                        10
+                      ],
+                      "stroke": {
+                        "color": "#000000",
+                        "sides": [
+                          "left"
+                        ],
+                        "width": 1
+                      }
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Name",
+                          "size": 13,
+                          "text": "Lisbon trip",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#000000",
+                          "h": 14,
+                          "icon": "chevron-down",
+                          "name": "chevron-down",
+                          "size": 14,
+                          "w": 14
+                        }
+                      ],
+                      "gap": 6,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Project",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "stroke": {
+                        "color": "#000000",
+                        "sides": [
+                          "left",
+                          "right"
+                        ],
+                        "width": 1
+                      }
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Moodboard",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Moodboard",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Library",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Library",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#ffffff",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Screens",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#000000",
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Screens",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "#ffffff",
+                  "h": 36,
+                  "layout": "row",
+                  "name": "Navigation",
+                  "radius": 0,
+                  "stroke": "2 #000000"
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Plan",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Plan",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#ffffff",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Annotate",
+                          "weight": 700
+                        },
+                        {
+                          "children": [
+                            {
+                              "color": "#e4002b",
+                              "font": "Helvetica Neue",
+                              "name": "N",
+                              "size": 11,
+                              "text": "3",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#ffffff",
+                          "layout": "row",
+                          "name": "Count",
+                          "padding": [
+                            0,
+                            5
+                          ],
+                          "radius": 4
+                        }
+                      ],
+                      "fill": "#e4002b",
+                      "gap": 6,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Annotate",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Export",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Export",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "#ffffff",
+                  "h": 36,
+                  "layout": "row",
+                  "name": "Actions",
+                  "radius": 0,
+                  "stroke": "2 #000000"
+                }
+              ],
+              "justify": "between",
+              "layout": "row",
+              "name": "Top bar",
+              "w": 1248,
+              "x": 16,
+              "y": 14
+            },
+            {
+              "absolute": true,
+              "children": [
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#000000",
+                          "h": 14,
+                          "icon": "plus",
+                          "name": "plus",
+                          "size": 14,
+                          "w": 14
+                        },
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 12,
+                          "text": "Note on the whole mockup",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "Note on the whole mockup",
+                      "padding": [
+                        5,
+                        10
+                      ],
+                      "radius": 0,
+                      "stroke": "1 #000000"
+                    }
+                  ],
+                  "layout": "row",
+                  "name": "New note",
+                  "padding": [
+                    12,
+                    14
+                  ]
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#555555",
+                      "font": "Helvetica Neue",
+                      "name": "Label",
+                      "size": 12,
+                      "text": "Send to",
+                      "weight": 600
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Value",
+                          "size": 12,
+                          "text": "T3 Code",
+                          "weight": 500
+                        },
+                        {
+                          "color": "#000000",
+                          "h": 14,
+                          "icon": "chevron-down",
+                          "name": "chevron-down",
+                          "size": 14,
+                          "w": 14
+                        }
+                      ],
+                      "justify": "between",
+                      "layout": "row",
+                      "name": "App",
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "radius": 0,
+                      "stroke": "1 #000000",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#ffffff",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 12,
+                          "text": "Send 2 notes",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#e4002b",
+                      "layout": "row",
+                      "name": "Send",
+                      "padding": [
+                        5,
+                        10
+                      ],
+                      "radius": 0
+                    }
+                  ],
+                  "gap": 8,
+                  "layout": "row",
+                  "name": "Send bar",
+                  "padding": [
+                    8,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#000000",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#ffffff",
+                              "font": "Helvetica Neue",
+                              "name": "N",
+                              "size": 11,
+                              "text": "1",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#e4002b",
+                          "h": 20,
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 0,
+                          "stroke": "1.5 #000000",
+                          "w": 20
+                        },
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Author",
+                          "size": 13,
+                          "text": "You",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#555555",
+                          "font": "Helvetica Neue",
+                          "name": "Where",
+                          "size": 12,
+                          "text": "Screens · on Balance card",
+                          "weight": 500
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "By"
+                    },
+                    {
+                      "color": "#000000",
+                      "font": "Helvetica Neue",
+                      "lineHeight": 1.4,
+                      "name": "Text",
+                      "size": 13,
+                      "text": "More room between the amount and the badge.",
+                      "w": "fill",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Show",
+                          "size": 12,
+                          "text": "Show",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Edit",
+                          "size": 12,
+                          "text": "Edit",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Delete",
+                          "size": 12,
+                          "text": "Delete",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 14,
+                      "justify": "end",
+                      "layout": "row",
+                      "name": "Actions",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "layout": "column",
+                  "name": "Note 1",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#000000",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#ffffff",
+                              "font": "Helvetica Neue",
+                              "name": "N",
+                              "size": 11,
+                              "text": "2",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#e4002b",
+                          "h": 20,
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 0,
+                          "stroke": "1.5 #000000",
+                          "w": 20
+                        },
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Author",
+                          "size": 13,
+                          "text": "You",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#555555",
+                          "font": "Helvetica Neue",
+                          "name": "Where",
+                          "size": 12,
+                          "text": "Screens · on Button",
+                          "weight": 500
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "By"
+                    },
+                    {
+                      "color": "#000000",
+                      "font": "Helvetica Neue",
+                      "lineHeight": 1.4,
+                      "name": "Text",
+                      "size": 13,
+                      "text": "Make the button sticky above the nav.",
+                      "w": "fill",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Show",
+                          "size": 12,
+                          "text": "Show",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Edit",
+                          "size": 12,
+                          "text": "Edit",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Delete",
+                          "size": 12,
+                          "text": "Delete",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 14,
+                      "justify": "end",
+                      "layout": "row",
+                      "name": "Actions",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "layout": "column",
+                  "name": "Note 2",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#000000",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#ffffff",
+                              "font": "Helvetica Neue",
+                              "name": "N",
+                              "size": 11,
+                              "text": "3",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#1f4fff",
+                          "h": 20,
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 0,
+                          "stroke": "1.5 #000000",
+                          "w": 20
+                        },
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Author",
+                          "size": 13,
+                          "text": "Claude",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#555555",
+                          "font": "Helvetica Neue",
+                          "name": "Where",
+                          "size": 12,
+                          "text": "Screens · on Search field",
+                          "weight": 500
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "By"
+                    },
+                    {
+                      "color": "#000000",
+                      "font": "Helvetica Neue",
+                      "lineHeight": 1.4,
+                      "name": "Text",
+                      "size": 13,
+                      "text": "Should the search field filter as you type?",
+                      "w": "fill",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Reply",
+                          "size": 12,
+                          "text": "Reply",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#000000",
+                          "font": "Helvetica Neue",
+                          "name": "Delete",
+                          "size": 12,
+                          "text": "Delete",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 14,
+                      "justify": "end",
+                      "layout": "row",
+                      "name": "Actions",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "layout": "column",
+                  "name": "Note 3",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#000000",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "#ffffff",
+              "layout": "column",
+              "name": "Annotations panel",
+              "radius": 0,
+              "right": 16,
+              "stroke": "2 #000000",
+              "w": 330,
+              "y": 62
+            },
+            {
+              "absolute": true,
+              "align": "center",
+              "bottom": 16,
+              "children": [
+                {
+                  "fill": "#1f4fff",
+                  "h": 8,
+                  "name": "Dot",
+                  "type": "ellipse",
+                  "w": 8
+                },
+                {
+                  "color": "#000000",
+                  "font": "Helvetica Neue",
+                  "name": "Text",
+                  "size": 12,
+                  "text": "Claude is on note 1",
+                  "weight": 600
+                }
+              ],
+              "fill": "#ffffff",
+              "gap": 8,
+              "h": 36,
+              "layout": "row",
+              "name": "Activity",
+              "padding": [
+                0,
+                12
+              ],
+              "radius": 0,
+              "stroke": "2 #000000",
+              "x": 16
+            },
+            {
+              "absolute": true,
+              "align": "center",
+              "bottom": 16,
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#000000",
+                      "h": 14,
+                      "icon": "minus",
+                      "name": "minus",
+                      "size": 14,
+                      "w": 14
+                    }
+                  ],
+                  "h": "fill",
+                  "layout": "row",
+                  "name": "Out",
+                  "padding": [
+                    0,
+                    12
+                  ]
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#000000",
+                      "font": "Helvetica Neue",
+                      "name": "T",
+                      "size": 12,
+                      "text": "100%",
+                      "weight": 600
+                    }
+                  ],
+                  "h": "fill",
+                  "layout": "row",
+                  "name": "Value",
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "stroke": {
+                    "color": "#000000",
+                    "sides": [
+                      "left",
+                      "right"
+                    ],
+                    "width": 1
+                  }
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#000000",
+                      "h": 14,
+                      "icon": "plus",
+                      "name": "plus",
+                      "size": 14,
+                      "w": 14
+                    }
+                  ],
+                  "h": "fill",
+                  "layout": "row",
+                  "name": "In",
+                  "padding": [
+                    0,
+                    12
+                  ]
+                }
+              ],
+              "clip": true,
+              "fill": "#ffffff",
+              "h": 36,
+              "layout": "row",
+              "name": "Zoom",
+              "radius": 0,
+              "right": 16,
+              "stroke": "2 #000000"
+            }
+          ],
+          "clip": true,
+          "fill": "#ededed",
+          "h": 800,
+          "name": "B · Swiss",
+          "type": "frame",
+          "w": 1280
+        }
+      },
+      {
+        "id": "d3",
+        "name": "C · Darkroom",
+        "note": "A dark studio for long sessions: graphite surfaces, warm off-white text, safelight amber for your pins and a phosphor green for the agent. Bricolage Grotesque titles, Avenir Next text, 10 px corners, no shadows. Logo: the B cut out of an amber speech bubble, a note left on the design.",
+        "screen": {
+          "children": [
+            {
+              "absolute": true,
+              "children": [
+                {
+                  "absolute": true,
+                  "color": "#9a948a",
+                  "font": "Avenir Next",
+                  "name": "Screen label",
+                  "size": 12,
+                  "text": "Mobile · Home",
+                  "weight": 600,
+                  "x": 150,
+                  "y": 48
+                },
+                {
+                  "absolute": true,
+                  "children": [
+                    {
+                      "color": "#111827",
+                      "font": "Helvetica Neue",
+                      "name": "Title",
+                      "size": 24,
+                      "text": "Lisbon trip",
+                      "weight": 700
+                    },
+                    {
+                      "color": "#6b7280",
+                      "font": "Helvetica Neue",
+                      "name": "Subtitle",
+                      "size": 13,
+                      "text": "4 friends · 12 expenses",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#6b7280",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 12,
+                          "text": "You are owed",
+                          "weight": 500
+                        },
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#111827",
+                              "font": "Helvetica Neue",
+                              "name": "Amount",
+                              "size": 28,
+                              "text": "€1,240.50",
+                              "weight": 700
+                            },
+                            {
+                              "children": [
+                                {
+                                  "color": "#166534",
+                                  "font": "Helvetica Neue",
+                                  "name": "Text",
+                                  "size": 11,
+                                  "text": "Settled",
+                                  "weight": 600
+                                }
+                              ],
+                              "fill": "#dcfce7",
+                              "layout": "row",
+                              "name": "Badge",
+                              "padding": [
+                                3,
+                                8
+                              ],
+                              "radius": 6
+                            }
+                          ],
+                          "justify": "between",
+                          "layout": "row",
+                          "name": "Row",
+                          "w": "fill"
+                        }
+                      ],
+                      "fill": "#f3f4f6",
+                      "gap": 8,
+                      "layout": "column",
+                      "name": "Balance card",
+                      "padding": 16,
+                      "radius": 16,
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#9ca3af",
+                          "font": "Helvetica Neue",
+                          "name": "Placeholder",
+                          "size": 14,
+                          "text": "Search expenses",
+                          "weight": 400
+                        }
+                      ],
+                      "h": 44,
+                      "layout": "row",
+                      "name": "Field",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "radius": 10,
+                      "stroke": "1 #d1d5db",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Name",
+                          "size": 14,
+                          "text": "Dinner at Taberna",
+                          "weight": 500
+                        },
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Amount",
+                          "size": 14,
+                          "text": "€86.00",
+                          "weight": 600
+                        }
+                      ],
+                      "justify": "between",
+                      "layout": "row",
+                      "name": "Expense",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Name",
+                          "size": 14,
+                          "text": "Tram 28",
+                          "weight": 500
+                        },
+                        {
+                          "color": "#111827",
+                          "font": "Helvetica Neue",
+                          "name": "Amount",
+                          "size": 14,
+                          "text": "€12.00",
+                          "weight": 600
+                        }
+                      ],
+                      "justify": "between",
+                      "layout": "row",
+                      "name": "Expense",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#ffffff",
+                          "font": "Helvetica Neue",
+                          "name": "Label",
+                          "size": 15,
+                          "text": "Add an expense",
+                          "weight": 600
+                        }
+                      ],
+                      "fill": "#111827",
+                      "h": 46,
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Button",
+                      "radius": 12,
+                      "w": "fill"
+                    },
+                    {
+                      "h": "fill",
+                      "name": "Spacer",
+                      "w": "fill"
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#111827",
+                          "h": 20,
+                          "icon": "house",
+                          "name": "house",
+                          "size": 20,
+                          "w": 20
+                        },
+                        {
+                          "color": "#6b7280",
+                          "h": 20,
+                          "icon": "receipt",
+                          "name": "receipt",
+                          "size": 20,
+                          "w": 20
+                        },
+                        {
+                          "color": "#6b7280",
+                          "h": 20,
+                          "icon": "users",
+                          "name": "users",
+                          "size": 20,
+                          "w": 20
+                        }
+                      ],
+                      "justify": "around",
+                      "layout": "row",
+                      "name": "Nav",
+                      "w": "fill"
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "#ffffff",
+                  "gap": 16,
+                  "h": 560,
+                  "layout": "column",
+                  "name": "Mockup · Trip expenses",
+                  "padding": [
+                    28,
+                    20
+                  ],
+                  "radius": 28,
+                  "stroke": "1 #d1d5db",
+                  "w": 300,
+                  "x": 150,
+                  "y": 70
+                },
+                {
+                  "absolute": true,
+                  "h": 92,
+                  "name": "Selection",
+                  "radius": 16,
+                  "stroke": "2 #ffb547",
+                  "w": 268,
+                  "x": 166,
+                  "y": 171
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#1d1405",
+                      "font": "Avenir Next",
+                      "name": "Number",
+                      "size": 12,
+                      "text": "1",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#ffb547",
+                  "h": 26,
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Pin 1",
+                  "radius": 13,
+                  "stroke": "2 #1d1405",
+                  "w": 26,
+                  "x": 421,
+                  "y": 158
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#1d1405",
+                      "font": "Avenir Next",
+                      "name": "Number",
+                      "size": 12,
+                      "text": "2",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#ffb547",
+                  "h": 26,
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Pin 2",
+                  "radius": 13,
+                  "stroke": "2 #1d1405",
+                  "w": 26,
+                  "x": 437,
+                  "y": 410
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#1d1405",
+                      "font": "Avenir Next",
+                      "name": "Number",
+                      "size": 12,
+                      "text": "3",
+                      "weight": 700
+                    }
+                  ],
+                  "fill": "#a3e36b",
+                  "h": 26,
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Pin 3",
+                  "radius": 13,
+                  "stroke": "2 #1d1405",
+                  "w": 26,
+                  "x": 437,
+                  "y": 287
+                },
+                {
+                  "absolute": true,
+                  "align": "center",
+                  "children": [
+                    {
+                      "h": 168,
+                      "name": "Icon",
+                      "svg": "<svg viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='#232629'/><path d='M26 18h32a16 16 0 0 1 10 28.5A17 17 0 0 1 60 80H40L26 92z' fill='#ffb547'/><path d='M40 30h16a6 6 0 0 1 0 12H40zM40 54h19a7 7 0 0 1 0 14H40z' fill='#232629'/></svg>",
+                      "w": 168
+                    },
+                    {
+                      "color": "#f2eee6",
+                      "font": "Bricolage Grotesque",
+                      "letterSpacing": "-0.02em",
+                      "name": "Wordmark",
+                      "size": 30,
+                      "text": "Botgma",
+                      "weight": 700
+                    },
+                    {
+                      "color": "#9a948a",
+                      "font": "Avenir Next",
+                      "name": "Tagline",
+                      "size": 13,
+                      "text": "Mockups drawn by your agent",
+                      "weight": 400
+                    }
+                  ],
+                  "gap": 12,
+                  "layout": "column",
+                  "name": "App icon",
+                  "x": 560,
+                  "y": 230
+                }
+              ],
+              "clip": true,
+              "fill": "#1a1c1f",
+              "h": 800,
+              "name": "Canvas",
+              "w": 1280,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "absolute": true,
+              "align": "center",
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "h": 26,
+                          "name": "Logo",
+                          "svg": "<svg viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='#232629'/><path d='M26 18h32a16 16 0 0 1 10 28.5A17 17 0 0 1 60 80H40L26 92z' fill='#ffb547'/><path d='M40 30h16a6 6 0 0 1 0 12H40zM40 54h19a7 7 0 0 1 0 14H40z' fill='#232629'/></svg>",
+                          "w": 26
+                        }
+                      ],
+                      "h": "fill",
+                      "justify": "center",
+                      "layout": "row",
+                      "name": "Logo button",
+                      "w": 44
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "h": 15,
+                          "icon": "search",
+                          "name": "search",
+                          "size": 15,
+                          "w": 15
+                        }
+                      ],
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Search",
+                      "padding": [
+                        0,
+                        10
+                      ],
+                      "stroke": {
+                        "color": "#33373c",
+                        "sides": [
+                          "left"
+                        ],
+                        "width": 1
+                      }
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Name",
+                          "size": 13,
+                          "text": "Lisbon trip",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#f2eee6",
+                          "h": 14,
+                          "icon": "chevron-down",
+                          "name": "chevron-down",
+                          "size": 14,
+                          "w": 14
+                        }
+                      ],
+                      "gap": 6,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Project",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "stroke": {
+                        "color": "#33373c",
+                        "sides": [
+                          "left",
+                          "right"
+                        ],
+                        "width": 1
+                      }
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Moodboard",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Moodboard",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Library",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Library",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Screens",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#3a3e43",
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Screens",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "#232629",
+                  "h": 36,
+                  "layout": "row",
+                  "name": "Navigation",
+                  "radius": 10,
+                  "stroke": "1 #3a3e43"
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Plan",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Plan",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#1d1405",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Annotate",
+                          "weight": 700
+                        },
+                        {
+                          "children": [
+                            {
+                              "color": "#ffb547",
+                              "font": "Avenir Next",
+                              "name": "N",
+                              "size": 11,
+                              "text": "3",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#1d1405",
+                          "layout": "row",
+                          "name": "Count",
+                          "padding": [
+                            0,
+                            5
+                          ],
+                          "radius": 4
+                        }
+                      ],
+                      "fill": "#ffb547",
+                      "gap": 6,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Annotate",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 13,
+                          "text": "Export",
+                          "weight": 500
+                        }
+                      ],
+                      "fill": null,
+                      "h": "fill",
+                      "layout": "row",
+                      "name": "Export",
+                      "padding": [
+                        0,
+                        12
+                      ]
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "#232629",
+                  "h": 36,
+                  "layout": "row",
+                  "name": "Actions",
+                  "radius": 10,
+                  "stroke": "1 #3a3e43"
+                }
+              ],
+              "justify": "between",
+              "layout": "row",
+              "name": "Top bar",
+              "w": 1248,
+              "x": 16,
+              "y": 14
+            },
+            {
+              "absolute": true,
+              "children": [
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "h": 14,
+                          "icon": "plus",
+                          "name": "plus",
+                          "size": 14,
+                          "w": 14
+                        },
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 12,
+                          "text": "Note on the whole mockup",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "Note on the whole mockup",
+                      "padding": [
+                        5,
+                        10
+                      ],
+                      "radius": 8,
+                      "stroke": "1 #4b5057"
+                    }
+                  ],
+                  "layout": "row",
+                  "name": "New note",
+                  "padding": [
+                    12,
+                    14
+                  ]
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#9a948a",
+                      "font": "Avenir Next",
+                      "name": "Label",
+                      "size": 12,
+                      "text": "Send to",
+                      "weight": 600
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Value",
+                          "size": 12,
+                          "text": "T3 Code",
+                          "weight": 500
+                        },
+                        {
+                          "color": "#f2eee6",
+                          "h": 14,
+                          "icon": "chevron-down",
+                          "name": "chevron-down",
+                          "size": 14,
+                          "w": 14
+                        }
+                      ],
+                      "justify": "between",
+                      "layout": "row",
+                      "name": "App",
+                      "padding": [
+                        4,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1 #4b5057",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "#1d1405",
+                          "font": "Avenir Next",
+                          "name": "Label",
+                          "size": 12,
+                          "text": "Send 2 notes",
+                          "weight": 700
+                        }
+                      ],
+                      "fill": "#ffb547",
+                      "layout": "row",
+                      "name": "Send",
+                      "padding": [
+                        5,
+                        10
+                      ],
+                      "radius": 8
+                    }
+                  ],
+                  "gap": 8,
+                  "layout": "row",
+                  "name": "Send bar",
+                  "padding": [
+                    8,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#33373c",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#1d1405",
+                              "font": "Avenir Next",
+                              "name": "N",
+                              "size": 11,
+                              "text": "1",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#ffb547",
+                          "h": 20,
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 13,
+                          "stroke": "1.5 #1d1405",
+                          "w": 20
+                        },
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Author",
+                          "size": 13,
+                          "text": "You",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#9a948a",
+                          "font": "Avenir Next",
+                          "name": "Where",
+                          "size": 12,
+                          "text": "Screens · on Balance card",
+                          "weight": 500
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "By"
+                    },
+                    {
+                      "color": "#f2eee6",
+                      "font": "Avenir Next",
+                      "lineHeight": 1.4,
+                      "name": "Text",
+                      "size": 13,
+                      "text": "More room between the amount and the badge.",
+                      "w": "fill",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Show",
+                          "size": 12,
+                          "text": "Show",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Edit",
+                          "size": 12,
+                          "text": "Edit",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Delete",
+                          "size": 12,
+                          "text": "Delete",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 14,
+                      "justify": "end",
+                      "layout": "row",
+                      "name": "Actions",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "layout": "column",
+                  "name": "Note 1",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#33373c",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#1d1405",
+                              "font": "Avenir Next",
+                              "name": "N",
+                              "size": 11,
+                              "text": "2",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#ffb547",
+                          "h": 20,
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 13,
+                          "stroke": "1.5 #1d1405",
+                          "w": 20
+                        },
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Author",
+                          "size": 13,
+                          "text": "You",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#9a948a",
+                          "font": "Avenir Next",
+                          "name": "Where",
+                          "size": 12,
+                          "text": "Screens · on Button",
+                          "weight": 500
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "By"
+                    },
+                    {
+                      "color": "#f2eee6",
+                      "font": "Avenir Next",
+                      "lineHeight": 1.4,
+                      "name": "Text",
+                      "size": 13,
+                      "text": "Make the button sticky above the nav.",
+                      "w": "fill",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Show",
+                          "size": 12,
+                          "text": "Show",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Edit",
+                          "size": 12,
+                          "text": "Edit",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Delete",
+                          "size": 12,
+                          "text": "Delete",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 14,
+                      "justify": "end",
+                      "layout": "row",
+                      "name": "Actions",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "layout": "column",
+                  "name": "Note 2",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#33373c",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "#1d1405",
+                              "font": "Avenir Next",
+                              "name": "N",
+                              "size": 11,
+                              "text": "3",
+                              "weight": 700
+                            }
+                          ],
+                          "fill": "#a3e36b",
+                          "h": 20,
+                          "justify": "center",
+                          "layout": "row",
+                          "name": "Number",
+                          "radius": 13,
+                          "stroke": "1.5 #1d1405",
+                          "w": 20
+                        },
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Author",
+                          "size": 13,
+                          "text": "Claude",
+                          "weight": 700
+                        },
+                        {
+                          "color": "#9a948a",
+                          "font": "Avenir Next",
+                          "name": "Where",
+                          "size": 12,
+                          "text": "Screens · on Search field",
+                          "weight": 500
+                        }
+                      ],
+                      "gap": 6,
+                      "layout": "row",
+                      "name": "By"
+                    },
+                    {
+                      "color": "#f2eee6",
+                      "font": "Avenir Next",
+                      "lineHeight": 1.4,
+                      "name": "Text",
+                      "size": 13,
+                      "text": "Should the search field filter as you type?",
+                      "w": "fill",
+                      "weight": 400
+                    },
+                    {
+                      "children": [
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Reply",
+                          "size": 12,
+                          "text": "Reply",
+                          "weight": 600
+                        },
+                        {
+                          "color": "#f2eee6",
+                          "font": "Avenir Next",
+                          "name": "Delete",
+                          "size": 12,
+                          "text": "Delete",
+                          "weight": 600
+                        }
+                      ],
+                      "gap": 14,
+                      "justify": "end",
+                      "layout": "row",
+                      "name": "Actions",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "layout": "column",
+                  "name": "Note 3",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "#33373c",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "#232629",
+              "layout": "column",
+              "name": "Annotations panel",
+              "radius": 10,
+              "right": 16,
+              "stroke": "1 #3a3e43",
+              "w": 330,
+              "y": 62
+            },
+            {
+              "absolute": true,
+              "align": "center",
+              "bottom": 16,
+              "children": [
+                {
+                  "fill": "#a3e36b",
+                  "h": 8,
+                  "name": "Dot",
+                  "type": "ellipse",
+                  "w": 8
+                },
+                {
+                  "color": "#f2eee6",
+                  "font": "Avenir Next",
+                  "name": "Text",
+                  "size": 12,
+                  "text": "Claude is on note 1",
+                  "weight": 600
+                }
+              ],
+              "fill": "#232629",
+              "gap": 8,
+              "h": 36,
+              "layout": "row",
+              "name": "Activity",
+              "padding": [
+                0,
+                12
+              ],
+              "radius": 10,
+              "stroke": "1 #3a3e43",
+              "x": 16
+            },
+            {
+              "absolute": true,
+              "align": "center",
+              "bottom": 16,
+              "children": [
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#f2eee6",
+                      "h": 14,
+                      "icon": "minus",
+                      "name": "minus",
+                      "size": 14,
+                      "w": 14
+                    }
+                  ],
+                  "h": "fill",
+                  "layout": "row",
+                  "name": "Out",
+                  "padding": [
+                    0,
+                    12
+                  ]
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#f2eee6",
+                      "font": "Avenir Next",
+                      "name": "T",
+                      "size": 12,
+                      "text": "100%",
+                      "weight": 600
+                    }
+                  ],
+                  "h": "fill",
+                  "layout": "row",
+                  "name": "Value",
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "stroke": {
+                    "color": "#33373c",
+                    "sides": [
+                      "left",
+                      "right"
+                    ],
+                    "width": 1
+                  }
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "#f2eee6",
+                      "h": 14,
+                      "icon": "plus",
+                      "name": "plus",
+                      "size": 14,
+                      "w": 14
+                    }
+                  ],
+                  "h": "fill",
+                  "layout": "row",
+                  "name": "In",
+                  "padding": [
+                    0,
+                    12
+                  ]
+                }
+              ],
+              "clip": true,
+              "fill": "#232629",
+              "h": 36,
+              "layout": "row",
+              "name": "Zoom",
+              "radius": 10,
+              "right": 16,
+              "stroke": "1 #3a3e43"
+            }
+          ],
+          "clip": true,
+          "fill": "#1a1c1f",
+          "h": 800,
+          "name": "C · Darkroom",
+          "type": "frame",
+          "w": 1280
+        }
+      }
     ]
   },
   "pages": [
@@ -244,5 +4128,5 @@
       "kind": "moodboard"
     }
   ],
-  "next_id": 2405
+  "next_id": 2417
 }

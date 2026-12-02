@@ -14,6 +14,13 @@ the Homebrew tap and in the update manifest.
   all, one at a time, or with **Add and send** as you write a note; a T3 Code thread opens in
   the T3 Code app, Claude Code and Codex in a terminal window.
 
+### Changed
+
+- The Annotations panel lists your notes and the AI agent's in one list, each marked **You** or
+  with the agent's name, without tabs; **Note on the whole mockup** is a button at its top.
+- macOS keeps the permissions you grant Botgma (Documents folder, Accessibility) across updates:
+  grant them once more after this one, then they stay.
+
 ## [0.11.0] - 2026-12-02
 
 ### Added

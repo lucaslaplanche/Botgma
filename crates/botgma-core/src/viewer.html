@@ -378,14 +378,8 @@
   @media (prefers-reduced-motion: reduce) { .pin.working { animation: none; } }
   .on-it { display: flex; align-items: center; gap: 6px; font-size: 11px; }
   .on-it svg { width: 14px; height: 14px; flex: none; }
-  /* Two tabs: the user's notes for the agent, and the agent's notes the user answers. */
-  #notes-tabs { display: flex; flex: none; }
-  #notes-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; font-weight: 600; color: var(--muted); }
-  #notes-tabs button + button { border-left: var(--edge); }
-  #notes-tabs button[aria-selected="true"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
-  #notes-tabs button.agent[aria-selected="true"] { background: var(--lavender); }
-  #notes-new { flex: none; text-align: left; padding: 8px 14px; font-weight: 700; }
-  #notes-new[hidden] { display: none; }
+  #notes-new { flex: none; display: inline-flex; align-items: center; gap: 6px; margin: 10px 14px; padding: 4px 10px; font-weight: 600; }
+  #notes-new svg { width: 14px; height: 14px; flex: none; }
   /* Send the notes to an agent app installed here: [Send to | app | Send N]. */
   #notes-send { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
   #notes-send[hidden] { display: none; }
@@ -398,6 +392,13 @@
   #notes-list > li + li { border-top: var(--edge); }
   #notes-list p { margin: 0; white-space: pre-wrap; }
   #notes-list small { color: var(--muted); font-weight: 600; }
+  /* Who wrote the note: its pin's number and color (yellow for you, lavender for the agent),
+     and a name, so the color is not the only cue. */
+  .note-by { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .note-by b { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--handle); color: var(--fixed-ink); border: 1.5px solid var(--fixed-ink); }
+  .note-by.agent b { background: var(--lavender); }
+  .note-by strong { flex: none; font-weight: 700; }
+  .note-by small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #notes-list .row button { padding: 3px 8px; min-height: 24px; border-radius: 6px; }
   /* The replies under a note, each with who wrote it. */
   .thread { list-style: none; margin: 2px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; white-space: pre-wrap; }
@@ -494,6 +495,7 @@
   <symbol id="logo-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
   <symbol id="icon-git-branch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></g></symbol>
   <!-- Open a folder…, the Plan panel and the close buttons: Lucide icons (ISC). -->
+  <symbol id="icon-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></g></symbol>
   <symbol id="icon-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></g></symbol>
   <symbol id="icon-file-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></g></symbol>
   <symbol id="icon-external-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></g></symbol>
@@ -643,17 +645,13 @@
   <ul id="plan-files" aria-label="Documents"></ul>
 </aside>
 <aside id="notes-panel" class="float panel" aria-label="Annotations" hidden>
-  <div id="notes-tabs" role="tablist" aria-label="Annotations">
-    <button id="notes-tab-user" role="tab" aria-selected="true" aria-controls="notes-list">Yours<span id="notes-user-count" class="count" hidden></span></button>
-    <button id="notes-tab-agent" class="agent" role="tab" aria-selected="false" aria-controls="notes-list" tabindex="-1"><span id="notes-agent-name">Agent</span><span id="notes-agent-count" class="count" hidden></span></button>
-  </div>
-  <button id="notes-new" title="A note on the whole maquette, whatever the page, without choosing a layer">Note on the whole maquette…</button>
+  <button id="notes-new" class="outline" title="A note on the whole mockup, whatever the page, without choosing a layer"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg>Note on the whole mockup</button>
   <div id="notes-send" hidden>
     <label for="notes-app">Send to</label>
     <select id="notes-app"></select>
     <button id="notes-send-btn" class="primary" title="A new thread of this agent app fixes the notes not sent yet"></button>
   </div>
-  <ul id="notes-list" role="tabpanel" aria-labelledby="notes-tab-user"></ul>
+  <ul id="notes-list" aria-label="Annotations"></ul>
 </aside>
 <nav id="media-nav" class="chip float" aria-label="Media" hidden></nav>
 <div id="start">
@@ -1939,7 +1937,7 @@
     if (!current.project) return;
     const at = target && (target.node || target.general) ? target : target ? { x: target[0], y: target[1] } : { x: cam.x + viewSize().w / 2 / cam.z, y: cam.y + viewSize().h / 2 / cam.z };
     noteMode = { kind: "add", at };
-    const title = at.name ? `Annotation on ${at.name}` : at.general ? "Annotation on the whole maquette" : "Annotation";
+    const title = at.name ? `Annotation on ${at.name}` : at.general ? "Annotation on the whole mockup" : "Annotation";
     showNoteDialog(title, text || "", "Add", "What should the agent change here?");
     if (!agentApps) loadAgentApps();
     const to = chosenApp();
@@ -2038,39 +2036,15 @@
   });
   $("annotate-btn").onclick = () => setAnnotating(!annotating);
 
-  // The panel's two tabs: the user's notes (show, edit or delete each one) and the agent's
-  // (show, reply or delete), numbered like their pins.
-  let notesTab = "user";
-  function setNotesTab(tab, focus) {
-    notesTab = tab;
-    for (const name of ["user", "agent"]) {
-      $(`notes-tab-${name}`).setAttribute("aria-selected", String(name === tab));
-      $(`notes-tab-${name}`).tabIndex = name === tab ? 0 : -1;
-    }
-    $("notes-list").setAttribute("aria-labelledby", `notes-tab-${tab}`);
-    if (focus) $(`notes-tab-${tab}`).focus();
-    renderNotes();
-  }
-  $("notes-tab-user").onclick = () => setNotesTab("user");
-  $("notes-tab-agent").onclick = () => setNotesTab("agent");
-  $("notes-tabs").addEventListener("keydown", (e) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    const tab = e.key === "Home" ? "user" : e.key === "End" ? "agent" : notesTab === "user" ? "agent" : "user";
-    setNotesTab(tab, true);
-  });
+  // The panel lists every note, numbered like its pin: the user's (show, edit or delete) and the
+  // agent's (show, reply or delete), each with who wrote it.
   const setCount = (el, n) => { el.hidden = !n; el.textContent = n; };
   function renderNotes() {
     setCount($("notes-count"), notes.length);
     $("note-add-send").disabled = sending;
     if (!annotating) return;
-    const mine = notes.filter((n) => !byAgent(n));
-    setCount($("notes-user-count"), mine.length);
-    setCount($("notes-agent-count"), notes.length - mine.length);
-    $("notes-agent-name").textContent = agent.name || "Agent";
-    $("notes-new").hidden = notesTab !== "user";
-    const to = chosenApp(), waiting = mine.filter((n) => !n.sent).length;
-    $("notes-send").hidden = notesTab !== "user" || !to;
+    const to = chosenApp(), waiting = unsent().length;
+    $("notes-send").hidden = !to;
     if (to) {
       $("notes-app").value = to.id;
       const b = $("notes-send-btn");
@@ -2079,19 +2053,22 @@
     }
     const list = $("notes-list");
     list.innerHTML = "";
-    const shown = notes.map((n, i) => [n, i]).filter(([n]) => byAgent(n) === (notesTab === "agent"));
-    if (!shown.length) {
+    if (!notes.length) {
       const li = document.createElement("li");
-      li.textContent = notesTab === "user" ? "No annotation yet." : `No note from ${theAgent()} yet.`;
+      li.textContent = "No annotation yet.";
       list.appendChild(li);
       return;
     }
     const cur = currentProject();
-    for (const [n, i] of shown) {
+    for (const [i, n] of notes.entries()) {
       const li = document.createElement("li");
       const pg = cur && n.page && cur.pages.find((x) => x.id === n.page);
-      const where = document.createElement("small");
-      where.textContent = `${i + 1} · ${n.general ? "the whole maquette" : `${pg ? pageLabel(pg) : n.page}${n.node_name ? ` · on ${n.node_name}` : ""}`}`;
+      const where = document.createElement("div");
+      where.className = `note-by${byAgent(n) ? " agent" : ""}`;
+      where.append(document.createElement("b"), document.createElement("strong"), document.createElement("small"));
+      where.children[0].textContent = i + 1;
+      where.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
+      where.children[2].textContent = n.general ? "the whole mockup" : `${pg ? pageLabel(pg) : n.page}${n.node_name ? ` · on ${n.node_name}` : ""}`;
       const text = document.createElement("p");
       text.textContent = n.text;
       if (onIt(n)) {

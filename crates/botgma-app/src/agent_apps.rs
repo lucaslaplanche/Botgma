@@ -215,11 +215,14 @@ pub fn open_link(link: &str) -> Result<(), String> {
 }
 
 /// The T3 Code app's link for a thread of T3 Code's web app (`t3code://threads/<env>/<thread>`).
+/// Ids stay percent-encoded as T3 Code gives them (a thread started over MCP is `mcp%3A…`).
 fn t3_app_link(link: &str) -> Option<String> {
     let rest = link.strip_prefix("https://app.t3.codes/threads/")?;
     let mut parts = rest.split('/');
     let (env, thread) = (parts.next()?, parts.next()?);
-    let safe = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    let safe = |s: &str| {
+        !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '%' | ':'))
+    };
     (safe(env) && safe(thread) && parts.all(str::is_empty)).then(|| format!("t3code://threads/{env}/{thread}"))
 }
 
@@ -364,7 +367,9 @@ mod tests {
         let web = "https://app.t3.codes/threads/4965d9f3-566a/3f2a0460-07ca";
         assert_eq!(t3_app_link(web).as_deref(), Some("t3code://threads/4965d9f3-566a/3f2a0460-07ca"));
         assert_eq!(t3_app_link(&format!("{web}/")).as_deref(), Some("t3code://threads/4965d9f3-566a/3f2a0460-07ca"));
-        for other in ["https://app.t3.codes/threads/a", "https://app.t3.codes/threads/a/b/c", "https://example.com/threads/a/b", "https://app.t3.codes/threads/a/b?x=1"] {
+        let mcp = "https://app.t3.codes/threads/4965d9f3-566a/mcp%3Aec5d457c-62b9-4cc2-a5f8-2f52021262bc";
+        assert_eq!(t3_app_link(mcp).as_deref(), Some("t3code://threads/4965d9f3-566a/mcp%3Aec5d457c-62b9-4cc2-a5f8-2f52021262bc"));
+        for other in ["https://app.t3.codes/threads/a b/c", "https://app.t3.codes/threads/a/b#c", "https://app.t3.codes/threads/a", "https://app.t3.codes/threads/a/b/c", "https://example.com/threads/a/b", "https://app.t3.codes/threads/a/b?x=1"] {
             assert_eq!(t3_app_link(other), None, "{other}");
         }
         assert!(open_link("file:///etc/passwd").is_err() && open_link("javascript:alert(1)").is_err());

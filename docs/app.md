@@ -1,6 +1,6 @@
 # Using the Botgma app
 
-The app shows your maquettes. It never edits them: changes come from the agent (Claude, Codex,
+The app shows your mockups. It never edits them: changes come from the agent (Claude, Codex,
 Cursor… through MCP). You look, select, annotate and export.
 
 The window has no title bar on macOS: the page fills it, the window buttons sit left of the top
@@ -21,20 +21,20 @@ agent makes opens on the page it edited.
 
 ## Mockups
 
-- **Mockups** (`M`, or the maquette name in the bar) lists your projects, most recently edited
+- **Mockups** (`M`, or the mockup name in the bar) lists your projects, most recently edited
   first, with their first screen, when they were edited, their folder and its git branch (after
   GitHub's mark when the repository is on GitHub, a branch icon for another one); from
   6 on, a field filters them by name (↩ opens the first one).
 - **New or existing folder…** (the first card), **Open a folder…** (top right of the dialog) or
   **File › Open Folder…** (⇧⌘O): pick a project's folder, or make a new one in the panel. A
-  folder without a maquette gets one (`botgma/`, with the brief and plan templates); it opens on
+  folder without a mockup gets one (`botgma/`, with the brief and plan templates); it opens on
   its first page.
-- **×** on a card (when the pointer is on it) deletes that project's maquette, after a
+- **×** on a card (when the pointer is on it) deletes that project's mockup, after a
   confirmation: its `botgma/` folder moves to Botgma's trash (`~/.botgma/trash`); the project's
   other files stay.
 - **File › Import .fig File…** (⌘O) or drop a `.fig` file on the window to import a Figma file.
   The agent can import too (`import_figma`, or a file dropped in `~/.botgma/inbox`).
-- Drop images (PNG, JPEG, GIF, WebP, SVG) on an open maquette: they are added to its
+- Drop images (PNG, JPEG, GIF, WebP, SVG) on an open mockup: they are added to its
   **Moodboard** as references (r1, r2…). Tell the agent what to take from each one.
 
 ## Views
@@ -44,7 +44,7 @@ In the order a design is built:
 | View | Shows |
 | --- | --- |
 | **Moodboard** | the graphic directions to choose from, the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
-| **Library** | one canvas: the **Design system** (variables and text styles, generated) and the **Icons** the maquette uses (generated) on the left, the **Components** on the right, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any maquette shows it, older ones included: it puts their three pages side by side |
+| **Library** | one canvas: the **Design system** (variables and text styles, generated) and the **Icons** the mockup uses (generated) on the left, the **Components** on the right, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their three pages side by side |
 | **Screens** | the Mobile, Tablet or Desktop page (bar at the bottom) |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
@@ -60,26 +60,28 @@ The view never gets lost in empty space: its center always stays on the content,
 
 ## Annotations
 
-An annotation is a note on the maquette: yours for the agent ("more spacing here"), or the
+An annotation is a note on the mockup: yours for the agent ("more spacing here"), or the
 agent's for you (a proposal, a question), which you answer.
 
 - **Annotate** (or `N`) opens the Annotations panel (the count of every note shows on the
   button) and turns on annotate mode: click a layer, or an empty spot, then type the note and
-  **Add** (⌘↩). ⇧ click notes a spot without taking the layer under it; **Note on the whole
-  maquette…** (in **Yours**, under the tabs) notes the maquette as a whole, without a pin,
-  whatever page is open.
-- The panel has two tabs (← → switch between them):
-  - **Yours**: your notes, with **Show** (goes to it), **Edit** and **Delete**.
-  - The agent's (named after it, e.g. **Claude**): the notes it left you, with their lavender
-    pins. **Reply** sends it your answer: the agent reads it with the MCP tool `annotations`
-    and acts on it. The replies show under each note, and *Sent to …* once yours is the last.
+  **Add** (⌘↩). ⇧ click notes a spot without taking the layer under it; the **Note on the whole
+  mockup** button, at the top of the panel, notes the mockup as a whole, without a pin, whatever
+  page is open.
+- The panel lists every note, numbered like its pin. Each one says who wrote it: **You**, with
+  a yellow number, or the AI agent (named after it, e.g. **Claude**), with a lavender one like
+  its pin.
+  - Yours have **Show** (goes to it), **Edit** and **Delete**.
+  - The agent's (a proposal, a question) have **Reply**, which sends it your answer: the agent
+    reads it with the MCP tool `annotations` and acts on it. The replies show under each note,
+    and *Sent to …* once yours is the last.
 - The layer outlined under the pointer is the deepest one, with its name: a button inside a
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
 - **Annotate** again, `N` or `Esc` closes the panel and leaves annotate mode.
 - Numbered pins show the notes on a layer or a spot. Click a pin to read it, then **Edit** (or
   **Reply** to one of the agent's) or **Delete** it. A deleted note can be brought back with
   **Undo** for 10 seconds (it waits while the pointer is on it), replies included.
-- **Send to** (in **Yours**, under the tabs) hands your notes to an agent app installed on this
+- **Send to** (at the top of the panel) hands your notes to an agent app installed on this
   computer: **T3 Code** (found by its `t3` command), **Claude Code** (`claude`) or **Codex**
   (`codex`); the list shows only the ones found, and the choice is remembered. **Send N notes**
   starts one new thread with every note not sent yet, **Send** on a note sends it alone, and
@@ -93,11 +95,11 @@ agent's for you (a proposal, a question), which you answer.
   lavender ring and "Claude Code is on it" in the panel, while it works; it removes each one
   once it has made the change, so the pins disappear as the work gets done. In Claude Code, `/botgma-annotations`
   asks it to do them all.
-- Notes live in `<maquette>/annotations.json`.
+- Notes live in the project's `botgma/annotations.json`.
 
 ## Brief and plan
 
-A maquette's documents are Markdown files in `botgma/brief/` (folders allowed): `brief.md`
+A mockup's documents are Markdown files in `botgma/brief/` (folders allowed): `brief.md`
 says what to build (problem and goal, users, key flows, scope, content and data, rules,
 platforms, constraints, look and feel), `plan.md` is the agent's plan, the design then the
 build, with the status of every component and screen. Your agent writes and reads them all
@@ -143,9 +145,9 @@ so it can be read and copied.
 
 ## Theme
 
-When the maquette has light and dark variable modes, the theme button (its own button left of
-the zoom, `T`) switches the whole maquette between them; without a dark mode it does not show.
-The choice is kept per maquette.
+When the mockup has light and dark variable modes, the theme button (its own button left of
+the zoom, `T`) switches the whole mockup between them; without a dark mode it does not show.
+The choice is kept per mockup.
 
 ## Settings
 
@@ -171,8 +173,8 @@ logo (and a badge on the app icon in the Dock), and the logo's menu installs it 
 
 ## Search
 
-⌘K (Ctrl+K on Linux), or the search button after the logo, searches pages, other maquettes,
-and the screens, sections, components and frames of every page of the maquette: a result on
+⌘K (Ctrl+K on Linux), or the search button after the logo, searches pages, other mockups,
+and the screens, sections, components and frames of every page of the mockup: a result on
 another page opens it. Buttons with a shortcut show it (⌘ on a Mac, Ctrl elsewhere).
 
 ## Undo
