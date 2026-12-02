@@ -762,9 +762,11 @@
   const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl+";
   // Keys drawn as icons (⌘, ↩), the others as text, a small gap between them.
   // Screen readers get the keys' names (the icons are hidden from them).
+  // An icon of the page's sprite (`href`: "#icon-x"), hidden from screen readers.
+  const iconSvg = (href) => `<svg aria-hidden="true" focusable="false"><use href="${href}"/></svg>`;
   const KEY_ICONS = { "⌘": ["key-command", "Command"], "↩": ["key-enter", "Return"] };
   const keyPart = (key) => KEY_ICONS[key]
-    ? `<svg aria-hidden="true" focusable="false"><use href="#${KEY_ICONS[key][0]}"/></svg><span class="sr">${KEY_ICONS[key][1]}</span>`
+    ? `${iconSvg(`#${KEY_ICONS[key][0]}`)}<span class="sr">${KEY_ICONS[key][1]}</span>`
     : `<span>${key}</span>`;
   for (const k of document.querySelectorAll("kbd[data-key]")) {
     k.innerHTML = (MOD === "⌘" ? ["⌘", k.dataset.key] : ["Ctrl", k.dataset.key]).map(keyPart).join("");
@@ -1169,9 +1171,12 @@
   function drawParts(parts) {
     const kept = new Map(svgEl ? [...svgEl.children].map((g) => [g.dataset.hash, g]) : []);
     if (parts.some((p) => p.svg === undefined && !kept.has(p.hash))) return false;
+    const fresh = parts.filter((p) => p.svg !== undefined);
     const holder = document.createElementNS(SVG_NS, "svg");
-    holder.innerHTML = parts.filter((p) => p.svg !== undefined).map((p) => p.svg).join("");
-    const made = [...holder.children];
+    holder.innerHTML = fresh.map((p) => p.svg).join("");
+    let made = [...holder.children];
+    // Each part is one element; one that is not gets a group of its own, so none shifts.
+    if (made.length !== fresh.length) made = fresh.map((p) => { const g = document.createElementNS(SVG_NS, "g"); g.innerHTML = p.svg; return g; });
     const nodes = parts.map((p) => {
       if (p.svg === undefined) return kept.get(p.hash);
       const g = made.shift();
@@ -1354,7 +1359,7 @@
     return [cam.x + r.left / cam.z, cam.y + r.top / cam.z, r.width / cam.z, r.height / cam.z];
   }
   function setSelection(el) {
-    selected = el ? { id: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), box: boxOf(el) } : null;
+    selected = el ? { project: current.project, page: current.page, id: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), box: boxOf(el) } : null;
     $("selection").classList.toggle("on", !!selected);
     $("selection-name").textContent = selected ? `${selected.name} · ${Math.round(selected.box[2])} × ${Math.round(selected.box[3])}` : "";
     $("selection-status").textContent = selected ? `Selected ${selected.name}` : "";
@@ -1367,7 +1372,7 @@
   let shareTimer = null;
   function shareSelection() {
     clearTimeout(shareTimer);
-    const sel = selected ? { project: current.project, page: current.page, id: selected.id, name: selected.name } : null;
+    const sel = selected ? { project: selected.project, page: selected.page, id: selected.id, name: selected.name } : null;
     shareTimer = setTimeout(() => app.invoke("set_selection", { selection: sel }).catch(() => {}), 150);
   }
   function selectAt(x, y, deep) { setSelection(layerAt(x, y, deep)); }
@@ -1400,9 +1405,10 @@
     el.style.width = w * cam.z + 4 + "px";
     el.style.height = h * cam.z + 4 + "px";
   }
-  // After a refresh, the selection follows its layer (or goes away with it).
+  // After a refresh, the selection follows its layer (or goes away with it, or with its page:
+  // another maquette may use the same layer ids).
   function refreshSelection() {
-    if (!selected || !svgEl) return setSelection(null);
+    if (!selected || !svgEl || selected.project !== current.project || selected.page !== current.page) return setSelection(null);
     const el = svgEl.querySelector(`[data-id="${CSS.escape(selected.id)}"]`);
     if (el) {
       commit();
@@ -1602,7 +1608,7 @@
       const folder = document.createElement("span");
       folder.className = "folder";
       const git = p.folder && p.folder.git;
-      if (git) folder.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="#${git.github ? "logo-github" : "icon-git-branch"}"/></svg>`;
+      if (git) folder.innerHTML = iconSvg(git.github ? "#logo-github" : "#icon-git-branch");
       const label = document.createElement("span");
       label.textContent = p.folder ? p.folder.label + (git ? ` · ${git.branch || "detached"}` : "") : "";
       folder.appendChild(label);
@@ -1611,7 +1617,7 @@
       b.onclick = () => { openPicker(false); select(p.id, null); };
       const del = document.createElement("button");
       del.className = "card-delete";
-      del.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg>';
+      del.innerHTML = iconSvg("#icon-x");
       del.title = `Delete ${p.name}`;
       del.setAttribute("aria-label", `Delete ${p.name}`);
       del.onclick = () => deleteProject(p);
@@ -1884,12 +1890,18 @@
   let notes = [];
   // The mockup's versions (the selector beside its name, below): declared here, the pins use them.
   let versions = null, versionsSeq = 0, versionMode = null;
+  let notesSeq = 0;
   async function loadAnnotations() {
+    const seq = ++notesSeq;
     if (!current.project) { notes = []; return renderPins(); }
+    let next = [];
     try {
       const r = await fetch(`/api/annotations?project=${encodeURIComponent(current.project)}`);
-      notes = r.ok ? (await r.json()).annotations : [];
-    } catch { notes = []; }
+      if (r.ok) next = (await r.json()).annotations;
+    } catch { next = []; }
+    // A slower answer, for a maquette left since, must not replace the newer notes.
+    if (seq !== notesSeq) return;
+    notes = next;
     renderPins();
   }
   const byAgent = (n) => n.author === "agent";
@@ -1944,7 +1956,7 @@
       const byAi = r.author === "agent";
       item.className = byAi ? "agent" : "user";
       who.className = "who";
-      if (byAi) who.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="${agentLogo()}"/></svg>`;
+      if (byAi) who.innerHTML = iconSvg(agentLogo());
       who.append(byAi ? agent.name || "AI agent" : "You");
       item.append(who, r.text);
       ol.appendChild(item);
@@ -2056,9 +2068,13 @@
   function closeNote() { $("note-dialog").classList.remove("open"); noteMode = null; stage.focus(); }
   $("note-cancel").onclick = closeNote;
   // `send`: the new note goes to the chosen agent app right away.
+  let savingNote = false;
   async function saveNote(send) {
     const text = $("note-text").value.trim();
     if (!text) return $("note-text").focus();
+    // One save at a time: a second click would add the note twice.
+    if (savingNote) return;
+    savingNote = true;
     let added = null;
     try {
       const { kind, at, note } = noteMode;
@@ -2074,7 +2090,10 @@
         added = await app.invoke("add_annotation", { project: current.project, nodeName: at.name || null, text, ...spot });
         if (!send) toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
       }
-    } catch (err) { fail(`${err}`); }
+    } catch (err) {
+      // The dialog stays open with the text, to try again.
+      return fail(`${err}`);
+    } finally { savingNote = false; }
     closeNote();
     if (send && added) {
       if (await sendNotes([added.id])) return;
@@ -2173,7 +2192,7 @@
       if (onIt(n)) {
         const status = document.createElement("small");
         status.className = "on-it";
-        status.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="${agentLogo()}"/></svg><span></span>`;
+        status.innerHTML = iconSvg(agentLogo()) + "<span></span>";
         status.querySelector("span").textContent = `${n.working} is on it`;
         li.appendChild(status);
       }
@@ -2292,7 +2311,7 @@
   // a note about every version), in `tag` or a new element.
   function versionTag(id, tag = document.createElement("span")) {
     tag.className = "version-tag";
-    tag.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg>';
+    tag.innerHTML = iconSvg("#icon-tag");
     tag.append(id == null ? "All" : isDefault(id) ? "Default" : String(id));
     return tag;
   }
@@ -2328,7 +2347,7 @@
       edit.className = "version-edit";
       edit.title = "Describe";
       edit.setAttribute("aria-label", `Describe ${versionWord(v.id)}`);
-      edit.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-pencil"/></svg>';
+      edit.innerHTML = iconSvg("#icon-pencil");
       edit.onclick = () => openVersionDialog(v.id);
       const row = document.createElement("div");
       row.className = "version-row";
