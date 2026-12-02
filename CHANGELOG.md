@@ -28,7 +28,8 @@ the Homebrew tap and in the update manifest.
 
 ### Changed
 
-- The canvas dots keep the same size and spacing at every zoom.
+- The canvas is plain: each screen, frame and component set lies on its own dotted sheet with a
+  thin dashed edge, instead of dots across the whole canvas.
 - Sharper exports: PNG at 3× (2× before), shadows and blurs in PDF at twice the resolution, and
   SVG text as outlines with images embedded, so it looks the same without the fonts. A very
   large page exports at the largest scale that fits instead of failing.

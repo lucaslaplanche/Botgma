@@ -49,6 +49,10 @@ In the order a design is built:
 
 The view you are on refreshes when the agent edits it, without moving your camera.
 
+The canvas is plain, in the page's background color. Each screen, frame and component set lies
+on a dotted sheet with a thin dashed edge, its title above it; the dots and the edge keep their
+size at every zoom.
+
 The view never gets lost in empty space: its center always stays on the content, so any element
 (even one at an edge) can be brought to the center when zoomed in, and you cannot zoom out past
 "everything fits".

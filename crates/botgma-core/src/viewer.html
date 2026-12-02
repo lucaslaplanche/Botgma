@@ -117,9 +117,9 @@
   body.compact { --bar-h: 32px; --pad: 9px; --round: 11px; font-size: 11px; }
   body[data-view="moodboard"] { --view: var(--orange); }
   body[data-view="library"] { --view: var(--lavender); }
-  /* Titles and dots on the canvas follow the page's background (data-page, set per page). */
-  body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dot: rgba(0, 0, 0, 0.16); }
-  body[data-page="dark"] { --label: #d6d1c6; --label-strong: #f4f1ea; --accent: #fdba74; --dot: rgba(255, 255, 255, 0.12); }
+  /* Titles and backdrops on the canvas follow the page's background (data-page, set per page). */
+  body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dot: rgba(0, 0, 0, 0.16); --dash: rgba(0, 0, 0, 0.3); }
+  body[data-page="dark"] { --label: #d6d1c6; --label-strong: #f4f1ea; --accent: #fdba74; --dot: rgba(255, 255, 255, 0.12); --dash: rgba(255, 255, 255, 0.26); }
   * { box-sizing: border-box; }
   /* The page never scrolls or bounces as a whole (WebKit's elastic scroll): only its lists and
      text areas scroll. */
@@ -141,13 +141,15 @@
     position: fixed; inset: 0; cursor: grab; outline: none;
     /* The page's own background once a mockup is open; the app's canvas color before. */
     background-color: var(--canvas, var(--void));
-    /* Dots 24 px apart on screen at every zoom: the same look zoomed in or out. */
-    background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.4px);
-    background-size: 24px 24px;
   }
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-  #layer > svg { display: block; overflow: visible; }
+  #layer > svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  /* Under the drawing: a dotted sheet with a thin dashed edge behind each screen, frame and
+     component set (drawBackdrops). */
+  #backdrops { pointer-events: none; }
+  #backdrops circle { fill: var(--dot); }
+  #backdrops rect { fill: url(#mq-dots); stroke: var(--dash); stroke-width: 1px; stroke-dasharray: 4 3; }
   /* Zoomed out, a lighter drawing (measured on a page of 13,000 layers: about a third less
      drawing time): no shadows or blurs (lod-fx), and texts too small to read as bars of their
      lines (lod-text). The classes follow the zoom (commit). */
@@ -875,6 +877,10 @@
   let projects = [];
   let current = { project: null, page: null };
   let data = null; // last /api/page payload
+  // Screens, frames and component sets lie on a dotted sheet that extends this far around them
+  // (canvas units); their titles sit above it.
+  const BACKDROP_MARGIN = 16;
+  const onSheet = (f) => f.kind === "screen" || f.kind === "frame" || f.kind === "set";
   // Camera: screen = (world - cam.x) * cam.z
   let cam = { x: 0, y: 0, z: 1 };
   let committed = { x: 0, y: 0, z: 1 }; // camera the SVG viewBox was last rendered with
@@ -1041,9 +1047,16 @@
   function commit() {
     if (!svgEl) return;
     const { w, h } = viewSize();
-    svgEl.setAttribute("width", w);
-    svgEl.setAttribute("height", h);
-    svgEl.setAttribute("viewBox", `${cam.x} ${cam.y} ${w / cam.z} ${h / cam.z}`);
+    for (const el of [svgEl, backEl]) {
+      el.setAttribute("width", w);
+      el.setAttribute("height", h);
+      el.setAttribute("viewBox", `${cam.x} ${cam.y} ${w / cam.z} ${h / cam.z}`);
+    }
+    // Dots 24 px apart and 2 px wide on screen at every zoom.
+    const dots = backEl.querySelector("pattern");
+    for (const k of ["width", "height"]) dots.setAttribute(k, 24 / cam.z);
+    for (const k of ["cx", "cy"]) dots.firstChild.setAttribute(k, 12 / cam.z);
+    dots.firstChild.setAttribute("r", 1 / cam.z);
     committed = { ...cam };
     layer.style.transform = "none";
     layer.classList.toggle("lod-fx", cam.z < LOD_FX_BELOW);
@@ -1095,15 +1108,14 @@
     data.frames.forEach((f, i) => {
       const el = items[i];
       if (!el) return;
-      const x = (f.x - cam.x) * cam.z, y = (f.y - cam.y) * cam.z;
-      el.style.left = x + "px";
-      el.style.top = y + "px";
-      el.style.maxWidth = Math.max(f.w * cam.z, 60) + "px";
+      // A section's title stays above the titles of the sheets it holds.
+      const m = onSheet(f) || f.kind === "section" ? BACKDROP_MARGIN : 0;
+      el.style.left = (f.x - m - cam.x) * cam.z + "px";
+      el.style.top = (f.y - m - cam.y) * cam.z + "px";
+      el.style.maxWidth = Math.max((f.w + 2 * m) * cam.z, 60) + "px";
       // Small titles disappear when zoomed out, like in Figma.
       el.classList.toggle("small", (f.kind === "variant" && cam.z < 0.35) || ((f.kind === "screen" || f.kind === "set") && f.w * cam.z < 50));
     });
-    // The dots move with the canvas when it pans (their size and spacing stay: CSS).
-    stage.style.backgroundPosition = `${(-cam.x * cam.z) % 24}px ${(-cam.y * cam.z) % 24}px`;
   }
 
   function fit(b, pad = 48) {
@@ -1141,6 +1153,15 @@
   // the page on screen asks only for the parts that changed and keeps the others in place, so
   // an agent's edit on a big page costs WebKit the edited screens, not the whole page.
   const SVG_NS = "http://www.w3.org/2000/svg";
+  const backEl = document.createElementNS(SVG_NS, "svg");
+  backEl.id = "backdrops";
+  layer.append(backEl);
+  function drawBackdrops() {
+    const m = BACKDROP_MARGIN;
+    const sheets = (data ? data.frames : []).filter(onSheet);
+    backEl.innerHTML = '<defs><pattern id="mq-dots" patternUnits="userSpaceOnUse"><circle/></pattern></defs>'
+      + sheets.map((f) => `<rect x="${f.x - m}" y="${f.y - m}" width="${f.w + 2 * m}" height="${f.h + 2 * m}" rx="${m / 2}" vector-effect="non-scaling-stroke"/>`).join("");
+  }
   let shown = null; // { project, page, mode } of the drawing
   const shownHashes = () => (svgEl ? [...svgEl.children].map((g) => g.dataset.hash).filter(Boolean) : []);
   // Puts the parts in place (new ones parsed in one go, the others moved); false when a part
@@ -1187,8 +1208,9 @@
     document.body.style.background = data.background;
     stage.style.setProperty("--canvas", data.background);
     const dark = isDark(data.background);
-    // Titles and dots of the canvas follow the page (CSS: body[data-page]).
+    // Titles and backdrops of the canvas follow the page (CSS: body[data-page]).
     document.body.dataset.page = dark ? "dark" : "light";
+    drawBackdrops();
     hovered = null; // the annotate outline is measured again on the new drawing
     labelsEl.innerHTML = "";
     for (const f of data.frames) {
@@ -1224,6 +1246,7 @@
     if (svgEl) svgEl.remove();
     labelsEl.innerHTML = "";
     data = null; svgEl = null; shown = null;
+    drawBackdrops();
   }
 
   // A page the maquette does not have (gone, or named by an older agent) opens its first page.
