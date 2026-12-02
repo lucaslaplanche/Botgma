@@ -4,7 +4,7 @@
 //! Theme modes (light / dark) become selectors; device modes (mobile / tablet / desktop) and the
 //! text styles' device overrides become `@media (width >= …)` blocks, mobile first.
 
-use crate::model::{Tokens, parse_color};
+use crate::model::parse_color;
 use crate::store::{Collection, Project};
 use crate::vars::{Modes, Vars};
 use serde_json::{Map, Value, json};
@@ -206,7 +206,7 @@ fn css_value(v: &Value, cat: Option<Cat>) -> Option<String> {
         }
         Value::String(s) => match cat {
             Some(Cat::Color) => {
-                let c = parse_color(s, &Tokens::default()).ok()?;
+                let c = parse_color(s).ok()?;
                 if c.a < 1.0 {
                     format!("{}{:02x}", c.hex(), (c.a * 255.0).round() as u8)
                 } else {
@@ -292,7 +292,7 @@ fn collect(p: &Project, vars: &Vars) -> Vec<Token> {
             modes.insert(c.name.to_ascii_lowercase(), mode.clone());
             let raw = Vars::raw(def, c, mode);
             let resolved = match &raw {
-                Value::String(s) if s.contains('$') => vars.subst(s, &modes, 0),
+                Value::String(s) if s.contains('$') => vars.subst(s, &modes),
                 other => other.clone(),
             };
             let alias = match &raw {
@@ -527,7 +527,12 @@ pub(crate) fn comment_text(s: &str) -> String {
 pub fn files(p: &Project, format: &str) -> Result<Vec<(&'static str, String)>, String> {
     Ok(match format {
         "tailwind" | "tailwind-v4" | "tw" => vec![("theme.css", tailwind_v4(p))],
-        "tailwind-v3" | "tw3" => vec![("tailwind.config.js", tailwind_v3(p)), ("tokens.css", css(p))],
+        "tailwind-v3" | "tw3" => {
+            vec![
+                ("tailwind.config.js", tailwind_v3(p)),
+                ("tokens.css", css(p)),
+            ]
+        }
         "css" => vec![("tokens.css", css(p))],
         "json" | "dtcg" => vec![("tokens.json", dtcg_json(p))],
         other => return Err(format!("unknown format '{other}' (tailwind, tailwind-v3, css, json)")),

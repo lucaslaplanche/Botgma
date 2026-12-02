@@ -1442,7 +1442,7 @@ impl Gen<'_> {
                 return Some(Item::El(El { attrs, classes, ..El::new(key, label, pascal(&comp), display, Body::Void) }));
             }
             let mut warn = |_: String| {};
-            let mut expanded = components::expand_all(v, self.lib, 0, &mut warn);
+            let mut expanded = components::expand_all(v, self.lib, &mut warn);
             if let (Some(link), Some(e)) = (o.get("link"), expanded.as_object_mut()) {
                 e.insert("link".into(), link.clone());
             }

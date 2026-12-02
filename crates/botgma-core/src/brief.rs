@@ -3,7 +3,7 @@
 //! the generated Moodboard page shows it, and agents read and write it with the `brief` MCP
 //! tool, so the intent behind the screens travels with the maquette.
 
-use crate::model::{Tokens, parse_color};
+use crate::model::parse_color;
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -350,7 +350,7 @@ fn swatch(v: &Value, warnings: &mut Vec<String>) -> Result<Swatch, String> {
         Value::String(s) => {
             let s = s.trim();
             match s.rsplit_once(char::is_whitespace) {
-                Some((name, color)) if parse_color(color, &Tokens::default()).is_ok() => {
+                Some((name, color)) if parse_color(color).is_ok() => {
                     Swatch { color: color.to_string(), name: Some(name.trim().to_string()) }
                 }
                 _ => Swatch { color: s.to_string(), name: None },
@@ -362,7 +362,7 @@ fn swatch(v: &Value, warnings: &mut Vec<String>) -> Result<Swatch, String> {
         },
         other => return Err(format!("bad color {other}: use \"#c2410c\", \"Terracotta #c2410c\" or {{\"color\",\"name\"}}")),
     };
-    if parse_color(&s.color, &Tokens::default()).is_err() {
+    if parse_color(&s.color).is_err() {
         warnings.push(format!("'{}' is not a color (#rgb, #rrggbb, rgb(), hsl() or a CSS name)", s.color));
     }
     Ok(s)

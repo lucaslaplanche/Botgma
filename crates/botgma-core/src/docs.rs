@@ -401,7 +401,7 @@ pub fn moodboard(p: &Project) -> Vec<Value> {
             .colors
             .iter()
             .map(|c| {
-                let valid = crate::model::parse_color(&c.color, &crate::model::Tokens::default()).is_ok();
+                let valid = crate::model::parse_color(&c.color).is_ok();
                 let swatch = if valid {
                     json!({"id": ids.next(), "type": "rect", "w": 112, "h": 88, "radius": 12, "fill": literal(&c.color), "stroke": "1 #0000001a"})
                 } else {

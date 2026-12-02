@@ -76,22 +76,23 @@ pub fn pick<'a>(
         Map::new()
     };
     target.extend(wanted.clone());
-    mains.iter().max_by_key(|m| {
-        let mv = variant_of(m);
-        let score: i32 = target
-            .iter()
-            .map(|(k, v)| match mv.get(k) {
-                Some(x) if same(x, v) => 10,
-                Some(_) => -10,
-                None => 0,
-            })
-            .sum();
-        // Prefer earlier mains on ties (max_by_key keeps the last max).
-        (
-            score,
-            -(mains.iter().position(|x| std::ptr::eq(x, *m)).unwrap_or(0) as i32),
-        )
-    })
+    mains
+        .iter()
+        .enumerate()
+        .max_by_key(|(i, m)| {
+            let mv = m.get("variant").and_then(Value::as_object);
+            let score: i32 = target
+                .iter()
+                .map(|(k, v)| match mv.and_then(|mv| mv.get(k)) {
+                    Some(x) if same(x, v) => 10,
+                    Some(_) => -10,
+                    None => 0,
+                })
+                .sum();
+            // Prefer earlier mains on ties (max_by_key keeps the last max).
+            (score, -(*i as i64))
+        })
+        .map(|(_, m)| m)
 }
 
 /// Raw JSON of an instance: the main component tree with props, root overrides and
@@ -301,28 +302,62 @@ pub fn apply_override(root: &mut Value, path: &str, val: &Value) -> bool {
     true
 }
 
+/// Most components an instance can sit inside (a main holding an instance of another…).
+pub const MAX_NESTING: usize = 24;
+
+/// Whether an instance of `of` may be expanded inside the components of `chain` (the mains
+/// being expanded, outermost first): not when it is one of them — a component that holds
+/// itself would expand without end, doubling at each level — nor past MAX_NESTING.
+pub fn may_expand(of: &str, chain: &[String], id: &str, warn: &mut dyn FnMut(String)) -> bool {
+    if chain.iter().any(|c| c == of) {
+        warn(format!(
+            "{id}: component '{of}' holds an instance of itself: not drawn inside it"
+        ));
+        false
+    } else if chain.len() >= MAX_NESTING {
+        warn(format!(
+            "{id}: components nested more than {MAX_NESTING} deep"
+        ));
+        false
+    } else {
+        true
+    }
+}
+
 /// Expand every instance of a tree into plain nodes (used to detach and to verify imports).
-pub fn expand_all(v: &Value, lib: &Library, depth: usize, warn: &mut dyn FnMut(String)) -> Value {
+pub fn expand_all(v: &Value, lib: &Library, warn: &mut dyn FnMut(String)) -> Value {
+    expand_within(v, lib, &mut vec![], warn)
+}
+
+fn expand_within(
+    v: &Value,
+    lib: &Library,
+    chain: &mut Vec<String>,
+    warn: &mut dyn FnMut(String),
+) -> Value {
     let Some(o) = v.as_object() else {
         return v.clone();
     };
-    let mut node = if o.contains_key("of") && depth < 12 {
-        let id = o
-            .get("id")
-            .and_then(Value::as_str)
-            .unwrap_or("?")
-            .to_string();
-        match expand(o, &id, lib, warn) {
-            Some(e) => e,
+    let id = o.get("id").and_then(Value::as_str).unwrap_or("?");
+    let of = o.get("of").and_then(Value::as_str);
+    let (mut node, entered) = match of {
+        Some(of) if may_expand(of, chain, id, warn) => match expand(o, id, lib, warn) {
+            Some(e) => {
+                chain.push(of.to_string());
+                (e, true)
+            }
             None => return v.clone(),
-        }
-    } else {
-        v.clone()
+        },
+        Some(_) => return v.clone(),
+        None => (v.clone(), false),
     };
     if let Some(Value::Array(kids)) = node.get_mut("children") {
         for k in kids.iter_mut() {
-            *k = expand_all(k, lib, depth + 1, warn);
+            *k = expand_within(k, lib, chain, warn);
         }
+    }
+    if entered {
+        chain.pop();
     }
     node
 }
@@ -372,13 +407,13 @@ mod tests {
 
         // Override reaching into the nested Button of a Card.
         let inst = json!({"id": "i3", "of": "Card", "overrides": {"Title": "Hello", "Action/Label": {"color": "#fff"}, "Action": {"props": {"label": "Open"}}}});
-        let e = expand_all(&inst, &lib, 0, &mut warn);
+        let e = expand_all(&inst, &lib, &mut warn);
         assert_eq!(e["children"][0]["text"], "Hello");
         let label = &e["children"][1]["children"][1];
         assert_eq!(label["text"], "Open");
         // Removing a prop on a nested instance removes it from its main.
         let inst = json!({"id": "i4", "of": "Card", "overrides": {"Action": {"fill": null}}});
-        let e = expand_all(&inst, &lib, 0, &mut warn);
+        let e = expand_all(&inst, &lib, &mut warn);
         assert!(e["children"][1].get("fill").is_none());
         assert_eq!(label["color"], "#fff");
         assert_eq!(label["id"], "i3/n8/n3");

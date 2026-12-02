@@ -1173,7 +1173,7 @@ impl Conv<'_> {
             if !visible(e) {
                 continue;
             }
-            let radius = num(&e, "radius").unwrap_or(0.0);
+            let radius = num(e, "radius").unwrap_or(0.0);
             match e.get("type").and_then(Value::as_str) {
                 Some(t @ ("DROP_SHADOW" | "INNER_SHADOW")) => {
                     let off = e.get("offset").cloned().unwrap_or(Value::Null);
@@ -1181,7 +1181,7 @@ impl Conv<'_> {
                         "x": r2(num(&off, "x").unwrap_or(0.0)),
                         "y": r2(num(&off, "y").unwrap_or(0.0)),
                         "blur": r2(radius),
-                        "spread": r2(num(&e, "spread").unwrap_or(0.0)),
+                        "spread": r2(num(e, "spread").unwrap_or(0.0)),
                         "color": hex(e.get("color").unwrap_or(&Value::Null), 1.0),
                         "inset": t == "INNER_SHADOW",
                     }));
@@ -2045,10 +2045,8 @@ fn link_instances(project: &mut Project, conv: &mut Conv) -> (usize, usize) {
             inst.insert("overrides".into(), Value::Object(ov));
         }
         let candidate = Value::Object(inst.clone());
-        let a = strip_for_compare(&crate::components::expand_all(
-            &candidate, &lib, 0, &mut sink,
-        ));
-        let b = strip_for_compare(&crate::components::expand_all(&node, &lib, 0, &mut sink));
+        let a = strip_for_compare(&crate::components::expand_all(&candidate, &lib, &mut sink));
+        let b = strip_for_compare(&crate::components::expand_all(&node, &lib, &mut sink));
         if a != b {
             detached += 1;
             continue;

@@ -757,6 +757,87 @@ mod tests {
         assert_eq!(laid_size(&p, idx, &id(1)).2, 10.0);
     }
 
+    /// The SVG of a Mobile page holding `layers` (texts of the page warnings appended).
+    fn page_svg(layers: Vec<Value>, components: Vec<Value>) -> (String, Vec<String>) {
+        crate::text::init(&[]);
+        let (mut p, idx) = project(layers);
+        let comp = p.page_index(Some("Components")).unwrap();
+        p.pages[comp].children.extend(components);
+        let ctx = Ctx::new(&p, std::env::temp_dir());
+        let root = layout::page_root(&p, idx, &ctx);
+        let laid = layout::layout_page(&root, &ctx);
+        let mut e = Emitter::new(&ctx, Mode::Web);
+        e.emit(&laid, &laid, 0.0, 0.0);
+        (e.out, ctx.warnings.borrow().clone())
+    }
+
+    #[test]
+    fn a_component_holding_itself_is_drawn_once() {
+        // Two instances of itself: without a guard, 2^24 copies.
+        let tree = json!({"id": "t1", "name": "Tree", "component": "Tree", "layout": "row", "children": [{"of": "Tree"}, {"of": "Tree"}]});
+        let (svg, warnings) = page_svg(vec![json!({"of": "Tree"})], vec![tree]);
+        assert!(svg.len() < 20_000, "{} bytes", svg.len());
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("holds an instance of itself")),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
+    fn extreme_values_from_an_agent_stay_bounded() {
+        let (svg, _) = page_svg(
+            vec![
+                json!({"type": "star", "w": 20, "h": 20, "points": 1e300}),
+                json!({"type": "star", "w": 20, "h": 20, "points": "inf"}),
+                json!({"type": "frame", "columns": 1e9, "w": 100, "children": [{"type": "rect", "w": 10, "h": 10}]}),
+                json!({"type": "text", "text": "bell\u{0007} and 'quotes'"}),
+            ],
+            vec![],
+        );
+        assert!(svg.len() < 200_000, "{} bytes", svg.len());
+        assert!(!svg.contains('\u{0007}'));
+    }
+
+    #[test]
+    fn agent_svg_markup_is_rebuilt_clean() {
+        let markup = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)"><style>.a{fill:red} #nav{display:none}</style><script>alert(2)</script><foreignObject><div>x</div></foreignObject><defs><linearGradient id="g"/></defs><a href="https://evil"><rect class="a" id="r" width="10" height="10" fill="url(#g)" onclick="alert(3)"/></a><use href="#r"/><image href="https://evil/x.png"/></svg>"##;
+        let (svg, _) = page_svg(
+            vec![json!({"type": "svg", "w": 10, "h": 10, "svg": markup})],
+            vec![],
+        );
+        for bad in [
+            "alert",
+            "<style",
+            "<script",
+            "foreignObject",
+            "#nav",
+            "https://evil",
+        ] {
+            assert!(!svg.contains(bad), "{bad} in {svg}");
+        }
+        // The class rule became an attribute.
+        assert!(svg.contains("fill=\"#ff0000\""), "{svg}");
+        // Without a style sheet the markup is kept, ids and references with the drawing's prefix.
+        let markup = r##"<svg viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient></defs><rect id="r" width="10" height="10" fill="url(#g)"/><use href="#r"/></svg>"##;
+        let (svg, _) = page_svg(
+            vec![json!({"type": "svg", "w": 10, "h": 10, "svg": markup})],
+            vec![],
+        );
+        let prefix = svg
+            .split("<linearGradient id=\"")
+            .nth(1)
+            .and_then(|s| s.split("_g\"").next())
+            .unwrap_or("?")
+            .to_string();
+        assert!(
+            svg.contains(&format!("fill=\"url(#{prefix}_g)\""))
+                && svg.contains(&format!("href=\"#{prefix}_r\"")),
+            "{svg}"
+        );
+    }
+
     #[test]
     fn backdrop_blur_reads_only_what_is_below_it() {
         // Every screen has a frosted bar: each bar must not copy the screens before it.

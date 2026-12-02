@@ -4,7 +4,7 @@
 //! A collection whose modes are screen sizes (mobile, tablet, desktop) is responsive: each
 //! device page uses its own mode, and the export turns the modes into media queries.
 
-use crate::model::{Tokens, parse_color};
+use crate::model::parse_color;
 use crate::store::{Collection, Page, STANDARD_PAGES};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -144,11 +144,13 @@ impl<'a> Vars<'a> {
 
     /// Fully resolved value of a variable for the given modes.
     pub fn resolve(&self, name: &str, modes: &Modes) -> Option<Value> {
-        self.resolve_depth(name, modes, 0)
+        self.resolve_in(name, modes, &mut vec![])
     }
 
-    fn resolve_depth(&self, name: &str, modes: &Modes, depth: u8) -> Option<Value> {
-        if depth > 16 {
+    /// `chain`: the variables being resolved around this one. A variable that refers back to
+    /// itself has no value: resolving it again (twice per level for "$a $a") would cost 2^n.
+    fn resolve_in(&self, name: &str, modes: &Modes, chain: &mut Vec<String>) -> Option<Value> {
+        if chain.len() > 16 || chain.iter().any(|c| c == name) {
             return None;
         }
         let Some((c, def)) = self.lookup(name) else {
@@ -156,14 +158,23 @@ impl<'a> Vars<'a> {
         };
         let v = Self::raw(def, c, self.mode_of(c, modes));
         Some(match v {
-            Value::String(s) if s.contains('$') => self.subst(&s, modes, depth + 1),
+            Value::String(s) if s.contains('$') => {
+                chain.push(name.to_string());
+                let v = self.subst_in(&s, modes, chain);
+                chain.pop();
+                v
+            }
             other => other,
         })
     }
 
     /// Replace variable references in a string. A string that is exactly "$name" takes the
     /// variable's type (number, boolean...); "$name/50" keeps the opacity suffix for colors.
-    pub fn subst(&self, s: &str, modes: &Modes, depth: u8) -> Value {
+    pub fn subst(&self, s: &str, modes: &Modes) -> Value {
+        self.subst_in(s, modes, &mut vec![])
+    }
+
+    fn subst_in(&self, s: &str, modes: &Modes, chain: &mut Vec<String>) -> Value {
         if let Some(rest) = s.strip_prefix('$').filter(|r| !r.starts_with('$')) {
             let (name, suffix) = match rest.find(|c: char| !is_name_char(c)) {
                 Some(i) => (&rest[..i], &rest[i..]),
@@ -172,7 +183,7 @@ impl<'a> Vars<'a> {
             let suffix_is_opacity =
                 suffix.starts_with('/') && suffix[1..].trim_end_matches('%').parse::<f32>().is_ok();
             if (suffix.is_empty() || suffix_is_opacity)
-                && let Some(v) = self.resolve_depth(name, modes, depth)
+                && let Some(v) = self.resolve_in(name, modes, chain)
             {
                 return match (v, suffix.is_empty()) {
                     (v, true) => v,
@@ -204,7 +215,7 @@ impl<'a> Vars<'a> {
                 name = &name[..name.len() - 1];
             }
             match self
-                .resolve_depth(name, modes, depth)
+                .resolve_in(name, modes, chain)
                 .filter(|_| !name.is_empty())
             {
                 Some(v) => {
@@ -227,7 +238,7 @@ impl<'a> Vars<'a> {
     /// Resolve every variable reference inside a value tree.
     pub fn apply(&self, v: &mut Value, modes: &Modes) {
         match v {
-            Value::String(s) if s.contains('$') => *v = self.subst(s, modes, 0),
+            Value::String(s) if s.contains('$') => *v = self.subst(s, modes),
             Value::Array(a) => a.iter_mut().for_each(|x| self.apply(x, modes)),
             Value::Object(o) => o.values_mut().for_each(|x| self.apply(x, modes)),
             _ => {}
@@ -275,7 +286,7 @@ impl<'a> Vars<'a> {
         match self.resolve(name, &Modes::new()) {
             Some(Value::Bool(_)) => "boolean",
             Some(Value::Number(_)) => "number",
-            Some(Value::String(s)) if parse_color(&s, &Tokens::default()).is_ok() => "color",
+            Some(Value::String(s)) if parse_color(&s).is_ok() => "color",
             _ => "string",
         }
     }
@@ -318,28 +329,44 @@ mod tests {
     }
 
     #[test]
+    fn a_variable_referring_to_itself_has_no_value() {
+        let mut c = cols();
+        c[0].vars
+            .insert("loop.a".into(), json!("$loop.a $loop.a $loop.b"));
+        c[0].vars.insert("loop.b".into(), json!("$loop.a"));
+        let v = Vars::new(&c);
+        let started = std::time::Instant::now();
+        // Each reference back is left as it is, once: no 3^16 expansion.
+        assert_eq!(
+            v.resolve("loop.a", &Modes::new()),
+            Some(json!("$loop.a $loop.a $loop.a"))
+        );
+        assert!(started.elapsed() < std::time::Duration::from_millis(100));
+    }
+
+    #[test]
     fn modes_and_aliases() {
         let c = cols();
         let v = Vars::new(&c);
         let light = Modes::new();
         let mut dark = Modes::new();
         dark.insert("theme".into(), "dark".into());
-        assert_eq!(v.subst("$color.bg", &light, 0), json!("#f9fafb"));
-        assert_eq!(v.subst("$color.bg", &dark, 0), json!("#111827"));
-        assert_eq!(v.subst("$space.4", &light, 0), json!(16));
-        assert_eq!(v.subst("$show.badge", &dark, 0), json!(false));
-        assert_eq!(v.subst("$color.primary/50", &light, 0), json!("#4f46e5/50"));
+        assert_eq!(v.subst("$color.bg", &light), json!("#f9fafb"));
+        assert_eq!(v.subst("$color.bg", &dark), json!("#111827"));
+        assert_eq!(v.subst("$space.4", &light), json!(16));
+        assert_eq!(v.subst("$show.badge", &dark), json!(false));
+        assert_eq!(v.subst("$color.primary/50", &light), json!("#4f46e5/50"));
         assert_eq!(
-            v.subst("0 4 12 $color.primary", &light, 0),
+            v.subst("0 4 12 $color.primary", &light),
             json!("0 4 12 #4f46e5")
         );
         assert_eq!(
-            v.subst("Costs $20. See $space.4.", &light, 0),
+            v.subst("Costs $20. See $space.4.", &light),
             json!("Costs $20. See 16.")
         );
-        assert_eq!(v.subst("$$color.bg", &light, 0), json!("$color.bg"));
+        assert_eq!(v.subst("$$color.bg", &light), json!("$color.bg"));
         assert_eq!(
-            v.subst("$$space.4 = $space.4", &light, 0),
+            v.subst("$$space.4 = $space.4", &light),
             json!("$space.4 = 16")
         );
         assert_eq!(v.type_of("color.bg"), "color");
