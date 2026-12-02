@@ -1,6 +1,6 @@
 ---
 name: botgma
-description: Design app or website mockups in Botgma, the local Figma-like tool driven through its MCP server (mcp__botgma__*). Use when the user asks for a mockup, a screen, a wireframe, a landing page, a UI, a maquette, or to change an existing maquette, and whenever the maquette MCP tools are available for design work.
+description: Design app or website mockups in Botgma, the local Figma-like tool driven through its MCP server (mcp__botgma__*). Use when the project has a `botgma/` folder or the user names Botgma, for a mockup, a screen, a wireframe, a landing page, a UI, a maquette, or a change to an existing maquette.
 ---
 
 # Designing with Botgma
@@ -68,7 +68,8 @@ plan disagrees with them, follow them and say so.
 - Defaults read as generated, so use them only when the brief asks for them: a cream
   background with a terracotta accent, near-black with one acid accent, identical rounded
   cards with the same soft shadow, an uppercase label above every heading, meta joined with
-  middle dots, a monospace face for small labels, "→" after button text.
+  middle dots, a monospace face for small labels, "→" after button text, italic accent words
+  in headlines, numbered "01 / 02 / 03" section labels, pill-shaped buttons.
 - Spend boldness in one place; keep the rest quiet. Visible focus on everything interactive;
   the numbers (sizes, contrast, spacing) are under Polish.
 - Words are design: buttons say what happens ("Save changes", not "Submit"), one action keeps
