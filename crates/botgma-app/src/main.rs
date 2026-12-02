@@ -452,24 +452,19 @@ impl Shell {
                     r
                 }, |_, v, _| Ok(v));
             }
-            // PNG and PDF as images, SVG as text; made off the main thread.
+            // ⌘C: the selection as a PNG image, made off the main thread.
             "copy_export" => {
-                let (project, node, page, format, mode) = (arg("project"), arg("id"), arg("page"), arg("format"), arg("mode"));
+                let (project, node, page, mode) = (arg("project"), arg("id"), arg("page"), arg("mode"));
                 return self.later(cx, id, "the copy", move |store| {
-                    let format = format.ok_or("copy_export: missing format")?;
                     let (_, bytes) = viewer::export_file(
                         store,
                         &project.ok_or("copy_export: missing project")?,
                         node.as_deref(),
                         page.as_deref(),
-                        &format,
+                        "png",
                         mode.as_deref(),
                     )?;
-                    Ok(match format.as_str() {
-                        "png" => ClipboardItem::new().image(bytes, "image/png"),
-                        "pdf" => ClipboardItem::new().custom("application/pdf", bytes),
-                        _ => ClipboardItem::new().text(String::from_utf8_lossy(&bytes).into_owned()),
-                    })
+                    Ok(ClipboardItem::new().image(bytes, "image/png"))
                 }, |_, item, cx| {
                     cx.write_clipboard(item);
                     Ok(Value::Null)

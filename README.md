@@ -25,8 +25,8 @@ JSON files you can version with git.
 - **Browse a maquette** by view: **Moodboard**, **Library** (design system, icons and
   components on one canvas), **Screens** (Mobile, Tablet, Desktop); ⌘K search, light / dark
   switch.
-- **Create, delete** maquettes from the Mockups dialog; **export** the selection as PNG, vector
-  PDF or SVG (⌘C copies it as PNG).
+- **Create, delete** maquettes from the Mockups dialog; **export** the selection as PNG, WebP,
+  vector PDF or SVG (⌘C copies it as PNG).
 - **Alternatives** of a mockup, from the tag beside its name: next to its default version, try
   other takes (yours or the agent's proposals), described by the agent, and switch between them
   without losing any. Versions are for comparing options, not releases: the default version

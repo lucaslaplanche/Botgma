@@ -175,10 +175,13 @@ history for the agent: its steps belong to the version left.
 
 ## Export
 
-**Export** saves the selection as PNG, vector PDF or SVG, or the variables as JSON, Tailwind or
-CSS: the system's save panel opens for each file, with its name (Botgma writes nothing before
-you choose where; the panel asks before replacing a file). ⌘C copies the selection to the
-clipboard as PNG. Exports use the mockup's light or dark mode shown. An error stays on screen
+**Export** saves the selection as PNG, WebP (lossless, smaller), vector PDF or SVG, or the
+variables as JSON, Tailwind or CSS: the system's save panel opens for each file, with its name
+(Botgma writes nothing before you choose where; the panel asks before replacing a file). PNG and
+WebP are drawn at 3× (a very large page at the largest scale that fits 120 megapixels). The PDF
+keeps text as text with its fonts; the SVG turns text into outlines and embeds images, so it
+looks the same on a computer without the fonts. ⌘C copies the selection to the clipboard as
+PNG. Exports use the mockup's light or dark mode shown. An error stays on screen
 until you close it (× or `Esc`), so it can be read and copied.
 
 ## The mockup's light and dark

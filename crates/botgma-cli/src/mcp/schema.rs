@@ -125,11 +125,11 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "export",
-            "description": "Write a node or page to a PNG, SVG or PDF file (default: <maquette>/exports/).",
+            "description": "Write a node or page to a PNG, WebP (lossless), SVG (text as outlines) or PDF file (default: <maquette>/exports/). PNG and WebP at `scale` (default 3).",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page, "id": {"type": "string"},
                 "path": {"type": "string"},
-                "format": {"type": "string", "enum": ["png", "svg", "pdf"]},
+                "format": {"type": "string", "enum": ["png", "webp", "svg", "pdf"]},
                 "scale": {"type": "number"},
                 "mode": mode
             }}

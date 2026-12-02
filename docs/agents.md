@@ -62,7 +62,7 @@ writes its file).
 | Theme switch (light / dark) | `show`, `render`, `export` with `mode` |
 | Open a project folder (new or existing) | `projects` action=open `folder` (or create with `folder`) |
 | Import a `.fig` file | `import_figma` file=… (or a file in `~/.botgma/inbox`) |
-| Export PNG / PDF / SVG | `export` (format, path, scale, mode) |
+| Export PNG / WebP / PDF / SVG | `export` (format, path, scale (default 3), mode) |
 | See a screen | `render` (returns a PNG) |
 | Inspect a layer | `get_tree` (ids, computed sizes, props) |
 | Search | `projects` action=list, `pages`, `get_tree` |

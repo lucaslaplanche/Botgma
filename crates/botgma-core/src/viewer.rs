@@ -497,7 +497,7 @@ pub fn export_file(
         Some(_) => 0,
         None => p.page_index(page)?,
     };
-    let (bytes, ext) = render::export(store, &p, id, idx, format, 2.0)?;
+    let (bytes, ext) = render::export(store, &p, id, idx, format, render::EXPORT_SCALE)?;
     let base = match id {
         Some(id) => node_name(&p, id).unwrap_or_else(|| id.to_string()),
         None => p.pages[idx].name.clone(),
@@ -1033,11 +1033,22 @@ mod tests {
 
         // Exports of the selection, in the theme shown.
         crate::text::init(&store.font_dirs());
-        for (format, magic) in [("png", &b"\x89PNG"[..]), ("pdf", b"%PDF"), ("svg", b"<svg")] {
+        for (format, magic) in [("png", &b"\x89PNG"[..]), ("webp", b"RIFF"), ("pdf", b"%PDF"), ("svg", b"<svg")] {
             let (name, bytes) = export_file(&store, "demo", Some(&screen), None, format, Some("dark")).unwrap();
             assert_eq!(name, format!("Demo - Home.{format}"));
             assert!(bytes.starts_with(magic), "{format}");
         }
+        // Images at 3×: the 390×844 screen gives 1170×2532, in PNG and in a WebP that decodes.
+        let (_, png) = export_file(&store, "demo", Some(&screen), None, "png", None).unwrap();
+        let size = imagesize::blob_size(&png).unwrap();
+        assert_eq!((size.width, size.height), (1170, 2532));
+        let (_, webp) = export_file(&store, "demo", Some(&screen), None, "webp", Some("dark")).unwrap();
+        let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(&webp)).unwrap();
+        assert_eq!(decoder.dimensions(), (1170, 2532));
+        let mut pixels = vec![0; decoder.output_buffer_size().unwrap()];
+        decoder.read_image(&mut pixels).unwrap();
+        assert_eq!(&pixels[..4], &[0x12, 0x34, 0x56, 0xff]);
+        assert_eq!(export_file(&store, "demo", Some(&screen), None, "gif", None).unwrap_err(), "unknown format 'gif': png, webp, svg or pdf");
         let (_, svg) = export_file(&store, "demo", Some(&screen), None, "svg", Some("dark")).unwrap();
         assert!(String::from_utf8(svg).unwrap().contains("#123456"));
         // Free-text maquette names never put a folder in the file name.

@@ -9,6 +9,8 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
+- **WebP** export of the selection (lossless, smaller than PNG), in the app's Export menu and the
+  MCP tool `export`.
 - **Send to** in the Annotations panel: your notes go to an agent app installed on your
   computer (T3 Code, Claude Code or Codex), which starts a new thread that fixes them. Send them
   all, one at a time, or with **Add and send** as you write a note; a T3 Code thread opens in
@@ -27,6 +29,9 @@ the Homebrew tap and in the update manifest.
 ### Changed
 
 - The canvas dots keep the same size and spacing at every zoom.
+- Sharper exports: PNG at 3× (2× before), shadows and blurs in PDF at twice the resolution, and
+  SVG text as outlines with images embedded, so it looks the same without the fonts. A very
+  large page exports at the largest scale that fits instead of failing.
 - Replies under an annotation are message bubbles, each with who wrote it: **You**, or the AI
   agent with its logo.
 - **project.md** replaces the brief and the plan: one document in `botgma/project.md` that says

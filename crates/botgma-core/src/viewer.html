@@ -649,6 +649,7 @@
       <div id="export-selection" role="group" aria-labelledby="export-selection-title" hidden>
         <div class="menu-title" id="export-selection-title">Selection</div>
         <button role="menuitem" data-node-format="png">PNG <small>image</small></button>
+        <button role="menuitem" data-node-format="webp">WebP <small>smaller image</small></button>
         <button role="menuitem" data-node-format="pdf">PDF <small>document</small></button>
         <button role="menuitem" data-node-format="svg">SVG <small>vector</small></button>
       </div>
@@ -1400,7 +1401,7 @@
 
   // The files an export wrote (null when the user cancelled the folder dialog).
   const exported = (paths) => paths && toast(`Exported to ${paths.join(", ")}`, 5000);
-  // Export / copy the selected layer as PNG, PDF or SVG.
+  // Export the selected layer as PNG, WebP, PDF or SVG.
   async function exportSelection(format) {
     if (!selected) return;
     try {
@@ -1413,7 +1414,7 @@
   async function copySelection() {
     if (!selected) return;
     try {
-      await app.invoke("copy_export", { project: current.project, id: selected.id, page: null, format: "png", mode: currentMode() });
+      await app.invoke("copy_export", { project: current.project, id: selected.id, page: null, mode: currentMode() });
       toast(`${selected.name} copied as PNG`, 3000);
     } catch (err) {
       fail(`Copy failed: ${err.message || err}`);
