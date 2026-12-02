@@ -1,6 +1,6 @@
 ---
 name: botgma-figma
-description: Bring a Figma design into Botgma — preferably from a .fig file (Figma "Save local copy"), else through the Figma REST API — then check and tidy the result. Use when the user mentions a Figma file, a figma.com link, a .fig file, or asks to import, sync or convert a Figma design into Botgma.
+description: Bring a Figma design into Botgma — preferably from a .fig file (Figma "Save local copy"), else through the Figma REST API — then check and tidy the result. Use when the user asks to import, sync or convert a Figma design into Botgma, from a .fig file or a figma.com link.
 ---
 
 # Importing from Figma

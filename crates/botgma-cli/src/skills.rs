@@ -32,7 +32,7 @@ pub const ALL: &[Skill] = skills!(
     ("botgma", "design", "design or change screens, polish or restyle them"),
     ("botgma-annotations", "annotations", "fix the user's annotations"),
     ("botgma-design-system", "design-system", "variables, text styles, components, dark mode, tokens"),
-    ("botgma-figma", "figma", "a Figma link or .fig file"),
+    ("botgma-figma", "figma", "import a Figma link or .fig file into Botgma"),
     ("botgma-from-code", "from-code", "mockups of an existing app from its code"),
     ("botgma-handoff", "handoff", "code a screen or component, Tailwind"),
     ("botgma-reorganize", "reorganize", "tidy a maquette's pages and components"),
