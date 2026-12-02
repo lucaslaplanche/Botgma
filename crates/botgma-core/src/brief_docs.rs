@@ -117,8 +117,8 @@ pub fn folder_name(name: &str) -> Result<String, String> {
     relative_path(name).ok_or_else(|| format!("\"{}\" is not a folder name: a name like research", name.trim()))
 }
 
-/// Last change of `brief.md` and `plan.md` (0 when neither exists): the app refreshes its Plan
-/// panel when the agent, or the user in their editor, changes them.
+/// Last change of `brief.md` and `plan.md` (0 when neither exists): the app checks its start
+/// card again when the agent, or the user in their editor, changes them.
 pub fn stamp(store: &Store, project: &str) -> u128 {
     let dir = dir(store, project);
     ["brief.md", "plan.md"].iter().map(|n| crate::store::mtime(&dir.join(n))).max().unwrap_or(0)
