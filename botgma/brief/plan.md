@@ -12,14 +12,15 @@ Statut : todo · doing · review (à valider par toi) · done.
 
 Blocs + poignées (voir le brief, Ambiance). Couleurs : `color.ui`, `color.ink`,
 `color.muted`, `color.line`, `color.subtle`, `color.void`, et celles du logo : `color.orange`,
-`color.lavender`, `color.lime`, `color.blue`, `color.pink`, `color.handle`. Clair et sombre
-(collection Theme). Textes en JetBrains Mono : Body, Strong, Small, Title, Overline, Editor.
+`color.lavender`, `color.lime`, `color.blue`, `color.pink`, `color.handle` (et `color.fixed-ink`,
+`color.logo-line`). Collection Theme : light et dark aujourd'hui ; proposés en plus : minimal-light,
+minimal-dark, dracula, catppuccin (section Color themes de Desktop). Textes en JetBrains Mono : Body, Strong, Small, Title, Overline, Editor.
 
 ### Composants
 
 | Composant | Variantes et états | Conception | Réalisation |
 | --- | --- | --- | --- |
-| Logo | — | review | done |
+| Logo (ses couleurs sont celles du thème : variables dans le SVG) | — | review | todo |
 | Segment | Default, Hover, Active, Focus, Disabled | review | done |
 | Dropdown | Default, Hover, Open, Focus, Disabled | review | done |
 | Button (icône et raccourci optionnels) | Primary, Outline, Danger × Default, Hover, Focus, Disabled | review | done |
@@ -63,6 +64,7 @@ Desktop seulement (1440 × 900).
 | Menus | Agent activity · agents | Desktop | review | done |
 | Menus | Search | Desktop | review | done |
 | Menus | Copy (menu de la copie : PNG, PDF, SVG) | Desktop | review | done |
+| Color themes | Annotate dans chaque thème : Light, Dark, Minimal light, Minimal dark, Dracula, Catppuccin Mocha | Desktop | review | todo |
 | Directions | Moodboard · directions | Desktop | review | done |
 | Directions | Moodboard · direction chosen | Desktop | review | done |
 | Plan et aide | Moodboard · new project (accueil d'un projet vide : le prompt à donner à l'agent) | Desktop | done | done |
@@ -103,9 +105,8 @@ Chaque étape marche seule ; les colonnes Réalisation ci-dessus suivent le dét
 
 ## Questions
 
-- Quel thème pour l'app (Moodboard, pistes d1–d4) : A · Darkroom, B · Canvas (inspiré de Figma),
-  C · Editor (inspiré de VS Code) ou D · Hairline (inspiré de Zed) ? Le logo, l'icône de l'app et
-  les variables suivront la piste cochée.
+- Quels thèmes de couleurs garder dans l'app (Desktop › Color themes) : Dark (mêmes couleurs),
+  Minimal light, Minimal dark, Dracula, Catppuccin Mocha ? Le logo suit le thème choisi.
 
 ## Décisions
 
@@ -113,6 +114,11 @@ Chaque étape marche seule ; les colonnes Réalisation ci-dessus suivent le dét
   Code, Codex, trouvées par leur commande) : un nouveau thread les corrige. Barre « Send to » du
   panneau, bouton Send par note, « Add and send » dans le dialogue ; « Sent to ‹app› » et « Open
   thread » (T3 Code) sur la note, effacés quand on la modifie.
+- 2026-12-02 (thèmes) : on garde la base de Botgma (Blocs + poignées) ; seules les couleurs
+  changent, par modes de la collection Theme. Les pistes de mise en page (Darkroom, Figma, VS
+  Code, Zed) sont retirées. Le logo prend les couleurs du thème (variables dans son SVG).
+  Dracula et Catppuccin Mocha reprennent les palettes officielles (draculatheme.com/spec,
+  catppuccin.com/palette).
 - 2026-12-02 (annotations) : plus d'onglets dans le panneau Annotations : une seule liste où
   chaque note dit qui l'a écrite (son numéro à la couleur de sa pin, You ou le nom de l'agent
   IA). « Note on the whole mockup » devient un bouton en haut du panneau ; l'app dit « mockup »

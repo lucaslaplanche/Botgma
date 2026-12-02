@@ -3,12 +3,13 @@
     {
       "children": [
         {
-          "color": "$color.ink",
+          "color": "$color.logo-line",
           "component": "Logo",
           "h": 23,
           "id": "n8",
           "name": "Logo",
-          "svg": "<svg viewBox='-3 -3 92 106'><g stroke='currentColor' stroke-width='5' stroke-linejoin='round'><path fill='#FFB86A' d='M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z'/><path fill='#E9D5FF' d='M0 33.2 H28 V66.8 H0 Z'/><path fill='#D8F999' d='M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z'/><path fill='#BFDBFE' d='M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z'/><path fill='#FBCFE8' d='M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z'/></g><g stroke='currentColor' stroke-width='3'><path d='M80.6 56 V88'/><circle cx='80.6' cy='56' r='4.5' fill='#FEEF84'/><circle cx='80.6' cy='88' r='4.5' fill='#FEEF84'/><rect x='75.6' y='67' width='10' height='10' fill='#fff'/></g></svg>",
+          "note": "Its colors are the theme's: the blocks are $color.orange, lavender, lime, blue and pink, the handles $color.handle, the outline $color.logo-line. In the app, the same SVG with CSS variables.",
+          "svg": "<svg viewBox='-3 -3 92 106'><g stroke='currentColor' stroke-width='5' stroke-linejoin='round'><path fill='$color.orange' d='M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z'/><path fill='$color.lavender' d='M0 33.2 H28 V66.8 H0 Z'/><path fill='$color.lime' d='M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z'/><path fill='$color.blue' d='M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z'/><path fill='$color.pink' d='M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z'/></g><g stroke='currentColor' stroke-width='3'><path d='M80.6 56 V88'/><circle cx='80.6' cy='56' r='4.5' fill='$color.handle'/><circle cx='80.6' cy='88' r='4.5' fill='$color.handle'/><rect x='75.6' y='67' width='10' height='10' fill='$color.white'/></g></svg>",
           "w": 20
         }
       ],

@@ -1116,7 +1116,7 @@
                         "n": "4",
                         "on": "the whole mockup",
                         "show": false,
-                        "text": "Three theme directions are on the Moodboard: which one?"
+                        "text": "Six color themes are on the Desktop page, under Color themes: which one?"
                       },
                       "stroke": {
                         "color": "$color.line",
@@ -5120,6 +5120,2545 @@
       "type": "section",
       "x": 0,
       "y": 5300
+    },
+    {
+      "align": "start",
+      "children": [
+        {
+          "children": [
+            {
+              "align": "center",
+              "children": [
+                {
+                  "h": 80,
+                  "id": "n2632",
+                  "name": "Logo",
+                  "of": "Logo",
+                  "w": 69
+                },
+                {
+                  "children": [
+                    {
+                      "color": "$color.ink",
+                      "id": "n2634",
+                      "name": "Name",
+                      "text": "Light (today)",
+                      "textStyle": "Title"
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n2635",
+                      "name": "Note",
+                      "text": "Botgma as it is: warm paper, ink outlines, the logo's five pastels.",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2633",
+                  "layout": "column",
+                  "name": "Text",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "fill": "$color.orange",
+                      "h": 28,
+                      "id": "n2637",
+                      "name": "orange",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lavender",
+                      "h": 28,
+                      "id": "n2638",
+                      "name": "lavender",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lime",
+                      "h": 28,
+                      "id": "n2639",
+                      "name": "lime",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.blue",
+                      "h": 28,
+                      "id": "n2640",
+                      "name": "blue",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.pink",
+                      "h": 28,
+                      "id": "n2641",
+                      "name": "pink",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.handle",
+                      "h": 28,
+                      "id": "n2642",
+                      "name": "handle",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2636",
+                  "layout": "row",
+                  "name": "Swatches"
+                }
+              ],
+              "fill": "$color.ui",
+              "gap": 20,
+              "id": "n2631",
+              "layout": "row",
+              "name": "Header",
+              "padding": 24,
+              "radius": "$radius.block",
+              "stroke": "1.5 $color.line-strong",
+              "w": "fill"
+            },
+            {
+              "children": [
+                {
+                  "fit": "fill",
+                  "h": 3351,
+                  "id": "n2644",
+                  "name": "Page",
+                  "src": "asset:kwitzy-mobile.png",
+                  "w": 1360,
+                  "x": 40,
+                  "y": 90
+                },
+                {
+                  "id": "n2645",
+                  "name": "Pin 1",
+                  "of": "Pin",
+                  "props": {
+                    "n": "1"
+                  },
+                  "x": 158,
+                  "y": 288
+                },
+                {
+                  "id": "n2646",
+                  "name": "Pin 2",
+                  "of": "Pin",
+                  "props": {
+                    "n": "2"
+                  },
+                  "x": 318,
+                  "y": 508
+                },
+                {
+                  "id": "n2647",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  },
+                  "x": 12,
+                  "y": 12
+                },
+                {
+                  "id": "n2648",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "overrides": {
+                    "n218": "4"
+                  },
+                  "right": 12,
+                  "variant": {
+                    "Mode": "Annotating"
+                  },
+                  "y": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2649",
+                  "name": "Corner",
+                  "of": "Corner",
+                  "right": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2650",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  },
+                  "x": "center"
+                },
+                {
+                  "align": "stretch",
+                  "as": "aside",
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "id": "n2653",
+                          "name": "Note on the whole mockup",
+                          "note": "A note on the whole mockup, whatever the page, without choosing a layer: it has no pin and shows in this list. In annotate mode, ⇧ click notes a spot without a layer.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "plus",
+                            "label": "Note on the whole mockup",
+                            "showIcon": true,
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "id": "n2652",
+                      "layout": "row",
+                      "name": "New note",
+                      "padding": [
+                        10,
+                        14
+                      ],
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "$color.muted",
+                          "id": "n2655",
+                          "name": "Label",
+                          "text": "Send to",
+                          "textStyle": "Strong"
+                        },
+                        {
+                          "align": "center",
+                          "as": "select",
+                          "children": [
+                            {
+                              "id": "n2657",
+                              "name": "Value",
+                              "text": "T3 Code",
+                              "textStyle": "Body"
+                            },
+                            {
+                              "h": 14,
+                              "icon": "chevron-down",
+                              "id": "n2658",
+                              "name": "Chevron",
+                              "w": 14
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "n2656",
+                          "justify": "space-between",
+                          "layout": "row",
+                          "name": "App",
+                          "note": "The agent apps installed on this computer, in this order: T3 Code, Claude Code, Codex.",
+                          "padding": [
+                            3,
+                            6
+                          ],
+                          "radius": 8,
+                          "stroke": "1 $color.line",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2659",
+                          "name": "Send",
+                          "of": "Button",
+                          "props": {
+                            "label": "Send 1 note",
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Primary"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2654",
+                      "layout": "row",
+                      "name": "Send bar",
+                      "note": "When an agent app is installed (T3 Code: its `t3` command; Claude Code, Codex: their command). The choice is remembered. Send N notes starts one new thread of that app with every note of yours not sent yet (T3 Code: a thread in the project, opened in the T3 Code app; Claude Code, Codex: a session in a new terminal window, in the project folder); All sent (disabled) when none is left.",
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "align": "stretch",
+                      "as": "ul",
+                      "children": [
+                        {
+                          "id": "n2661",
+                          "name": "Note 1",
+                          "of": "Note row",
+                          "props": {
+                            "agent": "Claude Code",
+                            "canReply": true,
+                            "n": "1",
+                            "on": "Mobile · on Continuer avec Apple",
+                            "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
+                            "text": "Mettre Apple et Google côte à côte ?",
+                            "thread": true,
+                            "who": "Claude Code:"
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2662",
+                          "name": "Note 2",
+                          "of": "Note row",
+                          "props": {
+                            "app": "T3 Code",
+                            "canOpen": true,
+                            "handed": true,
+                            "n": "2",
+                            "on": "Mobile · on Dépenses · vide",
+                            "text": "Raccourcir le texte : une ligne suffit."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2663",
+                          "name": "Note 3",
+                          "of": "Note row",
+                          "props": {
+                            "canSend": true,
+                            "n": "3",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Un peu plus d'air entre les sections."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2664",
+                          "name": "Note 4",
+                          "of": "Note row",
+                          "props": {
+                            "author": "Claude Code",
+                            "byAgent": true,
+                            "canEdit": false,
+                            "canReply": true,
+                            "mine": false,
+                            "n": "4",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Six color themes are on the Desktop page, under Color themes: which one?"
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        }
+                      ],
+                      "id": "n2660",
+                      "layout": "column",
+                      "name": "Notes",
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "$color.ui",
+                  "h": "hug",
+                  "id": "n2651",
+                  "layout": "column",
+                  "name": "Annotations panel",
+                  "note": "Annotate (N) opens it: a button for a note on the whole mockup, the Send bar, then every note, yours and the AI agent's, numbered like their pins and marked You or with the agent's name.",
+                  "radius": "$radius.block",
+                  "stroke": "1 $color.line",
+                  "w": 320,
+                  "x": 1108,
+                  "y": 64
+                }
+              ],
+              "clip": true,
+              "fill": "$color.void",
+              "h": 900,
+              "id": "n2643",
+              "name": "Annotate · Light (today)",
+              "w": 1440.0
+            }
+          ],
+          "gap": 24,
+          "id": "n2630",
+          "layout": "column",
+          "minH": 900.0,
+          "modes": {
+            "Theme": "light"
+          },
+          "name": "Theme · Light (today)",
+          "note": "Botgma as it is: warm paper, ink outlines, the logo's five pastels.",
+          "w": 1440.0,
+          "x": 0,
+          "y": 0
+        },
+        {
+          "children": [
+            {
+              "align": "center",
+              "children": [
+                {
+                  "h": 80,
+                  "id": "n2667",
+                  "name": "Logo",
+                  "of": "Logo",
+                  "w": 69
+                },
+                {
+                  "children": [
+                    {
+                      "color": "$color.ink",
+                      "id": "n2669",
+                      "name": "Name",
+                      "text": "Dark, same colors",
+                      "textStyle": "Title"
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n2670",
+                      "name": "Note",
+                      "text": "The same pastels and yellow handles on warm near-black; ink outlines turn off-white.",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2668",
+                  "layout": "column",
+                  "name": "Text",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "fill": "$color.orange",
+                      "h": 28,
+                      "id": "n2672",
+                      "name": "orange",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lavender",
+                      "h": 28,
+                      "id": "n2673",
+                      "name": "lavender",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lime",
+                      "h": 28,
+                      "id": "n2674",
+                      "name": "lime",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.blue",
+                      "h": 28,
+                      "id": "n2675",
+                      "name": "blue",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.pink",
+                      "h": 28,
+                      "id": "n2676",
+                      "name": "pink",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.handle",
+                      "h": 28,
+                      "id": "n2677",
+                      "name": "handle",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2671",
+                  "layout": "row",
+                  "name": "Swatches"
+                }
+              ],
+              "fill": "$color.ui",
+              "gap": 20,
+              "id": "n2666",
+              "layout": "row",
+              "name": "Header",
+              "padding": 24,
+              "radius": "$radius.block",
+              "stroke": "1.5 $color.line-strong",
+              "w": "fill"
+            },
+            {
+              "children": [
+                {
+                  "fit": "fill",
+                  "h": 3351,
+                  "id": "n2679",
+                  "name": "Page",
+                  "src": "asset:kwitzy-mobile.png",
+                  "w": 1360,
+                  "x": 40,
+                  "y": 90
+                },
+                {
+                  "id": "n2680",
+                  "name": "Pin 1",
+                  "of": "Pin",
+                  "props": {
+                    "n": "1"
+                  },
+                  "x": 158,
+                  "y": 288
+                },
+                {
+                  "id": "n2681",
+                  "name": "Pin 2",
+                  "of": "Pin",
+                  "props": {
+                    "n": "2"
+                  },
+                  "x": 318,
+                  "y": 508
+                },
+                {
+                  "id": "n2682",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  },
+                  "x": 12,
+                  "y": 12
+                },
+                {
+                  "id": "n2683",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "overrides": {
+                    "n218": "4"
+                  },
+                  "right": 12,
+                  "variant": {
+                    "Mode": "Annotating"
+                  },
+                  "y": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2684",
+                  "name": "Corner",
+                  "of": "Corner",
+                  "right": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2685",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  },
+                  "x": "center"
+                },
+                {
+                  "align": "stretch",
+                  "as": "aside",
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "id": "n2688",
+                          "name": "Note on the whole mockup",
+                          "note": "A note on the whole mockup, whatever the page, without choosing a layer: it has no pin and shows in this list. In annotate mode, ⇧ click notes a spot without a layer.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "plus",
+                            "label": "Note on the whole mockup",
+                            "showIcon": true,
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "id": "n2687",
+                      "layout": "row",
+                      "name": "New note",
+                      "padding": [
+                        10,
+                        14
+                      ],
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "$color.muted",
+                          "id": "n2690",
+                          "name": "Label",
+                          "text": "Send to",
+                          "textStyle": "Strong"
+                        },
+                        {
+                          "align": "center",
+                          "as": "select",
+                          "children": [
+                            {
+                              "id": "n2692",
+                              "name": "Value",
+                              "text": "T3 Code",
+                              "textStyle": "Body"
+                            },
+                            {
+                              "h": 14,
+                              "icon": "chevron-down",
+                              "id": "n2693",
+                              "name": "Chevron",
+                              "w": 14
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "n2691",
+                          "justify": "space-between",
+                          "layout": "row",
+                          "name": "App",
+                          "note": "The agent apps installed on this computer, in this order: T3 Code, Claude Code, Codex.",
+                          "padding": [
+                            3,
+                            6
+                          ],
+                          "radius": 8,
+                          "stroke": "1 $color.line",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2694",
+                          "name": "Send",
+                          "of": "Button",
+                          "props": {
+                            "label": "Send 1 note",
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Primary"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2689",
+                      "layout": "row",
+                      "name": "Send bar",
+                      "note": "When an agent app is installed (T3 Code: its `t3` command; Claude Code, Codex: their command). The choice is remembered. Send N notes starts one new thread of that app with every note of yours not sent yet (T3 Code: a thread in the project, opened in the T3 Code app; Claude Code, Codex: a session in a new terminal window, in the project folder); All sent (disabled) when none is left.",
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "align": "stretch",
+                      "as": "ul",
+                      "children": [
+                        {
+                          "id": "n2696",
+                          "name": "Note 1",
+                          "of": "Note row",
+                          "props": {
+                            "agent": "Claude Code",
+                            "canReply": true,
+                            "n": "1",
+                            "on": "Mobile · on Continuer avec Apple",
+                            "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
+                            "text": "Mettre Apple et Google côte à côte ?",
+                            "thread": true,
+                            "who": "Claude Code:"
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2697",
+                          "name": "Note 2",
+                          "of": "Note row",
+                          "props": {
+                            "app": "T3 Code",
+                            "canOpen": true,
+                            "handed": true,
+                            "n": "2",
+                            "on": "Mobile · on Dépenses · vide",
+                            "text": "Raccourcir le texte : une ligne suffit."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2698",
+                          "name": "Note 3",
+                          "of": "Note row",
+                          "props": {
+                            "canSend": true,
+                            "n": "3",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Un peu plus d'air entre les sections."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2699",
+                          "name": "Note 4",
+                          "of": "Note row",
+                          "props": {
+                            "author": "Claude Code",
+                            "byAgent": true,
+                            "canEdit": false,
+                            "canReply": true,
+                            "mine": false,
+                            "n": "4",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Six color themes are on the Desktop page, under Color themes: which one?"
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        }
+                      ],
+                      "id": "n2695",
+                      "layout": "column",
+                      "name": "Notes",
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "$color.ui",
+                  "h": "hug",
+                  "id": "n2686",
+                  "layout": "column",
+                  "name": "Annotations panel",
+                  "note": "Annotate (N) opens it: a button for a note on the whole mockup, the Send bar, then every note, yours and the AI agent's, numbered like their pins and marked You or with the agent's name.",
+                  "radius": "$radius.block",
+                  "stroke": "1 $color.line",
+                  "w": 320,
+                  "x": 1108,
+                  "y": 64
+                }
+              ],
+              "clip": true,
+              "fill": "$color.void",
+              "h": 900,
+              "id": "n2678",
+              "name": "Annotate · Dark, same colors",
+              "w": 1440.0
+            }
+          ],
+          "gap": 24,
+          "id": "n2665",
+          "layout": "column",
+          "minH": 900.0,
+          "modes": {
+            "Theme": "dark"
+          },
+          "name": "Theme · Dark, same colors",
+          "note": "The same pastels and yellow handles on warm near-black; ink outlines turn off-white.",
+          "w": 1440.0,
+          "x": 1600,
+          "y": 0
+        },
+        {
+          "children": [
+            {
+              "align": "center",
+              "children": [
+                {
+                  "h": 80,
+                  "id": "n2702",
+                  "name": "Logo",
+                  "of": "Logo",
+                  "w": 69
+                },
+                {
+                  "children": [
+                    {
+                      "color": "$color.ink",
+                      "id": "n2704",
+                      "name": "Name",
+                      "text": "Minimal light",
+                      "textStyle": "Title"
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n2705",
+                      "name": "Note",
+                      "text": "White and greys only; the logo is a grey B, the yellow handle is the one accent (pins, Annotate).",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2703",
+                  "layout": "column",
+                  "name": "Text",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "fill": "$color.orange",
+                      "h": 28,
+                      "id": "n2707",
+                      "name": "orange",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lavender",
+                      "h": 28,
+                      "id": "n2708",
+                      "name": "lavender",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lime",
+                      "h": 28,
+                      "id": "n2709",
+                      "name": "lime",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.blue",
+                      "h": 28,
+                      "id": "n2710",
+                      "name": "blue",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.pink",
+                      "h": 28,
+                      "id": "n2711",
+                      "name": "pink",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.handle",
+                      "h": 28,
+                      "id": "n2712",
+                      "name": "handle",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2706",
+                  "layout": "row",
+                  "name": "Swatches"
+                }
+              ],
+              "fill": "$color.ui",
+              "gap": 20,
+              "id": "n2701",
+              "layout": "row",
+              "name": "Header",
+              "padding": 24,
+              "radius": "$radius.block",
+              "stroke": "1.5 $color.line-strong",
+              "w": "fill"
+            },
+            {
+              "children": [
+                {
+                  "fit": "fill",
+                  "h": 3351,
+                  "id": "n2714",
+                  "name": "Page",
+                  "src": "asset:kwitzy-mobile.png",
+                  "w": 1360,
+                  "x": 40,
+                  "y": 90
+                },
+                {
+                  "id": "n2715",
+                  "name": "Pin 1",
+                  "of": "Pin",
+                  "props": {
+                    "n": "1"
+                  },
+                  "x": 158,
+                  "y": 288
+                },
+                {
+                  "id": "n2716",
+                  "name": "Pin 2",
+                  "of": "Pin",
+                  "props": {
+                    "n": "2"
+                  },
+                  "x": 318,
+                  "y": 508
+                },
+                {
+                  "id": "n2717",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  },
+                  "x": 12,
+                  "y": 12
+                },
+                {
+                  "id": "n2718",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "overrides": {
+                    "n218": "4"
+                  },
+                  "right": 12,
+                  "variant": {
+                    "Mode": "Annotating"
+                  },
+                  "y": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2719",
+                  "name": "Corner",
+                  "of": "Corner",
+                  "right": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2720",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  },
+                  "x": "center"
+                },
+                {
+                  "align": "stretch",
+                  "as": "aside",
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "id": "n2723",
+                          "name": "Note on the whole mockup",
+                          "note": "A note on the whole mockup, whatever the page, without choosing a layer: it has no pin and shows in this list. In annotate mode, ⇧ click notes a spot without a layer.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "plus",
+                            "label": "Note on the whole mockup",
+                            "showIcon": true,
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "id": "n2722",
+                      "layout": "row",
+                      "name": "New note",
+                      "padding": [
+                        10,
+                        14
+                      ],
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "$color.muted",
+                          "id": "n2725",
+                          "name": "Label",
+                          "text": "Send to",
+                          "textStyle": "Strong"
+                        },
+                        {
+                          "align": "center",
+                          "as": "select",
+                          "children": [
+                            {
+                              "id": "n2727",
+                              "name": "Value",
+                              "text": "T3 Code",
+                              "textStyle": "Body"
+                            },
+                            {
+                              "h": 14,
+                              "icon": "chevron-down",
+                              "id": "n2728",
+                              "name": "Chevron",
+                              "w": 14
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "n2726",
+                          "justify": "space-between",
+                          "layout": "row",
+                          "name": "App",
+                          "note": "The agent apps installed on this computer, in this order: T3 Code, Claude Code, Codex.",
+                          "padding": [
+                            3,
+                            6
+                          ],
+                          "radius": 8,
+                          "stroke": "1 $color.line",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2729",
+                          "name": "Send",
+                          "of": "Button",
+                          "props": {
+                            "label": "Send 1 note",
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Primary"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2724",
+                      "layout": "row",
+                      "name": "Send bar",
+                      "note": "When an agent app is installed (T3 Code: its `t3` command; Claude Code, Codex: their command). The choice is remembered. Send N notes starts one new thread of that app with every note of yours not sent yet (T3 Code: a thread in the project, opened in the T3 Code app; Claude Code, Codex: a session in a new terminal window, in the project folder); All sent (disabled) when none is left.",
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "align": "stretch",
+                      "as": "ul",
+                      "children": [
+                        {
+                          "id": "n2731",
+                          "name": "Note 1",
+                          "of": "Note row",
+                          "props": {
+                            "agent": "Claude Code",
+                            "canReply": true,
+                            "n": "1",
+                            "on": "Mobile · on Continuer avec Apple",
+                            "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
+                            "text": "Mettre Apple et Google côte à côte ?",
+                            "thread": true,
+                            "who": "Claude Code:"
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2732",
+                          "name": "Note 2",
+                          "of": "Note row",
+                          "props": {
+                            "app": "T3 Code",
+                            "canOpen": true,
+                            "handed": true,
+                            "n": "2",
+                            "on": "Mobile · on Dépenses · vide",
+                            "text": "Raccourcir le texte : une ligne suffit."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2733",
+                          "name": "Note 3",
+                          "of": "Note row",
+                          "props": {
+                            "canSend": true,
+                            "n": "3",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Un peu plus d'air entre les sections."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2734",
+                          "name": "Note 4",
+                          "of": "Note row",
+                          "props": {
+                            "author": "Claude Code",
+                            "byAgent": true,
+                            "canEdit": false,
+                            "canReply": true,
+                            "mine": false,
+                            "n": "4",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Six color themes are on the Desktop page, under Color themes: which one?"
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        }
+                      ],
+                      "id": "n2730",
+                      "layout": "column",
+                      "name": "Notes",
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "$color.ui",
+                  "h": "hug",
+                  "id": "n2721",
+                  "layout": "column",
+                  "name": "Annotations panel",
+                  "note": "Annotate (N) opens it: a button for a note on the whole mockup, the Send bar, then every note, yours and the AI agent's, numbered like their pins and marked You or with the agent's name.",
+                  "radius": "$radius.block",
+                  "stroke": "1 $color.line",
+                  "w": 320,
+                  "x": 1108,
+                  "y": 64
+                }
+              ],
+              "clip": true,
+              "fill": "$color.void",
+              "h": 900,
+              "id": "n2713",
+              "name": "Annotate · Minimal light",
+              "w": 1440.0
+            }
+          ],
+          "gap": 24,
+          "id": "n2700",
+          "layout": "column",
+          "minH": 900.0,
+          "modes": {
+            "Theme": "minimal-light"
+          },
+          "name": "Theme · Minimal light",
+          "note": "White and greys only; the logo is a grey B, the yellow handle is the one accent (pins, Annotate).",
+          "w": 1440.0,
+          "x": 3200,
+          "y": 0
+        },
+        {
+          "children": [
+            {
+              "align": "center",
+              "children": [
+                {
+                  "h": 80,
+                  "id": "n2737",
+                  "name": "Logo",
+                  "of": "Logo",
+                  "w": 69
+                },
+                {
+                  "children": [
+                    {
+                      "color": "$color.ink",
+                      "id": "n2739",
+                      "name": "Name",
+                      "text": "Minimal dark",
+                      "textStyle": "Title"
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n2740",
+                      "name": "Note",
+                      "text": "Near-black and greys; light grey blocks for the active segments, the yellow handle as the one accent.",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2738",
+                  "layout": "column",
+                  "name": "Text",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "fill": "$color.orange",
+                      "h": 28,
+                      "id": "n2742",
+                      "name": "orange",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lavender",
+                      "h": 28,
+                      "id": "n2743",
+                      "name": "lavender",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lime",
+                      "h": 28,
+                      "id": "n2744",
+                      "name": "lime",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.blue",
+                      "h": 28,
+                      "id": "n2745",
+                      "name": "blue",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.pink",
+                      "h": 28,
+                      "id": "n2746",
+                      "name": "pink",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.handle",
+                      "h": 28,
+                      "id": "n2747",
+                      "name": "handle",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2741",
+                  "layout": "row",
+                  "name": "Swatches"
+                }
+              ],
+              "fill": "$color.ui",
+              "gap": 20,
+              "id": "n2736",
+              "layout": "row",
+              "name": "Header",
+              "padding": 24,
+              "radius": "$radius.block",
+              "stroke": "1.5 $color.line-strong",
+              "w": "fill"
+            },
+            {
+              "children": [
+                {
+                  "fit": "fill",
+                  "h": 3351,
+                  "id": "n2749",
+                  "name": "Page",
+                  "src": "asset:kwitzy-mobile.png",
+                  "w": 1360,
+                  "x": 40,
+                  "y": 90
+                },
+                {
+                  "id": "n2750",
+                  "name": "Pin 1",
+                  "of": "Pin",
+                  "props": {
+                    "n": "1"
+                  },
+                  "x": 158,
+                  "y": 288
+                },
+                {
+                  "id": "n2751",
+                  "name": "Pin 2",
+                  "of": "Pin",
+                  "props": {
+                    "n": "2"
+                  },
+                  "x": 318,
+                  "y": 508
+                },
+                {
+                  "id": "n2752",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  },
+                  "x": 12,
+                  "y": 12
+                },
+                {
+                  "id": "n2753",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "overrides": {
+                    "n218": "4"
+                  },
+                  "right": 12,
+                  "variant": {
+                    "Mode": "Annotating"
+                  },
+                  "y": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2754",
+                  "name": "Corner",
+                  "of": "Corner",
+                  "right": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2755",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  },
+                  "x": "center"
+                },
+                {
+                  "align": "stretch",
+                  "as": "aside",
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "id": "n2758",
+                          "name": "Note on the whole mockup",
+                          "note": "A note on the whole mockup, whatever the page, without choosing a layer: it has no pin and shows in this list. In annotate mode, ⇧ click notes a spot without a layer.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "plus",
+                            "label": "Note on the whole mockup",
+                            "showIcon": true,
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "id": "n2757",
+                      "layout": "row",
+                      "name": "New note",
+                      "padding": [
+                        10,
+                        14
+                      ],
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "$color.muted",
+                          "id": "n2760",
+                          "name": "Label",
+                          "text": "Send to",
+                          "textStyle": "Strong"
+                        },
+                        {
+                          "align": "center",
+                          "as": "select",
+                          "children": [
+                            {
+                              "id": "n2762",
+                              "name": "Value",
+                              "text": "T3 Code",
+                              "textStyle": "Body"
+                            },
+                            {
+                              "h": 14,
+                              "icon": "chevron-down",
+                              "id": "n2763",
+                              "name": "Chevron",
+                              "w": 14
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "n2761",
+                          "justify": "space-between",
+                          "layout": "row",
+                          "name": "App",
+                          "note": "The agent apps installed on this computer, in this order: T3 Code, Claude Code, Codex.",
+                          "padding": [
+                            3,
+                            6
+                          ],
+                          "radius": 8,
+                          "stroke": "1 $color.line",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2764",
+                          "name": "Send",
+                          "of": "Button",
+                          "props": {
+                            "label": "Send 1 note",
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Primary"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2759",
+                      "layout": "row",
+                      "name": "Send bar",
+                      "note": "When an agent app is installed (T3 Code: its `t3` command; Claude Code, Codex: their command). The choice is remembered. Send N notes starts one new thread of that app with every note of yours not sent yet (T3 Code: a thread in the project, opened in the T3 Code app; Claude Code, Codex: a session in a new terminal window, in the project folder); All sent (disabled) when none is left.",
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "align": "stretch",
+                      "as": "ul",
+                      "children": [
+                        {
+                          "id": "n2766",
+                          "name": "Note 1",
+                          "of": "Note row",
+                          "props": {
+                            "agent": "Claude Code",
+                            "canReply": true,
+                            "n": "1",
+                            "on": "Mobile · on Continuer avec Apple",
+                            "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
+                            "text": "Mettre Apple et Google côte à côte ?",
+                            "thread": true,
+                            "who": "Claude Code:"
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2767",
+                          "name": "Note 2",
+                          "of": "Note row",
+                          "props": {
+                            "app": "T3 Code",
+                            "canOpen": true,
+                            "handed": true,
+                            "n": "2",
+                            "on": "Mobile · on Dépenses · vide",
+                            "text": "Raccourcir le texte : une ligne suffit."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2768",
+                          "name": "Note 3",
+                          "of": "Note row",
+                          "props": {
+                            "canSend": true,
+                            "n": "3",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Un peu plus d'air entre les sections."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2769",
+                          "name": "Note 4",
+                          "of": "Note row",
+                          "props": {
+                            "author": "Claude Code",
+                            "byAgent": true,
+                            "canEdit": false,
+                            "canReply": true,
+                            "mine": false,
+                            "n": "4",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Six color themes are on the Desktop page, under Color themes: which one?"
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        }
+                      ],
+                      "id": "n2765",
+                      "layout": "column",
+                      "name": "Notes",
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "$color.ui",
+                  "h": "hug",
+                  "id": "n2756",
+                  "layout": "column",
+                  "name": "Annotations panel",
+                  "note": "Annotate (N) opens it: a button for a note on the whole mockup, the Send bar, then every note, yours and the AI agent's, numbered like their pins and marked You or with the agent's name.",
+                  "radius": "$radius.block",
+                  "stroke": "1 $color.line",
+                  "w": 320,
+                  "x": 1108,
+                  "y": 64
+                }
+              ],
+              "clip": true,
+              "fill": "$color.void",
+              "h": 900,
+              "id": "n2748",
+              "name": "Annotate · Minimal dark",
+              "w": 1440.0
+            }
+          ],
+          "gap": 24,
+          "id": "n2735",
+          "layout": "column",
+          "minH": 900.0,
+          "modes": {
+            "Theme": "minimal-dark"
+          },
+          "name": "Theme · Minimal dark",
+          "note": "Near-black and greys; light grey blocks for the active segments, the yellow handle as the one accent.",
+          "w": 1440.0,
+          "x": 4800,
+          "y": 0
+        },
+        {
+          "children": [
+            {
+              "align": "center",
+              "children": [
+                {
+                  "h": 80,
+                  "id": "n2772",
+                  "name": "Logo",
+                  "of": "Logo",
+                  "w": 69
+                },
+                {
+                  "children": [
+                    {
+                      "color": "$color.ink",
+                      "id": "n2774",
+                      "name": "Name",
+                      "text": "Dracula",
+                      "textStyle": "Title"
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n2775",
+                      "name": "Note",
+                      "text": "The Dracula Classic palette (draculatheme.com/spec): #282A36 background, its orange, purple, green, cyan and pink as the logo's blocks, its yellow for the handles.",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2773",
+                  "layout": "column",
+                  "name": "Text",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "fill": "$color.orange",
+                      "h": 28,
+                      "id": "n2777",
+                      "name": "orange",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lavender",
+                      "h": 28,
+                      "id": "n2778",
+                      "name": "lavender",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lime",
+                      "h": 28,
+                      "id": "n2779",
+                      "name": "lime",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.blue",
+                      "h": 28,
+                      "id": "n2780",
+                      "name": "blue",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.pink",
+                      "h": 28,
+                      "id": "n2781",
+                      "name": "pink",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.handle",
+                      "h": 28,
+                      "id": "n2782",
+                      "name": "handle",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2776",
+                  "layout": "row",
+                  "name": "Swatches"
+                }
+              ],
+              "fill": "$color.ui",
+              "gap": 20,
+              "id": "n2771",
+              "layout": "row",
+              "name": "Header",
+              "padding": 24,
+              "radius": "$radius.block",
+              "stroke": "1.5 $color.line-strong",
+              "w": "fill"
+            },
+            {
+              "children": [
+                {
+                  "fit": "fill",
+                  "h": 3351,
+                  "id": "n2784",
+                  "name": "Page",
+                  "src": "asset:kwitzy-mobile.png",
+                  "w": 1360,
+                  "x": 40,
+                  "y": 90
+                },
+                {
+                  "id": "n2785",
+                  "name": "Pin 1",
+                  "of": "Pin",
+                  "props": {
+                    "n": "1"
+                  },
+                  "x": 158,
+                  "y": 288
+                },
+                {
+                  "id": "n2786",
+                  "name": "Pin 2",
+                  "of": "Pin",
+                  "props": {
+                    "n": "2"
+                  },
+                  "x": 318,
+                  "y": 508
+                },
+                {
+                  "id": "n2787",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  },
+                  "x": 12,
+                  "y": 12
+                },
+                {
+                  "id": "n2788",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "overrides": {
+                    "n218": "4"
+                  },
+                  "right": 12,
+                  "variant": {
+                    "Mode": "Annotating"
+                  },
+                  "y": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2789",
+                  "name": "Corner",
+                  "of": "Corner",
+                  "right": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2790",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  },
+                  "x": "center"
+                },
+                {
+                  "align": "stretch",
+                  "as": "aside",
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "id": "n2793",
+                          "name": "Note on the whole mockup",
+                          "note": "A note on the whole mockup, whatever the page, without choosing a layer: it has no pin and shows in this list. In annotate mode, ⇧ click notes a spot without a layer.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "plus",
+                            "label": "Note on the whole mockup",
+                            "showIcon": true,
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "id": "n2792",
+                      "layout": "row",
+                      "name": "New note",
+                      "padding": [
+                        10,
+                        14
+                      ],
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "$color.muted",
+                          "id": "n2795",
+                          "name": "Label",
+                          "text": "Send to",
+                          "textStyle": "Strong"
+                        },
+                        {
+                          "align": "center",
+                          "as": "select",
+                          "children": [
+                            {
+                              "id": "n2797",
+                              "name": "Value",
+                              "text": "T3 Code",
+                              "textStyle": "Body"
+                            },
+                            {
+                              "h": 14,
+                              "icon": "chevron-down",
+                              "id": "n2798",
+                              "name": "Chevron",
+                              "w": 14
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "n2796",
+                          "justify": "space-between",
+                          "layout": "row",
+                          "name": "App",
+                          "note": "The agent apps installed on this computer, in this order: T3 Code, Claude Code, Codex.",
+                          "padding": [
+                            3,
+                            6
+                          ],
+                          "radius": 8,
+                          "stroke": "1 $color.line",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2799",
+                          "name": "Send",
+                          "of": "Button",
+                          "props": {
+                            "label": "Send 1 note",
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Primary"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2794",
+                      "layout": "row",
+                      "name": "Send bar",
+                      "note": "When an agent app is installed (T3 Code: its `t3` command; Claude Code, Codex: their command). The choice is remembered. Send N notes starts one new thread of that app with every note of yours not sent yet (T3 Code: a thread in the project, opened in the T3 Code app; Claude Code, Codex: a session in a new terminal window, in the project folder); All sent (disabled) when none is left.",
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "align": "stretch",
+                      "as": "ul",
+                      "children": [
+                        {
+                          "id": "n2801",
+                          "name": "Note 1",
+                          "of": "Note row",
+                          "props": {
+                            "agent": "Claude Code",
+                            "canReply": true,
+                            "n": "1",
+                            "on": "Mobile · on Continuer avec Apple",
+                            "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
+                            "text": "Mettre Apple et Google côte à côte ?",
+                            "thread": true,
+                            "who": "Claude Code:"
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2802",
+                          "name": "Note 2",
+                          "of": "Note row",
+                          "props": {
+                            "app": "T3 Code",
+                            "canOpen": true,
+                            "handed": true,
+                            "n": "2",
+                            "on": "Mobile · on Dépenses · vide",
+                            "text": "Raccourcir le texte : une ligne suffit."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2803",
+                          "name": "Note 3",
+                          "of": "Note row",
+                          "props": {
+                            "canSend": true,
+                            "n": "3",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Un peu plus d'air entre les sections."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2804",
+                          "name": "Note 4",
+                          "of": "Note row",
+                          "props": {
+                            "author": "Claude Code",
+                            "byAgent": true,
+                            "canEdit": false,
+                            "canReply": true,
+                            "mine": false,
+                            "n": "4",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Six color themes are on the Desktop page, under Color themes: which one?"
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        }
+                      ],
+                      "id": "n2800",
+                      "layout": "column",
+                      "name": "Notes",
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "$color.ui",
+                  "h": "hug",
+                  "id": "n2791",
+                  "layout": "column",
+                  "name": "Annotations panel",
+                  "note": "Annotate (N) opens it: a button for a note on the whole mockup, the Send bar, then every note, yours and the AI agent's, numbered like their pins and marked You or with the agent's name.",
+                  "radius": "$radius.block",
+                  "stroke": "1 $color.line",
+                  "w": 320,
+                  "x": 1108,
+                  "y": 64
+                }
+              ],
+              "clip": true,
+              "fill": "$color.void",
+              "h": 900,
+              "id": "n2783",
+              "name": "Annotate · Dracula",
+              "w": 1440.0
+            }
+          ],
+          "gap": 24,
+          "id": "n2770",
+          "layout": "column",
+          "minH": 900.0,
+          "modes": {
+            "Theme": "dracula"
+          },
+          "name": "Theme · Dracula",
+          "note": "The Dracula Classic palette (draculatheme.com/spec): #282A36 background, its orange, purple, green, cyan and pink as the logo's blocks, its yellow for the handles.",
+          "w": 1440.0,
+          "x": 6400,
+          "y": 0
+        },
+        {
+          "children": [
+            {
+              "align": "center",
+              "children": [
+                {
+                  "h": 80,
+                  "id": "n2807",
+                  "name": "Logo",
+                  "of": "Logo",
+                  "w": 69
+                },
+                {
+                  "children": [
+                    {
+                      "color": "$color.ink",
+                      "id": "n2809",
+                      "name": "Name",
+                      "text": "Catppuccin Mocha",
+                      "textStyle": "Title"
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n2810",
+                      "name": "Note",
+                      "text": "The Catppuccin Mocha palette (catppuccin.com/palette): Base #1E1E2E, Peach, Mauve, Green, Blue and Pink as the logo's blocks, Yellow for the handles.",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2808",
+                  "layout": "column",
+                  "name": "Text",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "fill": "$color.orange",
+                      "h": 28,
+                      "id": "n2812",
+                      "name": "orange",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lavender",
+                      "h": 28,
+                      "id": "n2813",
+                      "name": "lavender",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.lime",
+                      "h": 28,
+                      "id": "n2814",
+                      "name": "lime",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.blue",
+                      "h": 28,
+                      "id": "n2815",
+                      "name": "blue",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.pink",
+                      "h": 28,
+                      "id": "n2816",
+                      "name": "pink",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    },
+                    {
+                      "fill": "$color.handle",
+                      "h": 28,
+                      "id": "n2817",
+                      "name": "handle",
+                      "radius": 6,
+                      "stroke": "1.5 $color.logo-line",
+                      "w": 28
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n2811",
+                  "layout": "row",
+                  "name": "Swatches"
+                }
+              ],
+              "fill": "$color.ui",
+              "gap": 20,
+              "id": "n2806",
+              "layout": "row",
+              "name": "Header",
+              "padding": 24,
+              "radius": "$radius.block",
+              "stroke": "1.5 $color.line-strong",
+              "w": "fill"
+            },
+            {
+              "children": [
+                {
+                  "fit": "fill",
+                  "h": 3351,
+                  "id": "n2819",
+                  "name": "Page",
+                  "src": "asset:kwitzy-mobile.png",
+                  "w": 1360,
+                  "x": 40,
+                  "y": 90
+                },
+                {
+                  "id": "n2820",
+                  "name": "Pin 1",
+                  "of": "Pin",
+                  "props": {
+                    "n": "1"
+                  },
+                  "x": 158,
+                  "y": 288
+                },
+                {
+                  "id": "n2821",
+                  "name": "Pin 2",
+                  "of": "Pin",
+                  "props": {
+                    "n": "2"
+                  },
+                  "x": 318,
+                  "y": 508
+                },
+                {
+                  "id": "n2822",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  },
+                  "x": 12,
+                  "y": 12
+                },
+                {
+                  "id": "n2823",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "overrides": {
+                    "n218": "4"
+                  },
+                  "right": 12,
+                  "variant": {
+                    "Mode": "Annotating"
+                  },
+                  "y": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2824",
+                  "name": "Corner",
+                  "of": "Corner",
+                  "right": 12
+                },
+                {
+                  "bottom": 12,
+                  "id": "n2825",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  },
+                  "x": "center"
+                },
+                {
+                  "align": "stretch",
+                  "as": "aside",
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "id": "n2828",
+                          "name": "Note on the whole mockup",
+                          "note": "A note on the whole mockup, whatever the page, without choosing a layer: it has no pin and shows in this list. In annotate mode, ⇧ click notes a spot without a layer.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "plus",
+                            "label": "Note on the whole mockup",
+                            "showIcon": true,
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
+                        }
+                      ],
+                      "id": "n2827",
+                      "layout": "row",
+                      "name": "New note",
+                      "padding": [
+                        10,
+                        14
+                      ],
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "$color.muted",
+                          "id": "n2830",
+                          "name": "Label",
+                          "text": "Send to",
+                          "textStyle": "Strong"
+                        },
+                        {
+                          "align": "center",
+                          "as": "select",
+                          "children": [
+                            {
+                              "id": "n2832",
+                              "name": "Value",
+                              "text": "T3 Code",
+                              "textStyle": "Body"
+                            },
+                            {
+                              "h": 14,
+                              "icon": "chevron-down",
+                              "id": "n2833",
+                              "name": "Chevron",
+                              "w": 14
+                            }
+                          ],
+                          "gap": 6,
+                          "id": "n2831",
+                          "justify": "space-between",
+                          "layout": "row",
+                          "name": "App",
+                          "note": "The agent apps installed on this computer, in this order: T3 Code, Claude Code, Codex.",
+                          "padding": [
+                            3,
+                            6
+                          ],
+                          "radius": 8,
+                          "stroke": "1 $color.line",
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2834",
+                          "name": "Send",
+                          "of": "Button",
+                          "props": {
+                            "label": "Send 1 note",
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Primary"
+                          }
+                        }
+                      ],
+                      "gap": 8,
+                      "id": "n2829",
+                      "layout": "row",
+                      "name": "Send bar",
+                      "note": "When an agent app is installed (T3 Code: its `t3` command; Claude Code, Codex: their command). The choice is remembered. Send N notes starts one new thread of that app with every note of yours not sent yet (T3 Code: a thread in the project, opened in the T3 Code app; Claude Code, Codex: a session in a new terminal window, in the project folder); All sent (disabled) when none is left.",
+                      "padding": [
+                        8,
+                        14
+                      ],
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    },
+                    {
+                      "align": "stretch",
+                      "as": "ul",
+                      "children": [
+                        {
+                          "id": "n2836",
+                          "name": "Note 1",
+                          "of": "Note row",
+                          "props": {
+                            "agent": "Claude Code",
+                            "canReply": true,
+                            "n": "1",
+                            "on": "Mobile · on Continuer avec Apple",
+                            "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
+                            "text": "Mettre Apple et Google côte à côte ?",
+                            "thread": true,
+                            "who": "Claude Code:"
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2837",
+                          "name": "Note 2",
+                          "of": "Note row",
+                          "props": {
+                            "app": "T3 Code",
+                            "canOpen": true,
+                            "handed": true,
+                            "n": "2",
+                            "on": "Mobile · on Dépenses · vide",
+                            "text": "Raccourcir le texte : une ligne suffit."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2838",
+                          "name": "Note 3",
+                          "of": "Note row",
+                          "props": {
+                            "canSend": true,
+                            "n": "3",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Un peu plus d'air entre les sections."
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n2839",
+                          "name": "Note 4",
+                          "of": "Note row",
+                          "props": {
+                            "author": "Claude Code",
+                            "byAgent": true,
+                            "canEdit": false,
+                            "canReply": true,
+                            "mine": false,
+                            "n": "4",
+                            "on": "the whole mockup",
+                            "show": false,
+                            "text": "Six color themes are on the Desktop page, under Color themes: which one?"
+                          },
+                          "stroke": {
+                            "color": "$color.line",
+                            "sides": [
+                              "top"
+                            ],
+                            "width": 1
+                          },
+                          "w": "fill"
+                        }
+                      ],
+                      "id": "n2835",
+                      "layout": "column",
+                      "name": "Notes",
+                      "stroke": {
+                        "color": "$color.line",
+                        "sides": [
+                          "top"
+                        ],
+                        "width": 1
+                      },
+                      "w": "fill"
+                    }
+                  ],
+                  "clip": true,
+                  "fill": "$color.ui",
+                  "h": "hug",
+                  "id": "n2826",
+                  "layout": "column",
+                  "name": "Annotations panel",
+                  "note": "Annotate (N) opens it: a button for a note on the whole mockup, the Send bar, then every note, yours and the AI agent's, numbered like their pins and marked You or with the agent's name.",
+                  "radius": "$radius.block",
+                  "stroke": "1 $color.line",
+                  "w": 320,
+                  "x": 1108,
+                  "y": 64
+                }
+              ],
+              "clip": true,
+              "fill": "$color.void",
+              "h": 900,
+              "id": "n2818",
+              "name": "Annotate · Catppuccin Mocha",
+              "w": 1440.0
+            }
+          ],
+          "gap": 24,
+          "id": "n2805",
+          "layout": "column",
+          "minH": 900.0,
+          "modes": {
+            "Theme": "catppuccin"
+          },
+          "name": "Theme · Catppuccin Mocha",
+          "note": "The Catppuccin Mocha palette (catppuccin.com/palette): Base #1E1E2E, Peach, Mauve, Green, Blue and Pink as the logo's blocks, Yellow for the handles.",
+          "w": 1440.0,
+          "x": 8000,
+          "y": 0
+        }
+      ],
+      "gap": 80,
+      "id": "n2629",
+      "layout": "row",
+      "name": "Color themes",
+      "padding": 0,
+      "type": "section",
+      "x": 0,
+      "y": 6360
     }
   ]
 }
