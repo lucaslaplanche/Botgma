@@ -23,8 +23,12 @@ JSON files you can version with git.
 - **Browse a maquette** by view: **Moodboard**, **Library** (design system, icons and
   components on one canvas), **Screens** (Mobile, Tablet, Desktop); ⌘K search, light / dark
   switch.
-- **Create, delete** maquettes from the Mockups dialog; **export or copy** the selection as PNG,
-  vector PDF or SVG.
+- **Create, delete** maquettes from the Mockups dialog; **export** the selection as PNG, vector
+  PDF or SVG (⌘C copies it as PNG).
+- **Keep versions** of a mockup: keep it as a version to prepare the next one, go back to any
+  version from the selector beside its name.
+- **Choose the app's theme** in the logo's menu: Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo
+  Night or GitHub, each light and dark (following macOS, or chosen).
 - **Export design tokens** to Tailwind v4 / v3, CSS variables or W3C JSON.
 - **Import Figma**: drop a `.fig` file (Figma › Save local copy) or give a Figma URL.
 
@@ -57,7 +61,7 @@ The desktop app is built with [PrismSDK](https://github.com/0xtlt/prismsdk).
 
 ## Documentation
 
-- [Using the app](docs/app.md): views, selection, annotations, export, theme, shortcuts
+- [Using the app](docs/app.md): views, selection, annotations, versions, export, themes, shortcuts
 - [Botgma for agents](docs/agents.md): MCP setup, tools, what the agent can do
 - [Install, update, release](docs/install.md)
 - [Versioning](docs/versioning.md): SemVer, changelog, tags · [Changelog](CHANGELOG.md)

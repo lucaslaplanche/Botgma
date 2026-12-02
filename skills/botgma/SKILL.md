@@ -31,8 +31,8 @@ plan disagrees with them, follow them and say so.
    the open questions. Give the user its path (`botgma/brief/plan.md`) and ask them to check it
    before you design.
    Keep it current: a status per row (todo, doing, review, done), each open question as a `- `
-   item under `## Questions` (removed once answered), choices under Decisions. The app's Plan
-   panel shows the progress and the questions from them.
+   item under `## Questions` (removed once answered), choices under Decisions. The user reads
+   them in plan.md, in their editor.
 4. **Moodboard**: fill the structured brief from `brief.md` (`brief {action: "set"}`) and
    gather inspiration (`brief {action: "add", references}`).
 5. **Directions** (new project): propose at least three graphic directions

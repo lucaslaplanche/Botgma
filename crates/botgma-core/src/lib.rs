@@ -23,6 +23,7 @@ pub mod tailwind;
 pub mod text;
 pub mod tokens_export;
 pub mod vars;
+pub mod versions;
 pub mod viewer;
 
 use std::path::PathBuf;

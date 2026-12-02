@@ -578,7 +578,7 @@ pub(crate) fn mtime(path: &Path) -> u128 {
         .unwrap_or(0)
 }
 
-fn pretty(v: &impl Serialize) -> Result<Vec<u8>, String> {
+pub(crate) fn pretty(v: &impl Serialize) -> Result<Vec<u8>, String> {
     let mut out = serde_json::to_vec_pretty(v).map_err(|e| e.to_string())?;
     out.push(b'\n');
     Ok(out)

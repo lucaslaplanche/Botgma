@@ -1,7 +1,7 @@
 # Using the Botgma app
 
-The app shows your mockups. It never edits them: changes come from the agent (Claude, Codex,
-Cursor… through MCP). You look, select, annotate and export.
+The app shows your mockups. It does not edit them: changes come from the agent (Claude, Codex,
+Cursor… through MCP). You look, select, annotate, export, and keep versions.
 
 The window has no title bar on macOS: the page fills it, the window buttons sit left of the top
 bar, and the empty parts of the top edge (above and between the bars) move the window; a
@@ -106,15 +106,9 @@ build, with the status of every component and screen. Your agent writes and read
 before it works; tell it what to change, or edit them in your editor. The **Moodboard** shows
 the brief they lead to.
 
-- **Plan** (`P`, in the actions bar) opens the Brief and plan panel: how far the design and the
-  build are (the statuses of the Design and Build columns of `plan.md`: done, review, doing,
-  todo), **What's left** (the rows not done yet: in progress, then to review, then to do; the
-  first five, then how many more), the agent's open questions (the items under
-  `## Questions`), and `brief.md` and `plan.md` with **Open**, which opens them in the system's
-  app for Markdown files. It refreshes when the agent writes them.
-- A new project opens on its **Moodboard**. While `brief.md` is still the template, a **Start
-  with the brief** card there gives the prompt to give your agent (**Copy the prompt**) and
-  **Open brief.md**; × hides it for that project.
+A new project opens on its **Moodboard**. While `brief.md` is still the template, a **Start
+with the brief** card there gives the prompt to give your agent (**Copy the prompt**) and
+**Open brief.md** (in the system's app for Markdown files); × hides it for that project.
 
 ## Graphic directions
 
@@ -134,20 +128,35 @@ the design", "working on the annotations", "writing the brief and the plan". It 
 seconds after the agent's last call. Click it to open the activity panel:
 what the agent edited or suggested, with a link to go there.
 
-## Export and copy
+## Versions
+
+The button after the mockup's name shows the version it is at ("Version 2", or "Version 2 ·
+edited" once it changed since), or **Versions** before the first one. Its menu:
+
+- **Keep as Version N** keeps the mockup as it is now as a new version; the next changes
+  prepare the version after it. It is off while nothing changed since the last version.
+- **Go back to**: the versions, newest first, with when each was kept (✓ the one the mockup is
+  at). Pick one and confirm: the mockup becomes that version again. Changes no version holds
+  are kept first as a version named "Before Version N", so going back never loses work, and the
+  agent can still undo it (`history`).
+
+Versions are copies of the whole mockup (pages, variables, text styles) in the project's
+`botgma/versions/`, next to the mockup: they go into git with it. Images stay in
+`botgma/assets/`, shared by every version.
+
+## Export
 
 **Export** saves the selection as PNG, vector PDF or SVG, or the variables as JSON, Tailwind or
 CSS: the system's save panel opens for each file, with its name (Botgma writes nothing before
-you choose where; the panel asks before replacing a file). **Copy** puts the
-selection on the clipboard as PNG, PDF or SVG: ⌘C copies it as PNG, ⇧⌘C opens the menu to
-choose. Exports use the theme shown. An error stays on screen until you close it (× or `Esc`),
-so it can be read and copied.
+you choose where; the panel asks before replacing a file). ⌘C copies the selection to the
+clipboard as PNG. Exports use the mockup's light or dark mode shown. An error stays on screen
+until you close it (× or `Esc`), so it can be read and copied.
 
-## Theme
+## The mockup's light and dark
 
-When the mockup has light and dark variable modes, the theme button (its own button left of
-the zoom, `T`) switches the whole mockup between them; without a dark mode it does not show.
-The choice is kept per mockup.
+When the mockup has light and dark variable modes, the moon / sun button (left of the zoom,
+`T`) switches the whole mockup between them; without a dark mode it does not show. The choice
+is kept per mockup. The app's own colors are a setting: [Theme](#settings).
 
 ## Settings
 
@@ -163,6 +172,13 @@ A click on the logo opens its menu, kept on this Mac:
   bring the buttons back. Keyboard shortcuts keep working.
 - **Views in the bar**: uncheck a view (Moodboard, Library, Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
   (from search or a suggestion of the agent), and one view at least stays.
+- **Theme**: the app's colors, the logo's included. **Botgma** (the default), **Minimal**
+  (black, white and greys), and four from VS Code themes that have a light and a dark variant:
+  **Catppuccin** (Latte / Mocha), **Rosé Pine** (Dawn / Main), **Tokyo Night** (Light / Night)
+  and **GitHub** (Light / Dark). Where a theme's color would leave text under 4.5:1, it is
+  lightened or darkened until the text reads (WCAG 2.2 AA).
+- **Light / dark**: **System** (the default: follows macOS), **Light** or **Dark**, for the
+  theme chosen. The mockup itself keeps its own light or dark (`T`).
 
 ## Updates
 
@@ -179,8 +195,9 @@ another page opens it. Buttons with a shortcut show it (⌘ on a Mac, Ctrl elsew
 
 ## Undo
 
-There is no undo in the app: it does not edit anything. Ask the agent to undo; it uses the
-MCP tool `history`.
+There is no undo in the app: the only change it makes is going back to a version, which keeps
+the changes first ([Versions](#versions)). Ask the agent to undo; it uses the MCP tool
+`history`.
 
 ## Keyboard
 
@@ -193,9 +210,8 @@ MCP tool `history`.
 | `T` | light / dark |
 | `N` | annotate: the Annotations panel, and a click annotates a layer or a spot (again: close) |
 | ⌘K | search |
-| `P` | the Brief and plan panel (again: close) |
 | `?` | the keyboard shortcuts |
 | ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |
 | `Tab` / ⇧`Tab` | with a layer selected: the next / previous layer beside it |
-| ⌘C, ⇧⌘C | copy the selection as PNG, choose the format |
+| ⌘C | copy the selection as PNG |
 | `Esc` | close an error, menus, clear the selection |

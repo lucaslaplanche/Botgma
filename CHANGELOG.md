@@ -13,6 +13,11 @@ the Homebrew tap and in the update manifest.
   computer (T3 Code, Claude Code or Codex), which starts a new thread that fixes them. Send them
   all, one at a time, or with **Add and send** as you write a note; a T3 Code thread opens in
   the T3 Code app, Claude Code and Codex in a terminal window.
+- **Versions** of a mockup, from the button after its name: keep the mockup as a version to
+  prepare the next one, and go back to any version; changes no version holds are kept first.
+- **Themes** for the app, in the logo's menu: Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo Night
+  and GitHub, each light and dark (following macOS, or chosen); the logo takes the theme's
+  colors.
 
 ### Changed
 
@@ -20,6 +25,12 @@ the Homebrew tap and in the update manifest.
   with the agent's name, without tabs; **Note on the whole mockup** is a button at its top.
 - macOS keeps the permissions you grant Botgma (Documents folder, Accessibility) across updates:
   grant them once more after this one, then they stay.
+
+### Removed
+
+- The **Plan** panel (`P`): the agent keeps the plan in `plan.md`, open it in your editor.
+- The **Copy** button: ⌘C still copies the selection as PNG, and **Export** saves PNG, PDF or
+  SVG.
 
 ## [0.11.0] - 2026-12-02
 

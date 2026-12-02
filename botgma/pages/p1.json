@@ -1184,6 +1184,57 @@
           "as": "button",
           "children": [
             {
+              "id": "n3698",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "color": "$color.fixed-ink",
+                  "icon": "check",
+                  "id": "n3700",
+                  "name": "Icon",
+                  "size": 10,
+                  "strokeWidth": 2.5
+                }
+              ],
+              "fill": "$color.lime",
+              "h": 14,
+              "id": "n3699",
+              "justify": "center",
+              "layout": "row",
+              "name": "Box",
+              "radius": 7,
+              "stroke": "1 $color.line",
+              "w": 14
+            }
+          ],
+          "component": "Menu item",
+          "gap": 12,
+          "id": "n3697",
+          "justify": "between",
+          "layout": "row",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "hint": "hint",
+            "label": "Label"
+          },
+          "variant": {
+            "Kind": "Chosen"
+          },
+          "w": 280
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
               "id": "n60",
               "name": "Label",
               "text": "{label}",
@@ -1217,6 +1268,47 @@
           },
           "variant": {
             "Kind": "Unchecked"
+          },
+          "w": 280
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n3702",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body"
+            },
+            {
+              "align": "center",
+              "children": [],
+              "h": 14,
+              "id": "n3703",
+              "justify": "center",
+              "layout": "row",
+              "name": "Box",
+              "radius": 7,
+              "stroke": "1 $color.line",
+              "w": 14
+            }
+          ],
+          "component": "Menu item",
+          "gap": 12,
+          "id": "n3701",
+          "justify": "between",
+          "layout": "row",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "hint": "hint",
+            "label": "Label"
+          },
+          "variant": {
+            "Kind": "Choice"
           },
           "w": 280
         },
@@ -1294,7 +1386,7 @@
         }
       ],
       "clip": false,
-      "columns": 5,
+      "columns": 7,
       "gap": 40,
       "id": "n135",
       "layout": "grid",
@@ -1313,7 +1405,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 432.7999877929687
+      "y": 432.79998779296875
     },
     {
       "children": [
@@ -2372,7 +2464,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 1367.3499755859375
+      "y": 1372.499984741211
     },
     {
       "children": [
@@ -2466,7 +2558,7 @@
       },
       "type": "frame",
       "x": 620.0,
-      "y": 1367.3499755859375
+      "y": 1372.499984741211
     },
     {
       "children": [
@@ -2567,7 +2659,7 @@
       },
       "type": "frame",
       "x": 1672.0,
-      "y": 1367.3499755859375
+      "y": 1372.499984741211
     },
     {
       "children": [
@@ -2643,6 +2735,22 @@
               },
               "props": {
                 "label": "Kwitzy"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n3694",
+              "name": "Version",
+              "note": "The version the mockup is at (· edited once it changed since): keep it as a new version, or go back to one.",
+              "of": "Dropdown",
+              "props": {
+                "label": "Version 2"
               },
               "stroke": {
                 "color": "$color.line",
@@ -2796,6 +2904,22 @@
               },
               "props": {
                 "label": "Kwitzy"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
+              "id": "n3695",
+              "name": "Version",
+              "note": "The version the mockup is at (· edited once it changed since): keep it as a new version, or go back to one.",
+              "of": "Dropdown",
+              "props": {
+                "label": "Version 2"
               },
               "stroke": {
                 "color": "$color.line",
@@ -2960,6 +3084,22 @@
               }
             },
             {
+              "id": "n3696",
+              "name": "Version",
+              "note": "The version the mockup is at (· edited once it changed since): keep it as a new version, or go back to one.",
+              "of": "Dropdown",
+              "props": {
+                "label": "Version 2"
+              },
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              }
+            },
+            {
               "id": "n199",
               "name": "Moodboard",
               "of": "Segment",
@@ -3106,22 +3246,13 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 1605.5499725341797
+      "y": 1610.6999816894531
     },
     {
       "children": [
         {
           "align": "stretch",
           "children": [
-            {
-              "id": "n2205",
-              "name": "Plan",
-              "note": "Opens the Brief and plan panel (P).",
-              "of": "Segment",
-              "props": {
-                "label": "Plan"
-              }
-            },
             {
               "id": "n211",
               "name": "Annotate",
@@ -3135,24 +3266,6 @@
                   "left"
                 ],
                 "width": 1
-              }
-            },
-            {
-              "id": "n212",
-              "name": "Copy",
-              "of": "Dropdown",
-              "props": {
-                "label": "Copy"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              },
-              "variant": {
-                "State": "Disabled"
               }
             },
             {
@@ -3186,15 +3299,6 @@
         {
           "align": "stretch",
           "children": [
-            {
-              "id": "n2206",
-              "name": "Plan",
-              "note": "Opens the Brief and plan panel (P); annotating closes it.",
-              "of": "Segment",
-              "props": {
-                "label": "Plan"
-              }
-            },
             {
               "align": "center",
               "as": "button",
@@ -3246,24 +3350,6 @@
               }
             },
             {
-              "id": "n219",
-              "name": "Copy",
-              "of": "Dropdown",
-              "props": {
-                "label": "Copy"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              },
-              "variant": {
-                "State": "Disabled"
-              }
-            },
-            {
               "id": "n220",
               "name": "Export",
               "of": "Dropdown",
@@ -3312,7 +3398,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 1845.5499725341797
+      "y": 1850.6999816894531
     },
     {
       "children": [
@@ -3405,8 +3491,8 @@
         "width": 1.5
       },
       "type": "frame",
-      "x": 865.0,
-      "y": 1845.5499725341797
+      "x": 609.0,
+      "y": 1850.6999816894531
     },
     {
       "children": [
@@ -3523,8 +3609,8 @@
         "width": 1.5
       },
       "type": "frame",
-      "x": 1276.0,
-      "y": 1845.5499725341797
+      "x": 1020.0,
+      "y": 1850.6999816894531
     },
     {
       "children": [
@@ -3688,8 +3774,8 @@
         "width": 1.5
       },
       "type": "frame",
-      "x": 1651.0,
-      "y": 1845.5499725341797
+      "x": 1395.0,
+      "y": 1850.6999816894531
     },
     {
       "children": [
@@ -3909,7 +3995,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 2301.649948120117
+      "y": 2306.7999572753906
     },
     {
       "children": [
@@ -4955,7 +5041,7 @@
       },
       "type": "frame",
       "x": 608.0,
-      "y": 2301.649948120117
+      "y": 2306.7999572753906
     },
     {
       "children": [
@@ -5061,7 +5147,7 @@
       },
       "type": "frame",
       "x": 1608.0,
-      "y": 2301.649948120117
+      "y": 2306.7999572753906
     },
     {
       "children": [
@@ -5203,7 +5289,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 3021.649948120117
+      "y": 3026.7999572753906
     },
     {
       "children": [
@@ -5318,7 +5404,7 @@
       },
       "type": "frame",
       "x": 720.0,
-      "y": 3021.649948120117
+      "y": 3026.7999572753906
     }
   ]
 }

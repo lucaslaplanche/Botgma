@@ -1,4 +1,4 @@
-//! The app's page, crates/botgma-core/src/viewer.html: its script parses, every element it
+//! The app's page, crates/botgma-core/src/viewer.html: its scripts parse, every element it
 //! looks up with `$("id")` exists in the markup, and every command it invokes is answered by the
 //! desktop app (an arm of `Shell::invoke`'s match in crates/botgma-app/src/main.rs).
 
@@ -44,27 +44,38 @@ fn viewer_page_is_consistent() {
     let root = crate::root();
     let html = std::fs::read_to_string(root.join("crates/botgma-core/src/viewer.html")).unwrap();
     let app = std::fs::read_to_string(root.join("crates/botgma-app/src/main.rs")).unwrap();
-    let start = html.find("<script>").expect("viewer.html: no <script> block");
-    let end = html.rfind("</script>").expect("viewer.html: no </script>");
-    let (markup, script) = (&html[..start], &html[start + "<script>".len()..end]);
+    // Its scripts (the theme in <head>, the page at the end) and the markup around them.
+    let (mut markup, mut scripts) = (String::new(), vec![]);
+    let mut rest = html.as_str();
+    while let Some((before, after)) = rest.split_once("<script>") {
+        let (script, next) = after.split_once("</script>").expect("viewer.html: a <script> without </script>");
+        markup.push_str(before);
+        scripts.push(script);
+        rest = next;
+    }
+    markup.push_str(rest);
+    assert!(!scripts.is_empty(), "viewer.html: no <script> block");
+    let script = scripts.join("\n");
 
-    // The script parses (compiled, not run: it needs the app's window).
+    // Each script parses (compiled, not run: it needs the app's window).
     let rt = rquickjs::Runtime::new().unwrap();
     let ctx = rquickjs::Context::full(&rt).unwrap();
     ctx.with(|ctx| {
-        let compiled: rquickjs::Result<rquickjs::Function> = ctx.eval(format!("(function () {{\n{script}\n}})"));
-        if let Err(e) = compiled {
-            let detail = ctx.catch().into_exception().map(|x| x.to_string()).unwrap_or_default();
-            panic!("viewer.html: the script does not parse: {e} {detail}");
+        for script in &scripts {
+            let compiled: rquickjs::Result<rquickjs::Function> = ctx.eval(format!("(function () {{\n{script}\n}})"));
+            if let Err(e) = compiled {
+                let detail = ctx.catch().into_exception().map(|x| x.to_string()).unwrap_or_default();
+                panic!("viewer.html: a script does not parse: {e} {detail}");
+            }
         }
     });
 
-    let known = ids(markup);
-    let missing: Vec<_> = quoted_after(script, "$(\"").into_iter().filter(|id| !known.contains(id)).collect();
+    let known = ids(&markup);
+    let missing: Vec<_> = quoted_after(&script, "$(\"").into_iter().filter(|id| !known.contains(id)).collect();
     assert!(missing.is_empty(), "viewer.html: $(\"…\") without an element of that id: {missing:?}");
     let registered = commands(&app);
     assert!(!registered.is_empty(), "botgma-app main.rs: no command in `fn invoke`");
-    let unknown: Vec<_> = quoted_after(script, "invoke(\"").into_iter().filter(|c| !registered.contains(c)).collect();
+    let unknown: Vec<_> = quoted_after(&script, "invoke(\"").into_iter().filter(|c| !registered.contains(c)).collect();
     assert!(unknown.is_empty(), "viewer.html: invoke(\"…\") of commands the app does not register: {unknown:?}");
 }
 

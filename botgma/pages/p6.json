@@ -1814,6 +1814,217 @@
                     "Kind": "Checked"
                   },
                   "w": "fill"
+                },
+                {
+                  "id": "n3704",
+                  "name": "Theme",
+                  "note": "The app's colors, the logo's included (kept on this Mac): Botgma (default), Minimal, and four VS Code themes with a light and a dark variant.",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Theme"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Title"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3705",
+                  "name": "Botgma",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Botgma"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Chosen"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3706",
+                  "name": "Minimal",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Minimal"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3707",
+                  "name": "Catppuccin",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Catppuccin"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3708",
+                  "name": "Rosé Pine",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Rosé Pine"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3709",
+                  "name": "Tokyo Night",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Tokyo Night"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3710",
+                  "name": "GitHub",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "GitHub"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3711",
+                  "name": "Light / dark",
+                  "note": "System follows macOS; Light or Dark forces it, for the theme chosen. The mockup keeps its own light / dark (T).",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Light / dark"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Title"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3712",
+                  "name": "System",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "System"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Chosen"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3713",
+                  "name": "Light",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Light"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3714",
+                  "name": "Dark",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Dark"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
                 }
               ],
               "clip": true,
@@ -1834,6 +2045,159 @@
           "id": "n1426",
           "name": "Settings",
           "w": 1440.0
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n3716",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "type": "image",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "bottom": 12,
+              "id": "n3717",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n3718",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "id": "n3719",
+              "name": "Top bar",
+              "of": "Top bar",
+              "overrides": {
+                "Version": {
+                  "variant": {
+                    "State": "Open"
+                  }
+                }
+              },
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n3720",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "align": "stretch",
+              "as": "ul",
+              "children": [
+                {
+                  "id": "n3742",
+                  "name": "Keep",
+                  "of": "Menu item",
+                  "props": {
+                    "hint": "then prepare the next",
+                    "label": "Keep as Version 3"
+                  },
+                  "variant": {
+                    "Kind": "Item"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3743",
+                  "name": "Go back to",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Go back to"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Title"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3744",
+                  "name": "Version 2",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Version 2"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Chosen"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3745",
+                  "name": "Version 1",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Version 1"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n3722",
+              "layout": "column",
+              "name": "Menu",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "w": 300,
+              "x": 261,
+              "y": 56
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n3715",
+          "name": "Versions",
+          "note": "The version selector: keep the mockup as a new version (off while nothing changed since the last one), or go back to one; the changes no version holds are kept first as “Before Version N”.",
+          "w": 1440.0,
+          "x": 7600
         },
         {
           "children": [
@@ -1897,11 +2261,6 @@
               "name": "Actions",
               "of": "Actions bar",
               "overrides": {
-                "Copy": {
-                  "variant": {
-                    "State": "Default"
-                  }
-                },
                 "Export": {
                   "variant": {
                     "State": "Open"
@@ -2683,182 +3042,6 @@
           "id": "n1935",
           "name": "Agent activity · agents",
           "w": 1440.0
-        },
-        {
-          "children": [
-            {
-              "fit": "fill",
-              "h": 3351,
-              "id": "n2327",
-              "name": "Page",
-              "src": "asset:kwitzy-mobile.png",
-              "w": 1360,
-              "x": 40,
-              "y": 90
-            },
-            {
-              "children": [
-                {
-                  "children": [
-                    {
-                      "color": "$color.handle",
-                      "font": "JetBrains Mono",
-                      "id": "n2330",
-                      "name": "Label",
-                      "size": 11,
-                      "text": "Dépenses 390×844",
-                      "weight": 700
-                    }
-                  ],
-                  "fill": "$color.fixed-ink",
-                  "id": "n2329",
-                  "layout": "row",
-                  "name": "Tag",
-                  "padding": [
-                    1,
-                    6
-                  ],
-                  "radius": 4,
-                  "x": -2,
-                  "y": -24
-                }
-              ],
-              "clip": false,
-              "h": 410,
-              "id": "n2328",
-              "name": "Selection",
-              "stroke": "1 $color.fixed-ink",
-              "type": "frame",
-              "w": 189,
-              "x": 40,
-              "y": 90
-            },
-            {
-              "id": "n2335",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
-              "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n2336",
-              "name": "Actions",
-              "of": "Actions bar",
-              "overrides": {
-                "Copy": {
-                  "variant": {
-                    "State": "Open"
-                  }
-                },
-                "Export": {
-                  "variant": {
-                    "State": "Default"
-                  }
-                }
-              },
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
-              "y": 12
-            },
-            {
-              "bottom": 12,
-              "id": "n2337",
-              "of": "Corner",
-              "right": 12
-            },
-            {
-              "bottom": 12,
-              "id": "n2338",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center"
-            },
-            {
-              "align": "stretch",
-              "as": "ul",
-              "children": [
-                {
-                  "id": "n2340",
-                  "name": "PNG",
-                  "of": "Menu item",
-                  "props": {
-                    "hint": "image",
-                    "label": "PNG"
-                  },
-                  "variant": {
-                    "Kind": "Item"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n2341",
-                  "name": "PDF",
-                  "of": "Menu item",
-                  "props": {
-                    "hint": "document",
-                    "label": "PDF"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Item"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n2342",
-                  "name": "SVG",
-                  "of": "Menu item",
-                  "props": {
-                    "hint": "code",
-                    "label": "SVG"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Item"
-                  },
-                  "w": "fill"
-                }
-              ],
-              "clip": true,
-              "fill": "$color.ui",
-              "id": "n2339",
-              "layout": "column",
-              "name": "Menu",
-              "radius": "$radius.block",
-              "stroke": "1 $color.line",
-              "w": 200,
-              "x": 1138,
-              "y": 56
-            }
-          ],
-          "clip": true,
-          "fill": "$color.void",
-          "h": 900,
-          "id": "n2326",
-          "name": "Copy",
-          "note": "Copy (enabled with a selection) puts the selection on the clipboard: ⌘C as PNG, ⇧⌘C opens this menu to choose the format.",
-          "source": "crates/botgma-core/src/viewer.html",
-          "type": "frame",
-          "w": 1440.0
         }
       ],
       "gap": 80,
@@ -3331,911 +3514,6 @@
           "children": [
             {
               "fit": "fill",
-              "h": 720,
-              "id": "n2067",
-              "name": "Page",
-              "src": "asset:kwitzy-moodboard.png",
-              "type": "image",
-              "w": 729,
-              "x": "center",
-              "y": 100
-            },
-            {
-              "id": "n2068",
-              "of": "Top bar",
-              "variant": {
-                "View": "Moodboard"
-              },
-              "x": 12,
-              "y": 12
-            },
-            {
-              "align": "stretch",
-              "children": [
-                {
-                  "fill": "$color.orange",
-                  "id": "n2070",
-                  "name": "Plan",
-                  "note": "Opens the Brief and plan panel (P). Its color is the Moodboard's, where the brief shows.",
-                  "of": "Segment",
-                  "props": {
-                    "label": "Plan"
-                  },
-                  "variant": {
-                    "State": "Active"
-                  }
-                },
-                {
-                  "id": "n2071",
-                  "name": "Annotate",
-                  "of": "Segment",
-                  "props": {
-                    "label": "Annotate"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "left"
-                    ],
-                    "width": 1
-                  }
-                },
-                {
-                  "id": "n2072",
-                  "name": "Copy",
-                  "of": "Dropdown",
-                  "props": {
-                    "label": "Copy"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "left"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "State": "Disabled"
-                  }
-                },
-                {
-                  "id": "n2073",
-                  "name": "Export",
-                  "of": "Dropdown",
-                  "props": {
-                    "label": "Export"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "left"
-                    ],
-                    "width": 1
-                  }
-                }
-              ],
-              "clip": true,
-              "fill": "$color.ui",
-              "h": 40,
-              "id": "n2069",
-              "layout": "row",
-              "name": "Actions",
-              "radius": "$radius.block",
-              "right": 12,
-              "stroke": "1 $color.line",
-              "type": "frame",
-              "y": 12
-            },
-            {
-              "align": "stretch",
-              "as": "aside",
-              "children": [
-                {
-                  "align": "center",
-                  "as": "header",
-                  "children": [
-                    {
-                      "as": "h2",
-                      "color": "$color.fixed-ink",
-                      "id": "n2076",
-                      "name": "Title",
-                      "text": "Brief and plan",
-                      "textStyle": "Strong",
-                      "w": "fill"
-                    },
-                    {
-                      "align": "center",
-                      "as": "button",
-                      "children": [
-                        {
-                          "color": "$color.fixed-ink",
-                          "icon": "x",
-                          "id": "n2078",
-                          "name": "Icon",
-                          "size": 16,
-                          "strokeWidth": 2
-                        }
-                      ],
-                      "id": "n2077",
-                      "justify": "center",
-                      "layout": "row",
-                      "name": "Close",
-                      "padding": [
-                        2,
-                        8
-                      ],
-                      "type": "frame"
-                    }
-                  ],
-                  "fill": "$color.orange",
-                  "gap": 12,
-                  "id": "n2075",
-                  "layout": "row",
-                  "minH": 40,
-                  "name": "Header",
-                  "padding": [
-                    6,
-                    6,
-                    6,
-                    14
-                  ],
-                  "type": "frame",
-                  "w": "fill"
-                },
-                {
-                  "align": "stretch",
-                  "children": [
-                    {
-                      "align": "stretch",
-                      "children": [
-                        {
-                          "children": [
-                            {
-                              "id": "n2082",
-                              "name": "Name",
-                              "text": "Design",
-                              "textStyle": "Strong"
-                            },
-                            {
-                              "color": "$color.muted",
-                              "id": "n2083",
-                              "name": "Count",
-                              "text": "18 of 24 done · 4 to review",
-                              "textStyle": "Small"
-                            }
-                          ],
-                          "id": "n2081",
-                          "justify": "space-between",
-                          "layout": "row",
-                          "name": "Label",
-                          "type": "frame",
-                          "w": "fill"
-                        },
-                        {
-                          "children": [
-                            {
-                              "fill": "$color.lime",
-                              "h": "fill",
-                              "id": "n2085",
-                              "name": "Done",
-                              "type": "rect",
-                              "w": 234
-                            },
-                            {
-                              "fill": "$color.handle",
-                              "h": "fill",
-                              "id": "n2086",
-                              "name": "Review",
-                              "type": "rect",
-                              "w": 52
-                            },
-                            {
-                              "fill": "$color.blue",
-                              "h": "fill",
-                              "id": "n2087",
-                              "name": "Doing",
-                              "type": "rect",
-                              "w": 13
-                            }
-                          ],
-                          "clip": true,
-                          "fill": "$color.subtle",
-                          "h": 10,
-                          "id": "n2084",
-                          "layout": "row",
-                          "name": "Bar",
-                          "radius": 4,
-                          "stroke": "1 $color.line",
-                          "type": "frame",
-                          "w": "fill"
-                        }
-                      ],
-                      "gap": 6,
-                      "id": "n2080",
-                      "layout": "column",
-                      "name": "Design",
-                      "type": "frame",
-                      "w": "fill"
-                    },
-                    {
-                      "align": "stretch",
-                      "children": [
-                        {
-                          "children": [
-                            {
-                              "id": "n2090",
-                              "name": "Name",
-                              "text": "Build",
-                              "textStyle": "Strong"
-                            },
-                            {
-                              "color": "$color.muted",
-                              "id": "n2091",
-                              "name": "Count",
-                              "text": "10 of 24 done · 2 in progress",
-                              "textStyle": "Small"
-                            }
-                          ],
-                          "id": "n2089",
-                          "justify": "space-between",
-                          "layout": "row",
-                          "name": "Label",
-                          "type": "frame",
-                          "w": "fill"
-                        },
-                        {
-                          "children": [
-                            {
-                              "fill": "$color.lime",
-                              "h": "fill",
-                              "id": "n2093",
-                              "name": "Done",
-                              "type": "rect",
-                              "w": 130
-                            },
-                            {
-                              "fill": "$color.blue",
-                              "h": "fill",
-                              "id": "n2094",
-                              "name": "Doing",
-                              "type": "rect",
-                              "w": 26
-                            }
-                          ],
-                          "clip": true,
-                          "fill": "$color.subtle",
-                          "h": 10,
-                          "id": "n2092",
-                          "layout": "row",
-                          "name": "Bar",
-                          "radius": 4,
-                          "stroke": "1 $color.line",
-                          "type": "frame",
-                          "w": "fill"
-                        }
-                      ],
-                      "gap": 6,
-                      "id": "n2088",
-                      "layout": "column",
-                      "name": "Build",
-                      "type": "frame",
-                      "w": "fill"
-                    },
-                    {
-                      "align": "center",
-                      "children": [
-                        {
-                          "align": "center",
-                          "children": [
-                            {
-                              "fill": "$color.lime",
-                              "h": 10,
-                              "id": "n2097",
-                              "name": "Swatch",
-                              "radius": 2,
-                              "stroke": "1 $color.line",
-                              "type": "rect",
-                              "w": 10
-                            },
-                            {
-                              "color": "$color.muted",
-                              "id": "n2098",
-                              "name": "Label",
-                              "text": "done",
-                              "textStyle": "Small"
-                            }
-                          ],
-                          "gap": 4,
-                          "id": "n2096",
-                          "layout": "row",
-                          "name": "Done",
-                          "type": "frame"
-                        },
-                        {
-                          "align": "center",
-                          "children": [
-                            {
-                              "fill": "$color.handle",
-                              "h": 10,
-                              "id": "n2100",
-                              "name": "Swatch",
-                              "radius": 2,
-                              "stroke": "1 $color.line",
-                              "type": "rect",
-                              "w": 10
-                            },
-                            {
-                              "color": "$color.muted",
-                              "id": "n2101",
-                              "name": "Label",
-                              "text": "review",
-                              "textStyle": "Small"
-                            }
-                          ],
-                          "gap": 4,
-                          "id": "n2099",
-                          "layout": "row",
-                          "name": "Review",
-                          "type": "frame"
-                        },
-                        {
-                          "align": "center",
-                          "children": [
-                            {
-                              "fill": "$color.blue",
-                              "h": 10,
-                              "id": "n2103",
-                              "name": "Swatch",
-                              "radius": 2,
-                              "stroke": "1 $color.line",
-                              "type": "rect",
-                              "w": 10
-                            },
-                            {
-                              "color": "$color.muted",
-                              "id": "n2104",
-                              "name": "Label",
-                              "text": "doing",
-                              "textStyle": "Small"
-                            }
-                          ],
-                          "gap": 4,
-                          "id": "n2102",
-                          "layout": "row",
-                          "name": "Doing",
-                          "type": "frame"
-                        },
-                        {
-                          "align": "center",
-                          "children": [
-                            {
-                              "fill": "$color.subtle",
-                              "h": 10,
-                              "id": "n2106",
-                              "name": "Swatch",
-                              "radius": 2,
-                              "stroke": "1 $color.line",
-                              "type": "rect",
-                              "w": 10
-                            },
-                            {
-                              "color": "$color.muted",
-                              "id": "n2107",
-                              "name": "Label",
-                              "text": "todo",
-                              "textStyle": "Small"
-                            }
-                          ],
-                          "gap": 4,
-                          "id": "n2105",
-                          "layout": "row",
-                          "name": "Todo",
-                          "type": "frame"
-                        }
-                      ],
-                      "gap": 12,
-                      "id": "n2095",
-                      "layout": "row",
-                      "name": "Legend",
-                      "type": "frame",
-                      "w": "fill"
-                    }
-                  ],
-                  "gap": 10,
-                  "id": "n2079",
-                  "layout": "column",
-                  "name": "Progress",
-                  "padding": [
-                    12,
-                    14
-                  ],
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "type": "frame",
-                  "w": "fill"
-                },
-                {
-                  "align": "stretch",
-                  "children": [
-                    {
-                      "children": [
-                        {
-                          "as": "h3",
-                          "id": "n2370",
-                          "name": "Title",
-                          "text": "What's left",
-                          "textStyle": "Strong"
-                        },
-                        {
-                          "id": "n2371",
-                          "name": "Count",
-                          "text": "20 rows",
-                          "textStyle": "Small"
-                        }
-                      ],
-                      "id": "n2369",
-                      "justify": "space-between",
-                      "layout": "row",
-                      "name": "Label",
-                      "w": "fill"
-                    },
-                    {
-                      "as": "ul",
-                      "children": [
-                        {
-                          "align": "center",
-                          "as": "li",
-                          "children": [
-                            {
-                              "fill": "$color.blue",
-                              "h": 10,
-                              "id": "n2374",
-                              "name": "Swatch",
-                              "note": "doing",
-                              "radius": 2,
-                              "stroke": "1 $color.line",
-                              "type": "rect",
-                              "w": 10
-                            },
-                            {
-                              "id": "n2375",
-                              "maxLines": 1,
-                              "name": "Name",
-                              "text": "Sign-in",
-                              "textStyle": "Body",
-                              "w": "fill"
-                            },
-                            {
-                              "id": "n2376",
-                              "name": "Part",
-                              "text": "Build",
-                              "textStyle": "Small"
-                            }
-                          ],
-                          "gap": 8,
-                          "id": "n2373",
-                          "layout": "row",
-                          "name": "Sign-in",
-                          "w": "fill"
-                        },
-                        {
-                          "align": "center",
-                          "as": "li",
-                          "children": [
-                            {
-                              "fill": "$color.blue",
-                              "h": 10,
-                              "id": "n2378",
-                              "name": "Swatch",
-                              "note": "doing",
-                              "radius": 2,
-                              "stroke": "1 $color.line",
-                              "type": "rect",
-                              "w": 10
-                            },
-                            {
-                              "id": "n2379",
-                              "maxLines": 1,
-                              "name": "Name",
-                              "text": "Expenses",
-                              "textStyle": "Body",
-                              "w": "fill"
-                            },
-                            {
-                              "id": "n2380",
-                              "name": "Part",
-                              "text": "Build",
-                              "textStyle": "Small"
-                            }
-                          ],
-                          "gap": 8,
-                          "id": "n2377",
-                          "layout": "row",
-                          "name": "Expenses",
-                          "w": "fill"
-                        },
-                        {
-                          "align": "center",
-                          "as": "li",
-                          "children": [
-                            {
-                              "fill": "$color.blue",
-                              "h": 10,
-                              "id": "n2382",
-                              "name": "Swatch",
-                              "note": "doing",
-                              "radius": 2,
-                              "stroke": "1 $color.line",
-                              "type": "rect",
-                              "w": 10
-                            },
-                            {
-                              "id": "n2383",
-                              "maxLines": 1,
-                              "name": "Name",
-                              "text": "Profile",
-                              "textStyle": "Body",
-                              "w": "fill"
-                            },
-                            {
-                              "id": "n2384",
-                              "name": "Part",
-                              "text": "Design",
-                              "textStyle": "Small"
-                            }
-                          ],
-                          "gap": 8,
-                          "id": "n2381",
-                          "layout": "row",
-                          "name": "Profile",
-                          "w": "fill"
-                        },
-                        {
-                          "align": "center",
-                          "as": "li",
-                          "children": [
-                            {
-                              "fill": "$color.handle",
-                              "h": 10,
-                              "id": "n2386",
-                              "name": "Swatch",
-                              "note": "review",
-                              "radius": 2,
-                              "stroke": "1 $color.line",
-                              "type": "rect",
-                              "w": 10
-                            },
-                            {
-                              "id": "n2387",
-                              "maxLines": 1,
-                              "name": "Name",
-                              "text": "Balance card",
-                              "textStyle": "Body",
-                              "w": "fill"
-                            },
-                            {
-                              "id": "n2388",
-                              "name": "Part",
-                              "text": "Design",
-                              "textStyle": "Small"
-                            }
-                          ],
-                          "gap": 8,
-                          "id": "n2385",
-                          "layout": "row",
-                          "name": "Balance card",
-                          "w": "fill"
-                        },
-                        {
-                          "align": "center",
-                          "as": "li",
-                          "children": [
-                            {
-                              "fill": "$color.handle",
-                              "h": 10,
-                              "id": "n2390",
-                              "name": "Swatch",
-                              "note": "review",
-                              "radius": 2,
-                              "stroke": "1 $color.line",
-                              "type": "rect",
-                              "w": 10
-                            },
-                            {
-                              "id": "n2391",
-                              "maxLines": 1,
-                              "name": "Name",
-                              "text": "Settle up",
-                              "textStyle": "Body",
-                              "w": "fill"
-                            },
-                            {
-                              "id": "n2392",
-                              "name": "Part",
-                              "text": "Design",
-                              "textStyle": "Small"
-                            }
-                          ],
-                          "gap": 8,
-                          "id": "n2389",
-                          "layout": "row",
-                          "name": "Settle up",
-                          "w": "fill"
-                        }
-                      ],
-                      "gap": 6,
-                      "id": "n2372",
-                      "layout": "column",
-                      "name": "Rows",
-                      "w": "fill"
-                    },
-                    {
-                      "id": "n2393",
-                      "name": "More",
-                      "text": "15 more in plan.md",
-                      "textStyle": "Small"
-                    }
-                  ],
-                  "gap": 8,
-                  "id": "n2368",
-                  "layout": "column",
-                  "name": "What's left",
-                  "note": "The rows of plan.md that are not done yet (components and screens), in progress first, then to review, then to do; the first five, then how many more. Each swatch has its status as text for screen readers.",
-                  "padding": [
-                    12,
-                    14
-                  ],
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "w": "fill"
-                },
-                {
-                  "align": "stretch",
-                  "children": [
-                    {
-                      "id": "n2109",
-                      "name": "Title",
-                      "text": "2 questions for you",
-                      "textStyle": "Strong"
-                    },
-                    {
-                      "id": "n2110",
-                      "name": "Question 1",
-                      "text": "Apple and Google side by side on the sign-in screen?",
-                      "textStyle": "Body",
-                      "w": "fill"
-                    },
-                    {
-                      "id": "n2111",
-                      "name": "Question 2",
-                      "text": "Dark mode in the first version?",
-                      "textStyle": "Body",
-                      "w": "fill"
-                    },
-                    {
-                      "color": "$color.muted",
-                      "id": "n2112",
-                      "name": "Hint",
-                      "text": "Answer in the chat or in plan.md, under Questions.",
-                      "textStyle": "Small",
-                      "w": "fill"
-                    }
-                  ],
-                  "gap": 8,
-                  "id": "n2108",
-                  "layout": "column",
-                  "name": "Questions",
-                  "padding": [
-                    12,
-                    14
-                  ],
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "type": "frame",
-                  "w": "fill"
-                },
-                {
-                  "align": "stretch",
-                  "as": "ul",
-                  "children": [
-                    {
-                      "align": "center",
-                      "as": "li",
-                      "children": [
-                        {
-                          "color": "$color.muted",
-                          "icon": "file-text",
-                          "id": "n2115",
-                          "name": "Icon",
-                          "size": 14
-                        },
-                        {
-                          "children": [
-                            {
-                              "id": "n2117",
-                              "name": "Name",
-                              "text": "brief.md",
-                              "textStyle": "Strong"
-                            },
-                            {
-                              "color": "$color.muted",
-                              "id": "n2118",
-                              "maxLines": 1,
-                              "name": "When",
-                              "text": "what to build · 2 h ago",
-                              "textStyle": "Small",
-                              "w": "fill"
-                            }
-                          ],
-                          "id": "n2116",
-                          "layout": "column",
-                          "name": "Text",
-                          "type": "frame",
-                          "w": "fill"
-                        },
-                        {
-                          "id": "n2119",
-                          "name": "Open",
-                          "note": "Opens the file in the user's editor (the system's default app for .md).",
-                          "of": "Button",
-                          "props": {
-                            "icon": "external-link",
-                            "label": "Open",
-                            "showIcon": true
-                          },
-                          "variant": {
-                            "State": "Default",
-                            "Type": "Outline"
-                          }
-                        }
-                      ],
-                      "gap": 8,
-                      "id": "n2114",
-                      "layout": "row",
-                      "name": "brief.md",
-                      "padding": [
-                        8,
-                        8,
-                        8,
-                        14
-                      ],
-                      "type": "frame",
-                      "w": "fill"
-                    },
-                    {
-                      "align": "center",
-                      "as": "li",
-                      "children": [
-                        {
-                          "color": "$color.muted",
-                          "icon": "file-text",
-                          "id": "n2121",
-                          "name": "Icon",
-                          "size": 14
-                        },
-                        {
-                          "children": [
-                            {
-                              "id": "n2123",
-                              "name": "Name",
-                              "text": "plan.md",
-                              "textStyle": "Strong"
-                            },
-                            {
-                              "color": "$color.muted",
-                              "id": "n2124",
-                              "maxLines": 1,
-                              "name": "When",
-                              "text": "the agent's plan · 5 min ago",
-                              "textStyle": "Small",
-                              "w": "fill"
-                            }
-                          ],
-                          "id": "n2122",
-                          "layout": "column",
-                          "name": "Text",
-                          "type": "frame",
-                          "w": "fill"
-                        },
-                        {
-                          "id": "n2125",
-                          "name": "Open",
-                          "of": "Button",
-                          "props": {
-                            "icon": "external-link",
-                            "label": "Open",
-                            "showIcon": true
-                          },
-                          "variant": {
-                            "State": "Default",
-                            "Type": "Outline"
-                          }
-                        }
-                      ],
-                      "gap": 8,
-                      "id": "n2120",
-                      "layout": "row",
-                      "name": "plan.md",
-                      "padding": [
-                        8,
-                        8,
-                        8,
-                        14
-                      ],
-                      "stroke": {
-                        "color": "$color.line",
-                        "sides": [
-                          "top"
-                        ],
-                        "width": 1
-                      },
-                      "type": "frame",
-                      "w": "fill"
-                    }
-                  ],
-                  "id": "n2113",
-                  "layout": "column",
-                  "name": "Files",
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "type": "frame",
-                  "w": "fill"
-                }
-              ],
-              "clip": true,
-              "fill": "$color.ui",
-              "id": "n2074",
-              "layout": "column",
-              "name": "Plan panel",
-              "radius": "$radius.block",
-              "right": 12,
-              "stroke": "1 $color.line",
-              "type": "frame",
-              "w": 340,
-              "y": 64
-            },
-            {
-              "bottom": 12,
-              "id": "n2126",
-              "name": "Corner",
-              "of": "Corner",
-              "right": 12
-            }
-          ],
-          "clip": true,
-          "fill": "$color.void",
-          "h": 900,
-          "id": "n2066",
-          "name": "Moodboard · plan",
-          "note": "Plan (P) opens this panel: how far the design and the build are (statuses of plan.md), the agent's open questions (the items under ## Questions), and the two files, opened in the user's editor.",
-          "source": "crates/botgma-core/src/viewer.html",
-          "type": "frame",
-          "w": 1440.0
-        },
-        {
-          "children": [
-            {
-              "fit": "fill",
               "h": 3351,
               "id": "n2144",
               "name": "Page",
@@ -4641,50 +3919,6 @@
                       "as": "li",
                       "children": [
                         {
-                          "id": "n2225",
-                          "name": "Action",
-                          "text": "Brief and plan",
-                          "textStyle": "Body",
-                          "w": "fill"
-                        },
-                        {
-                          "id": "n2226",
-                          "name": "Key",
-                          "of": "Kbd",
-                          "overrides": {
-                            "Command": false
-                          },
-                          "props": {
-                            "keys": "P"
-                          },
-                          "variant": {
-                            "Key": "Letter"
-                          }
-                        }
-                      ],
-                      "gap": 12,
-                      "id": "n2224",
-                      "layout": "row",
-                      "name": "Plan",
-                      "padding": [
-                        8,
-                        18
-                      ],
-                      "stroke": {
-                        "color": "$color.line",
-                        "sides": [
-                          "top"
-                        ],
-                        "width": 1
-                      },
-                      "type": "frame",
-                      "w": "fill"
-                    },
-                    {
-                      "align": "center",
-                      "as": "li",
-                      "children": [
-                        {
                           "id": "n2228",
                           "name": "Action",
                           "text": "Annotate (again: close)",
@@ -4863,7 +4097,7 @@
                         {
                           "id": "n2240",
                           "name": "Action",
-                          "text": "Copy the selection as PNG (with Shift: choose the format)",
+                          "text": "Copy the selection as PNG",
                           "textStyle": "Body",
                           "w": "fill"
                         },
@@ -5115,7 +4349,7 @@
       "gap": 80,
       "id": "n2065",
       "layout": "row",
-      "name": "Plan, start and help",
+      "name": "Start and help",
       "padding": 0,
       "type": "section",
       "x": 0,

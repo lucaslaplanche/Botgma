@@ -94,7 +94,10 @@ fn app_page(html: &str) -> Response {
          img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; \
          object-src 'none'; base-uri 'none'; form-action 'none'"
     );
-    let body = html.replacen("<script>", &format!("<script nonce=\"{nonce}\">\n{BRIDGE}"), 1);
+    // Every script of the page gets the nonce (the theme's in <head>, the page's at the end); the
+    // bridge comes first, in the first one.
+    let tag = format!("<script nonce=\"{nonce}\">");
+    let body = html.replacen("<script>", &format!("{tag}\n{BRIDGE}"), 1).replace("<script>", &tag);
     Response::new(200, "text/html; charset=utf-8", body).header("content-security-policy", csp)
 }
 
@@ -127,10 +130,19 @@ pub fn handle(store: &Store, req: &Request) -> Response {
             Some(project) => thumb(store, &project, q("page")),
             None => Response::error(400, "missing field `project`"),
         },
-        // The Plan panel: progress of plan.md, its questions, and whether brief.md says anything yet.
-        ["api", "plan"] => match q("project") {
-            Some(project) => match crate::brief_docs::plan_status(store, &project) {
-                Ok(status) => Response::json(&json!(status)),
+        // The start card: whether brief.md says anything yet.
+        ["api", "brief"] => match q("project") {
+            Some(project) => match crate::brief_docs::brief_untouched(store, &project) {
+                Ok(untouched) => Response::json(&json!({"untouched": untouched})),
+                Err(e) => Response::error(404, &e),
+            },
+            None => Response::error(400, "missing field `project`"),
+        },
+        // The version selector: the versions kept, the one the maquette is at, and whether it
+        // changed since.
+        ["api", "versions"] => match q("project") {
+            Some(project) => match crate::versions::list(store, &project) {
+                Ok(versions) => Response::json(&json!(versions)),
                 Err(e) => Response::error(404, &e),
             },
             None => Response::error(400, "missing field `project`"),
@@ -731,8 +743,8 @@ impl Changes {
         if !changed.is_empty() {
             self.snapshot = now;
         }
-        // Files beside the maquette's own: its annotations, and brief.md and plan.md (the Plan
-        // panel; changed by the agent or in the user's editor).
+        // Files beside the maquette's own: its annotations, and its brief documents (the start
+        // card reads brief.md; changed by the agent or in the user's editor).
         for id in self.snapshot.keys() {
             for (name, stamps, stamp) in [
                 ("annotations", &mut self.notes, crate::annotations::stamp(store, id)),
@@ -879,7 +891,9 @@ mod tests {
         let csp = &home.headers.iter().find(|(n, _)| *n == "content-security-policy").unwrap().1;
         let html = std::str::from_utf8(&home.body).unwrap();
         let nonce = csp.split("'nonce-").nth(1).unwrap().split('\'').next().unwrap();
-        assert!(html.contains(&format!("<script nonce=\"{nonce}\">\n{BRIDGE}")), "the bridge comes first in the page's script");
+        assert!(html.contains(&format!("<script nonce=\"{nonce}\">\n{BRIDGE}")), "the bridge comes first in the page's first script");
+        assert_eq!(html.matches(&format!("<script nonce=\"{nonce}\">")).count(), VIEWER_HTML.matches("<script>").count(), "every script has the nonce");
+        assert!(VIEWER_HTML.matches("<script>").count() > 1 && !html.contains("<script>"));
         let script_src = csp.split(';').find(|d| d.trim().starts_with("script-src")).unwrap();
         assert_eq!(script_src.trim(), format!("script-src 'nonce-{nonce}'"));
         assert!(csp.contains("img-src 'self' data: blob:;"));
@@ -988,13 +1002,18 @@ mod tests {
         assert_eq!(get(&store, "/api/page", "project=demo&page=screens:all").0, 404);
         assert_eq!(get(&store, "/api/node", &format!("project=demo&id={screen}")).0, 404);
         assert_eq!(get(&store, "/api/docs", "project=demo").0, 404);
-        // The Plan panel: a new maquette's brief is still the template.
-        let (status, plan) = get(&store, "/api/plan", "project=demo");
-        assert_eq!((status, plan["template"].as_bool()), (200, Some(true)));
-        assert_eq!(plan["design"], json!({"todo": 0, "doing": 0, "review": 0, "done": 0}));
-        assert_eq!(plan["left"], json!([]));
-        assert_eq!(get(&store, "/api/plan", "project=nope").0, 404);
-        assert_eq!(get(&store, "/api/plan", "").0, 400);
+        // The start card: a new maquette's brief is still the template.
+        assert_eq!(get(&store, "/api/brief", "project=demo"), (200, json!({"untouched": true})));
+        assert_eq!(get(&store, "/api/brief", "project=nope").0, 404);
+        assert_eq!(get(&store, "/api/brief", "").0, 400);
+        // The version selector: none kept yet, then version 1, the maquette at it.
+        assert_eq!(get(&store, "/api/versions", "project=demo"), (200, json!({"versions": [], "next": 1, "edited": true})));
+        let v1 = crate::versions::save(&store, "demo", None).unwrap();
+        let (status, versions) = get(&store, "/api/versions", "project=demo");
+        assert_eq!((status, &versions["base"], &versions["edited"]), (200, &json!(1), &json!(false)));
+        assert_eq!(versions["versions"], json!([{"id": 1, "name": "Version 1", "created": v1.created}]));
+        assert_eq!(get(&store, "/api/versions", "project=nope").0, 404);
+        assert_eq!(get(&store, "/api/versions", "").0, 400);
 
         let mobile = store.load("demo").unwrap().page(Some("Mobile")).unwrap().id.clone();
         crate::annotations::add(&store, "demo", crate::annotations::Author::User, Some(&mobile), Some((screen.clone(), "Home".into())), "Bigger title", (Some(390.0), Some(0.0))).unwrap();
@@ -1191,8 +1210,8 @@ mod tests {
         let events: Vec<&str> = changes.poll(&store).iter().map(|e| e.name).collect();
         assert_eq!(events, vec!["annotations", "show", "agent"]);
         assert!(changes.poll(&store).is_empty());
-        // The plan changes (the agent writes it, or the user in their editor): the Plan panel
-        // refreshes.
+        // A brief document changes (the agent writes it, or the user in their editor): the start
+        // card checks brief.md again.
         std::thread::sleep(std::time::Duration::from_millis(20));
         crate::brief_docs::write(&store, "demo", "plan.md", "# Plan\n\n- Home\n").unwrap();
         assert_eq!(names(changes.poll(&store)), vec![("brief", json!({"project": "demo"}))]);

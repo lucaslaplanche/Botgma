@@ -13,20 +13,20 @@ Statut : todo · doing · review (à valider par toi) · done.
 Blocs + poignées (voir le brief, Ambiance). Couleurs : `color.ui`, `color.ink`,
 `color.muted`, `color.line`, `color.subtle`, `color.void`, et celles du logo : `color.orange`,
 `color.lavender`, `color.lime`, `color.blue`, `color.pink`, `color.handle` (et `color.fixed-ink`,
-`color.logo-line`). Collection Theme : light et dark aujourd'hui ; proposés en plus, chacun en clair et en
-sombre : minimal, catppuccin (Latte / Mocha), rose-pine (Dawn / Main), tokyo-night (Light /
-Night), github (Light / Dark) (section Color themes de Desktop). Textes en JetBrains Mono : Body, Strong, Small, Title, Overline, Editor.
+`color.logo-line`). Collection Theme : les thèmes de l'app (menu du logo, Theme), chacun en clair
+et en sombre : light / dark (Botgma), minimal, catppuccin (Latte / Mocha), rose-pine (Dawn /
+Main), tokyo-night (Light / Night), github (Light / Dark) (section Color themes de Desktop). Textes en JetBrains Mono : Body, Strong, Small, Title, Overline, Editor.
 
 ### Composants
 
 | Composant | Variantes et états | Conception | Réalisation |
 | --- | --- | --- | --- |
-| Logo (ses couleurs sont celles du thème : variables dans le SVG) | — | review | todo |
+| Logo (ses couleurs sont celles du thème : variables dans le SVG) | — | review | done |
 | Segment | Default, Hover, Active, Focus, Disabled | review | done |
 | Dropdown | Default, Hover, Open, Focus, Disabled | review | done |
 | Button (icône et raccourci optionnels) | Primary, Outline, Danger × Default, Hover, Focus, Disabled | review | done |
-| Top bar (bouton de recherche : icône et ⌘K) | Moodboard, Library, Screens, Empty | review | done |
-| Actions bar | Canvas, Annotating | review | done |
+| Top bar (bouton de recherche : icône et ⌘K ; sélecteur de version après le nom du mockup) | Moodboard, Library, Screens, Empty | review | done |
+| Actions bar (Annotate, Export) | Canvas, Annotating | review | done |
 | Media bar | Screens | review | done |
 | Corner (thème et zoom, sans grilles #) | — | review | done |
 | Activity (logo et nom de l'agent, visible seulement quand un agent travaille) | Working | review | done |
@@ -34,7 +34,7 @@ Night), github (Light / Dark) (section Color themes de Desktop). Textes en JetBr
 | Direction card (l'écran type, le nom et une case à cocher pour choisir) | Default, Chosen | review | done |
 | Direction sample (écran type : titres, texte, montants, badges, carte, champ, boutons, navigation) | A, B, C | review | done |
 | Direction request (une piste de plus, style décrit ou non) | — | review | done |
-| Menu item | Item, Checked, Unchecked, Title, Update | review | done |
+| Menu item | Item, Checked, Unchecked, Chosen, Choice, Title, Update | review | done |
 | Mockup card (logo GitHub quand le dossier est un dépôt GitHub) | Default, Hover, Current, New | review | review |
 | Mockups dialog | — | review | done |
 | Toast | Message, Action, Error | review | done |
@@ -59,20 +59,18 @@ Desktop seulement (1440 × 900).
 | Annotate | Annotate (bouton Note on the whole mockup, barre « Send to ‹app› · Send N notes », une seule liste, notes de l'utilisateur et de l'agent IA, une réponse de l'agent) | Desktop | review | done |
 | Annotate | Annotate · new note (Add, et « Add and send to ‹app› » quand une app d'agent est installée) | Desktop | review | done |
 | Annotate | Annotate · note (la bulle d'une épingle : auteur et calque, texte, réponses, Reply / Edit / Delete) | Desktop | review | done |
-| Menus | Settings | Desktop | review | done |
+| Menus | Settings (Theme : Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo Night, GitHub ; Light / dark : System, Light, Dark) | Desktop | review | done |
+| Menus | Versions (Keep as Version N, Go back to : les versions, ✓ celle du mockup) | Desktop | review | done |
 | Menus | Export | Desktop | review | done |
 | Menus | Agent activity | Desktop | review | done |
 | Menus | Agent activity · agents | Desktop | review | done |
 | Menus | Search | Desktop | review | done |
-| Menus | Copy (menu de la copie : PNG, PDF, SVG) | Desktop | review | done |
-| Color themes | Annotate dans chaque thème, clair et sombre : Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo Night, GitHub | Desktop | review | todo |
+| Color themes | Annotate dans chaque thème, clair et sombre : Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo Night, GitHub | Desktop | done | done |
 | Directions | Moodboard · directions | Desktop | review | done |
 | Directions | Moodboard · direction chosen | Desktop | review | done |
-| Plan et aide | Moodboard · new project (accueil d'un projet vide : le prompt à donner à l'agent) | Desktop | done | done |
-| Plan et aide | Moodboard · plan (bouton Plan, P : avancement design / réalisation, questions, brief.md et plan.md ouverts dans l'éditeur) | Desktop | done | done |
-| Plan et aide | Moodboard · plan · What's left (les lignes du plan pas encore faites : en cours, à valider, à faire ; les cinq premières, puis « N more in plan.md ») | Desktop | done | done |
-| Plan et aide | Agent at work (« Gemini · editing Mobile », note en cours avec un anneau lavande et « Gemini is on it ») | Desktop | review | done |
-| Plan et aide | Shortcuts (?, les 12 raccourcis de l'app, dans son ordre) | Desktop | review | done |
+| Démarrage et aide | Moodboard · new project (accueil d'un projet vide : le prompt à donner à l'agent) | Desktop | done | done |
+| Démarrage et aide | Agent at work (« Gemini · editing Mobile », note en cours avec un anneau lavande et « Gemini is on it ») | Desktop | review | done |
+| Démarrage et aide | Shortcuts (?, les raccourcis de l'app, dans son ordre) | Desktop | review | done |
 | Library | Library (Design system, Icons et Components sur une seule page, sans barre d'appareils ; 3 vues : Moodboard, Library, Screens) | Desktop | done | done |
 
 ### Revue
@@ -106,10 +104,13 @@ Chaque étape marche seule ; les colonnes Réalisation ci-dessus suivent le dét
 
 ## Questions
 
-- Quels thèmes de couleurs garder dans l'app (Desktop › Color themes, chacun en clair et en
-  sombre) : Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo Night, GitHub ? Le logo suit le thème.
-
 ## Décisions
+
+- 2026-12-02 (thèmes, versions) : les six thèmes sont gardés et codés : Theme et Light / dark
+  (System, Light, Dark) dans le menu du logo, le logo aux couleurs du thème. Versions d'un
+  mockup : le sélecteur après son nom garde le mockup comme nouvelle version ou revient à une
+  version (les changements qu'aucune version ne garde sont gardés d'abord, « Before Version N »).
+  Le panneau Plan (P) et le bouton Copy sont retirés (⌘C copie toujours en PNG).
 
 - 2026-12-02 (apps d'agent) : les notes s'envoient à une app d'agent installée (T3 Code, Claude
   Code, Codex, trouvées par leur commande) : un nouveau thread les corrige. Barre « Send to » du

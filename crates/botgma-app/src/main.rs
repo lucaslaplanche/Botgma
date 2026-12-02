@@ -375,6 +375,21 @@ impl Shell {
                 store.save(&p)?;
                 Ok(json!(name))
             })(),
+            // The version selector: keep the maquette as a new version, or go back to one (off
+            // the main thread: a large maquette takes a moment to copy).
+            "save_version" => {
+                let project = arg("project");
+                return self.later(cx, id, "keeping the version", move |store| {
+                    botgma_core::versions::save(store, &project.ok_or("save_version: missing project")?, None)
+                }, |_, v, _| serde_json::to_value(v).map_err(|e| e.to_string()));
+            }
+            "restore_version" => {
+                let (project, version) = (arg("project"), args["id"].as_u64().and_then(|n| u32::try_from(n).ok()));
+                return self.later(cx, id, "going back to the version", move |store| {
+                    let version = version.ok_or("restore_version: missing id")?;
+                    botgma_core::versions::restore(store, &project.ok_or("restore_version: missing project")?, version)
+                }, |_, r, _| serde_json::to_value(r).map_err(|e| e.to_string()));
+            }
             // To Botgma's trash, as the agent's `projects` delete.
             "delete_project" => need("project").and_then(|p| store.trash(&p)).map(|_| Value::Null),
             "check_update" => {
