@@ -451,19 +451,40 @@ pub const EXPORT_SCALE: f32 = 3.0;
 /// `format`: png | webp (lossless) rendered at `scale`; svg (text as outlines, images
 /// embedded: the same look without the fonts) | pdf (text kept as text, fonts embedded).
 pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize, format: &str, scale: f32) -> Result<(Vec<u8>, &'static str), String> {
-    if !["png", "webp", "svg", "pdf"].contains(&format) {
-        return Err(format!("unknown format '{format}': png, webp, svg or pdf"));
+    if !FORMATS.contains(&format) {
+        return Err(unknown_format(format));
     }
     let r = match node_id {
         Some(id) => node(store, p, id, Mode::Raster, None)?,
-        None => page(store, p, page_idx, Mode::Raster, 0.0, p.pages[page_idx].background.is_some()),
+        None => {
+            let pg = p.pages.get(page_idx).ok_or("page not found")?;
+            page(store, p, page_idx, Mode::Raster, 0.0, pg.background.is_some())
+        }
     };
+    encode(&r.svg, format, scale)
+}
+
+/// The export formats, also the file extensions.
+const FORMATS: [&str; 4] = ["png", "webp", "svg", "pdf"];
+
+fn unknown_format(format: &str) -> String {
+    format!("unknown format '{format}': png, webp, svg or pdf")
+}
+
+/// A drawing (`svg` in raster mode) in `format`, with its file extension.
+pub fn encode(svg: &str, format: &str, scale: f32) -> Result<(Vec<u8>, &'static str), String> {
     Ok(match format {
-        "svg" => (parse(&r.svg)?.to_string(&resvg::usvg::WriteOptions::default()).into_bytes(), "svg"),
-        "pdf" => (pdf(&r.svg)?, "pdf"),
-        "webp" => (webp(&pixmap(&r.svg, scale, None)?)?, "webp"),
-        _ => (png(&r.svg, scale)?, "png"),
+        "svg" => (parse(svg)?.to_string(&resvg::usvg::WriteOptions::default()).into_bytes(), "svg"),
+        "pdf" => (pdf(svg)?, "pdf"),
+        "webp" => (webp(&pixmap(svg, scale, None)?)?, "webp"),
+        "png" => (png(svg, scale)?, "png"),
+        other => return Err(unknown_format(other)),
     })
+}
+
+/// The export format a file path asks for: its extension, lowercase.
+pub fn format_of(path: &str) -> Option<String> {
+    std::path::Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase)
 }
 
 /// Lossless WebP of a rendered image (tiny-skia keeps its colors premultiplied by alpha).

@@ -576,7 +576,12 @@ pub fn apply_transform(text: &str, transform: Option<&str>) -> String {
 /// Downloads every weight and style of a Google Fonts family into the fonts folder.
 /// Returns the number of font files present for it.
 pub fn download_google_font(store: &crate::store::Store, family: &str) -> Result<usize, String> {
-    let fam = family.trim().replace(' ', "+");
+    // A family name goes into a URL and into file names: letters, digits and spaces only.
+    let family = family.trim();
+    if family.is_empty() || !family.chars().all(|c| c.is_alphanumeric() || c == ' ') {
+        return Err(format!("'{family}' is not a Google Fonts family name (letters, digits and spaces)"));
+    }
+    let fam = family.replace(' ', "+");
     // The CSS API rejects a request if any asked weight is missing, and families cover
     // different weight ranges: ask for each weight/style separately (in parallel).
     let variants: Vec<String> = (0..2)
@@ -654,4 +659,18 @@ pub fn download_google_font(store: &crate::store::Store, family: &str) -> Result
         return Err(format!("no font files found for '{family}'"));
     }
     Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_font_family_cannot_name_another_place() {
+        let dir = std::env::temp_dir().join(format!("botgma-text-fonts-{}", std::process::id()));
+        let store = crate::store::Store::open_at(dir.join("machine"), dir.join("workspace"));
+        // Refused before any request: nothing reaches the network or the file system.
+        for family in ["../Inter", "Inter&display=swap", "Inter/x", "", "  "] {
+            assert!(super::download_google_font(&store, family).is_err_and(|e| e.contains("not a Google Fonts family")), "{family:?}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

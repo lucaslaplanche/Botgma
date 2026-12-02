@@ -235,16 +235,18 @@ impl Repo {
         if notes.is_empty() {
             return Err("the `## [Unreleased]` section of CHANGELOG.md is empty: list the changes first".into());
         }
-        write(&self.path("CHANGELOG.md"), &released_changelog(&changelog, &current, &new, date, &notes)?)?;
+        // Every file made before any is written: a failure leaves none half bumped.
+        let released = released_changelog(&changelog, &current, &new, date, &notes)?;
         let cargo = read(&self.path("Cargo.toml"))?;
         let range = workspace_version(&cargo).ok_or("no version in [workspace.package] of Cargo.toml")?;
-        write(&self.path("Cargo.toml"), &replace(&cargo, range, &new))?;
         let mut lock = read(&self.path("Cargo.lock"))?;
         for (_, name) in self.members()? {
             if let Some(range) = lock_version(&lock, &name) {
                 lock = replace(&lock, range, &new);
             }
         }
+        write(&self.path("CHANGELOG.md"), &released)?;
+        write(&self.path("Cargo.toml"), &replace(&cargo, range, &new))?;
         write(&self.path("Cargo.lock"), &lock)?;
         let checked = self.check()?;
         Ok(format!("{checked}\n{current} → {new}"))

@@ -51,8 +51,8 @@ little code do better with it.
 
 The code runs in QuickJS without its std/os modules: no file system, network, environment or
 timers, a fresh runtime per call, 10 s of JavaScript (time inside the tools not counted),
-64 MB and 100 kB of returned text. The tools it calls act as in plain mode (`export` still
-writes its file).
+64 MB, 100 kB of returned text, 200 tool calls and 8 images per `execute`. The tools it calls
+act as in plain mode (`export` still writes its file).
 
 ## Everything the app does, the agent can do
 

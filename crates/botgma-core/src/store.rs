@@ -302,27 +302,25 @@ impl Project {
     }
 
     pub fn page(&self, id_or_name: Option<&str>) -> Result<&Page, String> {
+        Ok(&self.pages[self.page_index(id_or_name)?])
+    }
+
+    /// The page by id, name or standard role; the first page without one.
+    pub fn page_index(&self, id_or_name: Option<&str>) -> Result<usize, String> {
         match id_or_name {
-            None => self
-                .pages
-                .first()
-                .ok_or_else(|| "project has no page".into()),
+            None if self.pages.is_empty() => Err("project has no page".into()),
+            None => Ok(0),
             Some(k) => self
                 .pages
                 .iter()
-                .find(|p| p.id == k || p.name.eq_ignore_ascii_case(k))
+                .position(|p| p.id == k || p.name.eq_ignore_ascii_case(k))
                 // A standard page by its role, in English or French ("Composants", "Icônes").
                 .or_else(|| {
                     let kind = plain_role_name(k, &self.name)?;
-                    self.pages.iter().find(|p| p.kind.as_deref() == Some(kind))
+                    self.pages.iter().position(|p| p.kind.as_deref() == Some(kind))
                 })
                 .ok_or_else(|| format!("page '{k}' not found")),
         }
-    }
-
-    pub fn page_index(&self, id_or_name: Option<&str>) -> Result<usize, String> {
-        let id = self.page(id_or_name)?.id.clone();
-        Ok(self.pages.iter().position(|p| p.id == id).unwrap())
     }
 
     /// Page index containing the node.

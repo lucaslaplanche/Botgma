@@ -320,7 +320,7 @@ fn page_idx(store: &Store, p: &Project, a: &Map<String, Value>) -> Result<usize,
     {
         return Ok(i);
     }
-    Ok(0)
+    p.page_index(None)
 }
 
 /// A view the app no longer has, which older agents and skills still show: `all` (the overview
@@ -570,6 +570,27 @@ mod tests {
         assert_eq!(tool(&store, "versions", json!({"action": "switch"})), ("Error: give `id`: the version (0 = default)".to_string(), true));
         assert_eq!(tool(&store, "versions", json!({"action": "switch", "id": 5})), ("Error: no alternative 5 of \"demo\"".to_string(), true));
         assert!(tool(&store, "versions", json!({"action": "merge"})).1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn pages_act_on_the_active_page_and_renames_keep_values() {
+        let (dir, store) = store("pages");
+        assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);
+        let first = store.load("demo").unwrap().pages[0].name.clone();
+        // A new page becomes active: a rename without `page` is about it, not the first page.
+        assert!(!tool(&store, "pages", json!({"action": "create", "name": "Extra"})).1);
+        assert!(!tool(&store, "pages", json!({"action": "rename", "name": "Checkout"})).1);
+        let p = store.load("demo").unwrap();
+        assert_eq!(p.pages[0].name, first);
+        assert_eq!(p.pages.last().unwrap().name, "Checkout");
+
+        // Renaming a variable onto another would lose the other's value.
+        let vars = json!({"action": "set", "collection": "Colors", "modes": ["light"], "vars": {"color.a": "#111111", "color.b": "#222222"}});
+        assert!(!tool(&store, "variables", vars).1);
+        let (out, failed) = tool(&store, "variables", json!({"action": "rename", "name": "color.a", "to": "color.b"}));
+        assert!(failed && out.contains("already exists"), "{out}");
+        assert_eq!(store.load("demo").unwrap().variables[0].vars["color.b"], json!("#222222"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
