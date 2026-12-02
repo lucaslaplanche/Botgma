@@ -282,18 +282,33 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
         refresh_fonts(store);
         let shared = themed(store.load_shared(project)?, mode);
         let p = shared;
-        let idx = p.page_index(page)?;
-        let view = render::page_parts(store, &p, idx);
+        let mut idx = p.page_index(page)?;
+        // The Design system, Icons and Components pages are one view, the Library: any of them
+        // opens it, under the Components page (else the first of them).
+        let library = p.pages[idx].kind.as_deref().is_some_and(|k| render::LIBRARY.contains(&k));
+        let view = if library {
+            let of_kind = |kind: &str| p.pages.iter().position(|pg| pg.kind.as_deref() == Some(kind));
+            idx = of_kind("components").or_else(|| render::LIBRARY.iter().find_map(|k| of_kind(k))).unwrap_or(idx);
+            render::library_parts(store, &p)
+        } else {
+            render::page_parts(store, &p, idx)
+        };
         let (x, y, w, h) = view.bounds;
+        let offsets: serde_json::Map<String, Value> = view.offsets.iter().map(|(id, (dx, dy))| (id.clone(), json!([dx, dy]))).collect();
+        let empty = if library {
+            view.parts.is_empty()
+        } else {
+            !p.pages[idx].generated() && p.pages[idx].children.is_empty()
+        };
         Ok(json!({
             "project": p.id,
             "page": p.pages[idx].id,
             "parts": parts_json(&view.parts, have),
             "bounds": [x, y, w, h],
             "frames": view.frames,
-            "groups": view.groups,
+            "offsets": offsets,
             "background": p.pages[idx].background.clone().unwrap_or_else(|| render::CANVAS_BG.to_string()),
-            "empty": !p.pages[idx].generated() && p.pages[idx].children.is_empty(),
+            "empty": empty,
         }))
     })();
     match res {
@@ -891,45 +906,43 @@ mod tests {
     }
 
     #[test]
-    fn components_groups_follow_the_layer_tree() {
-        let (dir, store, _) = demo("viewer-groups");
+    fn the_library_shows_design_system_icons_and_components_on_one_canvas() {
+        let (dir, store, _) = demo("viewer-library");
         crate::text::init(&store.font_dirs());
         let mut p = store.load("demo").unwrap();
         let comps = p.page_index(Some("Components")).unwrap();
-        // A set wider than its section (2 × 1200 + 3 × 40 = 2520 in an 1800 section) still
-        // belongs to the section, not to Shared.
-        p.pages[comps].children = vec![json!({"id": "sm", "type": "section", "name": "Mobile", "x": 0, "y": 0, "w": 1800,
-            "layout": "row", "padding": 80, "children": [
-            {"id": "wide", "type": "frame", "name": "Wide card", "set": "Wide card", "layout": "grid", "columns": 2, "gap": 40, "padding": 40, "children": [
-                {"id": "w1", "type": "frame", "name": "a", "component": "Wide card", "variant": {"Size": "a"}, "w": 1200, "h": 300},
-                {"id": "w2", "type": "frame", "name": "b", "component": "Wide card", "variant": {"Size": "b"}, "w": 1200, "h": 300},
-            ]},
-        ]})];
+        let comps_id = p.pages[comps].id.clone();
+        p.pages[comps].children = vec![json!({"id": "b1", "type": "frame", "name": "Button", "component": "Button", "x": 100, "y": 50, "w": 120, "h": 40})];
         store.save(&p).unwrap();
-        let (status, page) = get(&store, "/api/page", "project=demo&page=Components");
-        assert_eq!(status, 200);
-        assert_eq!(page["groups"]["media"][0]["id"], "sm");
-        assert_eq!(page["groups"]["media"][0]["name"], "Mobile");
-        assert_eq!(page["groups"]["shared"], Value::Null, "no Shared group without a layer outside the sections: {}", page["groups"]);
-        let set = page["frames"].as_array().unwrap().iter().find(|f| f["id"] == "wide").unwrap();
-        assert_eq!(set["section"], "sm");
-        assert!(set["w"].as_f64().unwrap() > 1800.0, "the set overflows its section: {set}");
+        let title = |page: &Value, name: &str| page["frames"].as_array().unwrap().iter().find(|f| f["kind"] == "section" && f["name"] == name).cloned().unwrap();
 
-        // A lone title outside the sections makes no Shared group.
-        p.pages[comps].children.push(json!({"id": "t1", "type": "text", "name": "Title", "text": "Components", "x": -600, "y": 0}));
-        store.save(&p).unwrap();
+        // Any of the three pages opens the Library, under the Components page.
+        for asked in ["Components", "Design system", "Icons"] {
+            let (status, page) = get(&store, "/api/page", &format!("project=demo&page={}", asked.replace(' ', "%20")));
+            assert_eq!((status, page["page"].as_str()), (200, Some(comps_id.as_str())), "{asked}");
+        }
         let (_, page) = get(&store, "/api/page", "project=demo&page=Components");
-        assert_eq!(page["groups"]["shared"], Value::Null);
-        p.pages[comps].children.pop();
-
-        // A main outside the sections: Shared, boxed around it.
-        p.pages[comps].children.push(json!({"id": "b1", "type": "frame", "name": "Button", "component": "Button", "x": -600, "y": 100, "w": 120, "h": 40}));
-        store.save(&p).unwrap();
-        let (_, page) = get(&store, "/api/page", "project=demo&page=Components");
-        assert_eq!(page["groups"]["shared"], json!([-600.0, 100.0, 120.0, 40.0]));
-        // Other pages have no groups.
+        // The Components keep their place; the others sit to their left, 240 apart, stacked.
+        assert_eq!(page["offsets"][&comps_id], json!([0.0, 0.0]));
+        assert!(page["parts"].as_array().unwrap().iter().any(|part| part["id"] == "b1"));
+        let (ds, icons) = (title(&page, "Design system"), title(&page, "Icons"));
+        let right = |f: &Value| f["x"].as_f64().unwrap() + f["w"].as_f64().unwrap();
+        assert!((right(&ds).max(right(&icons)) - (100.0 - 240.0)).abs() < 0.5, "{ds} {icons}");
+        assert!((ds["y"].as_f64().unwrap() - 50.0).abs() < 0.5, "{ds}");
+        assert!((icons["y"].as_f64().unwrap() - (ds["y"].as_f64().unwrap() + ds["h"].as_f64().unwrap() + 240.0)).abs() < 0.5);
+        assert_eq!(page["offsets"].as_object().unwrap().len(), 3);
+        assert!(page.get("groups").is_none(), "no device groups any more");
+        // Another page shows alone, unmoved.
         let (_, mobile) = get(&store, "/api/page", "project=demo&page=Mobile");
-        assert_eq!(mobile["groups"], Value::Null);
+        assert_eq!(mobile["offsets"].as_object().unwrap().len(), 1);
+
+        // An older maquette without a Components page: the Library of what it has.
+        p.pages.remove(comps);
+        store.save(&p).unwrap();
+        let (status, page) = get(&store, "/api/page", "project=demo&page=Icons");
+        let ds_id = p.page(Some("Design system")).unwrap().id.clone();
+        assert_eq!((status, page["page"].as_str()), (200, Some(ds_id.as_str())));
+        assert_eq!(page["offsets"].as_object().unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(dir);
     }
 

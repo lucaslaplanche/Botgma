@@ -20,8 +20,9 @@ JSON files you can version with git.
   and its plan in `plan.md` (open them in your editor to change them), reads both before designing, and turns them into the design
   direction the **Moodboard** view shows with the palette, fonts and inspiration images (drop
   images on it, or let the agent add them).
-- **Browse a maquette** by view: **Moodboard**, **Design system**, **Icons**,
-  **Components**, **Screens** (Mobile, Tablet, Desktop); ⌘K search, light / dark switch.
+- **Browse a maquette** by view: **Moodboard**, **Library** (design system, icons and
+  components on one canvas), **Screens** (Mobile, Tablet, Desktop); ⌘K search, light / dark
+  switch.
 - **Create, delete** maquettes from the Mockups dialog; **export or copy** the selection as PNG,
   vector PDF or SVG.
 - **Export design tokens** to Tailwind v4 / v3, CSS variables or W3C JSON.
@@ -29,7 +30,7 @@ JSON files you can version with git.
 
 <p>
   <img src="docs/images/moodboard.jpg" alt="The Moodboard view: the brief, the design direction, the palette and the fonts" width="49%">
-  <img src="docs/images/design-system.jpg" alt="The Design system view: colors, text styles, spacing, radius and shadows" width="49%">
+  <img src="docs/images/design-system.jpg" alt="The design system in the Library view: colors, text styles, spacing, radius and shadows" width="49%">
 </p>
 
 ## Install

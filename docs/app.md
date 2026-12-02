@@ -44,9 +44,7 @@ In the order a design is built:
 | View | Shows |
 | --- | --- |
 | **Moodboard** | the graphic directions to choose from, the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
-| **Design system** | variables and text styles (generated) |
-| **Icons** | the icons the maquette uses (generated) |
-| **Components** | the main components, one group at a time (bar at the bottom): **Shared** (the components used on several devices, inside a shared component, or not used yet), then Mobile, Tablet, Desktop (those specific to that device) |
+| **Library** | one canvas: the **Design system** (variables and text styles, generated) and the **Icons** the maquette uses (generated) on the left, the **Components** on the right, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any maquette shows it, older ones included: it puts their three pages side by side |
 | **Screens** | the Mobile, Tablet or Desktop page (bar at the bottom) |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
@@ -152,8 +150,7 @@ A click on the logo opens its menu, kept on this Mac:
 - **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to
   bring the buttons back. Keyboard shortcuts keep working.
-- **Views in the bar**: uncheck a view (Moodboard, Design system, Icons, Components,
-  Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
+- **Views in the bar**: uncheck a view (Moodboard, Library, Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
   (from search or a suggestion of the agent), and one view at least stays.
 
 ## Updates
