@@ -1006,12 +1006,12 @@ mod tests {
         assert_eq!(get(&store, "/api/brief", "project=demo"), (200, json!({"untouched": true})));
         assert_eq!(get(&store, "/api/brief", "project=nope").0, 404);
         assert_eq!(get(&store, "/api/brief", "").0, 400);
-        // The version selector: none kept yet, then version 1, the maquette at it.
-        assert_eq!(get(&store, "/api/versions", "project=demo"), (200, json!({"versions": [], "next": 1, "edited": true})));
-        let v1 = crate::versions::save(&store, "demo", None).unwrap();
-        let (status, versions) = get(&store, "/api/versions", "project=demo");
-        assert_eq!((status, &versions["base"], &versions["edited"]), (200, &json!(1), &json!(false)));
-        assert_eq!(versions["versions"], json!([{"id": 1, "name": "Version 1", "created": v1.created}]));
+        // The version selector: the maquette is version 1, then a new version 2 from it.
+        let first = json!({"id": 1, "description": "", "created": 0});
+        assert_eq!(get(&store, "/api/versions", "project=demo"), (200, json!({"versions": [first], "current": 1, "next": 2})));
+        let v2 = crate::versions::create(&store, "demo", 1, "Darker").unwrap();
+        let second = json!({"id": 2, "description": "Darker", "created": v2.created});
+        assert_eq!(get(&store, "/api/versions", "project=demo"), (200, json!({"versions": [first, second], "current": 2, "next": 3})));
         assert_eq!(get(&store, "/api/versions", "project=nope").0, 404);
         assert_eq!(get(&store, "/api/versions", "").0, 400);
 

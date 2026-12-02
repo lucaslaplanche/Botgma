@@ -226,7 +226,7 @@
   #update-line[data-state="available"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
   #settings-menu { min-width: 280px; max-height: calc(100vh - var(--bar-h) - 40px); overflow-y: auto; }
   /* A box at the end of a line: checkbox of a setting, round for a choice among several (theme,
-     light / dark, the version the mockup is at); state of an update line (a spinner while
+     light / dark, the version the mockup is); state of an update line (a spinner while
      checking or downloading, then the result: no toast). */
   #settings-menu > button { align-items: center; }
   .menu :is([role="menuitemcheckbox"], [role="menuitemradio"], [data-state])::after {
@@ -250,13 +250,19 @@
   /* On the logo's corner (the logo's menu installs the update). */
   #update-dot { position: absolute; left: calc(var(--bar-h) - 6px); top: -5px; pointer-events: none; }
   #picker-btn { font-weight: 700; max-width: 26vw; }
-  /* Beside the mockup's name: the version it is at. */
+  /* Beside the mockup's name: the version it is, a tag with its number. */
   #version { display: flex; }
   #version[hidden] { display: none; }
-  #version-btn { max-width: 20vw; }
-  #version-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #version-btn { font-weight: 700; font-variant-numeric: tabular-nums; }
+  #version-btn .icon, .version-tag svg, #version-menu > button svg { width: 14px; height: 14px; flex: none; }
+  #version-menu > button { justify-content: flex-start; }
+  #version-menu > button > span:not(.version-tag), .version-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border: var(--edge); border-radius: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .version-text.none { color: var(--muted); }
   #version-menu small { flex: none; }
-  #version-menu [role="menuitemradio"] span, #version-save span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #version-list { max-height: 50vh; overflow-y: auto; }
+  #version-title { display: flex; align-items: center; gap: 8px; }
+  #version-dialog label:not([hidden]) { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
   #search-btn .icon { width: 16px; height: 16px; flex: none; }
   /* A shortcut shown on its button, drawn as a key (⌘K on a Mac, Ctrl+K elsewhere: filled at
      start). */
@@ -414,7 +420,7 @@
   #notes-send label { color: var(--muted); font-weight: 600; white-space: nowrap; }
   #notes-app { flex: 1; min-width: 0; border: var(--edge); border-radius: 8px; padding: 3px 6px; min-height: 28px; }
   #notes-send-btn { padding: 3px 10px; white-space: nowrap; }
-  #note-dialog [hidden] { display: none; }
+  .dialog [hidden] { display: none; }
   #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   #notes-list > li { padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
   #notes-list > li + li { border-top: var(--edge); }
@@ -449,11 +455,11 @@
   body:has(.dialog.open) #scrim { display: block; }
   .dialog.open { display: flex; }
   .dialog h2 { font-size: 13px; margin: 0; }
-  .dialog textarea, .dialog input {
+  .dialog textarea, .dialog input, .dialog select {
     font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px;
     padding: 9px 11px; resize: vertical; outline: none; user-select: text; -webkit-user-select: text;
   }
-  .dialog textarea:focus-visible, .dialog input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .dialog :is(textarea, input, select):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; border: var(--edge); border-radius: 10px; }
   #search-list:empty { display: none; }
   #search-list li { padding: 8px 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
@@ -523,6 +529,8 @@
   <symbol id="logo-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
   <symbol id="icon-git-branch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></g></symbol>
   <!-- Open a folder…, the notes, the start card and the close buttons: Lucide icons (ISC). -->
+  <symbol id="icon-tag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></g></symbol>
+  <symbol id="icon-pencil" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></g></symbol>
   <symbol id="icon-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></g></symbol>
   <symbol id="icon-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></g></symbol>
   <symbol id="icon-external-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></g></symbol>
@@ -604,12 +612,11 @@
   <button id="search-btn" aria-label="Search" aria-haspopup="dialog" aria-controls="search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><kbd data-key="K"></kbd></button>
   <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
   <div id="version" hidden>
-    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: keep it as a version, or go back to one"><span id="version-name">Versions</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: switch, start a new one, describe them"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="version-menu" class="menu" role="menu" aria-label="Versions" data-align="start">
-      <button role="menuitem" id="version-save"></button>
-      <div role="group" aria-labelledby="version-list-title" id="version-list">
-        <div class="menu-title" id="version-list-title">Go back to</div>
-      </div>
+      <button role="menuitem" id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg><span>New version…</span></button>
+      <button role="menuitem" id="version-describe"><svg aria-hidden="true" focusable="false"><use href="#icon-pencil"/></svg><span>Describe</span><span id="version-describe-tag"></span></button>
+      <div role="group" aria-label="Versions" id="version-list"></div>
     </div>
   </div>
   <div id="views" role="group" aria-label="View" hidden></div>
@@ -665,6 +672,12 @@
   <label class="sr" for="note-text">Note for the agent</label>
   <textarea id="note-text" rows="3" placeholder="What should the agent change here?"></textarea>
   <div class="row"><button id="note-cancel">Cancel</button><button id="note-add-send" hidden></button><button id="note-save" class="primary"><span id="note-save-label">Add</span> <kbd data-key="↩"></kbd></button></div>
+</div>
+<div id="version-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="version-title">
+  <h2 id="version-title"></h2>
+  <label id="version-from-field">From<select id="version-from"></select></label>
+  <label>Description<textarea id="version-text" rows="2" placeholder="What sets it apart: a darker header, a shorter sign-up…"></textarea></label>
+  <div class="row"><button id="version-cancel">Cancel</button><button id="version-save" class="primary"><span id="version-save-label"></span> <kbd data-key="↩"></kbd></button></div>
 </div>
 <div id="confirm-dialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
   <h2 id="confirm-title"></h2>
@@ -1400,12 +1413,13 @@
       openSearch(true);
       return;
     }
-    // Keep the keyboard inside the open dialog (Mockups, annotation, search, a confirmation).
+    // Keep the keyboard inside the open dialog (Mockups, annotation, version, search, a
+    // confirmation).
     const modal = (document.activeElement && document.activeElement.closest("#picker.open, .dialog.open")) || document.querySelector("#picker.open, .dialog.open");
     if (e.key === "Tab" && modal) {
       // Moved here, not left to the web view: macOS Tabs through buttons only with Full
       // Keyboard Access on.
-      const items = [...modal.querySelectorAll("button, input, textarea")].filter((el) => !el.disabled && el.offsetParent);
+      const items = [...modal.querySelectorAll("button, input, select, textarea")].filter((el) => !el.disabled && el.offsetParent);
       if (!items.length) return;
       const i = items.indexOf(document.activeElement);
       const next = i < 0 ? (e.shiftKey ? items.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length;
@@ -1611,11 +1625,10 @@
 
   // An action to confirm (destructive unless `safe`): true on its button, false on Cancel or
   // Esc; the focus then goes back where it was.
-  function confirmAction({ title, message, action, safe = false }) {
+  function confirmAction({ title, message, action }) {
     $("confirm-title").textContent = title;
     $("confirm-text").textContent = message;
     $("confirm-ok").textContent = action;
-    $("confirm-ok").className = safe ? "primary" : "danger";
     return new Promise((done) => {
       const d = $("confirm-dialog"), back = document.activeElement;
       const close = (ok) => {
@@ -1855,6 +1868,7 @@
         const select = $("notes-app");
         select.replaceChildren(...apps.map((a) => new Option(a.name, a.id)));
         renderNotes();
+        if (noteMode && noteMode.kind === "add") showAddAndSend();
       })
       .catch((err) => fail(`Could not find the agent apps: ${err}`))
       .finally(() => { appsRequest = null; });
@@ -1961,7 +1975,7 @@
   function showNoteDialog(title, text, action, placeholder) {
     $("note-add-send").hidden = true;
     $("note-title").textContent = title;
-    $("note-text").value = text;
+    $("note-text").defaultValue = $("note-text").value = text;
     $("note-text").placeholder = placeholder;
     $("note-save-label").textContent = action;
     $("note-dialog").classList.add("open");
@@ -1974,6 +1988,10 @@
     const title = at.name ? `Annotation on ${at.name}` : at.general ? "Annotation on the whole mockup" : "Annotation";
     showNoteDialog(title, text || "", "Add", "What should the agent change here?");
     if (!agentApps) loadAgentApps();
+    showAddAndSend();
+  }
+  // Once the agent apps are known (the first note may open before).
+  function showAddAndSend() {
     const to = chosenApp();
     $("note-add-send").hidden = !to;
     if (to) $("note-add-send").textContent = `Add and send to ${to.name}`;
@@ -2175,10 +2193,13 @@
     if (project === current.project) loadAnnotations();
   }
   $("notes-new").onclick = () => openNote({ general: true });
-  $("note-dialog").addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { e.preventDefault(); closeNote(); }
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("note-save").click(); }
-  });
+  // Escape cancels, ⌘↩ saves (the note and version dialogs).
+  for (const name of ["note", "version"]) {
+    $(`${name}-dialog`).addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); $(`${name}-cancel`).click(); }
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $(`${name}-save`).click(); }
+    });
+  }
 
   async function openDoc(name) {
     try {
@@ -2189,9 +2210,9 @@
   }
 
   // --- versions of the mockup (the selector beside its name) -----------------------------------
-  // Keep the mockup as a version to prepare the next one, or go back to one
-  // (botgma_core::versions). Refreshed with each drawing of the page.
-  let versions = null, versionsSeq = 0;
+  // The mockup is one of its versions: switch to another, start a new one from any of them, or
+  // describe one (botgma_core::versions). Refreshed with each drawing of the page.
+  let versions = null, versionsSeq = 0, versionMode = null;
   async function loadVersions() {
     const project = current.project, seq = ++versionsSeq;
     let answer = null;
@@ -2208,65 +2229,90 @@
     versions = answer;
     renderVersions();
   }
-  const versionName = (id) => versions.versions.find((v) => v.id === id)?.name;
+  // A version's number in a tag, as on the selector (in `tag`, or a new element).
+  function versionTag(id, tag = document.createElement("span")) {
+    tag.className = "version-tag";
+    tag.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg>';
+    tag.append(String(id));
+    return tag;
+  }
+  const currentVersion = () => versions.versions.find((v) => v.id === versions.current);
   function renderVersions() {
     $("version").hidden = !versions;
     if (!versions) return;
-    const base = versionName(versions.base);
-    $("version-name").textContent = base ? (versions.edited ? `${base} · edited` : base) : "Versions";
-    const save = $("version-save");
-    save.innerHTML = "<span></span><small></small>";
-    save.querySelector("span").textContent = `Keep as Version ${versions.next}`;
-    save.querySelector("small").textContent = versions.edited ? "then prepare the next" : `no change since ${base}`;
-    save.disabled = !versions.edited;
+    const now = currentVersion();
+    $("version-name").textContent = versions.current;
+    $("version-btn").setAttribute("aria-label", `Version ${versions.current}${now && now.description ? `, ${now.description}` : ""}: versions of this mockup`);
+    versionTag(versions.current, $("version-describe-tag"));
     const list = $("version-list");
-    list.hidden = !versions.versions.length;
-    for (const b of list.querySelectorAll("button")) b.remove();
+    list.replaceChildren();
     for (const v of [...versions.versions].reverse()) {
       const b = document.createElement("button");
       b.setAttribute("role", "menuitemradio");
-      b.setAttribute("aria-checked", String(v.id === versions.base));
-      b.innerHTML = "<span></span><small></small>";
-      b.querySelector("span").textContent = v.name;
-      b.querySelector("small").textContent = ago(v.created);
-      b.onclick = () => restoreVersion(v);
+      b.setAttribute("aria-checked", String(v.id === versions.current));
+      const text = document.createElement("span"), when = document.createElement("small");
+      text.className = "version-text" + (v.description ? "" : " none");
+      text.textContent = v.description || "No description";
+      when.textContent = v.created ? ago(v.created) : "";
+      b.setAttribute("aria-label", [`Version ${v.id}`, v.description || "no description", when.textContent].filter(Boolean).join(", "));
+      b.append(versionTag(v.id), text, when);
+      b.onclick = () => switchVersion(v);
       list.appendChild(b);
     }
   }
-  $("version-save").onclick = async () => {
+  // Nothing is lost: the version left keeps its state.
+  async function switchVersion(v) {
     openMenu("version", false);
+    if (v.id === versions.current) return;
     const project = current.project;
     try {
-      const v = await app.invoke("save_version", { project });
-      toast(`Kept as ${v.name}: the next changes prepare the version after it`, 4000);
+      await app.invoke("switch_version", { project, id: v.id });
+      toast(`The mockup is now version ${v.id}${v.description ? `: ${v.description}` : ""}`, 3000);
     } catch (err) {
-      return fail(`Could not keep the version: ${err.message || err}`);
-    }
-    if (project === current.project) loadVersions();
-  };
-  // The mockup's changes no version holds are kept as a version first (botgma_core::versions).
-  async function restoreVersion(v) {
-    openMenu("version", false);
-    if (v.id === versions.base && !versions.edited) return toast(`The mockup is at ${v.name}`, 2500);
-    const base = versionName(versions.base);
-    const ok = await confirmAction({
-      title: `Go back to ${v.name}?`,
-      message: versions.edited
-        ? `The mockup becomes ${v.name} again. Its changes${base ? ` since ${base}` : ""} are kept first as a new version.`
-        : `The mockup becomes ${v.name} again. ${base} stays in the versions.`,
-      action: "Go back",
-      safe: true,
-    });
-    if (!ok) return;
-    const project = current.project;
-    try {
-      const r = await app.invoke("restore_version", { project, id: v.id });
-      toast(r.kept ? `Back to ${r.version.name}. Your changes are kept as “${r.kept.name}”.` : `Back to ${r.version.name}`, 5000);
-    } catch (err) {
-      return fail(`Could not go back to ${v.name}: ${err.message || err}`);
+      return fail(`Could not switch to version ${v.id}: ${err.message || err}`);
     }
     if (project === current.project) loadVersions();
   }
+  // The dialog of a new version (from which one, its description) or of the current one's
+  // description.
+  function openVersionDialog(mode) {
+    openMenu("version", false);
+    const creating = mode === "new";
+    versionMode = mode;
+    $("version-title").replaceChildren(creating ? "New version" : "Describe", versionTag(creating ? versions.next : versions.current));
+    $("version-from-field").hidden = !creating;
+    $("version-from").replaceChildren(...[...versions.versions].reverse().map((v) => {
+      const label = `${v.id}${v.description ? ` · ${v.description}` : ""}${v.id === versions.current ? " (current)" : ""}`;
+      return new Option(label, v.id, false, v.id === versions.current);
+    }));
+    $("version-text").defaultValue = $("version-text").value = creating ? "" : currentVersion()?.description || "";
+    $("version-save-label").textContent = creating ? "Create" : "Save";
+    $("version-save").disabled = false;
+    $("version-dialog").classList.add("open");
+    $("version-text").focus();
+  }
+  function closeVersionDialog() { $("version-dialog").classList.remove("open"); versionMode = null; stage.focus(); }
+  $("version-new").onclick = () => openVersionDialog("new");
+  $("version-describe").onclick = () => openVersionDialog("describe");
+  $("version-cancel").onclick = closeVersionDialog;
+  // The dialog stays open on an error, with what was typed.
+  $("version-save").onclick = async () => {
+    const mode = versionMode, project = current.project, description = $("version-text").value;
+    if (!mode || $("version-save").disabled) return;
+    const creating = mode === "new";
+    $("version-save").disabled = true;
+    try {
+      const v = creating
+        ? await app.invoke("create_version", { project, from: Number($("version-from").value), description })
+        : await app.invoke("describe_version", { project, id: versions.current, description });
+      if (versionMode === mode) closeVersionDialog();
+      toast(creating ? `The mockup is now the new version ${v.id}` : `Version ${v.id} described`, 3000);
+    } catch (err) {
+      $("version-save").disabled = false;
+      return fail(`Could not ${creating ? "create the version" : "describe the version"}: ${err.message || err}`);
+    }
+    if (project === current.project) loadVersions();
+  };
 
   // --- a new project's first step, on its Moodboard, while brief.md is the template ----------
   let startSeq = 0;
@@ -2330,14 +2376,15 @@
     } else stage.focus();
   }
   $("search-btn").onclick = () => openSearch(true);
-  // A click on the scrim closes the dialog, like Cancel; a note being typed keeps it open (its
-  // text would be lost).
+  // A click on the scrim closes the dialog, like Cancel; text typed since it opened keeps it open
+  // (it would be lost).
   $("scrim").onclick = () => {
     const d = document.querySelector(".dialog.open");
     if (!d) return;
     if (d.id === "search") return openSearch(false);
     if (d.id === "keys-dialog") return openKeys(false);
-    if (d.id === "note-dialog") return $("note-text").value.trim() ? $("note-text").focus() : closeNote();
+    const typed = d.querySelector("textarea");
+    if (typed && typed.value.trim() && typed.value !== typed.defaultValue) return typed.focus();
     const cancel = d.querySelector("[id$='-cancel']");
     if (cancel) cancel.click();
   };

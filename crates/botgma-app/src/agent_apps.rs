@@ -8,7 +8,7 @@ use botgma_core::annotations::Annotation;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 /// How an agent app takes the notes.
@@ -172,18 +172,37 @@ fn output_within(mut command: Command, input: Option<&str>, timeout: Duration) -
         let _ = child.wait();
         return Err(format!("no answer after {} s", timeout.as_secs()));
     };
-    Ok(std::process::Output { status, stdout: stdout.join().unwrap_or_default(), stderr: stderr.join().unwrap_or_default() })
+    // A process it left running in the background (`t3` starting its server) may keep the pipes
+    // open: what was written by the exit is read within a moment, the rest is not waited for.
+    let until = Instant::now() + Duration::from_millis(500);
+    Ok(std::process::Output { status, stdout: stdout.take(until), stderr: stderr.take(until) })
 }
 
-/// Reads a pipe to its end on a thread of its own.
-fn drain<R: std::io::Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
-    std::thread::spawn(move || {
-        let mut buf = vec![];
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut buf);
+/// A pipe read on a thread of its own, its chunks sent as they come.
+struct Drain(mpsc::Receiver<Vec<u8>>);
+
+impl Drain {
+    /// What was read once the pipe ends, or at `until` if it is still open.
+    fn take(self, until: Instant) -> Vec<u8> {
+        let mut out = vec![];
+        while let Ok(chunk) = self.0.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            out.extend(chunk);
         }
-        buf
-    })
+        out
+    }
+}
+
+fn drain<R: std::io::Read + Send + 'static>(mut pipe: Option<R>) -> Drain {
+    let (send, chunks) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut chunk = [0; 8192];
+        while let Some(n) = pipe.as_mut().and_then(|p| p.read(&mut chunk).ok()).filter(|n| *n > 0) {
+            if send.send(chunk[..n].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
+    Drain(chunks)
 }
 
 /// The exit status of `child`, or None when it is still running after `timeout`.
@@ -445,6 +464,13 @@ esac
         assert!(out.stdout[..200_000].iter().all(|b| *b == 0));
         assert_eq!(String::from_utf8_lossy(&out.stdout[200_000..]).trim(), "200000");
         assert!(output_within(Command::new("/nonexistent/agent"), None, Duration::from_secs(1)).unwrap_err().starts_with("could not start"));
+        // A process left in the background holds the pipes: the output comes all the same.
+        let mut starter = Command::new("/bin/sh");
+        starter.args(["-c", "echo started; sleep 5 &"]);
+        let started = Instant::now();
+        let out = output_within(starter, None, Duration::from_secs(10)).unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "started");
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
 
     #[test]

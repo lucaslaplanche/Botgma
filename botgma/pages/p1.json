@@ -1383,10 +1383,58 @@
             "Kind": "Update"
           },
           "w": 280
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "{icon}",
+              "id": "n3774",
+              "name": "Icon",
+              "size": 14
+            },
+            {
+              "id": "n3775",
+              "name": "Label",
+              "text": "{label}",
+              "textStyle": "Body",
+              "w": "fill"
+            },
+            {
+              "id": "n3776",
+              "name": "Tag",
+              "of": "Version tag",
+              "props": {
+                "number": "{tag}"
+              },
+              "visible": "{showTag}"
+            }
+          ],
+          "component": "Menu item",
+          "gap": 12,
+          "id": "n3768",
+          "layout": "row",
+          "name": "Menu item",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "icon": "plus",
+            "label": "Label",
+            "showTag": false,
+            "tag": "2"
+          },
+          "variant": {
+            "Kind": "Action"
+          },
+          "w": 280
         }
       ],
       "clip": false,
-      "columns": 7,
+      "columns": 8,
       "gap": 40,
       "id": "n135",
       "layout": "grid",
@@ -2747,10 +2795,10 @@
             {
               "id": "n3694",
               "name": "Version",
-              "note": "The version the mockup is at (· edited once it changed since): keep it as a new version, or go back to one.",
-              "of": "Dropdown",
+              "note": "The version the mockup is, a tag with its number: switch to another version, start a new one from any of them, or describe one.",
+              "of": "Version button",
               "props": {
-                "label": "Version 2"
+                "number": "2"
               },
               "stroke": {
                 "color": "$color.line",
@@ -2758,6 +2806,9 @@
                   "left"
                 ],
                 "width": 1
+              },
+              "variant": {
+                "State": "Default"
               }
             },
             {
@@ -2916,10 +2967,10 @@
             {
               "id": "n3695",
               "name": "Version",
-              "note": "The version the mockup is at (· edited once it changed since): keep it as a new version, or go back to one.",
-              "of": "Dropdown",
+              "note": "The version the mockup is, a tag with its number: switch to another version, start a new one from any of them, or describe one.",
+              "of": "Version button",
               "props": {
-                "label": "Version 2"
+                "number": "2"
               },
               "stroke": {
                 "color": "$color.line",
@@ -2927,6 +2978,9 @@
                   "left"
                 ],
                 "width": 1
+              },
+              "variant": {
+                "State": "Default"
               }
             },
             {
@@ -3086,10 +3140,10 @@
             {
               "id": "n3696",
               "name": "Version",
-              "note": "The version the mockup is at (· edited once it changed since): keep it as a new version, or go back to one.",
-              "of": "Dropdown",
+              "note": "The version the mockup is, a tag with its number: switch to another version, start a new one from any of them, or describe one.",
+              "of": "Version button",
               "props": {
-                "label": "Version 2"
+                "number": "2"
               },
               "stroke": {
                 "color": "$color.line",
@@ -3097,6 +3151,9 @@
                   "left"
                 ],
                 "width": 1
+              },
+              "variant": {
+                "State": "Default"
               }
             },
             {
@@ -5404,6 +5461,327 @@
       },
       "type": "frame",
       "x": 720.0,
+      "y": 3026.7999572753906
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "tag",
+              "id": "n3747",
+              "name": "Icon",
+              "size": 12
+            },
+            {
+              "id": "n3748",
+              "name": "Number",
+              "text": "{number}",
+              "textStyle": "Strong"
+            }
+          ],
+          "component": "Version tag",
+          "gap": 4,
+          "id": "n3746",
+          "layout": "row",
+          "name": "Version tag",
+          "note": "A version's number: in the version selector, its menu and the New version dialog.",
+          "padding": [
+            1,
+            6,
+            1,
+            5
+          ],
+          "props": {
+            "number": "2"
+          },
+          "radius": 6,
+          "stroke": "1 $color.line"
+        }
+      ],
+      "clip": false,
+      "columns": 1,
+      "gap": 40,
+      "id": "n3771",
+      "layout": "grid",
+      "name": "Version tag",
+      "padding": 40,
+      "radius": 16,
+      "set": "Version tag",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 1022.0,
+      "y": 3026.7999572753906
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "tag",
+              "id": "n3750",
+              "name": "Icon",
+              "size": 14
+            },
+            {
+              "id": "n3751",
+              "name": "Number",
+              "text": "{number}",
+              "textStyle": "Strong"
+            },
+            {
+              "color": "$color.ink",
+              "icon": "chevron-down",
+              "id": "n3752",
+              "name": "Chevron",
+              "size": 14
+            }
+          ],
+          "component": "Version button",
+          "gap": 8,
+          "h": 40,
+          "id": "n3749",
+          "justify": "center",
+          "layout": "row",
+          "name": "Version button",
+          "note": "The version the mockup is: its number beside a tag. Opens the versions menu.",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "number": "2"
+          },
+          "variant": {
+            "State": "Default"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "color": "$color.ink",
+              "icon": "tag",
+              "id": "n3754",
+              "name": "Icon",
+              "size": 14
+            },
+            {
+              "id": "n3755",
+              "name": "Number",
+              "text": "{number}",
+              "textStyle": "Strong"
+            },
+            {
+              "color": "$color.ink",
+              "icon": "chevron-down",
+              "id": "n3756",
+              "name": "Chevron",
+              "size": 14
+            }
+          ],
+          "component": "Version button",
+          "fill": "$color.subtle",
+          "gap": 8,
+          "h": 40,
+          "id": "n3753",
+          "justify": "center",
+          "layout": "row",
+          "name": "Version button",
+          "padding": [
+            6,
+            12
+          ],
+          "props": {
+            "number": "2"
+          },
+          "variant": {
+            "State": "Open"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 2,
+      "gap": 40,
+      "id": "n3772",
+      "layout": "grid",
+      "name": "Version button",
+      "padding": 40,
+      "radius": 16,
+      "set": "Version button",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 1257.0,
+      "y": 3026.7999572753906
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n3758",
+              "name": "Tag",
+              "of": "Version tag",
+              "props": {
+                "number": "{number}"
+              }
+            },
+            {
+              "id": "n3759",
+              "name": "Description",
+              "text": "{description}",
+              "textStyle": "Body",
+              "w": "fill"
+            },
+            {
+              "color": "$color.muted",
+              "id": "n3760",
+              "name": "When",
+              "text": "{when}",
+              "textStyle": "Small"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "color": "$color.fixed-ink",
+                  "icon": "check",
+                  "id": "n3762",
+                  "name": "Icon",
+                  "size": 10,
+                  "strokeWidth": 2.5
+                }
+              ],
+              "fill": "$color.lime",
+              "h": 14,
+              "id": "n3761",
+              "justify": "center",
+              "layout": "row",
+              "name": "Box",
+              "radius": 7,
+              "stroke": "1 $color.line",
+              "w": 14
+            }
+          ],
+          "component": "Version row",
+          "gap": 12,
+          "id": "n3757",
+          "layout": "row",
+          "name": "Version row",
+          "note": "A version in the menu: its tag, its description (or No description, muted), when it was made, and a round box on the one the mockup is. A click switches to it.",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "description": "Darker header",
+            "number": "2",
+            "when": "just now"
+          },
+          "variant": {
+            "Kind": "Current"
+          },
+          "w": 300
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "id": "n3764",
+              "name": "Tag",
+              "of": "Version tag",
+              "props": {
+                "number": "{number}"
+              }
+            },
+            {
+              "id": "n3765",
+              "name": "Description",
+              "text": "{description}",
+              "textStyle": "Body",
+              "w": "fill"
+            },
+            {
+              "color": "$color.muted",
+              "id": "n3766",
+              "name": "When",
+              "text": "{when}",
+              "textStyle": "Small"
+            },
+            {
+              "h": 14,
+              "id": "n3767",
+              "name": "Box",
+              "radius": 7,
+              "stroke": "1 $color.line",
+              "w": 14
+            }
+          ],
+          "component": "Version row",
+          "gap": 12,
+          "id": "n3763",
+          "layout": "row",
+          "name": "Version row",
+          "padding": [
+            9,
+            12
+          ],
+          "props": {
+            "description": "First draft",
+            "number": "1",
+            "when": "2 h ago"
+          },
+          "variant": {
+            "Kind": "Other"
+          },
+          "w": 300
+        }
+      ],
+      "clip": false,
+      "columns": 2,
+      "gap": 40,
+      "id": "n3773",
+      "layout": "grid",
+      "name": "Version row",
+      "padding": 40,
+      "radius": 16,
+      "set": "Version row",
+      "stroke": {
+        "align": "inside",
+        "color": "#9747ff",
+        "dash": [
+          6,
+          4
+        ],
+        "width": 1.5
+      },
+      "type": "frame",
+      "x": 1649.0,
       "y": 3026.7999572753906
     }
   ]

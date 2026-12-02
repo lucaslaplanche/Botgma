@@ -130,19 +130,21 @@ what the agent edited or suggested, with a link to go there.
 
 ## Versions
 
-The button after the mockup's name shows the version it is at ("Version 2", or "Version 2 ·
-edited" once it changed since), or **Versions** before the first one. Its menu:
+The mockup is always one of its versions, like a branch: the button after its name shows that
+version's number beside a tag (a mockup starts as 1). Its menu:
 
-- **Keep as Version N** keeps the mockup as it is now as a new version; the next changes
-  prepare the version after it. It is off while nothing changed since the last version.
-- **Go back to**: the versions, newest first, with when each was kept (✓ the one the mockup is
-  at). Pick one and confirm: the mockup becomes that version again. Changes no version holds
-  are kept first as a version named "Before Version N", so going back never loses work, and the
-  agent can still undo it (`history`).
+- **New version…** opens a dialog: **From** picks the version it starts from (the current one,
+  or any other), **Description** says what sets it apart. **Create** (⌘↩) makes the mockup that
+  new version; the version left keeps its state.
+- **Describe** edits the current version's description, in the same dialog.
+- The versions, newest first: each one's tag, description and when it was made (✓ the current
+  one). Click one to switch to it: the mockup becomes that version, and the version left keeps
+  its state, so nothing is lost.
 
-Versions are copies of the whole mockup (pages, variables, text styles) in the project's
-`botgma/versions/`, next to the mockup: they go into git with it. Images stay in
-`botgma/assets/`, shared by every version.
+Each version other than the current one is a copy of the whole mockup (pages, variables, text
+styles) in the project's `botgma/versions/`, next to the mockup: they go into git with it.
+Images stay in `botgma/assets/`, shared by every version. Switching starts a new undo history
+for the agent: its steps belong to the version left.
 
 ## Export
 
@@ -195,9 +197,9 @@ another page opens it. Buttons with a shortcut show it (⌘ on a Mac, Ctrl elsew
 
 ## Undo
 
-There is no undo in the app: the only change it makes is going back to a version, which keeps
-the changes first ([Versions](#versions)). Ask the agent to undo; it uses the MCP tool
-`history`.
+There is no undo in the app: the only change it makes to the mockup is switching versions,
+which keeps the version left ([Versions](#versions)). Ask the agent to undo; it uses the MCP
+tool `history`.
 
 ## Keyboard
 

@@ -2108,24 +2108,29 @@
               "as": "ul",
               "children": [
                 {
-                  "id": "n3742",
-                  "name": "Keep",
+                  "id": "n3777",
+                  "name": "New version",
+                  "note": "Opens the New version dialog.",
                   "of": "Menu item",
                   "props": {
-                    "hint": "then prepare the next",
-                    "label": "Keep as Version 3"
+                    "icon": "plus",
+                    "label": "New version…"
                   },
                   "variant": {
-                    "Kind": "Item"
+                    "Kind": "Action"
                   },
                   "w": "fill"
                 },
                 {
-                  "id": "n3743",
-                  "name": "Go back to",
+                  "id": "n3778",
+                  "name": "Describe",
+                  "note": "Edits the current version's description, in the same dialog without the From field.",
                   "of": "Menu item",
                   "props": {
-                    "label": "Go back to"
+                    "icon": "pencil",
+                    "label": "Describe",
+                    "showTag": true,
+                    "tag": "2"
                   },
                   "stroke": {
                     "color": "$color.line",
@@ -2135,16 +2140,18 @@
                     "width": 1
                   },
                   "variant": {
-                    "Kind": "Title"
+                    "Kind": "Action"
                   },
                   "w": "fill"
                 },
                 {
-                  "id": "n3744",
-                  "name": "Version 2",
-                  "of": "Menu item",
+                  "id": "n3779",
+                  "name": "2",
+                  "of": "Version row",
                   "props": {
-                    "label": "Version 2"
+                    "description": "Darker header",
+                    "number": "2",
+                    "when": "just now"
                   },
                   "stroke": {
                     "color": "$color.line",
@@ -2154,16 +2161,23 @@
                     "width": 1
                   },
                   "variant": {
-                    "Kind": "Chosen"
+                    "Kind": "Current"
                   },
                   "w": "fill"
                 },
                 {
-                  "id": "n3745",
-                  "name": "Version 1",
-                  "of": "Menu item",
+                  "id": "n3780",
+                  "name": "1",
+                  "of": "Version row",
+                  "overrides": {
+                    "Description": {
+                      "color": "$color.muted"
+                    }
+                  },
                   "props": {
-                    "label": "Version 1"
+                    "description": "No description",
+                    "number": "1",
+                    "when": "2 h ago"
                   },
                   "stroke": {
                     "color": "$color.line",
@@ -2173,7 +2187,7 @@
                     "width": 1
                   },
                   "variant": {
-                    "Kind": "Choice"
+                    "Kind": "Other"
                   },
                   "w": "fill"
                 }
@@ -2186,7 +2200,7 @@
               "radius": "$radius.block",
               "stroke": "1 $color.line",
               "w": 300,
-              "x": 261,
+              "x": 221,
               "y": 56
             }
           ],
@@ -2195,7 +2209,245 @@
           "h": 900,
           "id": "n3715",
           "name": "Versions",
-          "note": "The version selector: keep the mockup as a new version (off while nothing changed since the last one), or go back to one; the changes no version holds are kept first as “Before Version N”.",
+          "note": "The versions menu: start a new version (from any version), describe the current one, or switch to another by clicking it. Nothing is lost: the version left keeps its state.",
+          "w": 1440.0,
+          "x": 7600
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n3782",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "type": "image",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "bottom": 12,
+              "id": "n3783",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n3784",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "id": "n3785",
+              "name": "Top bar",
+              "of": "Top bar",
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n3786",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "fill": "$color.fixed-ink/32",
+              "h": 900,
+              "id": "n3792",
+              "name": "Scrim",
+              "note": "A click on it closes the dialog while the description is empty.",
+              "type": "rect",
+              "w": 1440
+            },
+            {
+              "align": "stretch",
+              "as": "section",
+              "children": [
+                {
+                  "align": "center",
+                  "as": "h2",
+                  "children": [
+                    {
+                      "id": "n3795",
+                      "name": "Label",
+                      "text": "New version",
+                      "textStyle": "Title"
+                    },
+                    {
+                      "id": "n3796",
+                      "name": "Tag",
+                      "of": "Version tag",
+                      "props": {
+                        "number": "3"
+                      }
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n3794",
+                  "layout": "row",
+                  "name": "Title"
+                },
+                {
+                  "children": [
+                    {
+                      "id": "n3798",
+                      "name": "Label",
+                      "text": "From",
+                      "textStyle": "Strong"
+                    },
+                    {
+                      "align": "center",
+                      "as": "select",
+                      "children": [
+                        {
+                          "id": "n3800",
+                          "name": "Value",
+                          "text": "2 · Darker header (current)",
+                          "textStyle": "Body"
+                        },
+                        {
+                          "color": "$color.ink",
+                          "icon": "chevron-down",
+                          "id": "n3801",
+                          "name": "Chevron",
+                          "size": 14
+                        }
+                      ],
+                      "h": 36,
+                      "id": "n3799",
+                      "justify": "between",
+                      "layout": "row",
+                      "name": "Select",
+                      "note": "Every version, newest first; the current one is chosen.",
+                      "padding": [
+                        7,
+                        9
+                      ],
+                      "radius": "$radius.control",
+                      "stroke": "1 $color.line",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n3797",
+                  "layout": "column",
+                  "name": "From",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "id": "n3803",
+                      "name": "Label",
+                      "text": "Description",
+                      "textStyle": "Strong"
+                    },
+                    {
+                      "align": "start",
+                      "as": "textarea",
+                      "children": [
+                        {
+                          "color": "$color.muted",
+                          "id": "n3805",
+                          "name": "Value",
+                          "text": "What sets it apart: a darker header, a shorter sign-up…",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        }
+                      ],
+                      "fill": "$color.ui",
+                      "h": 56,
+                      "id": "n3804",
+                      "layout": "row",
+                      "name": "Input",
+                      "padding": [
+                        9,
+                        11
+                      ],
+                      "radius": "$radius.control",
+                      "stroke": [
+                        "1 $color.line",
+                        "2 $color.focus outside"
+                      ],
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n3802",
+                  "layout": "column",
+                  "name": "Description",
+                  "w": "fill"
+                },
+                {
+                  "children": [
+                    {
+                      "id": "n3807",
+                      "name": "Cancel",
+                      "of": "Button",
+                      "props": {
+                        "label": "Cancel"
+                      },
+                      "variant": {
+                        "State": "Default",
+                        "Type": "Outline"
+                      }
+                    },
+                    {
+                      "id": "n3808",
+                      "name": "Create",
+                      "note": "Creates the version and makes the mockup it. On an error the dialog stays open with what was typed.",
+                      "of": "Button",
+                      "props": {
+                        "label": "Create",
+                        "shortcut": "⌘↩",
+                        "showShortcut": true
+                      },
+                      "variant": {
+                        "State": "Default",
+                        "Type": "Primary"
+                      }
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n3806",
+                  "justify": "end",
+                  "layout": "row",
+                  "name": "Buttons",
+                  "w": "fill"
+                }
+              ],
+              "fill": "$color.ui",
+              "gap": 12,
+              "id": "n3793",
+              "layout": "column",
+              "name": "Dialog",
+              "padding": 16,
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "w": 440,
+              "x": "center",
+              "y": "center"
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n3781",
+          "name": "Versions · new version",
+          "note": "New version…: the version it starts from (the current one by default, or any other) and a description to tell it apart. Create makes the mockup that new version; the version left keeps its state. Describe opens the same dialog without From.",
           "w": 1440.0,
           "x": 7600
         },

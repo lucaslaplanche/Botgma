@@ -71,7 +71,7 @@ writes its file).
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Start with the brief (the card of a new project) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`) |
-| Keep a version, go back to one | — (the user's; the agent's `history` undoes a going back) |
+| New version, switch, describe one | — (the user's; the agent edits the current version, and its `history` starts over at each switch) |
 | Moodboard (drop images, tick a direction) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references, directions) |
 | — (no undo in the app) | `history` undo / redo |
 

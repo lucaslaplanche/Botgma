@@ -13,8 +13,9 @@ the Homebrew tap and in the update manifest.
   computer (T3 Code, Claude Code or Codex), which starts a new thread that fixes them. Send them
   all, one at a time, or with **Add and send** as you write a note; a T3 Code thread opens in
   the T3 Code app, Claude Code and Codex in a terminal window.
-- **Versions** of a mockup, from the button after its name: keep the mockup as a version to
-  prepare the next one, and go back to any version; changes no version holds are kept first.
+- **Versions** of a mockup, from the tag after its name: start a new version from the current
+  one or any other, describe each one to tell them apart, and switch between them; the version
+  left keeps its state.
 - **Themes** for the app, in the logo's menu: Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo Night
   and GitHub, each light and dark (following macOS, or chosen); the logo takes the theme's
   colors.

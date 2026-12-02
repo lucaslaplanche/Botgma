@@ -1107,6 +1107,12 @@ impl Store {
         Ok(())
     }
 
+    /// Drop the undo and redo steps (they belong to another version of the maquette).
+    pub(crate) fn forget_history(&self, id: &str) {
+        self.clear_history(id, "undo");
+        self.clear_history(id, "redo");
+    }
+
     fn clear_history(&self, id: &str, kind: &str) {
         for p in self.stack(id, kind) {
             let _ = fs::remove_file(p);

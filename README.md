@@ -25,8 +25,8 @@ JSON files you can version with git.
   switch.
 - **Create, delete** maquettes from the Mockups dialog; **export** the selection as PNG, vector
   PDF or SVG (⌘C copies it as PNG).
-- **Keep versions** of a mockup: keep it as a version to prepare the next one, go back to any
-  version from the selector beside its name.
+- **Versions** of a mockup, from the tag beside its name: start a new version from any other,
+  describe each one, and switch between them without losing any.
 - **Choose the app's theme** in the logo's menu: Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo
   Night or GitHub, each light and dark (following macOS, or chosen).
 - **Export design tokens** to Tailwind v4 / v3, CSS variables or W3C JSON.
