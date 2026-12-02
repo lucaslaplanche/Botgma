@@ -70,7 +70,7 @@ agent's for you (a proposal, a question), which you answer.
   page is open.
 - The panel lists every note, numbered like its pin. Each one says who wrote it: **You**, with
   a yellow number, or the AI agent (named after it, e.g. **Claude**), with a lavender one like
-  its pin.
+  its pin. It does not say where the note is: **Show** goes there.
   - Yours have **Show** (goes to it), **Edit** and **Delete**.
   - The agent's (a proposal, a question) have **Reply**, which sends it your answer: the agent
     reads it with the MCP tool `annotations` and acts on it. The replies show under each note

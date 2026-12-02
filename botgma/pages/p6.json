@@ -1050,17 +1050,23 @@
                       "id": "n2296",
                       "name": "Note 1",
                       "of": "Note row",
+                      "overrides": {
+                        "n3820": {
+                          "variant": {
+                            "Agent": "Claude"
+                          }
+                        }
+                      },
                       "props": {
                         "agent": "Claude Code",
                         "canReply": true,
                         "n": "1",
-                        "on": "Mobile · on Continuer avec Apple",
                         "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                         "text": "Mettre Apple et Google côte à côte ?",
                         "thread": true,
                         "version": "Default",
                         "versions": true,
-                        "who": "Claude Code:"
+                        "yourReply": "Oui, l'un sous l'autre."
                       },
                       "w": "fill"
                     },
@@ -1073,7 +1079,6 @@
                         "canOpen": true,
                         "handed": true,
                         "n": "2",
-                        "on": "Mobile · on Dépenses · vide",
                         "text": "Raccourcir le texte : une ligne suffit.",
                         "version": "Default",
                         "versions": true
@@ -1094,7 +1099,6 @@
                       "props": {
                         "canSend": true,
                         "n": "3",
-                        "on": "the whole mockup",
                         "show": false,
                         "text": "Un peu plus d'air entre les sections.",
                         "version": "All",
@@ -1120,7 +1124,6 @@
                         "canReply": true,
                         "mine": false,
                         "n": "4",
-                        "on": "the whole mockup",
                         "show": false,
                         "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?",
                         "version": "2",
@@ -3905,7 +3908,6 @@
                       "props": {
                         "agent": "Gemini",
                         "n": "1",
-                        "on": "Mobile · on Continuer avec Apple",
                         "onIt": true,
                         "text": "Mettre Apple et Google côte à côte ?"
                       },
@@ -3917,7 +3919,6 @@
                       "of": "Note row",
                       "props": {
                         "n": "2",
-                        "on": "Mobile · on Dépenses · vide",
                         "text": "Raccourcir le texte : une ligne suffit."
                       },
                       "stroke": {
@@ -4941,15 +4942,21 @@
                               "id": "n3300",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -4962,7 +4969,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -4981,7 +4987,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -5005,7 +5010,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },
@@ -5358,15 +5362,21 @@
                               "id": "n3335",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -5379,7 +5389,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -5398,7 +5407,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -5422,7 +5430,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },
@@ -5785,15 +5792,21 @@
                               "id": "n3371",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -5806,7 +5819,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -5825,7 +5837,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -5849,7 +5860,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },
@@ -6202,15 +6212,21 @@
                               "id": "n3406",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -6223,7 +6239,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -6242,7 +6257,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -6266,7 +6280,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },
@@ -6629,15 +6642,21 @@
                               "id": "n3442",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -6650,7 +6669,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -6669,7 +6687,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -6693,7 +6710,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },
@@ -7046,15 +7062,21 @@
                               "id": "n3477",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -7067,7 +7089,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -7086,7 +7107,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -7110,7 +7130,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },
@@ -7473,15 +7492,21 @@
                               "id": "n3513",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -7494,7 +7519,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -7513,7 +7537,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -7537,7 +7560,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },
@@ -7890,15 +7912,21 @@
                               "id": "n3548",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -7911,7 +7939,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -7930,7 +7957,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -7954,7 +7980,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },
@@ -8317,15 +8342,21 @@
                               "id": "n3584",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -8338,7 +8369,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -8357,7 +8387,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -8381,7 +8410,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },
@@ -8734,15 +8762,21 @@
                               "id": "n3619",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -8755,7 +8789,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -8774,7 +8807,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -8798,7 +8830,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },
@@ -9161,15 +9192,21 @@
                               "id": "n3655",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -9182,7 +9219,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -9201,7 +9237,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -9225,7 +9260,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },
@@ -9578,15 +9612,21 @@
                               "id": "n3690",
                               "name": "Note 1",
                               "of": "Note row",
+                              "overrides": {
+                                "n3820": {
+                                  "variant": {
+                                    "Agent": "Claude"
+                                  }
+                                }
+                              },
                               "props": {
                                 "agent": "Claude Code",
                                 "canReply": true,
                                 "n": "1",
-                                "on": "Mobile · on Continuer avec Apple",
                                 "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                                 "text": "Mettre Apple et Google côte à côte ?",
                                 "thread": true,
-                                "who": "Claude Code:"
+                                "yourReply": "Oui, l'un sous l'autre."
                               },
                               "w": "fill"
                             },
@@ -9599,7 +9639,6 @@
                                 "canOpen": true,
                                 "handed": true,
                                 "n": "2",
-                                "on": "Mobile · on Dépenses · vide",
                                 "text": "Raccourcir le texte : une ligne suffit."
                               },
                               "stroke": {
@@ -9618,7 +9657,6 @@
                               "props": {
                                 "canSend": true,
                                 "n": "3",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Un peu plus d'air entre les sections."
                               },
@@ -9642,7 +9680,6 @@
                                 "canReply": true,
                                 "mine": false,
                                 "n": "4",
-                                "on": "the whole mockup",
                                 "show": false,
                                 "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
                               },

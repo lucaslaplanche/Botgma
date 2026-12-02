@@ -441,8 +441,7 @@
   .note-by { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .note-by b { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--handle); color: var(--fixed-ink); border: 1.5px solid var(--fixed-ink); }
   .note-by.agent b { background: var(--lavender); }
-  .note-by strong { flex: none; font-weight: 700; }
-  .note-by small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note-by strong { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #notes-list .row button { padding: 3px 8px; min-height: 24px; border-radius: 6px; }
   /* The version a note is about (only once the mockup has alternatives): the one shown when
      it was written. */
@@ -2138,17 +2137,15 @@
       list.appendChild(li);
       return;
     }
-    const cur = currentProject();
     for (const [i, n] of notes.entries()) {
       const li = document.createElement("li");
-      const pg = cur && n.page && cur.pages.find((x) => x.id === n.page);
-      const where = document.createElement("div");
-      where.className = `note-by${byAgent(n) ? " agent" : ""}`;
-      where.append(document.createElement("b"), document.createElement("strong"), document.createElement("small"));
-      where.children[0].textContent = i + 1;
-      where.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
-      where.children[2].textContent = n.general ? "the whole mockup" : `${pg ? pageLabel(pg) : n.page}${n.node_name ? ` · on ${n.node_name}` : ""}`;
-      if (hasAlternatives()) where.appendChild(noteVersion(n));
+      // Who wrote it (no place: Show goes there), and its version.
+      const by = document.createElement("div");
+      by.className = `note-by${byAgent(n) ? " agent" : ""}`;
+      by.append(document.createElement("b"), document.createElement("strong"));
+      by.children[0].textContent = i + 1;
+      by.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
+      if (hasAlternatives()) by.appendChild(noteVersion(n));
       const text = document.createElement("p");
       text.textContent = n.text;
       if (onIt(n)) {
@@ -2158,7 +2155,7 @@
         status.querySelector("span").textContent = `${n.working} is on it`;
         li.appendChild(status);
       }
-      li.append(where, text);
+      li.append(by, text);
       const replies = n.replies || [];
       if (replies.length) {
         const thread = document.createElement("ol");
