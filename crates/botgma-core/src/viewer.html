@@ -256,12 +256,18 @@
   #version-btn { font-weight: 700; font-variant-numeric: tabular-nums; }
   #version-btn .icon, .version-tag svg, #version-menu > button svg { width: 14px; height: 14px; flex: none; }
   #version-menu > button { justify-content: flex-start; }
-  #version-menu > button > span:not(.version-tag), .version-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #version-menu > button > span, .version-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border: var(--edge); border-radius: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .version-text.none { color: var(--muted); }
   #version-menu small { flex: none; }
   #version-list { max-height: 50vh; overflow-y: auto; }
+  /* A version: switch to it, or describe it (the pencil). */
+  .version-row { display: flex; }
+  .version-row > button:first-child { flex: 1; min-width: 0; }
+  .menu .version-row > .version-edit { flex: none; width: auto; padding-inline: 10px; border-left: var(--edge); }
+  .version-edit svg { width: 14px; height: 14px; }
   #version-title { display: flex; align-items: center; gap: 8px; }
+  #version-new-hint { margin: 0; color: var(--muted); }
   #version-dialog label:not([hidden]) { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
   #search-btn .icon { width: 16px; height: 16px; flex: none; }
   /* A shortcut shown on its button, drawn as a key (⌘K on a Mac, Ctrl+K elsewhere: filled at
@@ -324,7 +330,7 @@
 
   .menu { position: absolute; display: none; flex-direction: column; min-width: 200px; padding: 0; overflow: hidden; z-index: 12; }
   .menu.open { display: flex; }
-  .menu > button, .menu [role="group"] > button { width: 100%; text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .menu > button, .menu [role="group"] > button, .menu .version-row > button { width: 100%; text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .menu[role="menu"] > :not([hidden]) ~ :not([hidden]), .menu [role="group"] > :not([hidden]) ~ :not([hidden]) { border-top: var(--edge); }
   .menu small { color: var(--muted); }
   .menu .menu-title { padding: 8px 12px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
@@ -617,10 +623,9 @@
   <button id="search-btn" aria-label="Search" aria-haspopup="dialog" aria-controls="search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><kbd data-key="K"></kbd></button>
   <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
   <div id="version" hidden>
-    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe them)"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe any)"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="version-menu" class="menu" role="menu" aria-label="Versions" data-align="start">
       <button role="menuitem" id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg><span>New alternative…</span></button>
-      <button role="menuitem" id="version-describe"><svg aria-hidden="true" focusable="false"><use href="#icon-pencil"/></svg><span>Describe</span><span id="version-describe-tag"></span></button>
       <div role="group" aria-label="Versions" id="version-list"></div>
     </div>
   </div>
@@ -681,7 +686,8 @@
 <div id="version-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="version-title">
   <h2 id="version-title"></h2>
   <label id="version-from-field">From<select id="version-from"></select></label>
-  <label>Description<textarea id="version-text" rows="2" placeholder="What it tries: a darker header, a shorter sign-up…"></textarea></label>
+  <p id="version-new-hint">Your agent describes it once it designs it. You can change the description any time, with the pencil beside it.</p>
+  <label id="version-text-field">Description<textarea id="version-text" rows="2" placeholder="What it tries: a darker header, a shorter sign-up…"></textarea></label>
   <div class="row"><button id="version-cancel">Cancel</button><button id="version-save" class="primary"><span id="version-save-label"></span> <kbd data-key="↩"></kbd></button></div>
 </div>
 <div id="confirm-dialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
@@ -2286,7 +2292,6 @@
     const now = currentVersion();
     $("version-name").textContent = isDefault(versions.current) ? "Default" : versions.current;
     $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${now.description}` : ""}: versions of this mockup`);
-    versionTag(versions.current, $("version-describe-tag"));
     const list = $("version-list");
     list.replaceChildren();
     for (const v of versionsInOrder()) {
@@ -2300,7 +2305,18 @@
       b.setAttribute("aria-label", [versionWord(v.id), v.description || "no description", when.textContent].filter(Boolean).join(", "));
       b.append(versionTag(v.id), text, when);
       b.onclick = () => switchVersion(v);
-      list.appendChild(b);
+      const edit = document.createElement("button");
+      edit.setAttribute("role", "menuitem");
+      edit.className = "version-edit";
+      edit.title = "Describe";
+      edit.setAttribute("aria-label", `Describe ${versionWord(v.id)}`);
+      edit.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-pencil"/></svg>';
+      edit.onclick = () => openVersionDialog(v.id);
+      const row = document.createElement("div");
+      row.className = "version-row";
+      row.setAttribute("role", "none");
+      row.append(b, edit);
+      list.appendChild(row);
     }
     // The pins and the notes' tags follow the version shown.
     renderPins();
@@ -2318,38 +2334,39 @@
     }
     if (project === current.project) loadVersions();
   }
-  // The dialog of a new alternative (from which version, its description) or of the current
-  // version's description.
-  function openVersionDialog(mode) {
+  // The dialog of a new alternative (`id` null: from which version; the agent describes it) or
+  // of version `id`'s description.
+  function openVersionDialog(id) {
     openMenu("version", false);
-    const creating = mode === "new";
-    versionMode = mode;
-    $("version-title").replaceChildren(creating ? "New alternative" : "Describe", versionTag(creating ? versions.next : versions.current));
-    $("version-from-field").hidden = !creating;
+    const creating = id == null;
+    versionMode = creating ? "new" : id;
+    $("version-title").replaceChildren(creating ? "New alternative" : "Describe", versionTag(creating ? versions.next : id));
+    $("version-from-field").hidden = $("version-new-hint").hidden = !creating;
+    $("version-text-field").hidden = creating;
     $("version-from").replaceChildren(...versionsInOrder().map((v) => {
       const label = `${isDefault(v.id) ? "Default" : v.id}${v.description ? ` · ${v.description}` : ""}${v.id === versions.current ? " (current)" : ""}`;
       return new Option(label, v.id, false, v.id === versions.current);
     }));
-    $("version-text").defaultValue = $("version-text").value = creating ? "" : currentVersion()?.description || "";
+    $("version-text").defaultValue = $("version-text").value = creating ? "" : versions.versions.find((v) => v.id === id)?.description || "";
     $("version-save-label").textContent = creating ? "Create" : "Save";
     $("version-save").disabled = false;
     $("version-dialog").classList.add("open");
-    $("version-text").focus();
+    $(creating ? "version-from" : "version-text").focus();
   }
   function closeVersionDialog() { $("version-dialog").classList.remove("open"); versionMode = null; stage.focus(); }
-  $("version-new").onclick = () => openVersionDialog("new");
-  $("version-describe").onclick = () => openVersionDialog("describe");
+  $("version-new").onclick = () => openVersionDialog(null);
   $("version-cancel").onclick = closeVersionDialog;
   // The dialog stays open on an error, with what was typed.
   $("version-save").onclick = async () => {
     const mode = versionMode, project = current.project, description = $("version-text").value;
-    if (!mode || $("version-save").disabled) return;
+    // `mode`: "new", or the id of the version described (0 for the default one).
+    if (mode == null || $("version-save").disabled) return;
     const creating = mode === "new";
     $("version-save").disabled = true;
     try {
       const v = creating
-        ? await app.invoke("create_version", { project, from: Number($("version-from").value), description })
-        : await app.invoke("describe_version", { project, id: versions.current, description });
+        ? await app.invoke("create_version", { project, from: Number($("version-from").value) })
+        : await app.invoke("describe_version", { project, id: mode, description });
       if (versionMode === mode) closeVersionDialog();
       toast(creating ? `The mockup is now alternative ${v.id}; the version it came from stays as it was` : `Description of ${versionWord(v.id)} saved`, 4000);
     } catch (err) {

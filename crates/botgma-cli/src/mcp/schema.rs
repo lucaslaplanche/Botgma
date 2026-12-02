@@ -207,13 +207,13 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "versions",
-            "description": "The maquette's default version and its alternatives: other takes to propose or compare (a layout, a palette, a flow) without touching the default. list them (the current one marked); create an alternative `from` a version (default: the current one) with a `description` of what it tries: the maquette becomes it, in the user's app too; switch to version `id` (0 = default); describe version `id`. Your edits go to the current version; switching swaps the whole maquette and starts a new undo history.",
+            "description": "The maquette's default version and its alternatives: other takes to propose or compare (a layout, a palette, a flow) without touching the default. list them (the current one marked); create an alternative `from` a version (default: the current one) with a `description` of what it tries (required): the maquette becomes it, in the user's app too; switch to version `id` (0 = default); describe version `id`, any of them: versions have no title (Default, then 1, 2…), their description says what each holds, so write it for one the user started and keep it true when you change a version. Your edits go to the current version; switching swaps the whole maquette and starts a new undo history.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
                 "action": {"type": "string", "enum": ["list", "create", "switch", "describe"]},
                 "from": {"type": "integer", "description": "create: the version it starts from (0 = default)"},
                 "id": {"type": "integer", "description": "switch, describe: the version (0 = default)"},
-                "description": {"type": "string"}
+                "description": {"type": "string", "description": "create, describe: what the version tries or holds, in a short sentence"}
             }}
         },
         {

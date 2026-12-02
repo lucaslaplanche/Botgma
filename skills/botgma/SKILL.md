@@ -71,7 +71,10 @@ steps (the maquette shows what is done).
    default version unless the user names another), design it there, then add a note saying
    what it tries (a note is about the current version, so add it while the alternative is
    current). The default version stays as it was; the user switches between them in the app's
-   version selector. Once the user keeps or drops an alternative, write it in Decisions with
+   version selector. Versions have no title (Default, then 1, 2…): the description says what
+   each holds, so describe an alternative the user started once you design it
+   (`versions {action: "describe", id, description}`), and keep it true when you change a
+   version. Once the user keeps or drops an alternative, write it in Decisions with
    what it tried. Fix each note in the version it is about (`annotations` list says it;
    `versions {action: "switch", id}` first), and switch back to the version the user was on
    when you are done.

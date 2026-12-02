@@ -14,8 +14,9 @@ the Homebrew tap and in the update manifest.
   all, one at a time, or with **Add and send** as you write a note; a T3 Code thread opens in
   the T3 Code app, Claude Code and Codex in a terminal window.
 - **Alternatives** of a mockup, from the tag after its name: next to its default version (the
-  mockup as it was), start an alternative from any version to try another take, describe each
-  one, and switch between them; the version left keeps its state. AI agents make alternatives
+  mockup as it was), start an alternative from any version to try another take, and switch
+  between them; the version left keeps its state. Versions have no title, only Default and a
+  number: the agent describes each one, and you edit any description with its pencil. AI agents make alternatives
   too, with the MCP tool `versions`, when you ask for another take or options. Each annotation
   says the version it is about, in a tag you can change; the canvas shows the pins of the
   version shown, and the agent fixes each note in its version.

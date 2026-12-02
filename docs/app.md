@@ -150,12 +150,16 @@ mockup is always one of its versions, like a branch: the button after its name s
 with **Default** or the alternative's number. Its menu:
 
 - **New alternative…** opens a dialog: **From** picks the version it starts from (the current
-  one, or any other), **Description** says what it tries. **Create** (⌘↩) makes the mockup that
-  new alternative; the version left keeps its state.
-- **Describe** edits the current version's description, in the same dialog.
+  one, or any other). **Create** (⌘↩) makes the mockup that new alternative, numbered after the
+  others; the version left keeps its state.
 - The versions: the default one first, then the alternatives, newest first, each with its tag,
   description and when it was made (✓ the current one). Click one to switch to it: the mockup
-  becomes that version, and the version left keeps its state, so nothing is lost.
+  becomes that version, and the version left keeps its state, so nothing is lost. The pencil
+  beside a version edits its description, whichever version the mockup is.
+
+A version has no title: it is **Default** or a number. Its description says what it holds; the
+agent writes it (for an alternative you started too, once it designs it), and you change it at
+will.
 
 The agent makes alternatives too (MCP tool `versions`): when you ask it for another take or
 options, it creates an alternative, designs it there and leaves you a note. Its edits go to the

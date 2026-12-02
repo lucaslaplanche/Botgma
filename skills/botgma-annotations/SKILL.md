@@ -55,7 +55,8 @@ proposed, "no" means drop it, anything else says what to do instead):
      version", "show me two layouts"): `versions` action=create (from the default version, or
      the one the note names) with a `description` of what it tries, design it there, then
      resolve the note with a reply saying which alternative holds it. The default version stays
-     as it was; `versions` list says which version you are editing.
+     as it was; `versions` list says which version you are editing. When you change a version,
+     keep its description true (`versions` action=describe), and write one where it is empty.
    A note about the look ("cramped", "hard to read", "looks cheap") gets the Polish checks of
    the `botgma` skill, and a fix that applies to every screen goes in a variable, a text style
    or a main component.

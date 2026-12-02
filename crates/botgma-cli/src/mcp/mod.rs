@@ -546,10 +546,14 @@ mod tests {
         let (dir, store) = store("versions");
         assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);
         assert_eq!(tool(&store, "versions", json!({})).0, "versions of demo:\n- 0 default: no description (current: your edits go here)");
+        // An alternative says what it tries: no title, only its number and description.
+        assert_eq!(tool(&store, "versions", json!({"action": "create", "description": " "})), ("Error: give a `description`: what this alternative tries (the user can change it)".to_string(), true));
         let (text, failed) = tool(&store, "versions", json!({"action": "create", "description": "Bolder header"}));
         assert_eq!((text.as_str(), failed), ("created alternative 1 from the default version: the maquette is now alternative 1 (the user's app shows it; switch id=0 brings the default back). Once the user keeps or drops it, write the decision in project.md", false));
         // A frame added in the alternative; the default does not have it.
         assert!(!tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Proposal", "w": 390, "h": 844}]})).1);
+        // Next to an alternative, a version without a description asks for one.
+        assert!(tool(&store, "versions", json!({})).0.contains("- 0 default: no description: describe what it holds (action=describe id=0)\n"));
         assert!(!tool(&store, "versions", json!({"action": "describe", "id": 0, "description": "As shipped"})).1);
         assert_eq!(tool(&store, "versions", json!({})).0, "versions of demo:\n- 0 default: As shipped\n- 1 alternative 1: Bolder header (current: your edits go here)");
         // A proposal's note, written in the alternative that holds it.
@@ -652,7 +656,7 @@ mod tests {
         tool(&store, "add", json!({"page": "Mobile", "nodes": [{"name": "Home", "type": "frame", "w": 390, "h": 844, "source": "./src/Home.tsx"}]}));
         let (files, _) = tool(&store, "brief", json!({"action": "files", "name": "project.md"}));
         assert!(files.starts_with("=== project.md ===\n# Project\n\n## Goal\n\nSplit expenses.\n\n"), "{files}");
-        assert!(files.contains("The maquette's versions (`versions`): the default version, alternative 1 \"Darker\"; it is now alternative 1."), "{files}");
+        assert!(files.contains("The maquette's versions (`versions`): the default version, alternative 1 \"Darker\"; it is now alternative 1. Describe those without a description"), "{files}");
         assert!(files.contains("that draws the maquette (layers' `source`): src/Home.tsx."), "{files}");
         assert!(files.ends_with("the open questions; the code you find or change."), "{files}");
         // The older documents are part of project.md now; others go in docs/, folders allowed.

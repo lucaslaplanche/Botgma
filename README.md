@@ -28,7 +28,7 @@ JSON files you can version with git.
 - **Create, delete** maquettes from the Mockups dialog; **export** the selection as PNG, vector
   PDF or SVG (⌘C copies it as PNG).
 - **Alternatives** of a mockup, from the tag beside its name: next to its default version, try
-  other takes (yours or the agent's proposals), describe each one and switch between them
+  other takes (yours or the agent's proposals), described by the agent, and switch between them
   without losing any. Versions are for comparing options, not releases: the default version
   stays as it was. Each annotation says the version it is about.
 - **Choose the app's theme** in the logo's menu: Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo

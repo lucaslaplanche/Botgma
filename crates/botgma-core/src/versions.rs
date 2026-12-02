@@ -21,8 +21,10 @@ static WRITING: Mutex<()> = Mutex::new(());
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Version {
     pub id: u32,
-    /// What it tries, written by the user or the agent; empty until then.
-    #[serde(default, alias = "name")]
+    /// What it tries, written by the agent and changed by the user at will; empty until then.
+    /// A version has no title: it is the default one or an alternative's number. (An older
+    /// index's automatic names, "Version 1", are not descriptions and are dropped.)
+    #[serde(default)]
     pub description: String,
     /// Milliseconds since the epoch; 0 for the default version.
     #[serde(default)]
@@ -337,9 +339,9 @@ mod tests {
         let older = json!({"versions": [{"id": 1, "name": "Version 1", "created": 5}], "base": 1});
         std::fs::write(versions.join("index.json"), older.to_string()).unwrap();
         set_title(&store, "Now");
-        // The maquette is the default; version 1 an alternative, with its name as description.
+        // The maquette is the default; version 1 an alternative, its automatic name dropped.
         let l = list(&store, "demo").unwrap();
-        assert_eq!((ids(&store), l.index.versions[1].description.as_str()), ((vec![0, 1], 0, 2), "Version 1"));
+        assert_eq!((ids(&store), l.index.versions[1].description.as_str()), ((vec![0, 1], 0, 2), ""));
         switch(&store, "demo", 1).unwrap();
         assert_eq!((title(&store), file_title(&store, DEFAULT)), ("Kept".into(), "Now".into()));
 

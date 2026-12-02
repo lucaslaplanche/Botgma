@@ -20,10 +20,17 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let text = match s(a, "action").unwrap_or("list") {
         "list" => {
             let l = versions::list(store, &p.id)?;
+            let alternatives = l.index.versions.len() > 1;
             let lines: Vec<String> = l.index.versions.iter().map(|v| {
                 let what = if v.id == DEFAULT { "default".to_string() } else { format!("alternative {}", v.id) };
                 let current = if v.id == l.index.current { " (current: your edits go here)" } else { "" };
-                let about = if v.description.is_empty() { "no description" } else { &v.description };
+                // Versions have no title: next to the others, one says what it holds by its
+                // description, which the agent writes (an alternative the user started has none).
+                let about = match v.description.as_str() {
+                    "" if alternatives => format!("no description: describe what it holds (action=describe id={})", v.id),
+                    "" => "no description".into(),
+                    text => text.into(),
+                };
                 format!("- {} {what}: {about}{current}", v.id)
             }).collect();
             format!("versions of {}:\n{}", p.id, lines.join("\n"))
@@ -33,6 +40,9 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 Some(from) => from,
                 None => versions::list(store, &p.id)?.index.current,
             };
+            if description.trim().is_empty() {
+                return Err("give a `description`: what this alternative tries (the user can change it)".into());
+            }
             let v = versions::create(store, &p.id, from, description)?;
             format!("created alternative {} from {}: the maquette is now alternative {} (the user's app shows it; switch id=0 brings the default back). Once the user keeps or drops it, write the decision in project.md", v.id, label(from), v.id)
         }
@@ -248,8 +258,9 @@ fn project_hints(store: &Store, p: &Project, text: &str) -> Result<String, Strin
             .iter()
             .map(|x| if x.description.is_empty() { label(x.id) } else { format!("{} \"{}\"", label(x.id), x.description) })
             .collect();
+        let undescribed = if v.versions.iter().any(|x| x.description.is_empty()) { " Describe those without a description from what they hold (`versions` action=describe)." } else { "" };
         out += &format!(
-            "\n\nThe maquette's versions (`versions`): {}; it is now {}. Once the user keeps or drops an alternative, write in Decisions what it tried and why.",
+            "\n\nThe maquette's versions (`versions`): {}; it is now {}.{undescribed} Once the user keeps or drops an alternative, write in Decisions what it tried and why.",
             list.join(", "),
             label(v.current)
         );
