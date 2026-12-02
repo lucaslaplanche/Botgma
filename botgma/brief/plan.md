@@ -103,8 +103,9 @@ Chaque étape marche seule ; les colonnes Réalisation ci-dessus suivent le dét
 
 ## Questions
 
-- Quel thème pour l'app (Moodboard, pistes d1–d3) : A · Blueprint, B · Swiss ou C · Darkroom ? Le
-  logo, l'icône de l'app et les variables suivront la piste cochée.
+- Quel thème pour l'app (Moodboard, pistes d1–d4) : A · Darkroom, B · Canvas (inspiré de Figma),
+  C · Editor (inspiré de VS Code) ou D · Hairline (inspiré de Zed) ? Le logo, l'icône de l'app et
+  les variables suivront la piste cochée.
 
 ## Décisions
 
