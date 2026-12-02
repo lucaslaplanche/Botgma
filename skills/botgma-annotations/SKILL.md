@@ -18,6 +18,9 @@ their own in the app, where the user answers them: each answer is a request too.
   (`↳ user: …`, `↳ you: …`).
 - Your notes to act on are those whose last reply is the user's (marked "the user answered:
   act on it"). Your notes without an answer wait for the user: leave them.
+- A note marked "sent to …" was handed from the app to a new thread of that agent app (T3 Code,
+  Claude Code, Codex): that thread fixes it. Leave it, unless you are that thread (its first
+  message lists the notes it got).
 - `brief` action=files: the brief and the plan the notes may refer to.
 - Group notes that touch the same screen or component, and spot the ones that conflict or are
   unclear. Ask about those only (one short question each), and do the others meanwhile.

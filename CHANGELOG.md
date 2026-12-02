@@ -7,6 +7,13 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- **Send to** in the Annotations panel: your notes go to an agent app installed on your
+  computer (T3 Code, Claude Code or Codex), which starts a new thread that fixes them. Send them
+  all, one at a time, or with **Add and send** as you write a note; a T3 Code thread opens in
+  the T3 Code app, Claude Code and Codex in a terminal window.
+
 ## [0.11.0] - 2026-12-02
 
 ### Added

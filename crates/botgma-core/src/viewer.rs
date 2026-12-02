@@ -165,9 +165,7 @@ pub fn handle(store: &Store, req: &Request) -> Response {
 /// A project's folder for the Mockups dialog: its short label (parent/folder), and its git
 /// branch and whether it is on GitHub when it is a repository.
 fn folder_json(store: &Store, id: &str) -> Value {
-    let Some(folder) = store.project_folder(id).or_else(|| Some(store.project_dir(id))) else {
-        return Value::Null;
-    };
+    let folder = store.work_folder(id);
     let name = |p: Option<&Path>| p.and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
     let label = match (name(folder.parent()), name(Some(&folder))) {
         (Some(parent), Some(f)) => format!("{parent}/{f}"),

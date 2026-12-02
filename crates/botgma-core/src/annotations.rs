@@ -1,7 +1,9 @@
 //! Annotations: notes on a maquette, written by the user in the app for the agent to act on, or
 //! by the agent (MCP `annotations` add) for the user, who answers them in the app. They live in
 //! `<maquette>/annotations.json`; the agent reads them, replies included, with the `annotations`
-//! MCP tool and removes each one once it is done.
+//! MCP tool and removes each one once it is done. The app can also hand the user's notes to an
+//! agent app (a T3 Code thread, a Claude Code or Codex session): each note sent keeps where it
+//! went (`sent`).
 
 use crate::store::{Store, now_ms};
 use serde::{Deserialize, Serialize};
@@ -24,6 +26,15 @@ pub struct Reply {
     pub author: Author,
     pub text: String,
     pub created: u64,
+}
+
+/// Where the app sent a note: the agent app that got it, and the thread to open, if the app
+/// gives one.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Sent {
+    pub app: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -55,6 +66,9 @@ pub struct Annotation {
     /// app rings its pin while that agent works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub working: Option<String>,
+    /// The agent app the user sent this note to from the app, until they edit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<Sent>,
 }
 
 fn page_or_empty<S: serde::Serializer>(page: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
@@ -141,7 +155,7 @@ pub fn add(
         Some((id, name)) => (Some(id), Some(name)),
         None => (None, None),
     };
-    let a = Annotation { id: next_id(&all), author, page, node, node_name, text, x, y, general, replies: vec![], created: now_ms(), working: None };
+    let a = Annotation { id: next_id(&all), author, page, node, node_name, text, x, y, general, replies: vec![], created: now_ms(), working: None, sent: None };
     all.push(a.clone());
     save(store, project, &all)?;
     Ok(a)
@@ -156,10 +170,38 @@ fn change(store: &Store, project: &str, id: &str, edit: impl FnOnce(&mut Annotat
     Ok(updated)
 }
 
-/// Change the text of a note (the user edits it in the app); returns the updated note.
+/// Change the text of a note (the user edits it in the app); returns the updated note. The new
+/// text was sent to no agent app yet.
 pub fn update(store: &Store, project: &str, id: &str, text: &str) -> Result<Annotation, String> {
     let text = trimmed(text, "an annotation")?;
-    change(store, project, id, |a| a.text = text)
+    change(store, project, id, |a| {
+        a.text = text;
+        a.sent = None;
+    })
+}
+
+/// The notes `ids`, oldest first, or an error naming one that is not there.
+pub fn find(store: &Store, project: &str, ids: &[String]) -> Result<Vec<Annotation>, String> {
+    let all = load(store, project)?;
+    if let Some(id) = ids.iter().find(|id| !all.iter().any(|a| &a.id == *id)) {
+        return Err(format!("annotation '{id}' not found"));
+    }
+    Ok(all.into_iter().filter(|a| ids.contains(&a.id)).collect())
+}
+
+/// The notes `sent`, as they were sent, went to the agent app `app` (`link`: its thread). A note
+/// edited meanwhile is left unmarked: its new text did not go. Returns the notes marked.
+pub fn mark_sent(store: &Store, project: &str, sent: &[Annotation], app: &str, link: Option<&str>) -> Result<Vec<Annotation>, String> {
+    let mut all = load(store, project)?;
+    let mark = Sent { app: app.to_string(), link: link.map(str::to_string) };
+    let went = |a: &Annotation| sent.iter().any(|s| s.id == a.id && s.text == a.text);
+    let mut marked = vec![];
+    for a in all.iter_mut().filter(|a| went(a)) {
+        a.sent = Some(mark.clone());
+        marked.push(a.clone());
+    }
+    save(store, project, &all)?;
+    Ok(marked)
 }
 
 /// Answer a note: the user in the app, the agent through MCP. Returns the note with its replies.
@@ -385,6 +427,32 @@ mod tests {
         start(&store, "demo", &[], "Gemini").unwrap();
         let saved = std::fs::read_to_string(dir.join("workspace/demo/annotations.json")).unwrap();
         assert!(!saved.contains("working"), "{saved}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn notes_sent_to_an_agent_app_until_edited() {
+        let (dir, store) = demo("sent");
+        add(&store, "demo", Author::User, None, None, "Bigger title", (None, None)).unwrap();
+        add(&store, "demo", Author::User, None, None, "More air", (None, None)).unwrap();
+        assert!(find(&store, "demo", &["a1".into(), "a9".into()]).unwrap_err().contains("'a9'"));
+        let found: Vec<String> = find(&store, "demo", &["a2".into(), "a1".into()]).unwrap().into_iter().map(|a| a.text).collect();
+        assert_eq!(found, ["Bigger title", "More air"], "oldest first");
+        let link = "t3code://threads/env/t1";
+        let as_sent = find(&store, "demo", &["a1".into(), "a2".into()]).unwrap();
+        // a1 is edited while it is being sent: only a2 went as it is now.
+        update(&store, "demo", "a1", "Bigger title, bold").unwrap();
+        let sent = mark_sent(&store, "demo", &as_sent, "T3 Code", Some(link)).unwrap();
+        assert_eq!(sent.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["a2"]);
+        let all = list(&store, "demo");
+        assert!(all[0].sent.is_none());
+        let s = all[1].sent.clone().unwrap();
+        assert_eq!((s.app.as_str(), s.link.as_deref()), ("T3 Code", Some(link)));
+        // A reply keeps it; an edit is a new request, not sent yet.
+        reply(&store, "demo", "a2", Author::User, "Even more").unwrap();
+        assert!(list(&store, "demo")[1].sent.is_some());
+        update(&store, "demo", "a2", "Much more air").unwrap();
+        assert!(list(&store, "demo")[1].sent.is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

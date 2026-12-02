@@ -386,6 +386,13 @@
   #notes-tabs button.agent[aria-selected="true"] { background: var(--lavender); }
   #notes-new { flex: none; text-align: left; padding: 8px 14px; font-weight: 700; }
   #notes-new[hidden] { display: none; }
+  /* Send the notes to an agent app installed here: [Send to | app | Send N]. */
+  #notes-send { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
+  #notes-send[hidden] { display: none; }
+  #notes-send label { color: var(--muted); font-weight: 600; white-space: nowrap; }
+  #notes-app { flex: 1; min-width: 0; border: var(--edge); border-radius: 8px; padding: 3px 6px; min-height: 28px; }
+  #notes-send-btn { padding: 3px 10px; white-space: nowrap; }
+  #note-dialog [hidden] { display: none; }
   #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   #notes-list > li { padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
   #notes-list > li + li { border-top: var(--edge); }
@@ -613,7 +620,7 @@
   <h2 id="note-title">Annotation</h2>
   <label class="sr" for="note-text">Note for the agent</label>
   <textarea id="note-text" rows="3" placeholder="What should the agent change here?"></textarea>
-  <div class="row"><button id="note-cancel">Cancel</button><button id="note-save" class="primary"><span id="note-save-label">Add</span> <kbd data-key="↩"></kbd></button></div>
+  <div class="row"><button id="note-cancel">Cancel</button><button id="note-add-send" hidden></button><button id="note-save" class="primary"><span id="note-save-label">Add</span> <kbd data-key="↩"></kbd></button></div>
 </div>
 <div id="confirm-dialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
   <h2 id="confirm-title"></h2>
@@ -641,6 +648,11 @@
     <button id="notes-tab-agent" class="agent" role="tab" aria-selected="false" aria-controls="notes-list" tabindex="-1"><span id="notes-agent-name">Agent</span><span id="notes-agent-count" class="count" hidden></span></button>
   </div>
   <button id="notes-new" title="A note on the whole maquette, whatever the page, without choosing a layer">Note on the whole maquette…</button>
+  <div id="notes-send" hidden>
+    <label for="notes-app">Send to</label>
+    <select id="notes-app"></select>
+    <button id="notes-send-btn" class="primary" title="A new thread of this agent app fixes the notes not sent yet"></button>
+  </div>
   <ul id="notes-list" role="tabpanel" aria-labelledby="notes-tab-user"></ul>
 </aside>
 <nav id="media-nav" class="chip float" aria-label="Media" hidden></nav>
@@ -1800,6 +1812,43 @@
   const onIt = (n) => !!n.working && n.working === agent.name && agentWorking();
   // The agent's notes, and the user's the agent answered, take a reply.
   const answerable = (n) => byAgent(n) || !!(n.replies || []).length;
+  // Agent apps installed here (T3 Code, Claude Code, Codex): the user's notes go to a new thread
+  // of the one chosen, which fixes them through MCP. Asked again each time the Annotations panel
+  // opens (an app installed meanwhile shows up).
+  let agentApps = null, appsRequest = null, sending = false, chosenAppId = store.get("agentApp");
+  function loadAgentApps() {
+    appsRequest ??= app.invoke("agent_apps")
+      .then((apps) => {
+        agentApps = apps;
+        const select = $("notes-app");
+        select.replaceChildren(...apps.map((a) => new Option(a.name, a.id)));
+        renderNotes();
+      })
+      .catch((err) => fail(`Could not find the agent apps: ${err}`))
+      .finally(() => { appsRequest = null; });
+  }
+  const chosenApp = () => agentApps && (agentApps.find((a) => a.id === chosenAppId) || agentApps[0]);
+  const unsent = () => notes.filter((n) => !byAgent(n) && !n.sent);
+  // False when nothing was tried (no app, or a send still running).
+  async function sendNotes(ids) {
+    const to = chosenApp(), project = current.project;
+    if (!to || !ids.length || sending) return false;
+    sending = true;
+    renderNotes();
+    try {
+      const sent = await app.invoke("send_annotations", { project, app: to.id, ids });
+      const what = sent.length === 1 ? "Annotation sent" : `${sent.length} annotations sent`;
+      const them = sent.length === 1 ? "it" : "them";
+      toast(sent.some((n) => n.sent && n.sent.link) ? `${what}: a ${to.name} thread fixes ${them}.` : `${what}: ${to.name} fixes ${them} in a new terminal window.`, 5000);
+    } catch (err) { fail(`Could not send to ${to.name}: ${err}`); }
+    sending = false;
+    // Reloaded notes draw the panel again (and its buttons, enabled again).
+    if (project === current.project) await loadAnnotations();
+    else renderNotes();
+    return true;
+  }
+  $("notes-app").onchange = (e) => { chosenAppId = e.target.value; store.set("agentApp", chosenAppId); renderNotes(); };
+  $("notes-send-btn").onclick = () => sendNotes(unsent().map((n) => n.id));
   // The replies under a note, each with who wrote it.
   function fillThread(ol, replies) {
     ol.innerHTML = "";
@@ -1878,6 +1927,7 @@
   // or reply to one (`note`).
   let noteMode = null;
   function showNoteDialog(title, text, action, placeholder) {
+    $("note-add-send").hidden = true;
     $("note-title").textContent = title;
     $("note-text").value = text;
     $("note-text").placeholder = placeholder;
@@ -1891,6 +1941,10 @@
     noteMode = { kind: "add", at };
     const title = at.name ? `Annotation on ${at.name}` : at.general ? "Annotation on the whole maquette" : "Annotation";
     showNoteDialog(title, text || "", "Add", "What should the agent change here?");
+    if (!agentApps) loadAgentApps();
+    const to = chosenApp();
+    $("note-add-send").hidden = !to;
+    if (to) $("note-add-send").textContent = `Add and send to ${to.name}`;
   }
   function editNote(n) {
     noteMode = { kind: "edit", note: n };
@@ -1902,9 +1956,11 @@
   }
   function closeNote() { $("note-dialog").classList.remove("open"); noteMode = null; stage.focus(); }
   $("note-cancel").onclick = closeNote;
-  $("note-save").onclick = async () => {
+  // `send`: the new note goes to the chosen agent app right away.
+  async function saveNote(send) {
     const text = $("note-text").value.trim();
     if (!text) return $("note-text").focus();
+    let added = null;
     try {
       const { kind, at, note } = noteMode;
       if (kind === "reply") {
@@ -1916,13 +1972,19 @@
         // Without a layer or a spot (a note on the whole maquette), the app keeps no page.
         const [dx, dy] = offsetOf(current.page) || [0, 0];
         const spot = at.general ? {} : { page: current.page, node: at.node || null, x: at.x - dx, y: at.y - dy };
-        await app.invoke("add_annotation", { project: current.project, nodeName: at.name || null, text, ...spot });
-        toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
+        added = await app.invoke("add_annotation", { project: current.project, nodeName: at.name || null, text, ...spot });
+        if (!send) toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
       }
     } catch (err) { fail(`${err}`); }
     closeNote();
+    if (send && added) {
+      if (await sendNotes([added.id])) return;
+      toast("Annotation added, not sent: send it from the Annotations panel.", 5000);
+    }
     loadAnnotations();
-  };
+  }
+  $("note-save").onclick = () => saveNote(false);
+  $("note-add-send").onclick = () => saveNote(true);
 
   // Annotate (button or N) opens the Annotations panel and, on a device page, makes a click on
   // the canvas annotate the layer under the pointer — the deepest one, like a button inside a
@@ -1932,6 +1994,7 @@
   let hovered = null; // the outlined layer and camera, to skip unchanged pointer moves
   function setAnnotating(on) {
     annotating = on && !!current.project;
+    if (annotating) loadAgentApps();
     if (annotating && planOpen) setPlanOpen(false);
     // Focus would vanish with the panel: it goes back to the button that opens it.
     if (!annotating && $("notes-panel").contains(document.activeElement)) $("annotate-btn").focus();
@@ -1999,12 +2062,21 @@
   const setCount = (el, n) => { el.hidden = !n; el.textContent = n; };
   function renderNotes() {
     setCount($("notes-count"), notes.length);
+    $("note-add-send").disabled = sending;
     if (!annotating) return;
     const mine = notes.filter((n) => !byAgent(n));
     setCount($("notes-user-count"), mine.length);
     setCount($("notes-agent-count"), notes.length - mine.length);
     $("notes-agent-name").textContent = agent.name || "Agent";
     $("notes-new").hidden = notesTab !== "user";
+    const to = chosenApp(), waiting = mine.filter((n) => !n.sent).length;
+    $("notes-send").hidden = notesTab !== "user" || !to;
+    if (to) {
+      $("notes-app").value = to.id;
+      const b = $("notes-send-btn");
+      b.textContent = sending ? "Sending…" : waiting ? `Send ${waiting === 1 ? "1 note" : `${waiting} notes`}` : "All sent";
+      b.disabled = sending || !waiting;
+    }
     const list = $("notes-list");
     list.innerHTML = "";
     const shown = notes.map((n, i) => [n, i]).filter(([n]) => byAgent(n) === (notesTab === "agent"));
@@ -2044,9 +2116,14 @@
           li.appendChild(sent);
         }
       }
+      if (n.sent) {
+        const sent = document.createElement("small");
+        sent.textContent = `Sent to ${n.sent.app}`;
+        li.appendChild(sent);
+      }
       const row = document.createElement("div");
       row.className = "row";
-      const button = (label, run) => { const b = document.createElement("button"); b.textContent = label; b.onclick = run; row.appendChild(b); };
+      const button = (label, run) => { const b = document.createElement("button"); b.textContent = label; b.onclick = run; row.appendChild(b); return b; };
       if (!n.general) {
         button("Show", async () => {
           if (!offsetOf(n.page)) await select(current.project, n.page);
@@ -2054,6 +2131,8 @@
           fit([n.x + dx - 320, n.y + dy - 200, 640, 400]);
         });
       }
+      if (n.sent && n.sent.link) button("Open thread", () => app.invoke("open_thread", { link: n.sent.link }).catch((err) => fail(`${err}`)));
+      if (to && !byAgent(n) && !n.sent) button("Send", () => sendNotes([n.id])).disabled = sending;
       if (answerable(n)) button("Reply", () => replyTo(n));
       if (!byAgent(n)) button("Edit", () => editNote(n));
       button("Delete", () => deleteNotes([n.id]));

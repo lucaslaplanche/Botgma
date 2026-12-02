@@ -726,6 +726,12 @@ impl Store {
         (!folder.join(META_FILE).exists() || folder.join(MAQUETTE_DIR).join(META_FILE).exists()).then_some(folder)
     }
 
+    /// Where the project's work happens (agents start there, the app lists it): its project
+    /// folder, or for a maquette of the older layout, the maquette's own folder.
+    pub fn work_folder(&self, id: &str) -> PathBuf {
+        self.project_folder(id).unwrap_or_else(|| self.project_dir(id))
+    }
+
     /// The maquette's folder: `<project>/botgma/` (or, older layout, the maquette's own folder).
     pub fn project_dir(&self, id: &str) -> PathBuf {
         match self.registry().remove(id) {

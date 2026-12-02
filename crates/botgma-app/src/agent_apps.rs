@@ -1,0 +1,456 @@
+//! Agent apps the user's notes can be sent to: the ones installed on this computer, found by
+//! their command. T3 Code starts a thread in the project with its `t3` command and opens it in
+//! the T3 Code app; Claude Code and Codex start a session in a new terminal window, in the
+//! project folder, with the notes as their first prompt. The agent reads the notes and fixes
+//! them with Botgma's MCP server, as for notes it finds on its own.
+
+use botgma_core::annotations::Annotation;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+/// How an agent app takes the notes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Launch {
+    /// A T3 Code thread (`t3 thread start`), opened in the T3 Code app.
+    T3,
+    /// An interactive session in a terminal: `<command> <prompt>` in the project folder.
+    Terminal,
+}
+
+/// An agent app Botgma can send notes to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AgentApp {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// The command that finds it on this computer and starts it.
+    command: &'static str,
+    launch: Launch,
+}
+
+/// Every app Botgma knows, in the order the page lists them. The terminal ones take the prompt
+/// as their first argument (`claude --help`; `codex [OPTIONS] [PROMPT]`, codex-rs/cli).
+const APPS: [AgentApp; 3] = [
+    AgentApp { id: "t3code", name: "T3 Code", command: "t3", launch: Launch::T3 },
+    AgentApp { id: "claude", name: "Claude Code", command: "claude", launch: Launch::Terminal },
+    AgentApp { id: "codex", name: "Codex", command: "codex", launch: Launch::Terminal },
+];
+
+/// The agent apps installed here.
+pub fn installed() -> Vec<AgentApp> {
+    let dirs = search_dirs();
+    APPS.iter().filter(|app| locate(app.command, dirs).is_some()).copied().collect()
+}
+
+/// The installed app `id`, or an error saying which apps are missing.
+pub fn find(id: &str) -> Result<(AgentApp, PathBuf), String> {
+    let app = APPS.iter().find(|a| a.id == id).ok_or_else(|| format!("'{id}' is not an agent app Botgma knows"))?;
+    let bin = locate(app.command, search_dirs()).ok_or_else(|| format!("{} is not installed on this computer (no `{}` command)", app.name, app.command))?;
+    Ok((*app, bin))
+}
+
+/// Sends `notes` of the maquette `project` (in `folder`) to `app`: a new thread or session that
+/// fixes them. Returns the link of the thread, when the app has one.
+pub fn send(app: AgentApp, bin: &Path, folder: &Path, project: &str, notes: &[Annotation]) -> Result<Option<String>, String> {
+    if notes.is_empty() {
+        return Err("no annotation to send".into());
+    }
+    let text = prompt(app.name, folder, project, notes);
+    match app.launch {
+        Launch::T3 => {
+            let link = t3_start(bin, folder, &text, &title(notes))?;
+            // The thread is running either way: a failure to show it leaves its link in the note.
+            let _ = open_link(&link);
+            Ok(Some(link))
+        }
+        Launch::Terminal => {
+            open_terminal(&terminal_script(bin, folder, &text)?)?;
+            Ok(None)
+        }
+    }
+}
+
+/// The first message of the thread: which notes to fix, and how (the Botgma MCP server).
+fn prompt(app: &str, folder: &Path, project: &str, notes: &[Annotation]) -> String {
+    let mut out = format!(
+        "Fix my Botgma annotations on the maquette of this project ({}), with the Botgma MCP server: \
+         read the skill `botgma-annotations` (`skills` action=read), then the notes with the \
+         `annotations` tool (project `{project}`). Start each note before you fix it and resolve it \
+         once it is done; ask me with a reply when something is unclear. The list shows these notes \
+         as sent to {app}: that is this thread.\n\nThe notes:\n",
+        folder.display()
+    );
+    for n in notes {
+        let place = if n.general {
+            "the whole maquette".to_string()
+        } else {
+            match &n.node_name {
+                Some(layer) => format!("on {layer}"),
+                None => "a spot on the canvas".to_string(),
+            }
+        };
+        out.push_str(&format!("- {} ({place}): {}\n", n.id, n.text));
+    }
+    out
+}
+
+/// The thread's title: the first note's first line, shortened.
+fn title(notes: &[Annotation]) -> String {
+    let first = notes.first().map(|n| n.text.lines().next().unwrap_or_default()).unwrap_or_default();
+    let mut t: String = first.chars().take(60).collect();
+    if first.chars().count() > 60 {
+        t.push('…');
+    }
+    let more = notes.len().saturating_sub(1);
+    if more == 0 { format!("Botgma: {t}") } else { format!("Botgma: {t} (+{more})") }
+}
+
+/// Starts a T3 Code thread in the project of `folder` (added to T3 Code when it is not one of its
+/// projects yet) and gives its link (`https://app.t3.codes/threads/<environment>/<thread>`).
+fn t3_start(t3: &Path, folder: &Path, prompt: &str, title: &str) -> Result<String, String> {
+    let folder_arg = folder.to_string_lossy();
+    let start = || run(t3, &["thread", "start", &folder_arg, "-", "--title", title, "--json"], Some(prompt));
+    let out = match start() {
+        Err(e) if e.contains("No T3 Code project matches") => {
+            run(t3, &["project", "add", &folder_arg], None)?;
+            start()?
+        }
+        r => r?,
+    };
+    let thread = json_field(&out, &["threadId"]).ok_or_else(|| format!("T3 Code started no thread: {}", out.trim()))?;
+    let shown = run(t3, &["thread", "show", &thread, "--json"], None)?;
+    json_field(&shown, &["thread", "link"]).ok_or_else(|| format!("T3 Code gave no link for thread {thread}"))
+}
+
+/// A string field of a JSON document, by its path.
+fn json_field(json: &str, path: &[&str]) -> Option<String> {
+    let mut v: &serde_json::Value = &serde_json::from_str(json).ok()?;
+    for key in path {
+        v = v.get(key)?;
+    }
+    v.as_str().filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+/// How long a `t3` command may take: starting a thread waits for the T3 Code server.
+const T3_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Runs a command (with `input` on its stdin) and gives its output, or its error message.
+fn run(bin: &Path, args: &[&str], input: Option<&str>) -> Result<String, String> {
+    let name = bin.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut command = Command::new(bin);
+    command.args(args);
+    let out = output_within(command, input, T3_TIMEOUT).map_err(|e| format!("{name} {}: {e}", args.first().copied().unwrap_or_default()))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    if out.status.success() {
+        return Ok(stdout);
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let why = [stderr.trim(), stdout.trim()].into_iter().find(|s| !s.is_empty()).unwrap_or("no message");
+    Err(format!("{name} {} failed: {why}", args.first().copied().unwrap_or_default()))
+}
+
+/// Runs `command` with `input` on its stdin and gives its output, or an error when it cannot
+/// start or is still running after `timeout` (it is then stopped). Its stdin is written and its
+/// output read on their own threads: a command that writes a lot before reading stays unblocked.
+fn output_within(mut command: Command, input: Option<&str>, timeout: Duration) -> Result<std::process::Output, String> {
+    let mut child = command
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("could not start: {e}"))?;
+    if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
+        let text = text.to_string();
+        // A command that exits without reading closes the pipe: nothing to report then.
+        std::thread::spawn(move || stdin.write_all(text.as_bytes()));
+    }
+    let (stdout, stderr) = (drain(child.stdout.take()), drain(child.stderr.take()));
+    let Some(status) = wait_within(&mut child, timeout)? else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!("no answer after {} s", timeout.as_secs()));
+    };
+    Ok(std::process::Output { status, stdout: stdout.join().unwrap_or_default(), stderr: stderr.join().unwrap_or_default() })
+}
+
+/// Reads a pipe to its end on a thread of its own.
+fn drain<R: std::io::Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut buf = vec![];
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    })
+}
+
+/// The exit status of `child`, or None when it is still running after `timeout`.
+pub fn wait_within(child: &mut std::process::Child, timeout: Duration) -> Result<Option<std::process::ExitStatus>, String> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            return Ok(Some(status));
+        }
+        if Instant::now() > deadline {
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Opens a thread's link: in the T3 Code app for a T3 Code link (its `t3code://` form), else, or
+/// when that app is not here, with the system's opener (the browser for a web link).
+pub fn open_link(link: &str) -> Result<(), String> {
+    if !(link.starts_with("https://") || link.starts_with("t3code://")) {
+        return Err(format!("not a thread link: {link}"));
+    }
+    if let Some(app_link) = t3_app_link(link)
+        && crate::system_open(app_link.as_ref()).is_ok()
+    {
+        return Ok(());
+    }
+    crate::system_open(link.as_ref())
+}
+
+/// The T3 Code app's link for a thread of T3 Code's web app (`t3code://threads/<env>/<thread>`).
+fn t3_app_link(link: &str) -> Option<String> {
+    let rest = link.strip_prefix("https://app.t3.codes/threads/")?;
+    let mut parts = rest.split('/');
+    let (env, thread) = (parts.next()?, parts.next()?);
+    let safe = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    (safe(env) && safe(thread) && parts.all(str::is_empty)).then(|| format!("t3code://threads/{env}/{thread}"))
+}
+
+/// Writes the script a terminal runs: it deletes itself, goes to the project folder and starts
+/// the agent with the prompt. Gives its path.
+fn terminal_script(bin: &Path, folder: &Path, prompt: &str) -> Result<PathBuf, String> {
+    let body = format!(
+        "#!/bin/sh\nrm -f -- \"$0\"\ncd -- {} || exit 1\nexec {} {}\n",
+        shell_quote(&folder.to_string_lossy()),
+        shell_quote(&bin.to_string_lossy()),
+        shell_quote(prompt)
+    );
+    // A file of its own, made here and only the user's: never one that is already there (on
+    // Linux the temporary folder is shared, and a name made in advance could be a link).
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o700);
+    // `.command`: the file type macOS opens in the user's terminal.
+    let path = std::env::temp_dir().join(format!("botgma-agent-{}-{}.command", std::process::id(), crate::unique()));
+    let mut file = options.open(&path).map_err(|e| format!("could not write {}: {e}", path.display()))?;
+    file.write_all(body.as_bytes()).map_err(|e| format!("could not write {}: {e}", path.display()))?;
+    Ok(path)
+}
+
+/// A word for `sh`, whatever it holds (quotes, newlines, `$`).
+fn shell_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', r"'\''"))
+}
+
+/// Runs `script` in a new terminal window: the user's app for `.command` files on macOS
+/// (Terminal unless they chose another), the first terminal found on Linux.
+fn open_terminal(script: &Path) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        return crate::system_open(script.as_os_str()).inspect_err(|_| {
+            let _ = std::fs::remove_file(script);
+        });
+    }
+    let terminals: [(&str, &str); 4] = [("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("konsole", "-e"), ("xterm", "-e")];
+    let dirs = search_dirs();
+    for (terminal, flag) in terminals {
+        if let Some(bin) = locate(terminal, dirs) {
+            Command::new(bin).arg(flag).arg(script).spawn().map_err(|e| format!("could not open {terminal}: {e}"))?;
+            return Ok(());
+        }
+    }
+    let _ = std::fs::remove_file(script);
+    Err("no terminal found (x-terminal-emulator, gnome-terminal, konsole or xterm)".into())
+}
+
+/// The folders where commands are looked for: the app's PATH, the one of the user's login shell
+/// (an app opened from the Finder or the Dock gets a short PATH, without ~/.local/bin or
+/// Homebrew), then the usual install folders. Found once per run.
+fn search_dirs() -> &'static [PathBuf] {
+    static DIRS: OnceLock<Vec<PathBuf>> = OnceLock::new();
+    DIRS.get_or_init(|| {
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let mut dirs: Vec<PathBuf> = vec![];
+        for path in [std::env::var("PATH").ok(), login_shell_path()].into_iter().flatten() {
+            dirs.extend(std::env::split_paths(&path));
+        }
+        if let Some(home) = &home {
+            // ~/.t3/bin: the `t3` the T3 Code app installs.
+            dirs.extend([".local/bin", ".t3/bin"].map(|d| home.join(d)));
+        }
+        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+        let mut seen = std::collections::HashSet::new();
+        dirs.retain(|d| d.is_absolute() && seen.insert(d.clone()));
+        dirs
+    })
+}
+
+/// The PATH of the user's login shell, or None when it does not answer within 3 seconds.
+fn login_shell_path() -> Option<String> {
+    if cfg!(windows) {
+        return None;
+    }
+    let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/sh".into());
+    const MARK: &str = "__BOTGMA_PATH__";
+    let mut command = Command::new(shell);
+    command.args(["-ilc", &format!("printf '\\n{MARK}%s\\n' \"$PATH\"")]);
+    let out = output_within(command, None, Duration::from_secs(3)).ok()?;
+    String::from_utf8_lossy(&out.stdout).lines().find_map(|l| l.strip_prefix(MARK)).map(str::to_string)
+}
+
+/// The executable `command` in `dirs`, if any.
+fn locate(command: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
+    dirs.iter().map(|d| d.join(command)).find(|p| is_executable(p))
+}
+
+fn is_executable(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        path.is_file()
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn note(id: &str, text: &str, layer: Option<&str>, general: bool) -> Annotation {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "page": if general { "" } else { "p1" }, "node": layer.map(|_| "n1"), "node_name": layer,
+            "text": text, "x": 0.0, "y": 0.0, "general": general, "created": 1
+        }))
+        .unwrap()
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("botgma-agent-apps-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn executable(path: &Path, body: &str) {
+        std::fs::write(path, body).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn the_prompt_names_each_note_and_the_way_to_fix_it() {
+        let notes = [note("a1", "Three theme directions", None, true), note("a3", "Bigger", Some("Header"), false), note("a4", "Air here", None, false)];
+        let p = prompt("T3 Code", Path::new("/work/app"), "app", &notes);
+        assert!(p.contains("(/work/app)") && p.contains("project `app`") && p.contains("`botgma-annotations`") && p.contains("sent to T3 Code: that is this thread"), "{p}");
+        assert!(p.ends_with("- a1 (the whole maquette): Three theme directions\n- a3 (on Header): Bigger\n- a4 (a spot on the canvas): Air here\n"), "{p}");
+        assert_eq!(title(&notes[..1]), "Botgma: Three theme directions");
+        assert_eq!(title(&notes), "Botgma: Three theme directions (+2)");
+        let long = note("a5", &format!("{}\nsecond line", "é".repeat(70)), None, true);
+        assert_eq!(title(&[long]), format!("Botgma: {}…", "é".repeat(60)));
+    }
+
+    #[test]
+    fn t3_links_open_in_the_app() {
+        let web = "https://app.t3.codes/threads/4965d9f3-566a/3f2a0460-07ca";
+        assert_eq!(t3_app_link(web).as_deref(), Some("t3code://threads/4965d9f3-566a/3f2a0460-07ca"));
+        assert_eq!(t3_app_link(&format!("{web}/")).as_deref(), Some("t3code://threads/4965d9f3-566a/3f2a0460-07ca"));
+        for other in ["https://app.t3.codes/threads/a", "https://app.t3.codes/threads/a/b/c", "https://example.com/threads/a/b", "https://app.t3.codes/threads/a/b?x=1"] {
+            assert_eq!(t3_app_link(other), None, "{other}");
+        }
+        assert!(open_link("file:///etc/passwd").is_err() && open_link("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn the_terminal_script_starts_the_agent_with_the_prompt_as_is() {
+        let dir = temp("script");
+        let folder = dir.join("My project's folder");
+        std::fs::create_dir_all(&folder).unwrap();
+        // A stand-in agent: writes where it runs and its first argument.
+        let agent = dir.join("agent");
+        executable(&agent, "#!/bin/sh\npwd > \"$(dirname \"$0\")/ran\"\nprintf '%s' \"$1\" >> \"$(dirname \"$0\")/ran\"\n");
+        let prompt = "Fix 'a1': it's \"$HOME\" `pwd`\nsecond line";
+        let script = terminal_script(&agent, &folder, prompt).unwrap();
+        assert_eq!(script.extension().unwrap(), "command");
+        assert!(Command::new("/bin/sh").arg(&script).status().unwrap().success());
+        let ran = std::fs::read_to_string(dir.join("ran")).unwrap();
+        let (cwd, arg) = ran.split_once('\n').unwrap();
+        assert_eq!(std::fs::canonicalize(cwd).unwrap(), std::fs::canonicalize(&folder).unwrap());
+        assert_eq!(arg, prompt);
+        assert!(!script.exists(), "the script deletes itself");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_t3_thread_starts_in_the_project_added_when_missing() {
+        let dir = temp("t3");
+        let log = dir.join("calls");
+        // A stand-in `t3`: the folder is no project until `project add`; it logs each call and
+        // the message it reads.
+        let t3 = dir.join("t3");
+        executable(
+            &t3,
+            &format!(
+                r#"#!/bin/sh
+log='{log}'
+echo "$*" >> "$log"
+case "$1 $2" in
+  "project add") touch "$log.added" ;;
+  "thread start")
+    [ -f "$log.added" ] || {{ echo "No T3 Code project matches '$3'. Pass a project id." >&2; exit 1; }}
+    cat >> "$log"; echo '{{"threadId":"t-1","resumed":false}}' ;;
+  "thread show") echo '{{"thread":{{"threadId":"t-1","link":"https://app.t3.codes/threads/env-1/t-1"}}}}' ;;
+esac
+"#,
+                log = log.display()
+            ),
+        );
+        let link = t3_start(&t3, Path::new("/work/app"), "Fix a1", "Botgma: a1").unwrap();
+        assert_eq!(link, "https://app.t3.codes/threads/env-1/t-1");
+        let calls = std::fs::read_to_string(&log).unwrap();
+        let start = "thread start /work/app - --title Botgma: a1 --json";
+        assert_eq!(calls, format!("{start}\nproject add /work/app\n{start}\nFix a1thread show t-1 --json\n"));
+        // T3 Code not running: its message comes back.
+        executable(&t3, "#!/bin/sh\necho 'Could not reach the T3 Code server.' >&2\nexit 1\n");
+        let err = t3_start(&t3, Path::new("/work/app"), "x", "y").unwrap_err();
+        assert_eq!(err, "t3 thread failed: Could not reach the T3 Code server.");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_command_that_hangs_is_stopped_and_big_outputs_do_not_block() {
+        let mut slow = Command::new("/bin/sh");
+        slow.args(["-c", "sleep 5"]);
+        let started = Instant::now();
+        assert_eq!(output_within(slow, None, Duration::from_millis(200)).unwrap_err(), "no answer after 0 s");
+        assert!(started.elapsed() < Duration::from_secs(2));
+        // Writes 200 kB before reading its 200 kB of input: neither pipe may fill up and block.
+        let mut chatty = Command::new("/bin/sh");
+        chatty.args(["-c", "head -c 200000 /dev/zero; wc -c"]);
+        let out = output_within(chatty, Some(&"x".repeat(200_000)), Duration::from_secs(10)).unwrap();
+        assert!(out.stdout[..200_000].iter().all(|b| *b == 0));
+        assert_eq!(String::from_utf8_lossy(&out.stdout[200_000..]).trim(), "200000");
+        assert!(output_within(Command::new("/nonexistent/agent"), None, Duration::from_secs(1)).unwrap_err().starts_with("could not start"));
+    }
+
+    #[test]
+    fn apps_are_found_by_their_command() {
+        let dir = temp("locate");
+        executable(&dir.join("codex"), "#!/bin/sh\n");
+        std::fs::write(dir.join("claude"), "not executable").unwrap();
+        let dirs = [dir.join("missing"), dir.clone()];
+        assert_eq!(locate("codex", &dirs), Some(dir.join("codex")));
+        assert_eq!(locate("claude", &dirs), None);
+        assert!(find("cursor-agent-x").unwrap_err().contains("not an agent app"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

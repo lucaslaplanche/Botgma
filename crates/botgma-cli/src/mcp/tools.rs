@@ -45,6 +45,9 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     if n.replies.last().is_some_and(|r| r.author == Author::User) {
                         line.push_str("\n  (the user answered: act on it)");
                     }
+                    if let Some(sent) = &n.sent {
+                        line.push_str(&format!("\n  (sent to {}: the thread started for it fixes it; leave it unless you are that thread)", sent.app));
+                    }
                     line
                 })
                 .collect();
@@ -323,7 +326,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 } else {
                     ""
                 };
-                let folder = store.project_folder(&p.id).unwrap_or_else(|| store.project_dir(&p.id));
+                let folder = store.work_folder(&p.id);
                 out += &format!("{} \"{}\"{mark} in {}: {}\n", p.id, p.name, folder.display(), pages.join(", "));
             }
             if out.is_empty() {
@@ -429,7 +432,7 @@ pub(super) fn workspace(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let list: Vec<String> = store
         .ids()
         .into_iter()
-        .map(|(id, _)| format!("{id} in {}", store.project_folder(&id).unwrap_or_else(|| store.project_dir(&id)).display()))
+        .map(|(id, _)| format!("{id} in {}", store.work_folder(&id).display()))
         .collect();
     Ok(vec![Content::Text(format!(
         "{} project(s), each in its own folder (its maquette in botgma/):\n{}\nnew projects go to: {} (projects action=create with `folder` to choose)\ninbox (drop .fig files to import): {}\nfonts: {}\nmachine state (history, Figma cache, token): {}",

@@ -1013,6 +1013,80 @@
                   "w": "fill"
                 },
                 {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "$color.muted",
+                      "id": "n2400",
+                      "name": "Label",
+                      "text": "Send to",
+                      "textStyle": "Strong"
+                    },
+                    {
+                      "align": "center",
+                      "as": "select",
+                      "children": [
+                        {
+                          "id": "n2402",
+                          "name": "Value",
+                          "text": "T3 Code",
+                          "textStyle": "Body"
+                        },
+                        {
+                          "h": 14,
+                          "icon": "chevron-down",
+                          "id": "n2403",
+                          "name": "Chevron",
+                          "w": 14
+                        }
+                      ],
+                      "gap": 6,
+                      "id": "n2401",
+                      "justify": "space-between",
+                      "layout": "row",
+                      "name": "App",
+                      "note": "The agent apps installed on this computer, in this order: T3 Code, Claude Code, Codex.",
+                      "padding": [
+                        3,
+                        6
+                      ],
+                      "radius": 8,
+                      "stroke": "1 $color.line",
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n2404",
+                      "name": "Send",
+                      "of": "Button",
+                      "props": {
+                        "label": "Send 1 note",
+                        "showShortcut": false
+                      },
+                      "variant": {
+                        "State": "Default",
+                        "Type": "Primary"
+                      }
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n2399",
+                  "layout": "row",
+                  "name": "Send bar",
+                  "note": "Only in the Yours tab, when an agent app is installed (T3 Code: its `t3` command; Claude Code, Codex: their command). The choice is remembered. Send N notes starts one new thread of that app with every note not sent yet (T3 Code: a thread in the project, opened in the T3 Code app; Claude Code, Codex: a session in a new terminal window, in the project folder); All sent (disabled) when none is left.",
+                  "padding": [
+                    8,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "w": "fill"
+                },
+                {
                   "align": "stretch",
                   "as": "ul",
                   "children": [
@@ -1036,6 +1110,9 @@
                       "name": "Note 2",
                       "of": "Note row",
                       "props": {
+                        "app": "T3 Code",
+                        "canOpen": true,
+                        "handed": true,
                         "on": "2 · Mobile · on Dépenses · vide",
                         "text": "Raccourcir le texte : une ligne suffit."
                       },
@@ -1053,6 +1130,7 @@
                       "name": "Note 3",
                       "of": "Note row",
                       "props": {
+                        "canSend": true,
                         "on": "3 · the whole maquette",
                         "show": false,
                         "text": "Un peu plus d'air entre les sections."
@@ -1265,6 +1343,19 @@
                       "of": "Button",
                       "props": {
                         "label": "Cancel"
+                      },
+                      "variant": {
+                        "State": "Default",
+                        "Type": "Outline"
+                      }
+                    },
+                    {
+                      "id": "n2405",
+                      "name": "Add and send",
+                      "note": "Shown when an agent app is installed: adds the note, then sends it to the app chosen in the panel's Send bar (a new thread fixes it).",
+                      "of": "Button",
+                      "props": {
+                        "label": "Add and send to T3 Code"
                       },
                       "variant": {
                         "State": "Default",

@@ -805,6 +805,12 @@ mod tests {
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
         assert!(list.contains("a1 · user · page Mobile at 120,80: More air"), "{list}");
         assert!(list.contains("a2 · user · the whole maquette: Darker overall"), "{list}");
+        // A note the user handed to an agent app's thread: other sessions leave it to that thread.
+        let a2 = botgma_core::annotations::find(&store, "demo", &["a2".into()]).unwrap();
+        botgma_core::annotations::mark_sent(&store, "demo", &a2, "T3 Code", None).unwrap();
+        let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
+        assert!(list.contains("Darker overall\n  (sent to T3 Code: the thread started for it fixes it"), "{list}");
+        assert!(!list.contains("More air\n  (sent"), "{list}");
         // The note being fixed: marked as the agent's work in progress until it is resolved.
         assert!(tool(&store, "annotations", json!({"action": "start", "ids": "a1"})).0.contains("started 1"));
         assert!(botgma_core::annotations::list(&store, "demo")[0].working.is_some());

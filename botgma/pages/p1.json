@@ -1312,7 +1312,7 @@
       },
       "type": "frame",
       "x": 0.0,
-      "y": 432.79998779296875
+      "y": 432.7999877929687
     },
     {
       "children": [
@@ -2027,6 +2027,15 @@
               "weight": 600
             },
             {
+              "id": "n2394",
+              "name": "Handed",
+              "note": "Sent to an agent app from the panel (Send, Send N notes, Add and send): a new thread of that app fixes it. Editing the note clears it.",
+              "text": "Sent to {app}",
+              "textStyle": "Small",
+              "visible": "{handed}",
+              "weight": 600
+            },
+            {
               "children": [
                 {
                   "align": "center",
@@ -2050,6 +2059,52 @@
                   ],
                   "radius": "$radius.small",
                   "visible": "{show}"
+                },
+                {
+                  "align": "center",
+                  "as": "button",
+                  "children": [
+                    {
+                      "id": "n2396",
+                      "name": "Label",
+                      "text": "Open thread",
+                      "textStyle": "Body"
+                    }
+                  ],
+                  "id": "n2395",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Open thread",
+                  "note": "Opens the T3 Code thread the note was sent to, in the T3 Code app.",
+                  "padding": [
+                    3,
+                    8
+                  ],
+                  "radius": "$radius.small",
+                  "visible": "{canOpen}"
+                },
+                {
+                  "align": "center",
+                  "as": "button",
+                  "children": [
+                    {
+                      "id": "n2398",
+                      "name": "Label",
+                      "text": "Send",
+                      "textStyle": "Body"
+                    }
+                  ],
+                  "id": "n2397",
+                  "justify": "center",
+                  "layout": "row",
+                  "name": "Send",
+                  "note": "Sends this note alone to the agent app chosen in the Send bar.",
+                  "padding": [
+                    3,
+                    8
+                  ],
+                  "radius": "$radius.small",
+                  "visible": "{canSend}"
                 },
                 {
                   "align": "center",
@@ -2130,15 +2185,19 @@
           "gap": 4,
           "id": "n103",
           "layout": "column",
-          "note": "A note in the Annotations panel: where it is (number · page · on its layer, or the whole maquette), its text, the replies, then its buttons. Show is missing on a note on the whole maquette, Reply on a note nobody answered yet, Edit on the agent's notes.",
+          "note": "A note in the Annotations panel: where it is (number · page · on its layer, or the whole maquette), its text, the replies, the agent app it was sent to, then its buttons. Show is missing on a note on the whole maquette, Reply on a note nobody answered yet, Edit on the agent's notes, Send on a note already sent (or when no agent app is installed); Open thread shows only on a note sent to T3 Code (Claude Code and Codex run in a terminal, without a link).",
           "padding": [
             10,
             14
           ],
           "props": {
             "agent": "Gemini",
+            "app": "T3 Code",
             "canEdit": true,
+            "canOpen": false,
             "canReply": false,
+            "canSend": false,
+            "handed": false,
             "on": "1 · Mobile · on Balance card",
             "onIt": false,
             "reply": "C'est fait : 24 px au lieu de 12.",

@@ -79,6 +79,16 @@ agent's for you (a proposal, a question), which you answer.
 - Numbered pins show the notes on a layer or a spot. Click a pin to read it, then **Edit** (or
   **Reply** to one of the agent's) or **Delete** it. A deleted note can be brought back with
   **Undo** for 10 seconds (it waits while the pointer is on it), replies included.
+- **Send to** (in **Yours**, under the tabs) hands your notes to an agent app installed on this
+  computer: **T3 Code** (found by its `t3` command), **Claude Code** (`claude`) or **Codex**
+  (`codex`); the list shows only the ones found, and the choice is remembered. **Send N notes**
+  starts one new thread with every note not sent yet, **Send** on a note sends it alone, and
+  **Add and send to …** in the note dialog adds the note and sends it at once. T3 Code starts a
+  thread in the project (added to T3 Code if it is not one of its projects yet) and opens it in
+  the T3 Code app; Claude Code and Codex start in a new terminal window, in the project folder
+  (Terminal on macOS, or your app for `.command` files). The thread gets the notes and fixes them
+  with the Botgma MCP server, so that server must be connected in that app. A sent note shows
+  *Sent to …* (and **Open thread** for T3 Code) until you edit it.
 - The agent lists them with the MCP tool `annotations`. The note it is fixing gets a pulsing
   lavender ring and "Claude Code is on it" in the panel, while it works; it removes each one
   once it has made the change, so the pins disappear as the work gets done. In Claude Code, `/botgma-annotations`

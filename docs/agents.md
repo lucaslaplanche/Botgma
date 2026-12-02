@@ -95,7 +95,10 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   proposals and questions as notes (`annotations` action=add, on a layer, a spot or the whole
   maquette); the app lists them in a tab of their own, where the user answers them. The
   answers show under each note in `annotations` list: the agent acts on them (or answers with
-  action=reply), then resolves the note.
+  action=reply), then resolves the note. The user can also hand notes to an agent app installed
+  on their computer (T3 Code, Claude Code, Codex: [Annotations](app.md#annotations)): a new
+  thread gets them in its first message, and the list marks them "sent to …" so that other
+  sessions leave them to it.
 - **Show, don't move**: `show` offers the user a shortcut ("<agent> suggests …"); the app never
   moves the view by itself.
 - **Undo**: only through `history`.

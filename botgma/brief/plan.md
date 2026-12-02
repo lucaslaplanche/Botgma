@@ -37,7 +37,7 @@ Blocs + poignées (voir le brief, Ambiance). Couleurs : `color.ui`, `color.ink`,
 | Mockups dialog | — | review | done |
 | Toast | Message, Action, Error | review | done |
 | Pin | — | review | done |
-| Note row (où, texte, réponses, « … is on it », « Sent to … » ; Show, Reply, Edit, Delete selon la note) | — | review | done |
+| Note row (où, texte, réponses, « … is on it », « Sent to … » et l'app d'agent qui l'a reçue ; Show, Open thread, Send, Reply, Edit, Delete selon la note) | — | review | done |
 | Notes tab (onglets Yours et ‹agent› du panneau Annotations, avec le nombre de notes) | Yours, Agent × Selected, Default | review | done |
 | Kbd (une touche ; ⌘ en icône) | Letter, Enter | review | done |
 | Search row | Default, Selected | review | done |
@@ -55,8 +55,8 @@ Desktop seulement (1440 × 900).
 | Mockups | Drop a file (un .fig importé, des images ajoutées au Moodboard) | Desktop | review | done |
 | Views | Moodboard | Desktop | review | done |
 | Views | Screens | Desktop | review | done |
-| Annotate | Annotate (onglets Yours et ‹agent›, Note on the whole maquette…, une réponse de l'agent) | Desktop | review | done |
-| Annotate | Annotate · new note | Desktop | review | done |
+| Annotate | Annotate (onglets Yours et ‹agent›, Note on the whole maquette…, barre « Send to ‹app› · Send N notes », une réponse de l'agent) | Desktop | review | done |
+| Annotate | Annotate · new note (Add, et « Add and send to ‹app› » quand une app d'agent est installée) | Desktop | review | done |
 | Annotate | Annotate · note (la bulle d'une épingle : auteur et calque, texte, réponses, Reply / Edit / Delete) | Desktop | review | done |
 | Menus | Settings | Desktop | review | done |
 | Menus | Export | Desktop | review | done |
@@ -108,6 +108,10 @@ Aucune pour l'instant.
 
 ## Décisions
 
+- 2026-12-02 (apps d'agent) : les notes s'envoient à une app d'agent installée (T3 Code, Claude
+  Code, Codex, trouvées par leur commande) : un nouveau thread les corrige. Barre « Send to » du
+  panneau, bouton Send par note, « Add and send » dans le dialogue ; « Sent to ‹app› » et « Open
+  thread » (T3 Code) sur la note, effacés quand on la modifie.
 - 2026-12-02 (annotations) : la sélection n'a plus de poignées (un calque ne se redimensionne pas
   dans l'app) ; le menu du clic droit (Copy ID, Copy name, Add annotation…) est retiré ; le
   panneau Plan liste « What's left » (validé et codé).

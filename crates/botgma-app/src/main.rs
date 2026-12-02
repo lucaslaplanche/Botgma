@@ -2,11 +2,12 @@
 //! web view. The page and its routes are served from Rust through the web view's own scheme
 //! (`app://main/`, no local port); the page's `window.botgma` (botgma-core's `bridge.js`) sends
 //! commands, and gets live events and dropped files, over Prism's web messages. Menus, dialogs and the clipboard are Prism's;
-//! updates are `updater`'s.
+//! updates are `updater`'s; sending notes to an agent app is `agent_apps`'.
 
 // No console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent_apps;
 mod updater;
 
 use botgma_core::store::Store;
@@ -157,6 +158,16 @@ impl Shell {
             let _ = cx
                 .background(guarded("clearing old drops", || {
                     clear_old_drops();
+                    Ok::<_, String>(())
+                }))
+                .await;
+        });
+        // The agent apps are looked for in the user's PATH, which asks their login shell: once,
+        // early, so that the Annotations panel lists them at once.
+        cx.spawn(async move |_, cx| {
+            let _ = cx
+                .background(guarded("finding the agent apps", || {
+                    agent_apps::installed();
                     Ok::<_, String>(())
                 }))
                 .await;
@@ -328,6 +339,34 @@ impl Shell {
                 let gone = botgma_core::annotations::remove(&store, &need("project")?, &ids)?;
                 serde_json::to_value(gone).map_err(|e| e.to_string())
             })(),
+            // The agent apps installed here (T3 Code, Claude Code, Codex), for the Annotations panel.
+            "agent_apps" => {
+                return self.later(cx, id, "finding the agent apps", |_| {
+                    Ok(agent_apps::installed().into_iter().map(|app| json!({"id": app.id, "name": app.name})).collect::<Vec<_>>())
+                }, |_, apps, _| Ok(json!(apps)));
+            }
+            // The user's notes to an agent app: a new thread or session fixes them. Answers the
+            // notes, marked as sent.
+            "send_annotations" => {
+                let (project, app, ids) = (arg("project"), arg("app"), args["ids"].clone());
+                return self.later(cx, id, "sending the annotations", move |store| {
+                    let project = project.ok_or("send_annotations: missing project")?;
+                    let ids: Vec<String> = serde_json::from_value(ids).map_err(|e| format!("send_annotations: bad ids: {e}"))?;
+                    let (app, bin) = agent_apps::find(&app.ok_or("send_annotations: missing app")?)?;
+                    let notes = botgma_core::annotations::find(store, &project, &ids)?;
+                    let folder = store.work_folder(&project);
+                    let link = agent_apps::send(app, &bin, &folder, &project, &notes)?;
+                    botgma_core::annotations::mark_sent(store, &project, &notes, app.name, link.as_deref())
+                }, |_, sent, _| serde_json::to_value(sent).map_err(|e| e.to_string()));
+            }
+            // A thread a note was sent to.
+            "open_thread" => {
+                let link = match need("link") {
+                    Ok(l) => l,
+                    Err(e) => return reply(cx, &id, Err(e)),
+                };
+                return self.later(cx, id, "opening the thread", move |_| agent_apps::open_link(&link), |_, _, _| Ok(Value::Null));
+            }
             "cli_command" => Ok(json!(cli_command())),
             // A direction ticked in the Moodboard: the agent builds the design system from it.
             "choose_direction" => (|| {
@@ -611,18 +650,27 @@ async fn choose_folder(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, St
     Ok(Some(json!({"project": p.id})))
 }
 
-/// Opens a file with the system's app for its type (`open` on macOS, `xdg-open` on Linux), and
-/// says when the system has none.
+/// Opens a file with the system's app for its type, and says when the system has none.
 fn open_in_default_app(path: &Path) -> Result<(), String> {
+    system_open(path.as_os_str()).map_err(|e| format!("{e}: open it in your editor"))
+}
+
+/// Opens a file or a link with the system's opener (`open` on macOS, `xdg-open` on Linux). An
+/// opener still running after 5 seconds (some `xdg-open` run the app until it quits) has found
+/// an app: it is left running.
+fn system_open(target: &std::ffi::OsStr) -> Result<(), String> {
     let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    let status = std::process::Command::new(opener)
-        .arg(path)
-        .status()
-        .map_err(|e| format!("could not open {}: {e}", path.display()))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("no app opens {} on this computer: open it in your editor", path.display()))
+    let shown = target.to_string_lossy();
+    let mut child = std::process::Command::new(opener)
+        .arg(target)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("could not open {shown}: {e}"))?;
+    match agent_apps::wait_within(&mut child, Duration::from_secs(5))? {
+        Some(status) if !status.success() => Err(format!("no app opens {shown} on this computer")),
+        _ => Ok(()),
     }
 }
 
