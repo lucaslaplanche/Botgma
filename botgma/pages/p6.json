@@ -1797,46 +1797,6 @@
                   "radius": 4,
                   "x": -2,
                   "y": -24
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n1443",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "w": 8,
-                  "x": -5,
-                  "y": -5
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n1444",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "w": 8,
-                  "x": 186,
-                  "y": -5
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n1445",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "w": 8,
-                  "x": -5,
-                  "y": 407
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n1446",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "w": 8,
-                  "x": 186,
-                  "y": 407
                 }
               ],
               "clip": false,
@@ -2687,50 +2647,6 @@
                   "radius": 4,
                   "x": -2,
                   "y": -24
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n2331",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "type": "rect",
-                  "w": 8,
-                  "x": -5,
-                  "y": -5
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n2332",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "type": "rect",
-                  "w": 8,
-                  "x": 186,
-                  "y": -5
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n2333",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "type": "rect",
-                  "w": 8,
-                  "x": -5,
-                  "y": 407
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n2334",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "type": "rect",
-                  "w": 8,
-                  "x": 186,
-                  "y": 407
                 }
               ],
               "clip": false,
@@ -2866,222 +2782,6 @@
           "id": "n2326",
           "name": "Copy",
           "note": "Copy (enabled with a selection) puts the selection on the clipboard: ⌘C as PNG, ⇧⌘C opens this menu to choose the format.",
-          "source": "crates/botgma-core/src/viewer.html",
-          "type": "frame",
-          "w": 1440.0
-        },
-        {
-          "children": [
-            {
-              "fit": "fill",
-              "h": 3351,
-              "id": "n2344",
-              "name": "Page",
-              "src": "asset:kwitzy-mobile.png",
-              "w": 1360,
-              "x": 40,
-              "y": 90
-            },
-            {
-              "children": [
-                {
-                  "children": [
-                    {
-                      "color": "$color.handle",
-                      "font": "JetBrains Mono",
-                      "id": "n2347",
-                      "name": "Label",
-                      "size": 11,
-                      "text": "Continuer avec Apple",
-                      "weight": 700
-                    }
-                  ],
-                  "fill": "$color.fixed-ink",
-                  "id": "n2346",
-                  "layout": "row",
-                  "name": "Tag",
-                  "padding": [
-                    1,
-                    6
-                  ],
-                  "radius": 4,
-                  "x": -2,
-                  "y": -24
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n2348",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "type": "rect",
-                  "w": 8,
-                  "x": -5,
-                  "y": -5
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n2349",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "type": "rect",
-                  "w": 8,
-                  "x": 130,
-                  "y": -5
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n2350",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "type": "rect",
-                  "w": 8,
-                  "x": -5,
-                  "y": 15
-                },
-                {
-                  "fill": "$color.white",
-                  "h": 8,
-                  "id": "n2351",
-                  "name": "Handle",
-                  "stroke": "1.5 $color.fixed-ink",
-                  "type": "rect",
-                  "w": 8,
-                  "x": 130,
-                  "y": 15
-                }
-              ],
-              "clip": false,
-              "h": 18,
-              "id": "n2345",
-              "name": "Selection",
-              "stroke": "1 $color.fixed-ink",
-              "type": "frame",
-              "w": 133,
-              "x": 46,
-              "y": 264
-            },
-            {
-              "id": "n2352",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
-              "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n2353",
-              "name": "Actions",
-              "of": "Actions bar",
-              "overrides": {
-                "Copy": {
-                  "variant": {
-                    "State": "Default"
-                  }
-                }
-              },
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
-              "y": 12
-            },
-            {
-              "bottom": 12,
-              "id": "n2354",
-              "of": "Corner",
-              "right": 12
-            },
-            {
-              "bottom": 12,
-              "id": "n2355",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center"
-            },
-            {
-              "align": "stretch",
-              "as": "ul",
-              "children": [
-                {
-                  "id": "n2357",
-                  "name": "Copy ID",
-                  "of": "Menu item",
-                  "props": {
-                    "hint": "",
-                    "label": "Copy ID"
-                  },
-                  "variant": {
-                    "Kind": "Item"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n2358",
-                  "name": "Copy name",
-                  "of": "Menu item",
-                  "props": {
-                    "hint": "",
-                    "label": "Copy name"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Item"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n2359",
-                  "name": "Add annotation",
-                  "note": "Opens the Annotation dialog on this layer.",
-                  "of": "Menu item",
-                  "props": {
-                    "hint": "",
-                    "label": "Add annotation…"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Item"
-                  },
-                  "w": "fill"
-                }
-              ],
-              "clip": true,
-              "fill": "$color.ui",
-              "id": "n2356",
-              "layout": "column",
-              "name": "Menu",
-              "radius": "$radius.block",
-              "stroke": "1 $color.line",
-              "w": 200,
-              "x": 150,
-              "y": 276
-            }
-          ],
-          "clip": true,
-          "fill": "$color.void",
-          "h": 900,
-          "id": "n2343",
-          "name": "Layer menu",
-          "note": "A right click on a layer selects it and opens this menu where the pointer is.",
           "source": "crates/botgma-core/src/viewer.html",
           "type": "frame",
           "w": 1440.0
@@ -3983,6 +3683,246 @@
                     "width": 1
                   },
                   "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "as": "h3",
+                          "id": "n2370",
+                          "name": "Title",
+                          "text": "What's left",
+                          "textStyle": "Strong"
+                        },
+                        {
+                          "id": "n2371",
+                          "name": "Count",
+                          "text": "20 rows",
+                          "textStyle": "Small"
+                        }
+                      ],
+                      "id": "n2369",
+                      "justify": "space-between",
+                      "layout": "row",
+                      "name": "Label",
+                      "w": "fill"
+                    },
+                    {
+                      "as": "ul",
+                      "children": [
+                        {
+                          "align": "center",
+                          "as": "li",
+                          "children": [
+                            {
+                              "fill": "$color.blue",
+                              "h": 10,
+                              "id": "n2374",
+                              "name": "Swatch",
+                              "note": "doing",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "id": "n2375",
+                              "maxLines": 1,
+                              "name": "Name",
+                              "text": "Sign-in",
+                              "textStyle": "Body",
+                              "w": "fill"
+                            },
+                            {
+                              "id": "n2376",
+                              "name": "Part",
+                              "text": "Build",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 8,
+                          "id": "n2373",
+                          "layout": "row",
+                          "name": "Sign-in",
+                          "w": "fill"
+                        },
+                        {
+                          "align": "center",
+                          "as": "li",
+                          "children": [
+                            {
+                              "fill": "$color.blue",
+                              "h": 10,
+                              "id": "n2378",
+                              "name": "Swatch",
+                              "note": "doing",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "id": "n2379",
+                              "maxLines": 1,
+                              "name": "Name",
+                              "text": "Expenses",
+                              "textStyle": "Body",
+                              "w": "fill"
+                            },
+                            {
+                              "id": "n2380",
+                              "name": "Part",
+                              "text": "Build",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 8,
+                          "id": "n2377",
+                          "layout": "row",
+                          "name": "Expenses",
+                          "w": "fill"
+                        },
+                        {
+                          "align": "center",
+                          "as": "li",
+                          "children": [
+                            {
+                              "fill": "$color.blue",
+                              "h": 10,
+                              "id": "n2382",
+                              "name": "Swatch",
+                              "note": "doing",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "id": "n2383",
+                              "maxLines": 1,
+                              "name": "Name",
+                              "text": "Profile",
+                              "textStyle": "Body",
+                              "w": "fill"
+                            },
+                            {
+                              "id": "n2384",
+                              "name": "Part",
+                              "text": "Design",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 8,
+                          "id": "n2381",
+                          "layout": "row",
+                          "name": "Profile",
+                          "w": "fill"
+                        },
+                        {
+                          "align": "center",
+                          "as": "li",
+                          "children": [
+                            {
+                              "fill": "$color.handle",
+                              "h": 10,
+                              "id": "n2386",
+                              "name": "Swatch",
+                              "note": "review",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "id": "n2387",
+                              "maxLines": 1,
+                              "name": "Name",
+                              "text": "Balance card",
+                              "textStyle": "Body",
+                              "w": "fill"
+                            },
+                            {
+                              "id": "n2388",
+                              "name": "Part",
+                              "text": "Design",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 8,
+                          "id": "n2385",
+                          "layout": "row",
+                          "name": "Balance card",
+                          "w": "fill"
+                        },
+                        {
+                          "align": "center",
+                          "as": "li",
+                          "children": [
+                            {
+                              "fill": "$color.handle",
+                              "h": 10,
+                              "id": "n2390",
+                              "name": "Swatch",
+                              "note": "review",
+                              "radius": 2,
+                              "stroke": "1 $color.line",
+                              "type": "rect",
+                              "w": 10
+                            },
+                            {
+                              "id": "n2391",
+                              "maxLines": 1,
+                              "name": "Name",
+                              "text": "Settle up",
+                              "textStyle": "Body",
+                              "w": "fill"
+                            },
+                            {
+                              "id": "n2392",
+                              "name": "Part",
+                              "text": "Design",
+                              "textStyle": "Small"
+                            }
+                          ],
+                          "gap": 8,
+                          "id": "n2389",
+                          "layout": "row",
+                          "name": "Settle up",
+                          "w": "fill"
+                        }
+                      ],
+                      "gap": 6,
+                      "id": "n2372",
+                      "layout": "column",
+                      "name": "Rows",
+                      "w": "fill"
+                    },
+                    {
+                      "id": "n2393",
+                      "name": "More",
+                      "text": "15 more in plan.md",
+                      "textStyle": "Small"
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n2368",
+                  "layout": "column",
+                  "name": "What's left",
+                  "note": "The rows of plan.md that are not done yet (components and screens), in progress first, then to review, then to do; the first five, then how many more. Each swatch has its status as text for screen readers.",
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
                   "w": "fill"
                 },
                 {

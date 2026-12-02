@@ -245,17 +245,12 @@
   .card .folder svg { width: 12px; height: 12px; flex: none; }
   .card .folder span { overflow: hidden; text-overflow: ellipsis; }
 
-  /* Selection: a thin ink frame with white square handles at its corners, like the logo's
-     vector handle; its name and size above. In annotate mode, the layer under the pointer gets
-     a dashed frame. A light halo keeps them visible on dark mockups. */
+  /* Selection: a thin ink frame, with its name and size above; no corner handles, since a
+     layer cannot be resized here. In annotate mode, the layer under the pointer gets a dashed
+     frame. A light halo keeps them visible on dark mockups. */
   #selection, #hover { position: absolute; display: none; pointer-events: none; }
   #selection { border: 1px solid var(--fixed-ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
   #selection.on { display: block; }
-  #selection .h { position: absolute; width: 8px; height: 8px; background: #fff; border: 1.5px solid var(--fixed-ink); }
-  #selection .tl { left: -5px; top: -5px; }
-  #selection .tr { right: -5px; top: -5px; }
-  #selection .bl { left: -5px; bottom: -5px; }
-  #selection .br { right: -5px; bottom: -5px; }
   #hover { border: 1.5px dashed var(--fixed-ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
   body.annotating #hover.on { display: block; }
   #selection .tag, #hover .tag {
@@ -271,7 +266,7 @@
   .menu small { color: var(--muted); }
   .menu .menu-title { padding: 8px 12px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
   /* Fixed: a block clips what overflows it; openMenu places them under their block. */
-  #ctx, #settings-menu, #export-menu, #copy-menu { position: fixed; }
+  #settings-menu, #export-menu, #copy-menu { position: fixed; }
   #export-menu, #copy-menu { min-width: 240px; }
 
   #drop {
@@ -507,19 +502,14 @@
   <symbol id="key-enter" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></g></symbol>
   <symbol id="logo-agent" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></g></symbol>
 </svg>
-<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component), right click to copy its id; arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers (past the last one, or with Escape to clear the selection, Tab leaves the canvas)">
+<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component); arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers (past the last one, or with Escape to clear the selection, Tab leaves the canvas)">
   <div id="layer"></div>
   <div id="labels" aria-hidden="true"></div>
   <div id="pins"></div>
-  <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span><i class="h tl"></i><i class="h tr"></i><i class="h bl"></i><i class="h br"></i></div>
+  <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span></div>
   <div id="hover" aria-hidden="true"><span class="tag" id="hover-name"></span></div>
 </div>
 <span class="sr" id="selection-status" role="status" aria-live="polite"></span>
-<div id="ctx" class="menu" role="menu" aria-label="Layer">
-  <button role="menuitem" data-copy="id">Copy ID</button>
-  <button role="menuitem" data-copy="name">Copy name</button>
-  <button role="menuitem" id="ctx-note">Add annotation…</button>
-</div>
 <div id="empty" role="status"></div>
 <div id="top" class="float">
   <nav id="nav" class="chip" aria-label="Mockup">
@@ -1325,24 +1315,9 @@
     } else setSelection(null);
   }
 
-  // Right click or two-finger click: copy the layer's id or name.
-  function openCtx(open, x, y) {
-    const m = $("ctx");
-    m.classList.toggle("open", open);
-    if (!open) return;
-    m.style.left = Math.min(x, window.innerWidth - 220) + "px";
-    m.style.top = Math.min(y, window.innerHeight - 100) + "px";
-    m.querySelector("button").focus();
-  }
-  // Where the context menu was opened, in canvas coordinates (for "Add annotation…").
-  let ctxPoint = null;
-  stage.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    selectAt(e.clientX, e.clientY);
-    ctxPoint = [cam.x + e.clientX / cam.z, cam.y + e.clientY / cam.z];
-    for (const b of $("ctx").querySelectorAll("button[data-copy]")) b.hidden = !selected;
-    if (current.project) openCtx(true, e.clientX, e.clientY);
-  });
+  // No menu on a right click: the canvas has none, and the web view's own (Reload…) has no place
+  // in the app.
+  stage.addEventListener("contextmenu", (e) => e.preventDefault());
   async function copyText(text) {
     try {
       await app.invoke("copy_text", { text });
@@ -1351,17 +1326,6 @@
       fail(`Copy failed: ${err.message || err}`);
     }
   }
-  for (const b of $("ctx").querySelectorAll("button[data-copy]")) {
-    b.onclick = () => {
-      openCtx(false);
-      if (selected) copyText(b.dataset.copy === "id" ? selected.id : selected.name);
-      stage.focus();
-    };
-  }
-  $("ctx-note").onclick = () => {
-    openCtx(false);
-    openNote(selected ? { node: selected.id, name: selected.name, x: selected.box[0] + selected.box[2], y: selected.box[1] } : ctxPoint);
-  };
 
   // The files an export wrote (null when the user cancelled the folder dialog).
   const exported = (paths) => paths && toast(`Exported to ${paths.join(", ")}`, 5000);
@@ -1426,7 +1390,7 @@
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
-      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } if (planOpen && !document.querySelector(".menu.open, #picker.open")) { setPlanOpen(false); break; } openPicker(false); closeMenus(); openCtx(false); openActivity(false); closePin(); setSelection(null); break;
+      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } if (planOpen && !document.querySelector(".menu.open, #picker.open")) { setPlanOpen(false); break; } openPicker(false); closeMenus(); openActivity(false); closePin(); setSelection(null); break;
       case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "p": case "P": if (!$("plan-btn").hidden) setPlanOpen(!planOpen); break;
       case "?": openKeys(true); break;
@@ -1736,7 +1700,6 @@
   document.addEventListener("pointerdown", (e) => {
     if (!e.target.closest("#picker, #picker-btn, .dialog, #scrim")) openPicker(false);
     for (const name of MENUS) if (!e.target.closest(`#${name}`)) openMenu(name, false);
-    if (!e.target.closest("#ctx")) openCtx(false);
   });
 
   // --- settings (the logo's menu): compact buttons, thin borders (default), no buttons ------

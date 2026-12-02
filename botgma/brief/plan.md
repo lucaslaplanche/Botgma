@@ -64,11 +64,11 @@ Desktop seulement (1440 × 900).
 | Menus | Agent activity · agents | Desktop | review | done |
 | Menus | Search | Desktop | review | done |
 | Menus | Copy (menu de la copie : PNG, PDF, SVG) | Desktop | review | done |
-| Menus | Layer menu (clic droit sur un calque : Copy ID, Copy name, Add annotation…) | Desktop | review | done |
 | Directions | Moodboard · directions | Desktop | review | done |
 | Directions | Moodboard · direction chosen | Desktop | review | done |
 | Plan et aide | Moodboard · new project (accueil d'un projet vide : le prompt à donner à l'agent) | Desktop | done | done |
 | Plan et aide | Moodboard · plan (bouton Plan, P : avancement design / réalisation, questions, brief.md et plan.md ouverts dans l'éditeur) | Desktop | done | done |
+| Plan et aide | Moodboard · plan · What's left (les lignes du plan pas encore faites : en cours, à valider, à faire ; les cinq premières, puis « N more in plan.md ») | Desktop | review | todo |
 | Plan et aide | Agent at work (« Gemini · editing Mobile », note en cours avec un anneau lavande et « Gemini is on it ») | Desktop | review | done |
 | Plan et aide | Shortcuts (?, les 12 raccourcis de l'app, dans son ordre) | Desktop | review | done |
 | Library | Library (Design system, Icons et Components sur une seule page, sans barre d'appareils ; 3 vues : Moodboard, Library, Screens) | Desktop | done | done |
@@ -104,10 +104,12 @@ Chaque étape marche seule ; les colonnes Réalisation ci-dessus suivent le dét
 
 ## Questions
 
-Aucune pour l'instant.
+- « What's left » dans le panneau Plan (annotation a2) : la liste te va telle que dessinée (cinq lignes, en cours d'abord, puis « N more in plan.md ») ? Je la code ensuite.
 
 ## Décisions
 
+- 2026-12-02 (annotations) : la sélection n'a plus de poignées (un calque ne se redimensionne pas
+  dans l'app) ; le menu du clic droit (Copy ID, Copy name, Add annotation…) est retiré.
 - 2026-12-02 : la maquette rattrape l'app (v0.10.1) : les 12 raccourcis, le panneau Annotations
   avec ses onglets Yours et ‹agent› et « Note on the whole maquette… », la bulle d'une épingle
   (Annotate · note), le texte d'activité « ‹agent› · editing Mobile » (plus « is working »), et

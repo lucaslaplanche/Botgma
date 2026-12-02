@@ -57,7 +57,6 @@ The view never gets lost in empty space: its center always stays on the content,
 
 - Click a layer to select it (⌘ click goes inside a component instance). The agent sees the
   selection with the MCP tool `selection`: select something and ask "make this bigger".
-- **Right click** (or two-finger click): copy the layer id or name, or **Add annotation…**.
 
 ## Annotations
 
@@ -76,8 +75,7 @@ agent's for you (a proposal, a question), which you answer.
     and acts on it. The replies show under each note, and *Sent to …* once yours is the last.
 - The layer outlined under the pointer is the deepest one, with its name: a button inside a
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
-- **Annotate** again, `N` or `Esc` closes the panel and leaves annotate mode. Right click ›
-  **Add annotation…** works too.
+- **Annotate** again, `N` or `Esc` closes the panel and leaves annotate mode.
 - Numbered pins show the notes on a layer or a spot. Click a pin to read it, then **Edit** (or
   **Reply** to one of the agent's) or **Delete** it. A deleted note can be brought back with
   **Undo** for 10 seconds (it waits while the pointer is on it), replies included.

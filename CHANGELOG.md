@@ -7,6 +7,16 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- The selection is a plain outline, without the corner squares that made a layer look
+  resizable.
+
+### Removed
+
+- The right-click menu on the canvas (Copy ID, Copy name, Add annotation…): annotate with
+  **Annotate** (`N`).
+
 ## [0.10.1] - 2026-12-02
 
 ### Changed
