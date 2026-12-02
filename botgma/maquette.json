@@ -151,7 +151,7 @@
       "Le brief et le plan sont des fichiers que l'agent écrit, pas une vue de l'app",
       "Supprimer = corbeille, après confirmation"
     ],
-    "direction": "Blocs + poignées : des barres en blocs de segments sous un seul contour encre, le segment actif dans une couleur du logo, les poignées jaunes pour la sélection et les épingles. Pas d'ombres.",
+    "direction": "Blocs + poignées : des barres en blocs de segments sous un seul contour encre, le segment actif dans une couleur du logo, les poignées jaunes pour les épingles ; la sélection est un simple contour encre, sans poignées. Pas d'ombres.",
     "keywords": [
       "outil",
       "net",
@@ -244,5 +244,5 @@
       "kind": "moodboard"
     }
   ],
-  "next_id": 2217
+  "next_id": 2393
 }

@@ -297,18 +297,34 @@ pub struct Progress {
 }
 
 impl Progress {
-    /// A cell starts with its status, a note may follow: "done", "done (web only)". A cell that
-    /// does not (—, "removed"…) is not a row to track.
-    fn count(&mut self, cell: &str) {
-        let lower = cell.trim().to_lowercase();
-        match lower.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("") {
-            "todo" => self.todo += 1,
-            "doing" => self.doing += 1,
-            "review" => self.review += 1,
-            "done" => self.done += 1,
-            _ => {}
-        }
+    /// Counts a cell's status (see `status`); returns it.
+    fn count(&mut self, cell: &str) -> Option<&'static str> {
+        let status = status(cell)?;
+        *match status {
+            "todo" => &mut self.todo,
+            "doing" => &mut self.doing,
+            "review" => &mut self.review,
+            _ => &mut self.done,
+        } += 1;
+        Some(status)
     }
+}
+
+/// A cell starts with its status, a note may follow: "done", "done (web only)". A cell that
+/// does not (—, "removed"…) is not a row to track.
+fn status(cell: &str) -> Option<&'static str> {
+    let lower = cell.trim().to_lowercase();
+    let word = lower.split(|c: char| !c.is_alphanumeric()).next()?;
+    ["todo", "doing", "review", "done"].into_iter().find(|s| *s == word)
+}
+
+/// A row of the plan not done yet in one of its status columns: its name, the column (`design`
+/// or `build`) and its status (`doing`, `review` or `todo`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Left {
+    pub name: String,
+    pub part: &'static str,
+    pub status: &'static str,
 }
 
 /// A document of the plan panel: its name and when it last changed (ms since the epoch).
@@ -326,6 +342,8 @@ pub struct PlanStatus {
     pub design: Progress,
     pub build: Progress,
     pub questions: Vec<String>,
+    /// The rows not done yet: in progress first, then to review, then to do, in the plan's order.
+    pub left: Vec<Left>,
     pub files: Vec<DocFile>,
 }
 
@@ -333,6 +351,8 @@ pub struct PlanStatus {
 /// language).
 const DESIGN: &[&str] = &["design", "conception"];
 const BUILD: &[&str] = &["build", "réalisation", "realisation"];
+/// Headers of the column that names a row (else the first column names it).
+const NAME: &[&str] = &["screen", "écran", "ecran", "component", "composant"];
 
 /// The cells of a Markdown table row, or None for a line that is not one.
 fn cells(line: &str) -> Option<Vec<&str>> {
@@ -341,11 +361,12 @@ fn cells(line: &str) -> Option<Vec<&str>> {
     Some(inner.split('|').map(str::trim).collect())
 }
 
-/// Counts the statuses of every table of `plan` with a Design or Build column, and lists the
-/// items under its `## Questions` heading (a continuation line joins its item).
-pub fn plan_status_of(plan: &str) -> (Progress, Progress, Vec<String>) {
-    let (mut design, mut build, mut questions) = (Progress::default(), Progress::default(), vec![]);
-    let mut columns: Option<(Option<usize>, Option<usize>)> = None;
+/// Counts the statuses of every table of `plan` with a Design or Build column, lists the rows
+/// not done yet (see `PlanStatus::left`) and the items under its `## Questions` heading (a
+/// continuation line joins its item).
+pub fn plan_status_of(plan: &str) -> (Progress, Progress, Vec<Left>, Vec<String>) {
+    let (mut design, mut build, mut left, mut questions) = (Progress::default(), Progress::default(), vec![], vec![]);
+    let mut columns: Option<(usize, Option<usize>, Option<usize>)> = None;
     let mut in_questions = false;
     for line in plan.lines() {
         if let Some(heading) = line.strip_prefix("## ") {
@@ -356,16 +377,18 @@ pub fn plan_status_of(plan: &str) -> (Progress, Progress, Vec<String>) {
         match cells(line) {
             Some(row) if columns.is_none() => {
                 let find = |names: &[&str]| row.iter().position(|c| names.contains(&c.to_lowercase().as_str()));
-                columns = Some((find(DESIGN), find(BUILD)));
+                columns = Some((find(NAME).unwrap_or(0), find(DESIGN), find(BUILD)));
             }
             Some(row) if row.iter().all(|c| c.chars().all(|ch| matches!(ch, '-' | ':' | ' '))) => {}
             Some(row) => {
-                let (d, b) = columns.unwrap_or_default();
-                if let Some(cell) = d.and_then(|i| row.get(i)) {
-                    design.count(cell);
-                }
-                if let Some(cell) = b.and_then(|i| row.get(i)) {
-                    build.count(cell);
+                let (n, d, b) = columns.unwrap_or_default();
+                // The name without its description: "Top bar (search button)" → "Top bar".
+                let name = row.get(n).map_or("", |c| c.split(" (").next().unwrap_or(c)).trim();
+                for (part, column, progress) in [("design", d, &mut design), ("build", b, &mut build)] {
+                    let status = column.and_then(|i| row.get(i)).and_then(|cell| progress.count(cell));
+                    if let Some(status) = status.filter(|s| *s != "done") {
+                        left.push(Left { name: name.to_string(), part, status });
+                    }
                 }
             }
             None => columns = None,
@@ -380,7 +403,9 @@ pub fn plan_status_of(plan: &str) -> (Progress, Progress, Vec<String>) {
             }
         }
     }
-    (design, build, questions)
+    // Stable: each status keeps the plan's order.
+    left.sort_by_key(|l| ["doing", "review", "todo"].iter().position(|s| *s == l.status));
+    (design, build, left, questions)
 }
 
 /// The plan panel of a maquette (see `PlanStatus`).
@@ -392,7 +417,7 @@ pub fn plan_status(store: &Store, project: &str) -> Result<PlanStatus, String> {
     let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
     let brief = read("brief.md");
     let template = TEMPLATES.iter().find(|(n, _)| *n == "brief.md").map(|(_, t)| *t);
-    let (design, build, questions) = plan_status_of(&read("plan.md").unwrap_or_default());
+    let (design, build, left, questions) = plan_status_of(&read("plan.md").unwrap_or_default());
     let files = ["brief.md", "plan.md"]
         .iter()
         .filter(|n| dir.join(n).is_file())
@@ -407,6 +432,7 @@ pub fn plan_status(store: &Store, project: &str) -> Result<PlanStatus, String> {
         design,
         build,
         questions,
+        left,
         files,
     })
 }
@@ -496,14 +522,23 @@ mod tests {
                     | Card | — | done | mobile done |\n| Tabs | — | not done | done |\n\n\
                     ### Screens\n\n| Flow | Screen | Devices | Design | Build |\n| --- | --- | --- | --- | --- |\n| Sign in | Home | Mobile | todo | todo |\n\n\
                     ## Questions\n\n- Apple and Google side by side?\n- Dark mode in the first\n  version?\n\n## Décisions\n\n- 2026-12-01: done\n";
-        let (design, build, questions) = plan_status_of(plan);
+        let (design, build, left, questions) = plan_status_of(plan);
         // The status starts the cell, a note may follow ("doing (web only)"); "mobile done" or
         // "not done" do not start with one.
         assert_eq!(design, Progress { todo: 1, doing: 0, review: 1, done: 2 });
         assert_eq!(build, Progress { todo: 1, doing: 1, review: 0, done: 2 });
         assert_eq!(questions, ["Apple and Google side by side?", "Dark mode in the first version?"]);
+        // What is left: in progress, then to review, then to do; a row once per column.
+        let row = |name: &str, part, status| Left { name: name.to_string(), part, status };
+        assert_eq!(
+            left,
+            [row("Button", "build", "doing"), row("Button", "design", "review"), row("Home", "design", "todo"), row("Home", "build", "todo")]
+        );
+        // The Screen column names a row, without its description in parentheses.
+        let screens = "| Parcours | Écran | Conception |\n| --- | --- | --- |\n| Plan | Moodboard · plan (bouton Plan, P) | review |\n";
+        assert_eq!(plan_status_of(screens).2, [row("Moodboard · plan", "design", "review")]);
         // No question: a sentence, not an item.
-        assert!(plan_status_of("## Questions\n\nAucune pour l'instant.\n").2.is_empty());
+        assert!(plan_status_of("## Questions\n\nAucune pour l'instant.\n").3.is_empty());
 
         let dir = std::env::temp_dir().join(format!("botgma-plan-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

@@ -83,6 +83,7 @@ Desktop, 1440 × 900. Interface en anglais.
 
 « Blocs + poignées » : l'interface est dessinée comme le logo. Chaque barre est un bloc de
 segments sous un seul contour encre, arrondi dehors et carré dedans ; le segment actif prend
-une couleur du logo (rose, orange, lavande, citron vert, bleu) ; la sélection et les épingles
-reprennent la poignée vectorielle jaune. Police JetBrains Mono partout. À éviter : les ombres,
+une couleur du logo (rose, orange, lavande, citron vert, bleu) ; les épingles reprennent la
+poignée vectorielle jaune ; la sélection est un simple contour encre, sans poignées (un calque
+ne se redimensionne pas dans l'app). Police JetBrains Mono partout. À éviter : les ombres,
 les dégradés, les cartes dans des cartes.

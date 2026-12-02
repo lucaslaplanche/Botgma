@@ -37,7 +37,9 @@ Blocs + poignées (voir le brief, Ambiance). Couleurs : `color.ui`, `color.ink`,
 | Mockups dialog | — | review | done |
 | Toast | Message, Action, Error | review | done |
 | Pin | — | review | done |
-| Note row | — | review | done |
+| Note row (où, texte, réponses, « … is on it », « Sent to … » ; Show, Reply, Edit, Delete selon la note) | — | review | done |
+| Notes tab (onglets Yours et ‹agent› du panneau Annotations, avec le nombre de notes) | Yours, Agent × Selected, Default | review | done |
+| Kbd (une touche ; ⌘ en icône) | Letter, Enter | review | done |
 | Search row | Default, Selected | review | done |
 | Log row | — | review | done |
 
@@ -49,23 +51,26 @@ Desktop seulement (1440 × 900).
 | --- | --- | --- | --- | --- |
 | Mockups | Welcome (sans thème ni zoom) | Desktop | review | done |
 | Mockups | Mockups | Desktop | review | done |
-| Mockups | Mockups · new mockup | Desktop | review | done |
 | Mockups | Mockups · delete | Desktop | review | done |
+| Mockups | Drop a file (un .fig importé, des images ajoutées au Moodboard) | Desktop | review | done |
 | Views | Moodboard | Desktop | review | done |
 | Views | Screens | Desktop | review | done |
-| Annotate | Annotate | Desktop | review | done |
+| Annotate | Annotate (onglets Yours et ‹agent›, Note on the whole maquette…, une réponse de l'agent) | Desktop | review | done |
 | Annotate | Annotate · new note | Desktop | review | done |
+| Annotate | Annotate · note (la bulle d'une épingle : auteur et calque, texte, réponses, Reply / Edit / Delete) | Desktop | review | done |
 | Menus | Settings | Desktop | review | done |
 | Menus | Export | Desktop | review | done |
 | Menus | Agent activity | Desktop | review | done |
 | Menus | Agent activity · agents | Desktop | review | done |
 | Menus | Search | Desktop | review | done |
+| Menus | Copy (menu de la copie : PNG, PDF, SVG) | Desktop | review | done |
 | Directions | Moodboard · directions | Desktop | review | done |
 | Directions | Moodboard · direction chosen | Desktop | review | done |
 | Plan et aide | Moodboard · new project (accueil d'un projet vide : le prompt à donner à l'agent) | Desktop | done | done |
 | Plan et aide | Moodboard · plan (bouton Plan, P : avancement design / réalisation, questions, brief.md et plan.md ouverts dans l'éditeur) | Desktop | done | done |
-| Plan et aide | Agent at work (action et cible de l'agent, note en cours avec un anneau lavande et « Gemini is on it ») | Desktop | done | done |
-| Plan et aide | Shortcuts (?, la liste des raccourcis) | Desktop | done | done |
+| Plan et aide | Moodboard · plan · What's left (les lignes du plan pas encore faites : en cours, à valider, à faire ; les cinq premières, puis « N more in plan.md ») | Desktop | done | done |
+| Plan et aide | Agent at work (« Gemini · editing Mobile », note en cours avec un anneau lavande et « Gemini is on it ») | Desktop | review | done |
+| Plan et aide | Shortcuts (?, les 12 raccourcis de l'app, dans son ordre) | Desktop | review | done |
 | Library | Library (Design system, Icons et Components sur une seule page, sans barre d'appareils ; 3 vues : Moodboard, Library, Screens) | Desktop | done | done |
 
 ### Revue
@@ -103,6 +108,14 @@ Aucune pour l'instant.
 
 ## Décisions
 
+- 2026-12-02 (annotations) : la sélection n'a plus de poignées (un calque ne se redimensionne pas
+  dans l'app) ; le menu du clic droit (Copy ID, Copy name, Add annotation…) est retiré ; le
+  panneau Plan liste « What's left » (validé et codé).
+- 2026-12-02 : la maquette rattrape l'app (v0.10.1) : les 12 raccourcis, le panneau Annotations
+  avec ses onglets Yours et ‹agent› et « Note on the whole maquette… », la bulle d'une épingle
+  (Annotate · note), le texte d'activité « ‹agent› · editing Mobile » (plus « is working »), et
+  trois écrans qui manquaient : Copy, Layer menu, Drop a file. « Mockups · new mockup » n'est pas
+  un écran : c'est la carte New du dialogue Mockups.
 - 2026-12-01 (6e série) : Design system, Icons et Components ne font plus qu'une vue, Library
   (Design system et Icons à gauche, Components à droite, sans barre d'appareils) ; les anciennes
   maquettes y passent sans migration : l'app compose leurs trois pages à l'affichage.

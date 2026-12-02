@@ -70,7 +70,7 @@ writes its file).
 | Annotations (yours, and the agent's notes you answer) | `annotations` list / start (the note being fixed: its pin rings) / resolve / add / update / reply; the `botgma-annotations` skill does them all |
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
-| Plan panel (`P`: progress, questions, the two files) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`: statuses in its Design and Build columns, questions as `- ` items under `## Questions`) |
+| Plan panel (`P`: progress, what's left, questions, the two files) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`: statuses in its Design and Build columns, questions as `- ` items under `## Questions`) |
 | Moodboard (drop images, tick a direction) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references, directions) |
 | — (no undo in the app) | `history` undo / redo |
 

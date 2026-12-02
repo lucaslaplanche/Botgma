@@ -57,7 +57,6 @@ The view never gets lost in empty space: its center always stays on the content,
 
 - Click a layer to select it (⌘ click goes inside a component instance). The agent sees the
   selection with the MCP tool `selection`: select something and ask "make this bigger".
-- **Right click** (or two-finger click): copy the layer id or name, or **Add annotation…**.
 
 ## Annotations
 
@@ -76,8 +75,7 @@ agent's for you (a proposal, a question), which you answer.
     and acts on it. The replies show under each note, and *Sent to …* once yours is the last.
 - The layer outlined under the pointer is the deepest one, with its name: a button inside a
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
-- **Annotate** again, `N` or `Esc` closes the panel and leaves annotate mode. Right click ›
-  **Add annotation…** works too.
+- **Annotate** again, `N` or `Esc` closes the panel and leaves annotate mode.
 - Numbered pins show the notes on a layer or a spot. Click a pin to read it, then **Edit** (or
   **Reply** to one of the agent's) or **Delete** it. A deleted note can be brought back with
   **Undo** for 10 seconds (it waits while the pointer is on it), replies included.
@@ -98,9 +96,10 @@ the brief they lead to.
 
 - **Plan** (`P`, in the actions bar) opens the Brief and plan panel: how far the design and the
   build are (the statuses of the Design and Build columns of `plan.md`: done, review, doing,
-  todo), the agent's open questions (the items under `## Questions`), and `brief.md` and
-  `plan.md` with **Open**, which opens them in the system's app for Markdown files. It
-  refreshes when the agent writes them.
+  todo), **What's left** (the rows not done yet: in progress, then to review, then to do; the
+  first five, then how many more), the agent's open questions (the items under
+  `## Questions`), and `brief.md` and `plan.md` with **Open**, which opens them in the system's
+  app for Markdown files. It refreshes when the agent writes them.
 - A new project opens on its **Moodboard**. While `brief.md` is still the template, a **Start
   with the brief** card there gives the prompt to give your agent (**Copy the prompt**) and
   **Open brief.md**; × hides it for that project.
