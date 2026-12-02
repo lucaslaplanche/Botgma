@@ -509,7 +509,7 @@ impl<'c> Emitter<'c> {
     }
 
     pub fn asset_href(&self, src: &str) -> Option<String> {
-        let file = src.strip_prefix("asset:")?;
+        let file = crate::store::asset_file(src)?;
         let path = self.ctx.assets_dir.join(file);
         if !path.exists() {
             return None;

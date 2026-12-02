@@ -3,7 +3,7 @@
 //! updates (the app's events) come from [`Changes`].
 
 use crate::render;
-use crate::store::Store;
+use crate::store::{Store, safe_name};
 use crate::svg::Mode;
 use crate::text;
 use serde_json::{Value, json};
@@ -660,10 +660,6 @@ fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Respo
         }
     };
     Response::new(200, "image/png", png).header("cache-control", "max-age=31536000")
-}
-
-fn safe_name(f: &str) -> Option<&str> {
-    (!f.contains('/') && !f.contains("..") && !f.starts_with('.')).then_some(f)
 }
 
 /// Reload the font database when fonts were installed by another process.

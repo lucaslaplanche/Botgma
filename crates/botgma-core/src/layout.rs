@@ -592,7 +592,7 @@ fn natural_size(n: &N, ctx: &Ctx) -> (f32, f32) {
 }
 
 pub fn image_size(src: &str, ctx: &Ctx) -> Option<(f32, f32)> {
-    let file = src.strip_prefix("asset:")?;
+    let file = crate::store::asset_file(src)?;
     let path = ctx.assets_dir.join(file);
     if file.ends_with(".svg") {
         return std::fs::read_to_string(path)

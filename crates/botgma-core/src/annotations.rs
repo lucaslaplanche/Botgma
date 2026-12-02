@@ -6,7 +6,7 @@
 //! went (`sent`). Every version of the maquette shares them; each note says which version it is
 //! about (`version`).
 
-use crate::store::{Store, now_ms};
+use crate::store::{Store, next_id, now_ms};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -109,8 +109,7 @@ fn save(store: &Store, project: &str, list: &[Annotation]) -> Result<(), String>
         let _ = std::fs::remove_file(&file);
         return Ok(());
     }
-    let body = serde_json::to_vec_pretty(list).map_err(|e| e.to_string())?;
-    crate::store::write_atomic(&file, &body)
+    crate::store::write_atomic(&file, &crate::store::pretty(list)?)
 }
 
 fn trimmed(text: &str, what: &str) -> Result<String, String> {
@@ -118,16 +117,6 @@ fn trimmed(text: &str, what: &str) -> Result<String, String> {
         "" => Err(format!("{what} needs a text")),
         t => Ok(t.to_string()),
     }
-}
-
-/// The next free id (`a1`, `a2`…).
-fn next_id(all: &[Annotation]) -> String {
-    let n = all
-        .iter()
-        .filter_map(|a| a.id.strip_prefix('a').and_then(|n| n.parse::<u64>().ok()))
-        .max()
-        .unwrap_or(0);
-    format!("a{}", n + 1)
 }
 
 /// Add a note on a layer (`node`) or at a spot (`x` and `y`) of `page`, or on the whole maquette
@@ -163,7 +152,7 @@ pub fn add(
     };
     // An index that cannot be read leaves the note on every version rather than refusing it.
     let version = crate::versions::list(store, project).ok().map(|v| v.index.current);
-    let a = Annotation { id: next_id(&all), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None };
+    let a = Annotation { id: next_id('a', all.iter().map(|a| a.id.as_str())), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None };
     all.push(a.clone());
     save(store, project, &all)?;
     Ok(a)
@@ -266,7 +255,7 @@ pub fn restore(store: &Store, project: &str, notes: &[Annotation]) -> Result<Vec
             return Err(format!("annotation '{}' has no page", n.id));
         }
         if all.iter().any(|a| a.id == n.id) {
-            n.id = next_id(&all);
+            n.id = next_id('a', all.iter().map(|a| a.id.as_str()));
         }
         all.push(n.clone());
         back.push(n);

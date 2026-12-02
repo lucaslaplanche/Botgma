@@ -151,7 +151,7 @@ impl Brief {
                         self.directions.clear();
                     }
                     for d in list(v, k, direction)? {
-                        let id = self.next_id('d', self.directions.iter().map(|d| d.id.as_str()));
+                        let id = crate::store::next_id('d', self.directions.iter().map(|d| d.id.as_str()));
                         self.directions.push(Direction { id, ..d });
                     }
                 }
@@ -167,7 +167,7 @@ impl Brief {
         let mut ids = vec![];
         for mut r in refs {
             if r.id.is_empty() || self.references.iter().any(|x| x.id == r.id) {
-                r.id = self.next_id('r', self.references.iter().map(|r| r.id.as_str()));
+                r.id = crate::store::next_id('r', self.references.iter().map(|r| r.id.as_str()));
             }
             ids.push(r.id.clone());
             self.references.push(r);
@@ -191,12 +191,6 @@ impl Brief {
             d.chosen = d.id == id;
         }
         Ok(name)
-    }
-
-    /// The next free id with this prefix: "r3", "d2"…
-    fn next_id<'a>(&self, prefix: char, used: impl Iterator<Item = &'a str>) -> String {
-        let max = used.filter_map(|id| id.strip_prefix(prefix).and_then(|n| n.parse::<u32>().ok())).max().unwrap_or(0);
-        format!("{prefix}{}", max + 1)
     }
 
     /// Compact text for agents: one line per field, lists inline when short.
