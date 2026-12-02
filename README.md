@@ -28,7 +28,7 @@ JSON files you can version with git.
 - **Alternatives** of a mockup, from the tag beside its name: next to its default version, try
   other takes (yours or the agent's proposals), describe each one and switch between them
   without losing any. Versions are for comparing options, not releases: the default version
-  stays as it was.
+  stays as it was. Each annotation says the version it is about.
 - **Choose the app's theme** in the logo's menu: Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo
   Night or GitHub, each light and dark (following macOS, or chosen).
 - **Export design tokens** to Tailwind v4 / v3, CSS variables or W3C JSON.

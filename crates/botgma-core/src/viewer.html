@@ -434,6 +434,11 @@
   .note-by strong { flex: none; font-weight: 700; }
   .note-by small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #notes-list .row button { padding: 3px 8px; min-height: 24px; border-radius: 6px; }
+  /* The version a note is about, as a tag the user changes (only once the mockup has
+     alternatives). */
+  .note-version { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; padding-left: 5px; border: var(--edge); border-radius: 6px; }
+  .note-version svg { width: 12px; height: 12px; flex: none; }
+  .note-version select { padding: 0 4px; min-height: 20px; min-width: 0; font-size: 11px; font-weight: 700; border-radius: 6px; }
   /* The replies under a note, each with who wrote it. */
   .thread { list-style: none; margin: 2px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; white-space: pre-wrap; }
   .thread b { font-weight: 700; }
@@ -1843,6 +1848,8 @@
 
   // --- annotations: notes for the agent, and the agent's notes for the user (MCP `annotations`)
   let notes = [];
+  // The mockup's versions (the selector beside its name, below): declared here, the pins use them.
+  let versions = null, versionsSeq = 0, versionMode = null;
   async function loadAnnotations() {
     if (!current.project) { notes = []; return renderPins(); }
     try {
@@ -1908,12 +1915,17 @@
     ol.hidden = !replies.length;
     return ol;
   }
+  // The mockup has alternatives: each note shows the version it is about.
+  const hasAlternatives = () => !!versions && versions.versions.length > 1;
+  // A note about another version than the one shown (none: every version).
+  const elsewhere = (n) => hasAlternatives() && n.version != null && n.version !== versions.current;
   function renderPins() {
     const pins = $("pins");
     pins.innerHTML = "";
     notes.forEach((n, i) => {
-      // A note on the whole maquette has no pin: it is in the Annotations panel.
-      if (n.general || !offsetOf(n.page)) return;
+      // A note on the whole maquette has no pin: it is in the Annotations panel; nor has one about
+      // another version (its pin would sit on a design it is not about).
+      if (n.general || elsewhere(n) || !offsetOf(n.page)) return;
       const b = document.createElement("button");
       b.className = (byAgent(n) ? "pin agent" : "pin") + (onIt(n) ? " working" : "");
       b.textContent = i + 1;
@@ -2120,6 +2132,7 @@
       where.children[0].textContent = i + 1;
       where.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
       where.children[2].textContent = n.general ? "the whole mockup" : `${pg ? pageLabel(pg) : n.page}${n.node_name ? ` · on ${n.node_name}` : ""}`;
+      if (hasAlternatives()) where.appendChild(noteVersion(n, i + 1));
       const text = document.createElement("p");
       text.textContent = n.text;
       if (onIt(n)) {
@@ -2154,6 +2167,8 @@
       const button = (label, run) => { const b = document.createElement("button"); b.textContent = label; b.onclick = run; row.appendChild(b); return b; };
       if (!n.general) {
         button("Show", async () => {
+          // Its pin is on the version it is about.
+          if (elsewhere(n)) await switchVersion(versions.versions.find((v) => v.id === n.version) || { id: n.version });
           if (!offsetOf(n.page)) await select(current.project, n.page);
           const [dx, dy] = offsetOf(n.page) || [0, 0];
           fit([n.x + dx - 320, n.y + dy - 200, 640, 400]);
@@ -2167,6 +2182,28 @@
       li.appendChild(row);
       list.appendChild(li);
     }
+  }
+  // The tag of the version note `n` (number `rank`) is about, a menu to change it: All (every
+  // version), Default, or an alternative.
+  function noteVersion(n, rank) {
+    const tag = document.createElement("label");
+    tag.className = "note-version";
+    tag.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg>';
+    const pick = document.createElement("select");
+    pick.setAttribute("aria-label", `Version annotation ${rank} is about`);
+    pick.append(new Option("All", ""), ...versionsInOrder().map((v) => new Option(isDefault(v.id) ? "Default" : String(v.id), v.id)));
+    pick.value = n.version == null ? "" : String(n.version);
+    pick.onchange = async () => {
+      const project = current.project, version = pick.value === "" ? null : Number(pick.value);
+      try {
+        await app.invoke("set_annotation_version", { project, id: n.id, version });
+      } catch (err) {
+        fail(`Could not change the version of the annotation: ${err.message || err}`);
+      }
+      if (project === current.project) loadAnnotations();
+    };
+    tag.appendChild(pick);
+    return tag;
   }
   // Deleted at once, with Undo for a few seconds (the notes come back whole: author, place and
   // replies).
@@ -2213,7 +2250,6 @@
   // The mockup's default version and alternatives of it (proposals to compare); the mockup is
   // one of them: switch to another, start an alternative from any of them, or describe one
   // (botgma_core::versions). Refreshed with each drawing of the page.
-  let versions = null, versionsSeq = 0, versionMode = null;
   async function loadVersions() {
     const project = current.project, seq = ++versionsSeq;
     let answer = null;
@@ -2266,6 +2302,8 @@
       b.onclick = () => switchVersion(v);
       list.appendChild(b);
     }
+    // The pins and the notes' tags follow the version shown.
+    renderPins();
   }
   // Nothing is lost: the version left keeps its state.
   async function switchVersion(v) {

@@ -2152,7 +2152,35 @@
                   "name": "On",
                   "text": "{on}",
                   "textStyle": "Small",
+                  "w": "fill",
                   "weight": 600
+                },
+                {
+                  "align": "center",
+                  "as": "select",
+                  "children": [
+                    {
+                      "id": "n3811",
+                      "name": "Tag",
+                      "of": "Version tag",
+                      "props": {
+                        "number": "{version}"
+                      }
+                    },
+                    {
+                      "color": "$color.muted",
+                      "icon": "chevron-down",
+                      "id": "n3812",
+                      "name": "Chevron",
+                      "size": 12
+                    }
+                  ],
+                  "gap": 2,
+                  "id": "n3810",
+                  "layout": "row",
+                  "name": "Version",
+                  "note": "The version the note is about, once the mockup has alternatives: All (every version, older notes), Default or an alternative's number. Pick another to move the note; only the pins of the version shown sit on the canvas, and Show switches to the note's version.",
+                  "visible": "{versions}"
                 }
               ],
               "gap": 6,
@@ -2414,6 +2442,8 @@
             "show": true,
             "text": "Plus d'espace entre le montant et le badge.",
             "thread": false,
+            "version": "2",
+            "versions": false,
             "who": "Gemini:"
           },
           "w": 320

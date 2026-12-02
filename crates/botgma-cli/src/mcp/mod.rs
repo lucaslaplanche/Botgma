@@ -552,11 +552,22 @@ mod tests {
         assert!(!tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Proposal", "w": 390, "h": 844}]})).1);
         assert!(!tool(&store, "versions", json!({"action": "describe", "id": 0, "description": "As shipped"})).1);
         assert_eq!(tool(&store, "versions", json!({})).0, "versions of demo:\n- 0 default: As shipped\n- 1 alternative 1: Bolder header (current: your edits go here)");
+        // A proposal's note, written in the alternative that holds it.
+        let (added, _) = tool(&store, "annotations", json!({"action": "add", "text": "Proposal: the bolder header"}));
+        assert_eq!(added, "added annotation a1 on the whole maquette, about alternative 1: the user answers it in the app");
         assert_eq!(tool(&store, "versions", json!({"action": "switch", "id": 0})).0, "the maquette is now the default version");
         assert!(store.load("demo").unwrap().page(Some("Mobile")).unwrap().children.is_empty());
+        // Listed with its version, and how to reach it from the default.
+        let (list, _) = tool(&store, "annotations", json!({}));
+        assert!(list.starts_with("1 annotation(s) on demo (the maquette is now the default version)"), "{list}");
+        assert!(list.contains("a1 · you · the whole maquette · alternative 1: Proposal: the bolder header\n  (about alternative 1: `versions` action=switch id=1 before you fix it)"), "{list}");
+        assert_eq!(tool(&store, "annotations", json!({"action": "update", "ids": ["a1"], "version": 0})).0, "a1 (about the default version): Proposal: the bolder header");
+        assert!(!tool(&store, "annotations", json!({})).0.contains("before you fix it"));
+        assert!(tool(&store, "annotations", json!({"action": "update", "ids": ["a1"]})).1);
+        assert!(tool(&store, "annotations", json!({"action": "update", "ids": ["a1"], "version": 7})).1);
         // Mistakes say what to give.
         assert_eq!(tool(&store, "versions", json!({"action": "switch"})), ("Error: give `id`: the version (0 = default)".to_string(), true));
-        assert_eq!(tool(&store, "versions", json!({"action": "switch", "id": 5})), ("Error: no version 5 of \"demo\"".to_string(), true));
+        assert_eq!(tool(&store, "versions", json!({"action": "switch", "id": 5})), ("Error: no alternative 5 of \"demo\"".to_string(), true));
         assert!(tool(&store, "versions", json!({"action": "merge"})).1);
         let _ = std::fs::remove_dir_all(dir);
     }

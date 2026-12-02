@@ -1058,6 +1058,8 @@
                         "reply": "Côte à côte, ils passent sur deux lignes à 390 px. Je les garde l'un sous l'autre ?",
                         "text": "Mettre Apple et Google côte à côte ?",
                         "thread": true,
+                        "version": "Default",
+                        "versions": true,
                         "who": "Claude Code:"
                       },
                       "w": "fill"
@@ -1072,7 +1074,9 @@
                         "handed": true,
                         "n": "2",
                         "on": "Mobile · on Dépenses · vide",
-                        "text": "Raccourcir le texte : une ligne suffit."
+                        "text": "Raccourcir le texte : une ligne suffit.",
+                        "version": "Default",
+                        "versions": true
                       },
                       "stroke": {
                         "color": "$color.line",
@@ -1092,7 +1096,9 @@
                         "n": "3",
                         "on": "the whole mockup",
                         "show": false,
-                        "text": "Un peu plus d'air entre les sections."
+                        "text": "Un peu plus d'air entre les sections.",
+                        "version": "All",
+                        "versions": true
                       },
                       "stroke": {
                         "color": "$color.line",
@@ -1116,7 +1122,9 @@
                         "n": "4",
                         "on": "the whole mockup",
                         "show": false,
-                        "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?"
+                        "text": "Color themes are on the Desktop page, light and dark side by side: which ones do we keep?",
+                        "version": "2",
+                        "versions": true
                       },
                       "stroke": {
                         "color": "$color.line",

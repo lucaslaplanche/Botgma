@@ -68,6 +68,7 @@ writes its file).
 | Search | `projects` action=list, `pages`, `get_tree` |
 | Select a layer | `selection` reads what the user selected |
 | Annotations (yours, and the agent's notes you answer) | `annotations` list / start (the note being fixed: its pin rings) / resolve / add / update / reply; the `botgma-annotations` skill does them all |
+| A note's version (its tag) | `annotations` list says the version of each note; update `version` moves it; the agent switches to it (`versions`) before fixing it |
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Start with the brief (the card of a new project) | `brief` files / write (the user's `brief.md`, the agent's `plan.md`) |

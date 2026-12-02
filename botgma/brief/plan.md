@@ -39,7 +39,7 @@ Main), tokyo-night (Light / Night), github (Light / Dark) (section Color themes 
 | Mockups dialog | — | review | done |
 | Toast | Message, Action, Error | review | done |
 | Pin | — | review | done |
-| Note row (qui l'a écrite : son numéro à la couleur de sa pin et You ou le nom de l'agent IA ; où, texte, réponses, « … is on it », « Sent to … » et l'app d'agent qui l'a reçue ; Show, Open thread, Send, Reply, Edit, Delete selon la note) | — | review | done |
+| Note row (qui l'a écrite : son numéro à la couleur de sa pin et You ou le nom de l'agent IA ; où, texte, réponses, « … is on it », « Sent to … » et l'app d'agent qui l'a reçue ; sa version dans un tag qu'on change, dès que le mockup a des alternatives ; Show, Open thread, Send, Reply, Edit, Delete selon la note) | — | review | done |
 | Kbd (une touche ; ⌘ en icône) | Letter, Enter | review | done |
 | Search row | Default, Selected | review | done |
 | Log row | — | review | done |
@@ -105,6 +105,12 @@ Chaque étape marche seule ; les colonnes Réalisation ci-dessus suivent le dét
 ## Questions
 
 ## Décisions
+
+- 2026-12-02 (version des annotations) : chaque note porte la version sur laquelle elle a été
+  écrite (All pour les anciennes notes, qui valent pour toutes). Dès que le mockup a des
+  alternatives, la note montre sa version dans un tag qu'on change ; seules les pins de la
+  version affichée sont sur le canvas, et Show bascule vers la version de la note. L'agent lit
+  la version de chaque note (`annotations` list) et la corrige dans cette version.
 
 - 2026-12-02 (version par défaut, alternatives) : chaque mockup a sa version par défaut (le
   mockup tel qu'il a toujours été ; sans alternative, pas de dossier `versions/`, les anciennes

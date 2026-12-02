@@ -119,9 +119,9 @@ fn read_version(store: &Store, project: &str, id: u32) -> Result<Project, String
     Ok(p)
 }
 
-/// "the default version" or "version 3", for messages.
+/// "the default version" or "alternative 3", for messages.
 pub fn label(id: u32) -> String {
-    if id == DEFAULT { "the default version".into() } else { format!("version {id}") }
+    if id == DEFAULT { "the default version".into() } else { format!("alternative {id}") }
 }
 
 fn find(index: &Index, project: &str, id: u32) -> Result<usize, String> {
@@ -286,7 +286,7 @@ mod tests {
         let l = list(&store, "demo").unwrap();
         let described: Vec<&str> = l.index.versions.iter().map(|v| v.description.as_str()).collect();
         assert_eq!(described, ["As shipped", "Bolder"]);
-        assert_eq!(describe(&store, "demo", 9, "x").unwrap_err(), "no version 9 of \"demo\"");
+        assert_eq!(describe(&store, "demo", 9, "x").unwrap_err(), "no alternative 9 of \"demo\"");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -355,8 +355,8 @@ mod tests {
     #[test]
     fn unknown_versions_and_maquettes() {
         let (dir, store) = demo("unknown");
-        assert_eq!(switch(&store, "demo", 7).unwrap_err(), "no version 7 of \"demo\"");
-        assert_eq!(create(&store, "demo", 7, "").unwrap_err(), "no version 7 of \"demo\"");
+        assert_eq!(switch(&store, "demo", 7).unwrap_err(), "no alternative 7 of \"demo\"");
+        assert_eq!(create(&store, "demo", 7, "").unwrap_err(), "no alternative 7 of \"demo\"");
         assert!(list(&store, "nope").is_err());
         assert!(create(&store, "nope", DEFAULT, "").is_err());
         // A version file gone (deleted by hand): an error that names it, and the maquette stays.

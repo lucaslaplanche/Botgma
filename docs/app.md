@@ -75,6 +75,11 @@ agent's for you (a proposal, a question), which you answer.
   - The agent's (a proposal, a question) have **Reply**, which sends it your answer: the agent
     reads it with the MCP tool `annotations` and acts on it. The replies show under each note,
     and *Sent to …* once yours is the last.
+- Each note is about a version of the mockup ([Versions](#versions)): the one shown when it
+  was written. Once the mockup has alternatives, each note shows its version in a tag (**All**,
+  **Default** or the alternative's number); pick another in the tag to move the note. Only the
+  pins of the version shown (and of **All**) sit on the canvas; **Show** on a note of another
+  version switches to it first. The agent fixes each note in its version.
 - The layer outlined under the pointer is the deepest one, with its name: a button inside a
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
 - **Annotate** again, `N` or `Esc` closes the panel and leaves annotate mode.
@@ -151,7 +156,8 @@ current version.
 A mockup without alternatives has no `versions/` folder: older Botgma apps and agents read it
 as before. Each version other than the current one is a copy of the whole mockup (pages,
 variables, text styles) in the project's `botgma/versions/`, next to the mockup: they go into
-git with it. Images and annotations stay shared by every version. Switching starts a new undo
+git with it. Images and the list of annotations are shared by every version, each note saying
+the version it is about ([Annotations](#annotations)). Switching starts a new undo
 history for the agent: its steps belong to the version left.
 
 ## Export

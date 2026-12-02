@@ -3,7 +3,8 @@
 //! `<maquette>/annotations.json`; the agent reads them, replies included, with the `annotations`
 //! MCP tool and removes each one once it is done. The app can also hand the user's notes to an
 //! agent app (a T3 Code thread, a Claude Code or Codex session): each note sent keeps where it
-//! went (`sent`).
+//! went (`sent`). Every version of the maquette shares them; each note says which version it is
+//! about (`version`).
 
 use crate::store::{Store, now_ms};
 use serde::{Deserialize, Serialize};
@@ -59,6 +60,11 @@ pub struct Annotation {
     /// A note on the whole maquette: no layer, no pin, listed whatever page is open.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub general: bool,
+    /// The version of the maquette it is about (`versions`: 0 the default, 1… an alternative),
+    /// the current one when it was written; none for every version (notes written before
+    /// versions).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replies: Vec<Reply>,
     pub created: u64,
@@ -125,7 +131,7 @@ fn next_id(all: &[Annotation]) -> String {
 }
 
 /// Add a note on a layer (`node`) or at a spot (`x` and `y`) of `page`, or on the whole maquette
-/// (neither: `page` is ignored); returns it with its id.
+/// (neither: `page` is ignored), about the current version; returns it with its id.
 pub fn add(
     store: &Store,
     project: &str,
@@ -155,7 +161,9 @@ pub fn add(
         Some((id, name)) => (Some(id), Some(name)),
         None => (None, None),
     };
-    let a = Annotation { id: next_id(&all), author, page, node, node_name, text, x, y, general, replies: vec![], created: now_ms(), working: None, sent: None };
+    // An index that cannot be read leaves the note on every version rather than refusing it.
+    let version = crate::versions::list(store, project).ok().map(|v| v.index.current);
+    let a = Annotation { id: next_id(&all), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None };
     all.push(a.clone());
     save(store, project, &all)?;
     Ok(a)
@@ -178,6 +186,17 @@ pub fn update(store: &Store, project: &str, id: &str, text: &str) -> Result<Anno
         a.text = text;
         a.sent = None;
     })
+}
+
+/// Move a note to version `version` of the maquette (none: every version); returns it.
+pub fn set_version(store: &Store, project: &str, id: &str, version: Option<u32>) -> Result<Annotation, String> {
+    if let Some(v) = version {
+        let versions = crate::versions::list(store, project)?;
+        if !versions.index.versions.iter().any(|x| x.id == v) {
+            return Err(format!("no {} of \"{project}\"", crate::versions::label(v)));
+        }
+    }
+    change(store, project, id, |a| a.version = version)
 }
 
 /// The notes `ids`, oldest first, or an error naming one that is not there.
@@ -282,6 +301,25 @@ mod tests {
         let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
         store.write(&crate::store::Project::new("demo", "Demo")).unwrap();
         (dir, store)
+    }
+
+    #[test]
+    fn a_note_is_about_the_version_it_was_written_on() {
+        let (dir, store) = demo("versions");
+        let first = add(&store, "demo", Author::User, None, None, "Calmer colors", (None, None)).unwrap();
+        assert_eq!(first.version, Some(crate::versions::DEFAULT));
+        crate::versions::create(&store, "demo", crate::versions::DEFAULT, "Bolder").unwrap();
+        let second = add(&store, "demo", Author::Agent, None, None, "Proposal: bolder titles", (None, None)).unwrap();
+        assert_eq!(second.version, Some(1));
+        // Moved to another version, or to every version.
+        assert_eq!(set_version(&store, "demo", "a2", Some(0)).unwrap().version, Some(0));
+        assert_eq!(set_version(&store, "demo", "a1", None).unwrap().version, None);
+        assert_eq!(set_version(&store, "demo", "a1", Some(4)).unwrap_err(), "no alternative 4 of \"demo\"");
+        assert!(set_version(&store, "demo", "a9", None).is_err());
+        // Every version is written but none: the field stays out, as in older files.
+        let saved = std::fs::read_to_string(dir.join("workspace/demo/annotations.json")).unwrap();
+        assert_eq!(saved.matches("\"version\"").count(), 1, "{saved}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

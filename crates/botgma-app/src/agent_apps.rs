@@ -78,7 +78,8 @@ fn prompt(app: &str, folder: &Path, project: &str, notes: &[Annotation]) -> Stri
         "Fix my Botgma annotations on the maquette of this project ({}), with the Botgma MCP server: \
          read the skill `botgma-annotations` (`skills` action=read), then the notes with the \
          `annotations` tool (project `{project}`). Start each note before you fix it and resolve it \
-         once it is done; ask me with a reply when something is unclear. The list shows these notes \
+         once it is done; ask me with a reply when something is unclear. A note about a version of the \
+         maquette is fixed in that version: switch to it first (`versions`). The list shows these notes \
          as sent to {app}: that is this thread.\n\nThe notes:\n",
         folder.display()
     );
@@ -91,7 +92,9 @@ fn prompt(app: &str, folder: &Path, project: &str, notes: &[Annotation]) -> Stri
                 None => "a spot on the canvas".to_string(),
             }
         };
-        out.push_str(&format!("- {} ({place}): {}\n", n.id, n.text));
+        // Fixed on its own version: the agent switches to it first (`versions`).
+        let version = n.version.map(|v| format!(", {}", botgma_core::versions::label(v))).unwrap_or_default();
+        out.push_str(&format!("- {} ({place}{version}): {}\n", n.id, n.text));
     }
     out
 }
@@ -371,10 +374,15 @@ mod tests {
 
     #[test]
     fn the_prompt_names_each_note_and_the_way_to_fix_it() {
-        let notes = [note("a1", "Three theme directions", None, true), note("a3", "Bigger", Some("Header"), false), note("a4", "Air here", None, false)];
+        let on = |mut n: Annotation, version| {
+            n.version = Some(version);
+            n
+        };
+        let notes = [note("a1", "Three theme directions", None, true), on(note("a3", "Bigger", Some("Header"), false), 2), on(note("a4", "Air here", None, false), 0)];
         let p = prompt("T3 Code", Path::new("/work/app"), "app", &notes);
         assert!(p.contains("(/work/app)") && p.contains("project `app`") && p.contains("`botgma-annotations`") && p.contains("sent to T3 Code: that is this thread"), "{p}");
-        assert!(p.ends_with("- a1 (the whole maquette): Three theme directions\n- a3 (on Header): Bigger\n- a4 (a spot on the canvas): Air here\n"), "{p}");
+        assert!(p.contains("switch to it first (`versions`)"), "{p}");
+        assert!(p.ends_with("- a1 (the whole maquette): Three theme directions\n- a3 (on Header, alternative 2): Bigger\n- a4 (a spot on the canvas, the default version): Air here\n"), "{p}");
         assert_eq!(title(&notes[..1]), "Botgma: Three theme directions");
         assert_eq!(title(&notes), "Botgma: Three theme directions (+2)");
         let long = note("a5", &format!("{}\nsecond line", "é".repeat(70)), None, true);

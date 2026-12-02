@@ -16,7 +16,9 @@ the Homebrew tap and in the update manifest.
 - **Alternatives** of a mockup, from the tag after its name: next to its default version (the
   mockup as it was), start an alternative from any version to try another take, describe each
   one, and switch between them; the version left keeps its state. AI agents make alternatives
-  too, with the MCP tool `versions`, when you ask for another take or options.
+  too, with the MCP tool `versions`, when you ask for another take or options. Each annotation
+  says the version it is about, in a tag you can change; the canvas shows the pins of the
+  version shown, and the agent fixes each note in its version.
 - **Themes** for the app, in the logo's menu: Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo Night
   and GitHub, each light and dark (following macOS, or chosen); the logo takes the theme's
   colors.
