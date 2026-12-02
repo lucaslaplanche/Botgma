@@ -573,32 +573,29 @@ impl FigDoc {
             }
         }
         let mut kids: HashMap<String, Vec<(String, String)>> = HashMap::new();
-        let mut parent: HashMap<String, String> = HashMap::new();
+        let mut has_parent = std::collections::HashSet::new();
         for id in order {
             let Some(pi) = nodes[&id].get("parentIndex") else { continue };
             let Some(p) = gid(pi) else { continue };
-            // The tree is drawn recursively: a parent that is its own descendant (a cycle) or
-            // too deep a chain, only in a crafted file, would overflow the stack.
-            let mut up = Some(&p);
-            let mut depth = 0;
-            while let Some(a) = up.filter(|a| **a != id && depth < MAX_DEPTH) {
-                up = parent.get(a);
-                depth += 1;
-            }
-            if up.is_some() {
-                continue;
-            }
             let pos = pi.get("position").and_then(Value::as_str).unwrap_or("").to_string();
-            kids.entry(p.clone()).or_default().push((pos, id.clone()));
-            parent.insert(id, p);
+            kids.entry(p).or_default().push((pos, id.clone()));
+            has_parent.insert(id);
         }
-        let children: HashMap<String, Vec<String>> = kids
-            .into_iter()
-            .map(|(k, mut v)| {
-                v.sort();
-                (k, v.into_iter().map(|(_, id)| id).collect())
-            })
-            .collect();
+        // The tree is drawn recursively: it keeps what hangs from a root, at most MAX_DEPTH
+        // deep, whatever the order of the file. Nodes in a cycle (each other's parent, only in a
+        // crafted file) hang from no root and are left out.
+        let mut children: HashMap<String, Vec<String>> = HashMap::new();
+        let mut parent: HashMap<String, String> = HashMap::new();
+        let mut todo: Vec<(String, u32)> = kids.keys().filter(|p| !has_parent.contains(*p)).map(|p| (p.clone(), 0)).collect();
+        while let Some((p, depth)) = todo.pop() {
+            let Some(mut v) = kids.remove(&p).filter(|_| depth < MAX_DEPTH) else { continue };
+            v.sort();
+            for (_, k) in &v {
+                parent.insert(k.clone(), p.clone());
+                todo.push((k.clone(), depth + 1));
+            }
+            children.insert(p, v.into_iter().map(|(_, id)| id).collect());
+        }
 
         // Variables (names are local in .fig files, unlike the REST API).
         let mut var_names = HashMap::new();
@@ -1661,8 +1658,16 @@ mod tests {
         let file = FigFile { version: 1, message: serde_json::json!({"nodeChanges": changes}), images: HashMap::new(), meta: Value::Null };
         let doc = FigDoc::new(file, "t").unwrap();
         assert_eq!(doc.children["1:1"], ["1:2"]);
-        assert_eq!(doc.parent.get("1:3").map(String::as_str), Some("1:4"));
-        assert!(!doc.parent.contains_key("1:4"));
+        assert!(!doc.parent.contains_key("1:3") && !doc.parent.contains_key("1:4"));
+
+        // A chain deeper than MAX_DEPTH, listed from its deepest node up: cut at MAX_DEPTH.
+        let n = MAX_DEPTH as u64 + 50;
+        let changes: Vec<Value> = (1..=n).rev().map(|l| node(l, "FRAME", Some(l - 1))).chain([node(0, "DOCUMENT", None)]).collect();
+        let file = FigFile { version: 1, message: serde_json::json!({"nodeChanges": changes}), images: HashMap::new(), meta: Value::Null };
+        let doc = FigDoc::new(file, "t").unwrap();
+        let depth = |id: &str| std::iter::successors(Some(id), |c| doc.parent.get(*c).map(String::as_str)).count() - 1;
+        let deepest = doc.parent.keys().map(|id| depth(id)).max().unwrap();
+        assert_eq!(deepest, MAX_DEPTH as usize);
     }
 
     #[test]

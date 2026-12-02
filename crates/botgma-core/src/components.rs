@@ -304,35 +304,63 @@ pub fn apply_override(root: &mut Value, path: &str, val: &Value) -> bool {
 
 /// Most components an instance can sit inside (a main holding an instance of another…).
 pub const MAX_NESTING: usize = 24;
+/// Most instances drawn in one tree: components that each hold several of the next would
+/// otherwise multiply at each level.
+pub const MAX_INSTANCES: usize = 20_000;
 
-/// Whether an instance of `of` may be expanded inside the components of `chain` (the mains
-/// being expanded, outermost first): not when it is one of them — a component that holds
-/// itself would expand without end, doubling at each level — nor past MAX_NESTING.
-pub fn may_expand(of: &str, chain: &[String], id: &str, warn: &mut dyn FnMut(String)) -> bool {
-    if chain.iter().any(|c| c == of) {
-        warn(format!(
-            "{id}: component '{of}' holds an instance of itself: not drawn inside it"
-        ));
-        false
-    } else if chain.len() >= MAX_NESTING {
-        warn(format!(
-            "{id}: components nested more than {MAX_NESTING} deep"
-        ));
-        false
-    } else {
-        true
+/// The components being expanded around a layer (outermost first, by component name), and the
+/// instances expanded so far in the whole tree.
+#[derive(Default)]
+pub struct Nesting {
+    chain: Vec<String>,
+    expanded: usize,
+    capped: bool,
+}
+
+impl Nesting {
+    /// Enters component `name` for layer `id`; false, with a warning, when it is not drawn: a
+    /// component inside itself (it would expand without end), nested past MAX_NESTING, or past
+    /// MAX_INSTANCES in the tree. Each `true` is followed by `leave`.
+    pub fn enter(&mut self, name: &str, id: &str, warn: &mut dyn FnMut(String)) -> bool {
+        if self.chain.iter().any(|c| c == name) {
+            warn(format!("{id}: component '{name}' holds an instance of itself: not drawn inside it"));
+            false
+        } else if self.chain.len() >= MAX_NESTING {
+            warn(format!("{id}: components nested more than {MAX_NESTING} deep"));
+            false
+        } else if self.expanded >= MAX_INSTANCES {
+            // Once: every instance after it would say the same.
+            if !std::mem::replace(&mut self.capped, true) {
+                warn(format!("{id}: more than {MAX_INSTANCES} instances in one drawing: the rest is not drawn"));
+            }
+            false
+        } else {
+            self.chain.push(name.to_string());
+            self.expanded += 1;
+            true
+        }
     }
+
+    pub fn leave(&mut self) {
+        self.chain.pop();
+    }
+}
+
+/// The component an instance's `of` (a component name or the id of one of its variants)
+/// stands for: its name, so a variant holding another variant of itself is a cycle too.
+pub fn component_of<'a>(of: &'a str, lib: &'a Library) -> &'a str {
+    lib.get(of).and_then(|m| m.first()).and_then(|m| m.get("component")).and_then(Value::as_str).unwrap_or(of)
 }
 
 /// Expand every instance of a tree into plain nodes (used to detach and to verify imports).
 pub fn expand_all(v: &Value, lib: &Library, warn: &mut dyn FnMut(String)) -> Value {
-    expand_within(v, lib, &mut vec![], warn)
+    expand_within(v, lib, &mut Nesting::default(), warn)
 }
 
 fn expand_within(
     v: &Value,
     lib: &Library,
-    chain: &mut Vec<String>,
+    nesting: &mut Nesting,
     warn: &mut dyn FnMut(String),
 ) -> Value {
     let Some(o) = v.as_object() else {
@@ -341,23 +369,23 @@ fn expand_within(
     let id = o.get("id").and_then(Value::as_str).unwrap_or("?");
     let of = o.get("of").and_then(Value::as_str);
     let (mut node, entered) = match of {
-        Some(of) if may_expand(of, chain, id, warn) => match expand(o, id, lib, warn) {
-            Some(e) => {
-                chain.push(of.to_string());
-                (e, true)
+        Some(of) if nesting.enter(component_of(of, lib), id, warn) => match expand(o, id, lib, warn) {
+            Some(e) => (e, true),
+            None => {
+                nesting.leave();
+                return v.clone();
             }
-            None => return v.clone(),
         },
         Some(_) => return v.clone(),
         None => (v.clone(), false),
     };
     if let Some(Value::Array(kids)) = node.get_mut("children") {
         for k in kids.iter_mut() {
-            *k = expand_within(k, lib, chain, warn);
+            *k = expand_within(k, lib, nesting, warn);
         }
     }
     if entered {
-        chain.pop();
+        nesting.leave();
     }
     node
 }

@@ -598,15 +598,21 @@ pub(crate) fn asset_file(src: &str) -> Option<&str> {
     src.strip_prefix("asset:").and_then(safe_name)
 }
 
-/// Moves a folder, copying it when `to` is on another volume (a rename cannot cross one).
+/// Moves a folder, copying it when `to` is on another volume (a rename cannot cross one). The
+/// original is removed only once the whole copy is made.
 fn move_dir(from: &Path, to: &Path) -> std::io::Result<()> {
-    if fs::rename(from, to).is_ok() {
-        return Ok(());
+    match fs::rename(from, to) {
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {}
+        done => return done,
     }
-    copy_dir(from, to)?;
+    if let Err(e) = copy_dir(from, to) {
+        let _ = fs::remove_dir_all(to);
+        return Err(e);
+    }
     fs::remove_dir_all(from)
 }
 
+/// Copies files and folders; a link or anything else stops the copy rather than be lost.
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     fs::create_dir_all(to)?;
     for e in fs::read_dir(from)? {
@@ -616,6 +622,8 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
             copy_dir(&e.path(), &to.join(e.file_name()))?;
         } else if ty.is_file() {
             fs::copy(e.path(), to.join(e.file_name()))?;
+        } else {
+            return Err(std::io::Error::other(format!("{} is not a file or a folder", e.path().display())));
         }
     }
     Ok(())
@@ -1193,12 +1201,13 @@ impl Store {
         let Some(file) = self.stack(id, from).pop() else {
             return Ok(false);
         };
-        let patch: Value = match fs::read(&file).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())) {
+        let bytes = fs::read(&file).map_err(|e| format!("cannot read the history step: {e}"))?;
+        let patch: Value = match serde_json::from_slice(&bytes) {
             Ok(v) => v,
             Err(e) => {
-                // A step that cannot be read would block every step behind it.
+                // A corrupt step would block every step behind it.
                 let _ = fs::remove_file(&file);
-                return Err(format!("history step dropped, it could not be read: {e}"));
+                return Err(format!("history step dropped, it is corrupt: {e}"));
             }
         };
         let current = self.load_shared(id)?;
@@ -1388,6 +1397,27 @@ mod tests {
         fs::write(&meta, text).unwrap();
         store.cache.lock().unwrap().clear();
         assert!(store.load_shared(&p.id).err().is_some_and(|e| e.contains("bad page id")));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copied_folder_is_whole_or_not_made() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-copy-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let from = dir.join("from");
+        fs::create_dir_all(from.join("pages")).unwrap();
+        fs::write(from.join("pages/p1.json"), "[]").unwrap();
+        copy_dir(&from, &dir.join("copy")).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("copy/pages/p1.json")).unwrap(), "[]");
+        // A link is not silently left out of the copy.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("pages", from.join("link")).unwrap();
+            assert!(copy_dir(&from, &dir.join("other")).is_err());
+        }
+        // On one volume, a move is a rename.
+        move_dir(&from, &dir.join("moved")).unwrap();
+        assert!(!from.exists() && dir.join("moved/pages/p1.json").exists());
         let _ = fs::remove_dir_all(&dir);
     }
 

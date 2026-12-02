@@ -9,6 +9,18 @@ use crate::store::{Collection, Page, STANDARD_PAGES};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
 
+/// Longest text a variable reference is replaced in, in bytes.
+const MAX_VALUE_LEN: usize = 100_000;
+
+/// One resolution: the variables being resolved around the current one (a reference back to
+/// one of them has no value), and those already resolved (a variable referred to many times is
+/// resolved once, not once per reference at each level).
+#[derive(Default)]
+struct Walk {
+    chain: Vec<String>,
+    done: HashMap<String, Option<Value>>,
+}
+
 /// Collection name (lowercase) -> selected mode.
 pub type Modes = BTreeMap<String, String>;
 
@@ -144,37 +156,41 @@ impl<'a> Vars<'a> {
 
     /// Fully resolved value of a variable for the given modes.
     pub fn resolve(&self, name: &str, modes: &Modes) -> Option<Value> {
-        self.resolve_in(name, modes, &mut vec![])
+        self.resolve_in(name, modes, &mut Walk::default())
     }
 
-    /// `chain`: the variables being resolved around this one. A variable that refers back to
-    /// itself has no value: resolving it again (twice per level for "$a $a") would cost 2^n.
-    fn resolve_in(&self, name: &str, modes: &Modes, chain: &mut Vec<String>) -> Option<Value> {
-        if chain.len() > 16 || chain.iter().any(|c| c == name) {
+    /// A variable that refers back to itself has no value, and each variable is resolved once
+    /// per walk (`Walk`).
+    fn resolve_in(&self, name: &str, modes: &Modes, walk: &mut Walk) -> Option<Value> {
+        if let Some(v) = walk.done.get(name) {
+            return v.clone();
+        }
+        if walk.chain.len() > 16 || walk.chain.iter().any(|c| c == name) {
             return None;
         }
-        let Some((c, def)) = self.lookup(name) else {
-            return crate::tailwind::default(name);
+        let v = match self.lookup(name) {
+            None => crate::tailwind::default(name),
+            Some((c, def)) => Some(match Self::raw(def, c, self.mode_of(c, modes)) {
+                Value::String(s) if s.contains('$') => {
+                    walk.chain.push(name.to_string());
+                    let v = self.subst_in(&s, modes, walk);
+                    walk.chain.pop();
+                    v
+                }
+                other => other,
+            }),
         };
-        let v = Self::raw(def, c, self.mode_of(c, modes));
-        Some(match v {
-            Value::String(s) if s.contains('$') => {
-                chain.push(name.to_string());
-                let v = self.subst_in(&s, modes, chain);
-                chain.pop();
-                v
-            }
-            other => other,
-        })
+        walk.done.insert(name.to_string(), v.clone());
+        v
     }
 
     /// Replace variable references in a string. A string that is exactly "$name" takes the
     /// variable's type (number, boolean...); "$name/50" keeps the opacity suffix for colors.
     pub fn subst(&self, s: &str, modes: &Modes) -> Value {
-        self.subst_in(s, modes, &mut vec![])
+        self.subst_in(s, modes, &mut Walk::default())
     }
 
-    fn subst_in(&self, s: &str, modes: &Modes, chain: &mut Vec<String>) -> Value {
+    fn subst_in(&self, s: &str, modes: &Modes, walk: &mut Walk) -> Value {
         if let Some(rest) = s.strip_prefix('$').filter(|r| !r.starts_with('$')) {
             let (name, suffix) = match rest.find(|c: char| !is_name_char(c)) {
                 Some(i) => (&rest[..i], &rest[i..]),
@@ -183,7 +199,7 @@ impl<'a> Vars<'a> {
             let suffix_is_opacity =
                 suffix.starts_with('/') && suffix[1..].trim_end_matches('%').parse::<f32>().is_ok();
             if (suffix.is_empty() || suffix_is_opacity)
-                && let Some(v) = self.resolve_in(name, modes, chain)
+                && let Some(v) = self.resolve_in(name, modes, walk)
             {
                 return match (v, suffix.is_empty()) {
                     (v, true) => v,
@@ -198,6 +214,11 @@ impl<'a> Vars<'a> {
         let mut out = String::with_capacity(s.len());
         let mut rest = s;
         while let Some(i) = rest.find('$') {
+            // Variables made of many references to others ("$a $a $a" at each level) would
+            // grow without bound: the rest stays as written.
+            if out.len() > MAX_VALUE_LEN {
+                break;
+            }
             out.push_str(&rest[..i]);
             let after = &rest[i + 1..];
             // "$$" is an escaped, literal "$".
@@ -215,7 +236,7 @@ impl<'a> Vars<'a> {
                 name = &name[..name.len() - 1];
             }
             match self
-                .resolve_in(name, modes, chain)
+                .resolve_in(name, modes, walk)
                 .filter(|_| !name.is_empty())
             {
                 Some(v) => {
@@ -342,6 +363,19 @@ mod tests {
             Some(json!("$loop.a $loop.a $loop.a"))
         );
         assert!(started.elapsed() < std::time::Duration::from_millis(100));
+
+        // Different variables, each four references to the next: resolved once each, and the
+        // text stops growing (4^15 copies otherwise).
+        for i in 1..16 {
+            let next = format!("$chain.v{}", i + 1);
+            c[0].vars.insert(format!("chain.v{i}"), json!([next.as_str(); 4].join(" ")));
+        }
+        c[0].vars.insert("chain.v16".into(), json!("x"));
+        let v = Vars::new(&c);
+        let started = std::time::Instant::now();
+        let Some(Value::String(text)) = v.resolve("chain.v1", &Modes::new()) else { panic!("no value") };
+        assert!(text.starts_with("x x x x") && text.len() < 4 * MAX_VALUE_LEN, "{} bytes", text.len());
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
     }
 
     #[test]

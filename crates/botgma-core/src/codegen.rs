@@ -76,6 +76,7 @@ pub fn generate(store: &Store, p: &Project, id: &str, format: Format, responsive
         devices: vec![],
         device: p.pages[page].kind.clone(),
         render_ctx: None,
+        nesting: components::Nesting::default(),
     };
     let screen = screen_info(p, page, id);
     let main = node.get("component").and_then(Value::as_str);
@@ -168,6 +169,9 @@ struct Gen<'a> {
     device: Option<String>,
     /// Context of the vector renders, made at the first one.
     render_ctx: Option<Ctx>,
+    /// Components being written out around the current layer (HTML): an instance that
+    /// `expand_all` left as it is (it holds itself) is not expanded again.
+    nesting: components::Nesting,
 }
 
 /// Elements whose content must be phrasing content (no <p> or <div> inside).
@@ -1446,10 +1450,11 @@ impl Gen<'_> {
             if let (Some(link), Some(e)) = (o.get("link"), expanded.as_object_mut()) {
                 e.insert("link".into(), link.clone());
             }
-            if expanded.get("of").is_some() {
+            if expanded.get("of").is_some() || !self.nesting.enter(&comp, &id, &mut warn) {
                 return Some(Item::Raw { key, label, lines: vec![self.comment(&comp)], classes: vec![] });
             }
             let mut item = self.build(&expanded, parent, screen_root);
+            self.nesting.leave();
             if let Some(Item::El(e)) = &mut item {
                 e.key = key;
                 e.label = label;
@@ -2188,6 +2193,19 @@ mod tests {
         let comments: String = html.split("<!--").skip(1).map(|c| c.split("-->").next().unwrap_or("")).collect();
         assert!(!comments.contains("--"), "{html}");
         assert_eq!(html.matches("<!--").count(), html.matches("-->").count(), "{html}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_component_holding_itself_is_written_once() {
+        let (dir, store, mut p) = maquette("self");
+        let components = p.page_index(Some("Components")).unwrap();
+        p.pages[components].children.push(json!({"id": "t1", "name": "Tree", "component": "Tree", "layout": "row", "children": [{"id": "t2", "of": "Tree"}, {"id": "t3", "of": "Tree"}]}));
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(json!({"id": "s1", "name": "Screen", "layout": "column", "children": [{"id": "s2", "of": "Tree"}]}));
+        store.save(&p).unwrap();
+        let html = generate(&store, &p, "s1", Format::Html, false).unwrap();
+        assert!(html.len() < 20_000, "{} bytes", html.len());
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -137,15 +137,15 @@ const NO_VARS: &[&str] = &[
     "modes",
 ];
 
-/// `styles`: the text styles as they apply on the page (its device's overrides); `chain`: the
-/// components being expanded around this node (`components::may_expand`).
+/// `styles`: the text styles as they apply on the page (its device's overrides); `nesting`: the
+/// components being expanded around this node (`components::Nesting`).
 fn build_depth(
     v: &Value,
     ctx: &Ctx,
     vars: &Vars,
     modes: &Modes,
     styles: &PageStyles,
-    chain: &mut Vec<String>,
+    nesting: &mut components::Nesting,
 ) -> Option<N> {
     let obj = v.as_object()?;
     let id = obj
@@ -157,24 +157,20 @@ fn build_depth(
     if ty_name == "instance" {
         let of = obj.get("of").and_then(Value::as_str).unwrap_or("");
         let mut warns = vec![];
-        let expanded = if components::may_expand(of, chain, &id, &mut |w| warns.push(w)) {
-            components::expand(obj, &id, &ctx.components, &mut |w| warns.push(w))
-        } else {
+        if !nesting.enter(components::component_of(of, &ctx.components), &id, &mut |w| warns.push(w)) {
             for w in warns {
                 ctx.warn(w);
             }
             return None;
-        };
+        }
+        let expanded = components::expand(obj, &id, &ctx.components, &mut |w| warns.push(w));
         for w in warns {
             ctx.warn(w);
         }
-        return match expanded {
-            Some(root) => {
-                chain.push(of.to_string());
-                let n = build_depth(&root, ctx, vars, modes, styles, chain);
-                chain.pop();
-                n
-            }
+        let n = expanded.as_ref().map(|root| build_depth(root, ctx, vars, modes, styles, nesting));
+        nesting.leave();
+        return match n {
+            Some(n) => n,
             None => {
                 ctx.warn(format!("{id}: component '{of}' not found"));
                 let mut p = Map::new();
@@ -206,9 +202,11 @@ fn build_depth(
         }
         components::fill_placeholders(&mut filled, &defaults);
         // Its own instances inside it are a cycle too.
-        chain.push(name.to_string());
-        let n = build_depth(&filled, ctx, vars, modes, styles, chain);
-        chain.pop();
+        if !nesting.enter(name, &id, &mut |w| ctx.warn(w)) {
+            return None;
+        }
+        let n = build_depth(&filled, ctx, vars, modes, styles, nesting);
+        nesting.leave();
         return n;
     }
     // Copied without its children (built below): cloning them at every level would copy each
@@ -272,7 +270,7 @@ fn build_depth(
     let children = match obj.get("children") {
         Some(Value::Array(kids)) => kids
             .iter()
-            .filter_map(|k| build_depth(k, ctx, vars, modes, styles, chain))
+            .filter_map(|k| build_depth(k, ctx, vars, modes, styles, nesting))
             .collect(),
         _ => vec![],
     };
@@ -1249,7 +1247,7 @@ pub fn page_root_from(p: &Project, page_idx: usize, ctx: &Ctx, nodes: &[Value]) 
     let styles = PageStyles::new(&ctx.text_styles, page.kind.as_deref());
     let children = nodes
         .iter()
-        .filter_map(|c| build_depth(c, ctx, &vars, &modes, &styles, &mut vec![]))
+        .filter_map(|c| build_depth(c, ctx, &vars, &modes, &styles, &mut components::Nesting::default()))
         .collect();
     let mut props = Map::new();
     props.insert("name".into(), Value::String(page.name.clone()));

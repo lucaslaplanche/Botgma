@@ -179,7 +179,12 @@ fn categorize(name: &str, ty: &str, scope: Option<&str>) -> (Option<Cat>, String
 /// (`;`, braces, a comment, a line break): a variable's text comes from an agent or an imported
 /// file, and must not add rules to the stylesheet.
 fn format_value(v: &Value, cat: Option<Cat>) -> Option<String> {
-    css_value(v, cat).filter(|s| !s.contains([';', '{', '}', '\n', '\r']) && !s.contains("/*") && !s.contains("*/"))
+    css_value(v, cat).filter(|s| safe_css(s))
+}
+
+/// A value that stays one value in a declaration: it cannot end it or open a rule or a comment.
+fn safe_css(s: &str) -> bool {
+    !s.contains([';', '{', '}', '\n', '\r']) && !s.contains("/*") && !s.contains("*/")
 }
 
 fn css_value(v: &Value, cat: Option<Cat>) -> Option<String> {
@@ -467,7 +472,7 @@ fn style_props(style: &Map<String, Value>, vars: &Vars, multi: &Multi) -> Props 
             ("letterSpacing", v) => format_value(v, Some(Cat::Tracking)),
             (_, v) => Some(crate::model::parse_weight(Some(v)).to_string()),
         };
-        if let Some(css) = css {
+        if let Some(css) = css.filter(|c| safe_css(c)) {
             props.insert(sub, Prop::Value(css));
         }
     }
@@ -970,6 +975,7 @@ mod tests {
         p.name = "x */ require('child_process').execSync('id'); /*".into();
         p.variables[0].vars.insert("radius.card".into(), json!("1px;} body{background:red} :root{--a:1"));
         p.variables[0].vars.insert("shadow.evil".into(), json!("0 1 2 red /* x */"));
+        p.styles.text.insert("evil".into(), json!({"size": 16, "lineHeight": "1;} body{background:red} :root{--x:1", "letterSpacing": "0;}body{background:red}em"}));
         for format in ["tailwind", "tailwind-v3", "css"] {
             for (_, text) in files(&p, format).unwrap() {
                 // The project name stays inside the first comment (closed once, at the end of its

@@ -1471,10 +1471,11 @@ impl<'c> Emitter<'c> {
 
     fn raw_svg(&mut self, l: &Laid) {
         let src = l.n.str("svg").unwrap_or("");
+        let color = l.n.str("color").and_then(|c| parse_color(c).ok()).map(|c| c.hex());
         // Style sheets would apply to the whole page around the drawing: their rules are made
         // attributes first (usvg), then the sheet is dropped with the rest (`clean_svg`).
-        let styled = if src.contains("<style") {
-            inline_styles(src)
+        let styled = if src.to_ascii_lowercase().contains("<style") {
+            inline_styles(src, color.as_deref())
         } else {
             None
         };
@@ -1504,10 +1505,8 @@ impl<'c> Emitter<'c> {
         {
             let _ = write!(attrs, " viewBox=\"0 0 {} {}\"", f(w), f(h));
         }
-        if let Some(c) = l.n.str("color")
-            && let Ok(col) = parse_color(c)
-        {
-            let _ = write!(attrs, " color=\"{}\"", col.hex());
+        if let Some(c) = &color {
+            let _ = write!(attrs, " color=\"{c}\"");
         }
         let mut inner = String::new();
         clean_svg(root, &prefix, &mut inner);
@@ -1520,11 +1519,23 @@ impl<'c> Emitter<'c> {
     }
 }
 
-/// The children of `node`, written back as plain SVG: only SVG elements (no script, style
-/// sheet, foreignObject or other namespace; a link keeps its content), no event handler, links
-/// only to the drawing's own ids or embedded images, and ids prefixed so two drawings on a page
-/// never share one. Markup an agent wrote, or a cloned repository holds, sits in the viewer's
-/// page: copied as it is, it could break out of the SVG or restyle the app.
+/// SVG elements that only draw. Names compare exactly: the page's HTML parser reads `STYLE` as
+/// `style`, so any other spelling is dropped too. No script, style sheet, foreignObject, link or
+/// animation (which can rewrite attributes).
+const DRAWING_ELEMENTS: &[&str] = &[
+    "svg", "g", "defs", "symbol", "use", "switch", "title", "desc", "path", "rect", "circle", "ellipse", "line",
+    "polyline", "polygon", "text", "tspan", "textPath", "image", "linearGradient", "radialGradient", "stop",
+    "pattern", "clipPath", "mask", "marker", "filter", "feBlend", "feColorMatrix", "feComponentTransfer",
+    "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow",
+    "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode",
+    "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence",
+];
+
+/// The children of `node`, written back as plain SVG: only drawing elements of SVG (a link keeps
+/// its content), no event handler, links only to the drawing's own ids or embedded images, and
+/// ids prefixed so two drawings on a page never share one. Markup an agent wrote, or a cloned
+/// repository holds, sits in the viewer's page: copied as it is, it could break out of the SVG
+/// or restyle the app.
 fn clean_svg(node: resvg::usvg::roxmltree::Node, prefix: &str, out: &mut String) {
     const SVG: &str = "http://www.w3.org/2000/svg";
     const XLINK: &str = "http://www.w3.org/1999/xlink";
@@ -1539,20 +1550,21 @@ fn clean_svg(node: resvg::usvg::roxmltree::Node, prefix: &str, out: &mut String)
             continue;
         }
         let tag = c.tag_name();
-        if !c.is_element()
-            || !matches!(tag.namespace(), None | Some(SVG))
-            || matches!(tag.name(), "script" | "style" | "foreignObject")
-        {
+        if !c.is_element() || !matches!(tag.namespace(), None | Some(SVG)) {
             continue;
         }
-        if tag.name() == "a" {
+        if tag.name().eq_ignore_ascii_case("a") {
             clean_svg(c, prefix, out);
+            continue;
+        }
+        if !DRAWING_ELEMENTS.contains(&tag.name()) {
             continue;
         }
         let _ = write!(out, "<{}", tag.name());
         for a in c.attributes() {
             let (name, value) = (a.name(), a.value());
-            let link = name == "href" && matches!(a.namespace(), None | Some(XLINK));
+            // Attribute names too reach the page lowercased: `HREF` is a link.
+            let link = name.eq_ignore_ascii_case("href") && matches!(a.namespace(), None | Some(XLINK));
             if name.to_ascii_lowercase().starts_with("on") || (a.namespace().is_some() && !link) {
                 continue;
             }
@@ -1562,15 +1574,15 @@ fn clean_svg(node: resvg::usvg::roxmltree::Node, prefix: &str, out: &mut String)
                     None if value.starts_with("data:image/") => value.to_string(),
                     None => continue,
                 }
-            } else if name == "id" {
+            } else if name.eq_ignore_ascii_case("id") {
                 format!("{prefix}_{value}")
             } else {
                 refs(value)
             };
-            let name = if link && a.namespace().is_some() {
-                "xlink:href"
-            } else {
-                name
+            let name = match (link, a.namespace().is_some()) {
+                (true, true) => "xlink:href",
+                (true, false) => "href",
+                _ => name,
             };
             let _ = write!(out, " {name}=\"{}\"", esc(&value));
         }
@@ -1581,17 +1593,21 @@ fn clean_svg(node: resvg::usvg::roxmltree::Node, prefix: &str, out: &mut String)
 }
 
 /// SVG markup with its style sheets turned into attributes (usvg also draws texts as paths).
-/// Kept per markup: the same icon is drawn many times.
-fn inline_styles(src: &str) -> Option<String> {
+/// usvg resolves `currentColor` while it reads: to the layer's `color`, given as the drawing's.
+/// Kept per markup and color: the same icon is drawn many times.
+fn inline_styles(src: &str, color: Option<&str>) -> Option<String> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
-    static DONE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+    type Done = HashMap<(String, Option<String>), Option<String>>;
+    static DONE: OnceLock<Mutex<Done>> = OnceLock::new();
     let done = DONE.get_or_init(Default::default);
-    if let Some(hit) = done.lock().unwrap_or_else(|e| e.into_inner()).get(src) {
+    let key = (src.to_string(), color.map(str::to_string));
+    if let Some(hit) = done.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
         return hit.clone();
     }
     let opts = resvg::usvg::Options {
         fontdb: crate::text::db(),
+        style_sheet: color.map(|c| format!("svg {{ color: {c} }}")),
         ..Default::default()
     };
     let out = resvg::usvg::Tree::from_str(src, &opts)
@@ -1601,7 +1617,7 @@ fn inline_styles(src: &str) -> Option<String> {
     if done.len() > 256 {
         done.clear();
     }
-    done.insert(src.to_string(), out.clone());
+    done.insert(key, out.clone());
     out
 }
 

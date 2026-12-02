@@ -807,6 +807,26 @@ mod tests {
     }
 
     #[test]
+    fn components_that_multiply_stay_bounded() {
+        // Variants by id, each holding two of the next: no name repeats, 2^20 copies unbounded.
+        let mains: Vec<Value> = (1..=20)
+            .map(|i| {
+                let next = if i < 20 { vec![json!({"of": format!("t{}", i + 1)}), json!({"of": format!("t{}", i + 1)})] } else { vec![] };
+                json!({"id": format!("t{i}"), "component": format!("Level{i}"), "layout": "row", "w": 2, "h": 2, "children": next})
+            })
+            .collect();
+        let (svg, warnings) = page_svg(vec![json!({"of": "t1"})], mains);
+        assert!(warnings.iter().any(|w| w.contains("more than 20000 instances")), "{warnings:?}");
+        assert_eq!(warnings.iter().filter(|w| w.contains("instances in one drawing")).count(), 1);
+        assert!(svg.len() < 50_000_000, "{} bytes", svg.len());
+        // A variant holding another variant of its own component is a cycle.
+        let a = json!({"id": "v1", "component": "Card", "variant": {"size": "s"}, "layout": "row", "children": [{"of": "v2"}]});
+        let b = json!({"id": "v2", "component": "Card", "variant": {"size": "l"}, "layout": "row", "children": [{"of": "v1"}]});
+        let (_, warnings) = page_svg(vec![json!({"of": "v1"})], vec![a, b]);
+        assert!(warnings.iter().any(|w| w.contains("'Card' holds an instance of itself")), "{warnings:?}");
+    }
+
+    #[test]
     fn extreme_values_from_an_agent_stay_bounded() {
         let (svg, _) = page_svg(
             vec![
@@ -857,6 +877,20 @@ mod tests {
                 && svg.contains(&format!("href=\"#{prefix}_r\"")),
             "{svg}"
         );
+        // The page's HTML parser lowercases names: other spellings are no way around.
+        let markup = r##"<svg xmlns="http://www.w3.org/2000/svg"><STYLE>body{display:none}</STYLE><A HREF="https://evil"><rect width="4" height="4"/></A><Script>alert(1)</Script><set attributeName="fill" to="red"/><image HREF="https://evil/x.png"/></svg>"##;
+        let (svg, _) = page_svg(vec![json!({"type": "svg", "w": 10, "h": 10, "svg": markup})], vec![]);
+        for bad in ["body{", "evil", "alert", "<set", "STYLE", "Script"] {
+            assert!(!svg.to_lowercase().contains(&bad.to_lowercase()), "{bad} in {svg}");
+        }
+        // Without a style sheet, a link in capitals still keeps only its content.
+        let markup = r##"<svg xmlns="http://www.w3.org/2000/svg"><A HREF="https://evil"><rect width="4" height="4"/></A></svg>"##;
+        let (svg, _) = page_svg(vec![json!({"type": "svg", "w": 10, "h": 10, "svg": markup})], vec![]);
+        assert!(svg.contains("<rect width=\"4\" height=\"4\">") && !svg.contains("evil"), "{svg}");
+        // A styled icon keeps the layer's color for currentColor.
+        let markup = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><style>.a{fill:currentColor}</style><rect class="a" width="4" height="4"/></svg>"##;
+        let (svg, _) = page_svg(vec![json!({"type": "svg", "w": 4, "h": 4, "color": "#3366ff", "svg": markup})], vec![]);
+        assert!(svg.contains("fill=\"#3366ff\""), "{svg}");
     }
 
     #[test]
