@@ -188,16 +188,6 @@ pub fn update(store: &Store, project: &str, id: &str, text: &str) -> Result<Anno
     })
 }
 
-/// Move a note to version `version` of the maquette (none: every version); returns it.
-pub fn set_version(store: &Store, project: &str, id: &str, version: Option<u32>) -> Result<Annotation, String> {
-    if let Some(v) = version {
-        let versions = crate::versions::list(store, project)?;
-        if !versions.index.versions.iter().any(|x| x.id == v) {
-            return Err(format!("no {} of \"{project}\"", crate::versions::label(v)));
-        }
-    }
-    change(store, project, id, |a| a.version = version)
-}
 
 /// The notes `ids`, oldest first, or an error naming one that is not there.
 pub fn find(store: &Store, project: &str, ids: &[String]) -> Result<Vec<Annotation>, String> {
@@ -311,14 +301,13 @@ mod tests {
         crate::versions::create(&store, "demo", crate::versions::DEFAULT, "Bolder").unwrap();
         let second = add(&store, "demo", Author::Agent, None, None, "Proposal: bolder titles", (None, None)).unwrap();
         assert_eq!(second.version, Some(1));
-        // Moved to another version, or to every version.
-        assert_eq!(set_version(&store, "demo", "a2", Some(0)).unwrap().version, Some(0));
-        assert_eq!(set_version(&store, "demo", "a1", None).unwrap().version, None);
-        assert_eq!(set_version(&store, "demo", "a1", Some(4)).unwrap_err(), "no alternative 4 of \"demo\"");
-        assert!(set_version(&store, "demo", "a9", None).is_err());
-        // Every version is written but none: the field stays out, as in older files.
-        let saved = std::fs::read_to_string(dir.join("workspace/demo/annotations.json")).unwrap();
-        assert_eq!(saved.matches("\"version\"").count(), 1, "{saved}");
+        // A note keeps its version: editing its text does not move it.
+        assert_eq!(update(&store, "demo", "a1", "Calmer colors, please").unwrap().version, Some(crate::versions::DEFAULT));
+        // An older note, about every version, stays so when edited: the field stays out.
+        let file = dir.join("workspace/demo/annotations.json");
+        std::fs::write(&file, r#"[{"id":"a1","author":"user","text":"Older","x":0,"y":0,"general":true,"created":1}]"#).unwrap();
+        assert_eq!(update(&store, "demo", "a1", "Older, edited").unwrap().version, None);
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("\"version\""));
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -565,10 +565,9 @@ mod tests {
         let (list, _) = tool(&store, "annotations", json!({}));
         assert!(list.starts_with("1 annotation(s) on demo (the maquette is now the default version)"), "{list}");
         assert!(list.contains("a1 · you · the whole maquette · alternative 1: Proposal: the bolder header\n  (about alternative 1: `versions` action=switch id=1 before you fix it)"), "{list}");
-        assert_eq!(tool(&store, "annotations", json!({"action": "update", "ids": ["a1"], "version": 0})).0, "a1 (about the default version): Proposal: the bolder header");
-        assert!(!tool(&store, "annotations", json!({})).0.contains("before you fix it"));
-        assert!(tool(&store, "annotations", json!({"action": "update", "ids": ["a1"]})).1);
-        assert!(tool(&store, "annotations", json!({"action": "update", "ids": ["a1"], "version": 7})).1);
+        // A note keeps its version: update changes its text only.
+        assert_eq!(tool(&store, "annotations", json!({"action": "update", "ids": ["a1"], "text": "Proposal: a bolder header"})).0, "a1 (about alternative 1): Proposal: a bolder header");
+        assert_eq!(tool(&store, "annotations", json!({"action": "update", "ids": ["a1"]})), ("Error: give the new 'text' (a note keeps the version it was written on)".to_string(), true));
         // Mistakes say what to give.
         assert_eq!(tool(&store, "versions", json!({"action": "switch"})), ("Error: give `id`: the version (0 = default)".to_string(), true));
         assert_eq!(tool(&store, "versions", json!({"action": "switch", "id": 5})), ("Error: no alternative 5 of \"demo\"".to_string(), true));

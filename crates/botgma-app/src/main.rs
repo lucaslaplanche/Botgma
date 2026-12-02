@@ -334,15 +334,6 @@ impl Shell {
                 let a = botgma_core::annotations::update(&store, &need("project")?, &need("id")?, &need("text")?)?;
                 serde_json::to_value(a).map_err(|e| e.to_string())
             })(),
-            // The version a note is about (null: every version), from its tag in the panel.
-            "set_annotation_version" => (|| {
-                let version = match &args["version"] {
-                    Value::Null => None,
-                    v => Some(v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("set_annotation_version: bad version")?),
-                };
-                let a = botgma_core::annotations::set_version(&store, &need("project")?, &need("id")?, version)?;
-                serde_json::to_value(a).map_err(|e| e.to_string())
-            })(),
             "remove_annotations" => (|| {
                 let ids: Vec<String> = serde_json::from_value(args["ids"].clone()).map_err(|e| e.to_string())?;
                 // The notes removed, as saved: the page's Undo puts them back.

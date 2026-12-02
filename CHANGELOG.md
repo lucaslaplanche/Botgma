@@ -16,16 +16,18 @@ the Homebrew tap and in the update manifest.
 - **Alternatives** of a mockup, from the tag after its name: next to its default version (the
   mockup as it was), start an alternative from any version to try another take, and switch
   between them; the version left keeps its state. Versions have no title, only Default and a
-  number: the agent describes each one, and you edit any description with its pencil. AI agents make alternatives
-  too, with the MCP tool `versions`, when you ask for another take or options. Each annotation
-  says the version it is about, in a tag you can change; the canvas shows the pins of the
-  version shown, and the agent fixes each note in its version.
+  number: the agent describes each one, and you edit any description with its pencil. AI agents
+  make alternatives too, with the MCP tool `versions`, when you ask for another take or options.
+  Each annotation says, in a tag, the version it was written on; the canvas shows the pins of
+  the version shown, and the agent fixes each note in its version.
 - **Themes** for the app, in the logo's menu: Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo Night
   and GitHub, each light and dark (following macOS, or chosen); the logo takes the theme's
   colors.
 
 ### Changed
 
+- Replies under an annotation are message bubbles, each with who wrote it: **You**, or the AI
+  agent with its logo.
 - **project.md** replaces the brief and the plan: one document in `botgma/project.md` that says
   what the project is for, how it is made (platforms, code), what must keep working, the
   decisions taken and the open questions. AI agents read it before they design, code or fix,

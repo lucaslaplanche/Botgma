@@ -444,14 +444,17 @@
   .note-by strong { flex: none; font-weight: 700; }
   .note-by small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #notes-list .row button { padding: 3px 8px; min-height: 24px; border-radius: 6px; }
-  /* The version a note is about, as a tag the user changes (only once the mockup has
-     alternatives). */
-  .note-version { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 2px; padding-left: 5px; border: var(--edge); border-radius: 6px; }
-  .note-version svg { width: 12px; height: 12px; flex: none; }
-  .note-version select { padding: 0 4px; min-height: 20px; min-width: 0; font-size: 11px; font-weight: 700; border-radius: 6px; }
-  /* The replies under a note, each with who wrote it. */
-  .thread { list-style: none; margin: 2px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; white-space: pre-wrap; }
-  .thread b { font-weight: 700; }
+  /* The version a note is about (only once the mockup has alternatives): the one shown when
+     it was written. */
+  .note-by .version-tag { margin-left: auto; font-size: 11px; }
+  .note-by .version-tag svg { width: 12px; height: 12px; }
+  /* The replies under a note: message bubbles, each with who wrote it (the agent with its
+     logo), the user's on the right. */
+  .thread { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .thread li { padding: 6px 9px; border: var(--edge); border-radius: 10px; background: var(--subtle); white-space: pre-wrap; overflow-wrap: anywhere; margin-right: 24px; }
+  .thread li.user { margin: 0 0 0 24px; background: var(--ui); }
+  .thread .who { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 11px; font-weight: 700; white-space: normal; }
+  .thread .who svg { width: 14px; height: 14px; flex: none; }
 
   /* Media of the Screens view: a block at the bottom center. */
   #media-nav { bottom: 12px; left: 50%; transform: translateX(-50%); }
@@ -1916,9 +1919,12 @@
   function fillThread(ol, replies) {
     ol.innerHTML = "";
     for (const r of replies) {
-      const item = document.createElement("li");
-      const who = document.createElement("b");
-      who.textContent = r.author === "agent" ? `${agentName()}: ` : "You: ";
+      const item = document.createElement("li"), who = document.createElement("div");
+      const byAi = r.author === "agent";
+      item.className = byAi ? "agent" : "user";
+      who.className = "who";
+      if (byAi) who.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="${agentLogo()}"/></svg>`;
+      who.append(byAi ? agent.name || "AI agent" : "You");
       item.append(who, r.text);
       ol.appendChild(item);
     }
@@ -2142,14 +2148,13 @@
       where.children[0].textContent = i + 1;
       where.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
       where.children[2].textContent = n.general ? "the whole mockup" : `${pg ? pageLabel(pg) : n.page}${n.node_name ? ` · on ${n.node_name}` : ""}`;
-      if (hasAlternatives()) where.appendChild(noteVersion(n, i + 1));
+      if (hasAlternatives()) where.appendChild(noteVersion(n));
       const text = document.createElement("p");
       text.textContent = n.text;
       if (onIt(n)) {
         const status = document.createElement("small");
         status.className = "on-it";
-        const known = agent.logo && document.getElementById(`logo-${agent.logo}`);
-        status.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="#logo-${known ? agent.logo : "agent"}"/></svg><span></span>`;
+        status.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="${agentLogo()}"/></svg><span></span>`;
         status.querySelector("span").textContent = `${n.working} is on it`;
         li.appendChild(status);
       }
@@ -2193,26 +2198,11 @@
       list.appendChild(li);
     }
   }
-  // The tag of the version note `n` (number `rank`) is about, a menu to change it: All (every
-  // version), Default, or an alternative.
-  function noteVersion(n, rank) {
-    const tag = document.createElement("label");
-    tag.className = "note-version";
-    tag.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg>';
-    const pick = document.createElement("select");
-    pick.setAttribute("aria-label", `Version annotation ${rank} is about`);
-    pick.append(new Option("All", ""), ...versionsInOrder().map((v) => new Option(isDefault(v.id) ? "Default" : String(v.id), v.id)));
-    pick.value = n.version == null ? "" : String(n.version);
-    pick.onchange = async () => {
-      const project = current.project, version = pick.value === "" ? null : Number(pick.value);
-      try {
-        await app.invoke("set_annotation_version", { project, id: n.id, version });
-      } catch (err) {
-        fail(`Could not change the version of the annotation: ${err.message || err}`);
-      }
-      if (project === current.project) loadAnnotations();
-    };
-    tag.appendChild(pick);
+  // The tag of the version note `n` is about: the one shown when it was written (All for an
+  // older note, about every version). It says it; it does not change.
+  function noteVersion(n) {
+    const tag = versionTag(n.version);
+    tag.title = n.version == null ? "About every version" : `About ${versionWord(n.version)}`;
     return tag;
   }
   // Deleted at once, with Undo for a few seconds (the notes come back whole: author, place and
@@ -2279,12 +2269,12 @@
   // Version 0 is the default one (botgma_core::versions::DEFAULT); alternatives have a number.
   const isDefault = (id) => id === 0;
   const versionWord = (id) => (isDefault(id) ? "the default version" : `alternative ${id}`);
-  // A version in a tag, as on the selector: "Default" or the alternative's number (in `tag`, or
-  // a new element).
+  // A version in a tag, as on the selector: "Default", the alternative's number, or "All" (none:
+  // a note about every version), in `tag` or a new element.
   function versionTag(id, tag = document.createElement("span")) {
     tag.className = "version-tag";
     tag.innerHTML = '<svg aria-hidden="true" focusable="false"><use href="#icon-tag"/></svg>';
-    tag.append(isDefault(id) ? "Default" : String(id));
+    tag.append(id == null ? "All" : isDefault(id) ? "Default" : String(id));
     return tag;
   }
   // The default version first, then the alternatives, newest first.
@@ -2632,6 +2622,8 @@
   let unseen = 0;
   const agentName = () => agent.name || "The agent";
   const theAgent = () => agent.name || "the agent"; // inside a sentence
+  // The agent's own logo when the page has it, the generic bot otherwise.
+  const agentLogo = () => `#logo-${agent.logo && document.getElementById(`logo-${agent.logo}`) ? agent.logo : "agent"}`;
   // The button shows while an agent works (its logo and name) and while its panel is open.
   // Redrawn on events, then again only while something can change on its own: "working" ends
   // 10 s after the agent's last call, and the open panel's "… ago" times age.
@@ -2658,9 +2650,7 @@
     const open = panel.classList.contains("open");
     $("activity-wrap").hidden = !working && !open;
     $("activity").classList.toggle("working", !!working);
-    // The agent's own logo when the page has it, the generic bot otherwise.
-    const known = agent.logo && document.getElementById(`logo-${agent.logo}`);
-    $("activity-logo").setAttribute("href", `#logo-${known ? agent.logo : "agent"}`);
+    $("activity-logo").setAttribute("href", agentLogo());
     $("activity-text").textContent = working ? `${agentName()} · ${agentDoing()}` : agentName();
     // Pins of the note being fixed ring only while the agent works.
     if (!!working !== pinsWorking) { pinsWorking = !!working; renderPins(); }

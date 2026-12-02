@@ -53,11 +53,6 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
     Ok(vec![Content::Text(text)])
 }
 
-/// The `version` argument: the default version (0) or an alternative.
-fn version(a: &Map<String, Value>) -> Result<Option<u32>, String> {
-    a.get("version").filter(|v| !v.is_null()).map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| "'version' is a version id: 0 for the default, 1… for an alternative".to_string())).transpose()
-}
-
 pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
     use botgma_core::annotations::Author;
     use botgma_core::versions::label;
@@ -140,10 +135,7 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 None => None,
             };
             let page = idx.map(|i| &p.pages[i]);
-            let mut n = botgma_core::annotations::add(store, &p.id, Author::Agent, page.map(|pg| pg.id.as_str()), node, text, at)?;
-            if let Some(v) = version(a)? {
-                n = botgma_core::annotations::set_version(store, &p.id, &n.id, Some(v))?;
-            }
+            let n = botgma_core::annotations::add(store, &p.id, Author::Agent, page.map(|pg| pg.id.as_str()), node, text, at)?;
             let place = match page {
                 Some(pg) => format!("page {}", pg.name),
                 // Said, so that an agent that meant one page learns it needs a layer or a spot.
@@ -167,17 +159,8 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         "update" => {
             let id = id_list(a)?.into_iter().next().ok_or("'ids' needs the note to update")?;
-            let (text, version) = (s(a, "text"), version(a)?);
-            if text.is_none() && version.is_none() {
-                return Err("give the new 'text', or the 'version' the note is about".into());
-            }
-            let mut n = botgma_core::annotations::find(store, &p.id, std::slice::from_ref(&id))?.remove(0);
-            if let Some(text) = text {
-                n = botgma_core::annotations::update(store, &p.id, &id, text)?;
-            }
-            if version.is_some() {
-                n = botgma_core::annotations::set_version(store, &p.id, &id, version)?;
-            }
+            let text = s(a, "text").ok_or("give the new 'text' (a note keeps the version it was written on)")?;
+            let n = botgma_core::annotations::update(store, &p.id, &id, text)?;
             let about = n.version.map(|v| format!(" (about {})", label(v))).unwrap_or_default();
             Ok(vec![Content::Text(format!("{}{about}: {}", n.id, n.text))])
         }

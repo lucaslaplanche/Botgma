@@ -243,15 +243,14 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "annotations",
-            "description": "Notes on the maquette: the user's, pinned in the app for you, and yours, which the user answers in the app. list shows both, with every reply (and 'sent to <app>' on a note the user handed to a thread of that agent app: leave it to that thread); start `ids` when you begin fixing one (the app rings its pin and shows you on it); resolve `ids` as soon as each one is fixed, not all at the end (the user sees its pin go); add a note for the user (a proposal or a question: `text` on layer `id`, at `x`,`y` of `page`, or with neither on the whole maquette); reply `text` to note `ids[0]`; update the `text` of note `ids[0]` (the user can edit notes too) or the `version` it is about. Each note is about a version of the maquette (`versions`: the current one when written); list says which when there are alternatives: fix a note in its version, and add a proposal's note in the alternative that holds it.",
+            "description": "Notes on the maquette: the user's, pinned in the app for you, and yours, which the user answers in the app. list shows both, with every reply (and 'sent to <app>' on a note the user handed to a thread of that agent app: leave it to that thread); start `ids` when you begin fixing one (the app rings its pin and shows you on it); resolve `ids` as soon as each one is fixed, not all at the end (the user sees its pin go); add a note for the user (a proposal or a question: `text` on layer `id`, at `x`,`y` of `page`, or with neither on the whole maquette); reply `text` to note `ids[0]`; update the `text` of note `ids[0]` (the user can edit notes too). Each note is about the version of the maquette current when it was written (`versions`), for good; list says which when there are alternatives: fix a note in its version, and add a proposal's note in the alternative that holds it.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "action": {"type": "string", "enum": ["list", "start", "resolve", "add", "update", "reply"]},
                 "ids": ids,
                 "text": {"type": "string"},
                 "id": {"type": "string"},
-                "x": {"type": "number"}, "y": {"type": "number"},
-                "version": {"type": "integer", "description": "add, update: the version the note is about (0 = default; add: the current one by default)"}
+                "x": {"type": "number"}, "y": {"type": "number"}
             }}
         },
         {

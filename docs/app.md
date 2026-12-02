@@ -73,11 +73,12 @@ agent's for you (a proposal, a question), which you answer.
   its pin.
   - Yours have **Show** (goes to it), **Edit** and **Delete**.
   - The agent's (a proposal, a question) have **Reply**, which sends it your answer: the agent
-    reads it with the MCP tool `annotations` and acts on it. The replies show under each note,
-    and *Sent to …* once yours is the last.
+    reads it with the MCP tool `annotations` and acts on it. The replies show under each note
+    as message bubbles, each with who wrote it (**You**, or the agent with its logo), yours on
+    the right, and *Sent to …* once yours is the last.
 - Each note is about a version of the mockup ([Versions](#versions)): the one shown when it
-  was written. Once the mockup has alternatives, each note shows its version in a tag (**All**,
-  **Default** or the alternative's number); pick another in the tag to move the note. Only the
+  was written, for good. Once the mockup has alternatives, each note shows its version in a tag
+  (**All** for a note written before versions, **Default** or the alternative's number). Only the
   pins of the version shown (and of **All**) sit on the canvas; **Show** on a note of another
   version switches to it first. The agent fixes each note in its version.
 - The layer outlined under the pointer is the deepest one, with its name: a button inside a
