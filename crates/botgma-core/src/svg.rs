@@ -778,7 +778,7 @@ impl<'c> Emitter<'c> {
         // Fills.
         if let Some(s) = &shape {
             match n.ty {
-                crate::model::Ty::Boolean => self.boolean(l, &fills, &strokes),
+                crate::model::Ty::Boolean => self.boolean(l, &fills),
                 _ => {
                     for p in &fills {
                         let a = self.paint_attr(p, w, h, "fill");
@@ -799,7 +799,7 @@ impl<'c> Emitter<'c> {
         match n.ty {
             crate::model::Ty::Text => {
                 if let Some(tl) = &l.text {
-                    self.text(l, tl);
+                    self.text(l, tl, strokes.first());
                 }
             }
             crate::model::Ty::Image => self.image(l, shape.as_ref()),
@@ -812,16 +812,12 @@ impl<'c> Emitter<'c> {
         }
 
         // Strokes (boolean strokes are drawn with its combined path).
-        if let Some(s) = &shape {
-            if n.ty != crate::model::Ty::Boolean
-                || matches!(n.str("op"), None | Some("union") | Some("exclude"))
-            {
-                for st in &strokes {
-                    self.stroke(l, s, st, w, h);
-                }
+        if let Some(s) = &shape
+            && (n.ty != crate::model::Ty::Boolean || matches!(n.str("op"), None | Some("union") | Some("exclude")))
+        {
+            for st in &strokes {
+                self.stroke(l, s, st, w, h);
             }
-        } else if !strokes.is_empty() && n.ty == crate::model::Ty::Text {
-            // Text outline: handled in text() via stroke attributes.
         }
         if wrapped {
             self.out += "</g>";
@@ -1176,7 +1172,7 @@ impl<'c> Emitter<'c> {
         }
     }
 
-    fn boolean(&mut self, l: &Laid, fills: &[Paint], _strokes: &[Stroke]) {
+    fn boolean(&mut self, l: &Laid, fills: &[Paint]) {
         let shapes: Vec<String> = l
             .children
             .iter()
@@ -1268,7 +1264,8 @@ impl<'c> Emitter<'c> {
         );
     }
 
-    fn text(&mut self, l: &Laid, tl: &TextLayout) {
+    /// A text's stroke outlines its glyphs, drawn under the fill.
+    fn text(&mut self, l: &Laid, tl: &TextLayout, stroke: Option<&Stroke>) {
         let n = l.n;
         let align = n.str("align").unwrap_or("left");
         let (anchor, x) = match align {
@@ -1284,12 +1281,8 @@ impl<'c> Emitter<'c> {
         let Some(first) = tl.styles.first() else {
             return;
         };
-        let strokes =
-            n.p.get("stroke")
-                .and_then(|v| parse_strokes(v, &self.ctx.tokens).ok())
-                .unwrap_or_default();
         let mut stroke_attr = String::new();
-        if let Some(st) = strokes.first() {
+        if let Some(st) = stroke {
             stroke_attr = self.paint_attr(&st.paint, l.w, l.h, "stroke");
             let _ = write!(
                 stroke_attr,

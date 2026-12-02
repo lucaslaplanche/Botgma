@@ -47,8 +47,8 @@ there, which move and zoom the window.
 ## How the app stays live
 
 - The app polls the projects' maquettes every 250 ms (`viewer::Changes`): file stamps of each
-  maquette, its annotations, and `state.json` (`show`, `agent`). It emits `change` (with the
-  edited page), `annotations`, `show` and `agent` events.
+  maquette, its annotations, its `project.md` and `state.json` (`show`, `agent`). It emits
+  `change` (with the edited page), `annotations`, `project_doc`, `show` and `agent` events.
 - The viewer refreshes only the view on screen (debounced, slower when the window is in the
   background, skipped when hidden), with one heavy render at a time.
 - A page reaches the viewer as parts: one self-contained SVG group per top-level layer

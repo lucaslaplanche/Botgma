@@ -73,7 +73,7 @@ writes its file).
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Describe the project (the card of a new project), `project.md` | `brief` files / write (`project.md`, and documents in `docs/`) |
 | Versions: the default one and alternatives to compare | `versions` list / create (from a version, with a description) / switch / describe any version (no titles: Default, then numbers; the agent writes the descriptions, the user edits them); the agent edits the current version, and its `history` starts over at each switch |
-| Moodboard (drop images, tick a direction) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, palette, fonts, references, directions) |
+| Moodboard (drop images, tick a direction) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references, directions) |
 | — (no undo in the app) | `history` undo / redo |
 
 The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `variables`, `styles`,
@@ -90,7 +90,7 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   can improve or fix the project. After project.md, `files` says what to do with it now (the
   template to fill, older documents to reorganize), the maquette's alternatives and the
   project files that draw its layers. The agent then fills the structured brief (goal,
-  audience, key flows, business rules, design direction, palette, fonts, references), shown on
+  audience, key flows, business rules, design direction, colors, fonts, references), shown on
   the Moodboard, and keeps the screens in line with both. `projects` action=open lists the
   documents and returns the structured brief.
 - **Selection**: "change this" means the layer returned by `selection`.

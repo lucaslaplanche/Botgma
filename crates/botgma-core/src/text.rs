@@ -97,11 +97,6 @@ pub fn init(fonts_dirs: &[PathBuf]) {
     });
 }
 
-/// Switch the font folders (workspace changed).
-pub fn reload_with(dirs: &[PathBuf]) {
-    init(dirs);
-}
-
 pub fn reload() {
     let dir = read_state()
         .as_ref()
@@ -652,9 +647,7 @@ pub fn download_google_font(store: &crate::store::Store, family: &str) -> Result
             .map_err(|e| e.to_string())?;
         // Written aside then renamed: the file appears complete, and a font already mapped by
         // a running app (see `init`) is never truncated.
-        let tmp = dest.with_extension(format!("tmp{}", std::process::id()));
-        std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
+        crate::store::write_atomic(&dest, &bytes)?;
         count += 1;
     }
     if count == 0 {

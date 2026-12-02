@@ -49,8 +49,14 @@ the Homebrew tap and in the update manifest.
 
 - The **Plan** panel (`P`): the agent keeps the decisions and open questions in `project.md`,
   open it in your editor.
-- The **Copy** button: ⌘C still copies the selection as PNG, and **Export** saves PNG, PDF or
-  SVG.
+- The **Copy** button: ⌘C still copies the selection as PNG, and **Export** saves PNG, WebP,
+  PDF or SVG.
+
+### Fixed
+
+- A layer with odd values from an agent (`fill:0`, an empty list of grid columns, a color or
+  gradient with its parentheses in the wrong order) no longer stops the mockup from drawing.
+- A layer's `source` starting with a space and `~` is refused like any path outside the project.
 
 ## [0.11.0] - 2026-12-02
 

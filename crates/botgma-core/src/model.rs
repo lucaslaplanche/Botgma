@@ -177,7 +177,8 @@ fn parse_color_fn(s: &str) -> Option<Color> {
     let open = s.find('(')?;
     let close = s.rfind(')')?;
     let name = &s[..open];
-    let parts: Vec<&str> = s[open + 1..close]
+    let parts: Vec<&str> = s
+        .get(open + 1..close)?
         .split([',', ' ', '/'])
         .filter(|p| !p.is_empty())
         .collect();
@@ -411,7 +412,7 @@ fn parse_paint_str(s: &str, t: &Tokens) -> Result<Paint, String> {
     }
     let open = s.find('(').ok_or("bad gradient")?;
     let close = s.rfind(')').ok_or("bad gradient")?;
-    let mut args = split_top(&s[open + 1..close], ',');
+    let mut args = split_top(s.get(open + 1..close).ok_or("bad gradient")?, ',');
     let first = args
         .first()
         .map(|a| a.trim().to_ascii_lowercase())

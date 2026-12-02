@@ -61,7 +61,7 @@ pub fn cask(dir: &Path, version: &str, url: &str) -> Result<String, String> {
   app "Botgma.app"
   binary "#{{appdir}}/Botgma.app/Contents/MacOS/botgma"
 
-  # Signed ad hoc (no Apple Developer account): without this, Gatekeeper blocks the app.
+  # Not notarized (no Apple Developer account): without this, Gatekeeper blocks the app.
   postflight_steps do
     run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{{{appdir}}}}/Botgma.app"]
   end

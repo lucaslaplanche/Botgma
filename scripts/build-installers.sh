@@ -9,7 +9,7 @@
 #   scripts/build-installers.sh [--target <rust target triple>]
 #
 # The update archive is signed with the Tauri CLI's `signer` (minisign), run by bun (`mise
-# install`): the same signatures as before the move to PrismSDK, checked by the same key.
+# install`): the format older apps' updaters check too, with the same key.
 # Output: target/<target>/release/bundle/{macos,dmg,deb}/
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
 done
 
 cd "$repo"
-version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+version="$(cargo xtask version show)"
 bundle="target/$target/release/bundle"
 
 case "$target" in

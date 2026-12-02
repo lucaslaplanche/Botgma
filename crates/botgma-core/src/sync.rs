@@ -10,10 +10,10 @@ use std::path::{Component, Path};
 
 /// Whether `source` is a path inside the project: relative, without `..`, not empty.
 pub fn is_relative_source(source: &str) -> bool {
-    let path = Path::new(source.trim());
-    !source.trim().is_empty()
+    let source = source.trim();
+    !source.is_empty()
         && !source.starts_with('~')
-        && path.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        && Path::new(source).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
 }
 
 /// A layer drawn by a project file.
@@ -137,7 +137,7 @@ pub fn after_edit(open: impl FnOnce() -> Store, cwd: &Path, file: &str) -> Optio
     let rel = path.strip_prefix(&folder).ok()?;
     // The maquette's own files, and what the project does not ship.
     let first = rel.components().next()?.as_os_str().to_string_lossy();
-    if matches!(first.as_ref(), "botgma" | "node_modules" | ".git" | "dist" | "build" | "target") || (ui == Ui::Maybe && !holds_markup(&path)) {
+    if matches!(first.as_ref(), crate::store::MAQUETTE_DIR | "node_modules" | ".git" | "dist" | "build" | "target") || (ui == Ui::Maybe && !holds_markup(&path)) {
         return None;
     }
     let rel = normalize(&rel.to_string_lossy());
@@ -186,6 +186,7 @@ mod tests {
         assert!(!is_relative_source("/etc/passwd"));
         assert!(!is_relative_source("../other/x.tsx"));
         assert!(!is_relative_source("~/x.tsx"));
+        assert!(!is_relative_source(" ~/x.tsx"));
         assert!(!is_relative_source(" "));
         let bad = json!({"source": "../x.tsx"});
         assert_eq!(crate::model::bad_values(bad.as_object().unwrap()).len(), 1);

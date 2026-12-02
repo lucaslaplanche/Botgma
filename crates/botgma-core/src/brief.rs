@@ -175,7 +175,6 @@ impl Brief {
         ids
     }
 
-    /// Remove references by id; returns how many were removed.
     /// Removes references and directions by id. Returns how many were removed.
     pub fn remove(&mut self, ids: &[String]) -> usize {
         let before = self.references.len() + self.directions.len();

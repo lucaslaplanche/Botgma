@@ -196,7 +196,7 @@ fn set_agent(store: &Store, tool: &str) {
     store.set_state(
         "agent",
         json!({
-            "name": AGENT.get().map_or("Agent", |a| a.0.as_str()),
+            "name": agent_name(),
             "logo": AGENT.get().map_or("agent", |a| a.1),
             "tool": tool,
             "t": now_ms()
@@ -286,6 +286,11 @@ fn cap(text: String, hint: &str) -> String {
 
 fn s<'a>(a: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
     a.get(k).and_then(Value::as_str).filter(|s| !s.is_empty())
+}
+
+/// The strings of array argument `k` (non-strings skipped); none when it is not an array.
+fn strings(a: &Map<String, Value>, k: &str) -> Option<Vec<String>> {
+    a.get(k).and_then(Value::as_array).map(|v| v.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
 }
 
 fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
@@ -448,13 +453,7 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
             }
             let opts = botgma_core::figma::Options {
                 name: s(a, "name").map(str::to_string),
-                pages: match a.get("pages") {
-                    Some(Value::Array(p)) => p
-                        .iter()
-                        .filter_map(|v| v.as_str().map(str::to_string))
-                        .collect(),
-                    _ => vec![],
-                },
+                pages: strings(a, "pages").unwrap_or_default(),
                 refresh: a.get("refresh").and_then(Value::as_bool).unwrap_or(false),
                 detach: a.get("detach").and_then(Value::as_bool).unwrap_or(false),
                 from_file: s(a, "file").map(botgma_core::store::shellexpand),
@@ -476,8 +475,7 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
         "reference" => {
             let topics: Vec<String> = match a.get("topic") {
                 Some(Value::String(t)) => t.split([',', ' ']).filter(|t| !t.is_empty()).map(str::to_string).collect(),
-                Some(Value::Array(t)) => t.iter().filter_map(|t| t.as_str().map(str::to_string)).collect(),
-                _ => vec![],
+                _ => strings(a, "topic").unwrap_or_default(),
             };
             Ok(vec![Content::Text(reference(&topics)?)])
         }

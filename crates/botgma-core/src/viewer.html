@@ -173,7 +173,7 @@
   .label.section { font-weight: 600; color: var(--label-strong); padding-bottom: 24px; }
   .label.set { font-weight: 600; color: var(--accent); padding-bottom: 6px; }
   .label.variant { font-size: 11px; color: var(--accent); }
-  .label.small, .label.hidden { display: none; }
+  .label.small { display: none; }
 
   /* Blocks: one outline; their visible parts are segments split by the same ink line. */
   .chip, .panel, .menu, .dialog, #picker, #toast { background: var(--ui); color: var(--ink); border: var(--edge); border-radius: var(--round); }
@@ -1517,7 +1517,7 @@
   let frameIndex = -1;
   function nextFrame(step) {
     if (!data) return;
-    const visible = data.frames.filter((f, i) => f.kind !== "variant" && !labelsEl.children[i].classList.contains("hidden"));
+    const visible = data.frames.filter((f) => f.kind !== "variant");
     if (!visible.length) return;
     frameIndex = (frameIndex + step + visible.length) % visible.length;
     const f = visible[frameIndex];
@@ -1639,8 +1639,8 @@
     }
   }
 
-  // An action to confirm (destructive unless `safe`): true on its button, false on Cancel or
-  // Esc; the focus then goes back where it was.
+  // A destructive action to confirm: true on its button, false on Cancel or Esc (Cancel has the
+  // focus); the focus then goes back where it was.
   function confirmAction({ title, message, action }) {
     $("confirm-title").textContent = title;
     $("confirm-text").textContent = message;

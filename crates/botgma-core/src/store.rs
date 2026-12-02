@@ -72,6 +72,11 @@ pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
     ("moodboard", "Moodboard", None),
 ];
 
+/// Name and device size of the standard page of `kind`.
+pub fn standard_page(kind: &str) -> Option<(&'static str, Option<(f32, f32)>)> {
+    STANDARD_PAGES.iter().find(|(k, ..)| *k == kind).map(|(_, name, device)| (*name, *device))
+}
+
 impl Page {
     pub fn new(id: &str, name: &str) -> Page {
         Page {
@@ -108,10 +113,7 @@ impl Page {
 
 /// Media label of a device kind ("mobile" → "Mobile").
 pub fn media_label(kind: &str) -> Option<&'static str> {
-    STANDARD_PAGES
-        .iter()
-        .find(|(k, _, device)| *k == kind && device.is_some())
-        .map(|(_, name, _)| *name)
+    standard_page(kind).filter(|(_, device)| device.is_some()).map(|(name, _)| name)
 }
 
 /// A page name that only states its standard role, possibly in French or prefixed with the
@@ -140,7 +142,6 @@ fn plain_role_name(name: &str, project: &str) -> Option<&'static str> {
     ROLES.iter().find(|(label, _)| *label == n).map(|(_, kind)| *kind)
 }
 
-/// Guess the role of an existing page from its name (imports, v1 maquettes).
 /// Most common width of the screens of a page (top-level frames and frames inside sections).
 fn common_screen_width(pg: &Page) -> Option<f32> {
     let mut counts: Vec<(f32, usize)> = vec![];
@@ -158,21 +159,22 @@ fn common_screen_width(pg: &Page) -> Option<f32> {
     counts.into_iter().max_by_key(|c| c.1).map(|c| c.0)
 }
 
-pub fn kind_from_name(name: &str) -> Option<(&'static str, Option<(f32, f32)>)> {
+/// Guess the role of an existing page from its name (imports, v1 maquettes).
+fn kind_from_name(name: &str) -> Option<&'static str> {
     let n = name.to_lowercase();
     let has = |w: &str| n.contains(w);
     if has("component") || has("composant") {
-        Some(("components", None))
+        Some("components")
     } else if has("design system") || has("design-system") || has("tokens") {
-        Some(("design-system", None))
+        Some("design-system")
     } else if has("icon") || has("icône") {
-        Some(("icons", None))
+        Some("icons")
     } else if has("tablet") || has("tablette") || has("ipad") {
-        Some(("tablet", Some((768.0, 1024.0))))
+        Some("tablet")
     } else if has("desktop") || has("web") || has("ordinateur") {
-        Some(("desktop", Some((1440.0, 900.0))))
+        Some("desktop")
     } else if has("mobile") || has("iphone") || has("phone") {
-        Some(("mobile", Some((390.0, 844.0))))
+        Some("mobile")
     } else {
         None
     }
@@ -238,8 +240,9 @@ impl Project {
     /// name and add the missing standard pages. Returns the changes made.
     pub fn ensure_standard_pages(&mut self) -> Vec<String> {
         for pg in self.pages.iter_mut().filter(|pg| pg.kind.is_none()) {
-            if let Some((kind, device)) = kind_from_name(&pg.name) {
+            if let Some(kind) = kind_from_name(&pg.name) {
                 pg.kind = Some(kind.to_string());
+                let device = standard_page(kind).and_then(|(_, device)| device);
                 // Existing screens keep their width: the page adopts the most common one.
                 let device = match (device, common_screen_width(pg)) {
                     (Some((_, h)), Some(w)) => Some((w, h)),
@@ -253,7 +256,7 @@ impl Project {
         let project = self.name.clone();
         for pg in self.pages.iter_mut() {
             let Some(kind) = pg.kind.clone() else { continue };
-            let standard = STANDARD_PAGES.iter().find(|(k, ..)| *k == kind).map(|(_, n, _)| *n);
+            let standard = standard_page(&kind).map(|(name, _)| name);
             if let Some(standard) = standard
                 && pg.name != standard
                 && plain_role_name(&pg.name, &project) == Some(kind.as_str())
@@ -273,9 +276,9 @@ impl Project {
         if self.pages.iter().any(|pg| pg.kind.as_deref() == Some(kind)) {
             return None;
         }
-        let (_, name, device) = STANDARD_PAGES.iter().find(|(k, ..)| *k == kind)?;
+        let (name, device) = standard_page(kind)?;
         let id = self.new_id("p");
-        let page = Page { kind: Some(kind.to_string()), device: *device, ..Page::new(&id, name) };
+        let page = Page { kind: Some(kind.to_string()), device, ..Page::new(&id, name) };
         // Keep the standard order: insert after the last page of an earlier kind.
         let order = |k: Option<&str>| STANDARD_PAGES.iter().position(|(sk, ..)| Some(*sk) == k).unwrap_or(usize::MAX);
         let mine = order(Some(kind));
@@ -584,6 +587,14 @@ pub(crate) fn pretty(v: &impl Serialize) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// A JSON object file of machine state; empty when it is missing or not an object.
+fn read_object(path: &Path) -> Map<String, Value> {
+    match fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+        Some(Value::Object(m)) => m,
+        _ => Map::new(),
+    }
+}
+
 impl Store {
     /// `root`: machine state. The workspace comes from BOTGMA_WORKSPACE, then
     /// <root>/config.json, then a default.
@@ -591,10 +602,7 @@ impl Store {
         let configured = crate::env_var("WORKSPACE")
             .map(PathBuf::from)
             .or_else(|| {
-                fs::read(root.join("config.json"))
-                    .ok()
-                    .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-                    .and_then(|v| v.get("workspace").and_then(Value::as_str).map(shellexpand))
+                read_object(&root.join("config.json")).get("workspace").and_then(Value::as_str).map(shellexpand)
             });
         let workspace = configured.unwrap_or_else(|| {
             if crate::env_var("DATA").is_some() {
@@ -629,11 +637,7 @@ impl Store {
 
     /// Machine settings (<root>/config.json): workspace, sync…
     pub fn config(&self) -> Map<String, Value> {
-        fs::read(self.root.join("config.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            .and_then(|v| v.as_object().cloned())
-            .unwrap_or_default()
+        read_object(&self.root.join("config.json"))
     }
 
     pub fn set_config(&self, key: &str, value: Value) -> Result<(), String> {
@@ -1156,11 +1160,7 @@ impl Store {
     }
 
     pub fn state(&self) -> Map<String, Value> {
-        fs::read(self.state_path())
-            .ok()
-            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-            .and_then(|v| v.as_object().cloned())
-            .unwrap_or_default()
+        read_object(&self.state_path())
     }
 
     pub fn set_state(&self, key: &str, value: Value) {

@@ -41,24 +41,11 @@ pub fn page(
     pad: f32,
     with_bg: bool,
 ) -> Rendered {
-    page_view(store, p, page_idx, mode, pad, with_bg).0
-}
-
-/// A page's SVG and its viewer titles (see `frames`), from a single layout pass.
-pub fn page_view(
-    store: &Store,
-    p: &Project,
-    page_idx: usize,
-    mode: Mode,
-    pad: f32,
-    with_bg: bool,
-) -> (Rendered, Vec<Value>) {
     let ctx = ctx(store, p);
     let generated = layout::generated_nodes(p, page_idx);
     let nodes = generated.as_deref().unwrap_or(&p.pages[page_idx].children);
     let root = layout::page_root_from(p, page_idx, &ctx, nodes);
     let laid = layout::layout_page(&root, &ctx);
-    let frames = frames_of(&laid, nodes, &p.pages[page_idx]);
     let mut e = Emitter::new(&ctx, mode);
     e.emit(&laid, &laid, 0.0, 0.0);
     let (x, y, w, h) = layout::page_bounds(&laid);
@@ -75,12 +62,7 @@ pub fn page_view(
             .unwrap_or_else(|| CANVAS_BG.to_string())
     });
     let svg = svg::document(&e, vb, 1.0, bg.as_deref());
-    let rendered = Rendered {
-        svg,
-        bounds: vb,
-        warnings: finish_warnings(&ctx),
-    };
-    (rendered, frames)
+    Rendered { svg, bounds: vb, warnings: finish_warnings(&ctx) }
 }
 
 /// A top-level layer of a page as a self-contained SVG group: its own clips, gradients and
@@ -172,22 +154,21 @@ pub fn library_parts(store: &Store, p: &Project) -> PageParts {
             (*i, laid, frames)
         })
         .collect();
-    let bounds_of = |laid: &Laid| layout::page_bounds(laid);
     let components = pages.iter().find(|(i, ..)| p.pages[*i].kind.as_deref() == Some("components"));
     // The left column ends one gap before the Components, at their top.
     let (right, top) = components.map_or((0.0, 0.0), |(_, laid, _)| {
-        let (x, y, _, _) = bounds_of(laid);
+        let (x, y, _, _) = layout::page_bounds(laid);
         (x - LIBRARY_GAP, y)
     });
     let column = pages
         .iter()
         .filter(|(i, ..)| p.pages[*i].kind.as_deref() != Some("components"))
-        .map(|(_, laid, _)| bounds_of(laid).2)
+        .map(|(_, laid, _)| layout::page_bounds(laid).2)
         .fold(0.0f32, f32::max);
     let (mut y, mut parts, mut frames, mut offsets) = (top, vec![], vec![], vec![]);
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for (i, laid, page_frames) in &pages {
-        let (bx, by, bw, bh) = bounds_of(laid);
+        let (bx, by, bw, bh) = layout::page_bounds(laid);
         let offset = if p.pages[*i].kind.as_deref() == Some("components") {
             (0.0, 0.0)
         } else {
@@ -525,9 +506,7 @@ pub fn pdf(svg: &str) -> Result<Vec<u8>, String> {
 
 /// SVG tree with the fonts already loaded for the renderer (no new font scan per export).
 fn parse(svg: &str) -> Result<resvg::usvg::Tree, String> {
-    let mut opts = resvg::usvg::Options::default();
-    opts.font_family = text::DEFAULT_FONT.to_string();
-    opts.fontdb = text::db();
+    let opts = resvg::usvg::Options { font_family: text::DEFAULT_FONT.to_string(), fontdb: text::db(), ..Default::default() };
     resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))
 }
 

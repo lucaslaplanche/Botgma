@@ -358,9 +358,7 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
         warnings.extend(r.warnings.into_iter().filter(|w| w.starts_with("font '")));
     }
     let mut text = format!("brief of {} saved: {} (shown on the Moodboard page)", p.id, done.join("; "));
-    if !warnings.is_empty() {
-        text += &format!("\nWarnings:\n- {}", warnings.join("\n- "));
-    }
+    append_warnings(&mut text, &warnings);
     Ok(vec![Content::Text(text)])
 }
 
@@ -429,12 +427,8 @@ pub(super) fn skills(a: &Map<String, Value>) -> ToolResult {
 
 pub(super) fn id_list(a: &Map<String, Value>) -> Result<Vec<String>, String> {
     match a.get("ids") {
-        Some(Value::Array(v)) => Ok(v
-            .iter()
-            .filter_map(|x| x.as_str().map(str::to_string))
-            .collect()),
         Some(Value::String(s)) => Ok(vec![s.clone()]),
-        _ => Err("'ids' is required".into()),
+        _ => strings(a, "ids").ok_or_else(|| "'ids' is required".into()),
     }
 }
 
@@ -555,7 +549,8 @@ pub(super) fn workspace(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if s(a, "action") == Some("set") {
         let path = s(a, "path").ok_or("'path' is required")?;
         store.set_workspace(&botgma_core::store::shellexpand(path))?;
-        text::reload_with(&store.font_dirs());
+        // The font folders of the workspace now open.
+        text::init(&store.font_dirs());
     }
     let list: Vec<String> = store
         .ids()
@@ -612,11 +607,8 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let mut page = Page::new(&id, &name);
             page.background = s(a, "background").map(str::to_string);
             if let Some(kind) = s(a, "kind") {
-                let std = botgma_core::store::STANDARD_PAGES
-                    .iter()
-                    .find(|(k, ..)| *k == kind);
                 page.kind = Some(kind.to_string());
-                page.device = std.and_then(|s| s.2);
+                page.device = botgma_core::store::standard_page(kind).and_then(|(_, device)| device);
             }
             p.pages.push(page);
             store.set_active(&p.id, Some(&id));
@@ -667,13 +659,10 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let h = a.get("h").and_then(Value::as_f64).unwrap_or(900.0) as f32;
             p.pages[i].device = Some((w, h));
             // Re-apply the width to the screens already on the page.
-            let mut warnings = vec![];
-            let page_id = p.pages[i].id.clone();
             let mut kids = std::mem::take(&mut p.pages[i].children);
             for k in kids.iter_mut() {
                 if k.get("type").and_then(Value::as_str) == Some("section") {
                     if let Some(Value::Array(screens)) = k.get_mut("children") {
-                        botgma_core::rules::prepare_nodes(&p, &page_id, &mut [], &mut warnings)?;
                         for sc in screens.iter_mut() {
                             if sc.get("type").and_then(Value::as_str) == Some("frame")
                                 && sc.get("component").is_none()
@@ -743,24 +732,28 @@ pub(super) fn import_assets(store: &Store, project: &str, v: &mut Value, warning
     }
 }
 
+/// "Warnings:" and one line per warning after a tool's answer, when there are any.
+pub(super) fn append_warnings(text: &mut String, warnings: &[String]) {
+    if !warnings.is_empty() {
+        text.push_str(&format!("\nWarnings:\n- {}", warnings.join("\n- ")));
+    }
+}
+
+/// Props of node `o` (named `who` in the warnings) that are unknown or have a bad value.
+fn key_warnings(who: &str, o: &Map<String, Value>, warnings: &mut Vec<String>) {
+    let unknown = model::unknown_keys(o);
+    if !unknown.is_empty() {
+        warnings.push(format!("{who}: unknown props {} (ignored)", unknown.join(", ")));
+    }
+    for bad in model::bad_values(o) {
+        warnings.push(format!("{who}: unsupported {bad}"));
+    }
+}
+
 pub(super) fn check_keys(v: &Value, warnings: &mut Vec<String>) {
     if let Some(o) = v.as_object() {
-        let unknown = model::unknown_keys(o);
-        if !unknown.is_empty() {
-            let who = o
-                .get("name")
-                .and_then(Value::as_str)
-                .or(o.get("id").and_then(Value::as_str))
-                .unwrap_or("node");
-            warnings.push(format!(
-                "{who}: unknown props {} (ignored)",
-                unknown.join(", ")
-            ));
-        }
-        for bad in model::bad_values(o) {
-            let who = o.get("name").and_then(Value::as_str).or(o.get("id").and_then(Value::as_str)).unwrap_or("node");
-            warnings.push(format!("{who}: unsupported {bad}"));
-        }
+        let who = o.get("name").and_then(Value::as_str).or(o.get("id").and_then(Value::as_str)).unwrap_or("node");
+        key_warnings(who, o, warnings);
         if let Some(Value::Array(kids)) = o.get("children") {
             for k in kids {
                 check_keys(k, warnings);
@@ -810,12 +803,13 @@ pub(super) fn report(
     // Each page once, even when the ids alternate between pages.
     pages.sort_unstable();
     pages.dedup();
-    let touched = subtree_ids(p, &top_levels(p, ids));
+    let tops = top_levels(p, ids);
+    let touched = subtree_ids(p, &tops);
     for idx in pages {
         warnings.extend(warnings_for(render::page(store, p, idx, Mode::Web, 0.0, false).warnings, &touched));
     }
     if with_render {
-        for top in top_levels(p, ids).into_iter().take(4) {
+        for top in tops.into_iter().take(4) {
             match render::node(store, p, &top, Mode::Raster, None).and_then(|r| {
                 let scale = auto_scale(r.bounds.2, r.bounds.3);
                 render::png(&r.svg, scale)
@@ -826,9 +820,7 @@ pub(super) fn report(
         }
     }
     warnings.dedup();
-    if !warnings.is_empty() {
-        text += &format!("\nWarnings:\n- {}", warnings.join("\n- "));
-    }
+    append_warnings(&mut text, &warnings);
     let mut out = vec![Content::Text(text)];
     out.extend(images);
     Ok(out)
@@ -974,19 +966,12 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
         import_assets(store, &p.id, &mut u, &mut warnings);
         let mut patch = u.as_object().cloned().unwrap_or_default();
         patch.remove("id");
-        if let Some(mut kids) = patch.remove("children") {
-            if let Value::Array(list) = &mut kids {
-                for k in list.iter_mut() {
-                    check_keys(k, &mut warnings);
-                    p.assign_ids(k, false);
-                }
+        // New children get their ids first; `null` (remove the prop) is applied below.
+        if let Some(Value::Array(list)) = patch.get_mut("children") {
+            for k in list.iter_mut() {
+                check_keys(k, &mut warnings);
+                p.assign_ids(k, false);
             }
-            let node = p
-                .find_mut(&id)
-                .ok_or_else(|| format!("node '{id}' not found"))?;
-            node.as_object_mut()
-                .unwrap()
-                .insert("children".into(), kids);
         }
         let device = screen_device(&p, &id);
         let node = p
@@ -1001,33 +986,16 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
             }
         }
         // Screens of device pages keep the page width.
-        if obj.contains_key("w") {
-            if let Some((w, _)) = device {
-                if obj
-                    .get("w")
-                    .and_then(Value::as_f64)
-                    .map(|x| (x as f32 - w).abs() > 0.5)
-                    .unwrap_or(true)
-                    && model::node_type(obj) == "frame"
-                    && !obj.contains_key("component")
-                {
-                    warnings.push(format!(
-                        "{id}: screens of this page are {w} wide; width kept"
-                    ));
-                    obj.insert("w".into(), json!(w));
-                }
-            }
+        if obj.contains_key("w")
+            && let Some((w, _)) = device
+            && obj.get("w").and_then(Value::as_f64).is_none_or(|x| (x as f32 - w).abs() > 0.5)
+            && model::node_type(obj) == "frame"
+            && !obj.contains_key("component")
+        {
+            warnings.push(format!("{id}: screens of this page are {w} wide; width kept"));
+            obj.insert("w".into(), json!(w));
         }
-        let unknown = model::unknown_keys(obj);
-        if !unknown.is_empty() {
-            warnings.push(format!(
-                "{id}: unknown props {} (ignored)",
-                unknown.join(", ")
-            ));
-        }
-        for bad in model::bad_values(obj) {
-            warnings.push(format!("{id}: unsupported {bad}"));
-        }
+        key_warnings(&id, obj, &mut warnings);
         ids.push(id);
     }
     store.save(&p)?;
@@ -1170,9 +1138,7 @@ pub(super) fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
         r.bounds.3.round(),
         (scale * 100.0).round() / 100.0
     );
-    if !r.warnings.is_empty() {
-        text += &format!("\nWarnings:\n- {}", r.warnings.join("\n- "));
-    }
+    append_warnings(&mut text, &r.warnings);
     Ok(vec![Content::Image(png), Content::Text(text)])
 }
 
@@ -1283,11 +1249,7 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
         "get" => Ok(vec![Content::Text(variables_summary(&p))]),
         "set" => {
             let name = s(a, "collection").unwrap_or("Tokens").to_string();
-            let modes: Option<Vec<String>> = a.get("modes").and_then(Value::as_array).map(|m| {
-                m.iter()
-                    .filter_map(|x| x.as_str().map(str::to_string))
-                    .collect()
-            });
+            let modes = strings(a, "modes");
             if p.collection_mut(&name).is_none() {
                 p.variables.push(botgma_core::store::Collection {
                     name: name.clone(),
@@ -1344,9 +1306,7 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
             }
             store.save(&p)?;
             let mut text = variables_summary(&p);
-            if !warnings.is_empty() {
-                text += &format!("\nWarnings:\n- {}", warnings.join("\n- "));
-            }
+            append_warnings(&mut text, &warnings);
             Ok(vec![Content::Text(text)])
         }
         "delete" => {
@@ -1432,9 +1392,7 @@ pub(super) fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
         store.save(&p)?;
     }
     let mut text = serde_json::to_string(&p.styles.text).unwrap_or_default();
-    if !warnings.is_empty() {
-        text += &format!("\nWarnings:\n- {}", warnings.join("\n- "));
-    }
+    append_warnings(&mut text, &warnings);
     Ok(vec![Content::Text(text)])
 }
 

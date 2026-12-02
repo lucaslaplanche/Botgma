@@ -23,7 +23,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml" | head -1)"
+version="$(cd "$repo" && cargo xtask version show)"
 identifier="io.github.lucaslaplanche.botgma"
 build=(--release --locked)
 bin="$repo/target/release"

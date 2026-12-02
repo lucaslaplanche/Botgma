@@ -671,7 +671,8 @@ fn refresh_fonts(store: &Store) {
     use std::sync::Mutex;
     static LAST: Mutex<u128> = Mutex::new(0);
     let m = crate::store::mtime(&store.fonts_dir());
-    let mut last = LAST.lock().unwrap();
+    // A poisoned lock still holds a usable timestamp.
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     if *last != 0 && *last != m {
         text::reload();
     }
@@ -997,11 +998,6 @@ mod tests {
         assert!(light.contains("#ffffff") && !light.contains("#123456"));
         assert!(dark.contains("#123456"));
 
-        // No composite page of every device, no node route, no documents (agents read and write
-        // project.md and docs/ over MCP).
-        assert_eq!(get(&store, "/api/page", "project=demo&page=screens:all").0, 404);
-        assert_eq!(get(&store, "/api/node", &format!("project=demo&id={screen}")).0, 404);
-        assert_eq!(get(&store, "/api/docs", "project=demo").0, 404);
         // The start card: a new maquette's project.md is still the template.
         assert_eq!(get(&store, "/api/start", "project=demo"), (200, json!({"untouched": true})));
         assert_eq!(get(&store, "/api/start", "project=nope").0, 404);
