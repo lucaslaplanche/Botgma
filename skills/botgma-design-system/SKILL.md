@@ -14,6 +14,8 @@ ticked, its type screen on the Moodboard): its colors, fonts, shapes and density
 variables, text styles and components. `brief.md` gives the brand and constraints, the
 Components table of `plan.md` the components to make (keep their Design status current).
 Syntax: `reference {topic: "variables, text, components"}`.
+The values in the examples below only illustrate the syntax: take every color, font, radius
+and shadow from the chosen direction, never from these examples.
 
 Polishing the look (`botgma` skill, Polish) changes this system first: a fix that applies to
 more than one screen is a variable, a text style or a main component, never the same override

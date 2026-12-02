@@ -7,6 +7,12 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- **Skills**: the `botgma` skill is for projects with a `botgma/` folder or when you name
+  Botgma, so a connected server no longer takes over every mockup request; it also names more
+  default styles to avoid, and the design-system examples say their values only show the syntax.
+
 ## [0.10.0] - 2026-12-02
 
 ### Changed
