@@ -375,8 +375,8 @@
   #toast #toast-close { border: 0; min-width: 24px; padding: 3px 6px; }
   body.has-media-nav #toast { bottom: 68px; }
 
-  /* Agent activity: a block at the bottom left [status | logo and name], shown while an agent
-     works (and while its panel is open); the panel lists what agents did. */
+  /* Agent activity: a block at the bottom left [status | mockup | logo, name and what it does],
+     shown while an agent works (and while its panel is open); the panel lists what agents did. */
   #activity-wrap { bottom: 12px; left: 12px; }
   #activity-wrap[hidden] { display: none; }
   #activity .agent-logo { width: 16px; height: 16px; flex: none; }
@@ -388,8 +388,9 @@
   #activity.working .dot { background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
   @media (prefers-reduced-motion: reduce) { #activity.working .dot { animation: none; } }
-  #activity .info { padding: 0 12px; color: var(--muted); white-space: nowrap; }
-  #activity.working .info { color: var(--ink); }
+  #activity :is(.info, .project) { padding: 0 12px; color: var(--muted); white-space: nowrap; }
+  #activity .project svg { width: 14px; height: 14px; flex: none; }
+  #activity.working :is(.info, .project) { color: var(--ink); }
   .count { border-radius: 4px; padding: 0 5px; font-size: 11px; line-height: 15px; font-weight: 700; background: var(--fixed-ink); color: var(--handle); }
   #activity-panel { bottom: calc(100% + 10px); left: 0; width: min(420px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; }
   .log-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
@@ -565,6 +566,7 @@
   <symbol id="icon-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></g></symbol>
   <symbol id="icon-external-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></g></symbol>
   <symbol id="icon-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></g></symbol>
+  <symbol id="icon-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
   <symbol id="icon-folder-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g></symbol>
   <!-- The agents' logos (activity button): Claude Code's mascot and Codex from LobeHub Icons
        (MIT, github.com/lobehub/lobe-icons); Cursor, Gemini, GitHub Copilot (MIT, from Primer),
@@ -691,7 +693,7 @@
 <div id="toast"><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
 <div id="activity-wrap" class="float" hidden>
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
-    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="info"><svg class="agent-logo" aria-hidden="true" focusable="false"><use id="activity-logo" href="#logo-agent"/></svg><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
+    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="project" id="activity-project" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg><b id="activity-project-name"></b></span><span class="info"><svg class="agent-logo" aria-hidden="true" focusable="false"><use id="activity-logo" href="#logo-agent"/></svg><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
   </button>
   <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
 </div>
@@ -2748,20 +2750,36 @@
   // Redrawn on events, then again only while something can change on its own: "working" ends
   // 10 s after the agent's last call, and the open panel's "… ago" times age.
   let activityTimer = 0, pinsWorking = false;
-  // The page the agent edited last (from the change events), to say what it is working on.
-  let lastEdit = null;
   const VERBS = {
-    editing: ["add", "update", "delete", "move", "duplicate", "components", "variables", "styles", "icons", "fonts", "pages", "import_figma", "history"],
-    checking: ["render", "audit", "get_tree", "selection", "code", "export", "export_tokens"],
+    editing: ["add", "update", "delete", "move", "duplicate", "components", "variables", "styles", "pages", "import_figma"],
+    checking: ["render", "audit", "get_tree", "selection", "code", "export", "export_tokens", "icons", "fonts"],
   };
+  // What the agent does, down to the layer, from what its last call works on (the MCP server
+  // sends its mockup, page, screen, note or document): "editing Expenses in Mobile".
   function agentDoing() {
-    const tool = agent.tool || "";
-    if (tool === "annotations") return "working on the annotations";
-    if (tool === "brief") return "writing the project and its brief";
+    const { tool = "", action, project, page, screen, note, doc } = agent;
+    const p = projects.find((x) => x.id === project);
+    const pg = p && p.pages.find((x) => x.id === page);
+    const where = [screen, pg && pageLabel(pg)].filter(Boolean).join(" in ");
+    if (tool === "annotations") {
+      // The note's number, as on its pin, when its mockup is the one open.
+      const i = project === current.project ? notes.findIndex((n) => n.id === note) : -1;
+      const on = screen ? ` on ${screen}` : "";
+      const verb = { reply: "answering", resolve: "resolving", update: "editing" }[action] || "fixing";
+      if (note) return `${verb} ${i < 0 ? "a note" : `note ${i + 1}`}${on}`;
+      return action === "add" ? `writing a note${where ? ` on ${where}` : ""}` : "reading the annotations";
+    }
+    if (tool === "brief") {
+      if (action === "write") return `writing ${doc || "project.md"}`;
+      if (action === "files") return `reading ${doc || "the project's documents"}`;
+      return action && action !== "get" ? "editing the brief" : "reading the brief";
+    }
+    if (tool === "history") return action === "redo" ? "redoing" : "undoing";
     const verb = Object.keys(VERBS).find((v) => VERBS[v].includes(tool));
     if (!verb) return "working";
-    const recent = lastEdit && Date.now() - lastEdit.t < 15000;
-    return recent ? `${verb} ${describe(lastEdit.project, lastEdit.page)}` : verb === "checking" ? "checking the design" : "editing";
+    // Tools on the whole mockup say what they change.
+    const what = { components: "the components", variables: "the variables", styles: "the styles", pages: "the pages" }[tool];
+    return where ? `${verb} ${where}` : what ? `${verb} ${what}` : verb === "checking" ? "checking the design" : "editing";
   }
   function renderActivity() {
     clearTimeout(activityTimer);
@@ -2772,6 +2790,10 @@
     $("activity").classList.toggle("working", !!working);
     $("activity-logo").setAttribute("href", agentLogo());
     $("activity-text").textContent = working ? `${agentName()} · ${agentDoing()}` : agentName();
+    // The mockup it works on, always named: it may not be the one open.
+    const p = working && agent.project && projects.find((x) => x.id === agent.project);
+    $("activity-project").hidden = !working || !agent.project;
+    $("activity-project-name").textContent = p ? p.name : agent.project || "";
     // Pins of the note being fixed ring only while the agent works.
     if (!!working !== pinsWorking) { pinsWorking = !!working; renderPins(); }
     setCount($("activity-count"), unseen);
@@ -2947,7 +2969,6 @@
   let refreshTimer = null, refreshing = false, refreshWanted = false;
   const pendingChanges = [];
   function onChange(d) {
-    if (d.page) lastEdit = { project: d.project, page: d.page, t: Date.now() };
     if (d.project === current.project) searchEdits++;
     if (searchIndex && searchIndex.project === d.project) searchIndex = null;
     pendingChanges.push(d);

@@ -137,13 +137,13 @@ for your agent: describe a style or a reference, or leave it as is to get its ow
 
 ## Agent activity
 
-While an agent works, a button at the bottom left shows its logo and name ("Claude Code is
-working"; Claude, Codex, Cursor, Gemini, GitHub Copilot, Windsurf and Zed have their own logo,
-other agents a generic one) and its dot
-pulses, with what it is doing: "Gemini · editing Mobile" (the page it edited last), "checking
-the design", "working on the annotations", "writing the project and its brief". It hides 10
-seconds after the agent's last call. Click it to open the activity panel:
-what the agent edited or suggested, with a link to go there.
+While an agent works, a button at the bottom left shows the mockup it works on (always, even
+the one open: an agent can edit another), then its logo and name (Claude, Codex, Cursor,
+Gemini, GitHub Copilot, Windsurf and Zed have their own logo, other agents a generic one) and
+what it is doing, down to the screen its last call targets: "Claude Code · editing Expenses in
+Mobile", "checking Profile in Mobile", "fixing note 2 on Expenses", "writing project.md",
+"working". Its dot pulses. It hides 10 seconds after the agent's last call. Click it to open
+the activity panel: what the agent edited or suggested, with a link to go there.
 
 ## Versions
 

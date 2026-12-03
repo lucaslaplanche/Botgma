@@ -7,6 +7,12 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- The activity button at the bottom left names the mockup the agent works on, even the one
+  open, and says what it does down to the screen or the note: "Claude Code · editing Expenses
+  in Mobile", "fixing note 2 on Expenses", "writing project.md".
+
 ## [0.14.0] - 2026-12-03
 
 ### Added
