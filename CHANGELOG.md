@@ -7,6 +7,10 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- When a new version is ready, the logo's menu shows what's new in it under its install line.
+
 ### Changed
 
 - The MCP tool `pages` acts on the active page when `page` is left out (rename, set_device,

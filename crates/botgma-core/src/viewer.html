@@ -229,6 +229,16 @@
   #settings-btn svg { height: calc(var(--bar-h) * 0.58); width: auto; display: block; }
   #update-line[data-state="available"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
   #settings-menu { min-width: 280px; max-height: calc(100vh - var(--bar-h) - 40px); overflow-y: auto; }
+  /* Taller than the window, the menu scrolls: its lines keep their height. */
+  #settings-menu > * { flex: none; }
+  /* The waiting version's notes, under its line: they scroll, the settings stay in reach. */
+  #update-notes { max-width: 340px; font-size: 12px; line-height: 1.45; }
+  #update-notes > div:last-child { max-height: 220px; overflow-y: auto; padding: 4px 12px 10px; user-select: text; -webkit-user-select: text; }
+  #update-notes strong { display: block; margin-top: 6px; }
+  #update-notes :is(ul, p) { margin: 2px 0 0; }
+  #update-notes ul { padding-left: 16px; }
+  #update-notes li + li { margin-top: 3px; }
+  #update-notes code { padding: 0 4px; border-radius: 4px; background: var(--subtle); }
   /* A box at the end of a line: checkbox of a setting, round for a choice among several (theme,
      light / dark, the version the mockup is); state of an update line (a spinner while
      checking or downloading, then the result: no toast). */
@@ -607,6 +617,7 @@
     </button>
     <div id="settings-menu" class="menu" role="menu" aria-label="Settings" data-align="start">
       <button role="menuitem" id="update-line">Check for updates</button>
+      <div id="update-notes" hidden></div>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
       <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
@@ -2765,8 +2776,44 @@
     line.dataset.state = state;
     line.textContent = text;
     line.title = detail;
+    renderNotes(update && !installing && update.notes ? update : null);
     $("update-dot").hidden = !update;
     $("settings-btn").setAttribute("aria-label", update ? `Botgma: settings, version ${update.version} available` : "Botgma: settings");
+  }
+  // The waiting version's notes (its CHANGELOG section, in Markdown) under its line, as text:
+  // headings, list items, `code`; links keep their text and open nothing. Screen readers hear
+  // them as the line's description.
+  let notesShown = "";
+  function renderNotes(u) {
+    const box = $("update-notes"), line = $("update-line");
+    box.hidden = !u;
+    if (u) line.setAttribute("aria-describedby", "update-notes"); else line.removeAttribute("aria-describedby");
+    const key = u ? `${u.version}\n${u.notes}` : "";
+    if (!u || key === notesShown) return;
+    notesShown = key;
+    const inline = (tag, text) => {
+      const el = document.createElement(tag);
+      text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").split("`").forEach((part, i) => {
+        if (i % 2) el.appendChild(document.createElement("code")).textContent = part;
+        else el.append(part);
+      });
+      return el;
+    };
+    const title = document.createElement("div");
+    title.className = "menu-title";
+    title.textContent = `What's new in ${u.version}`;
+    const body = document.createElement("div");
+    let list = null, last = null;
+    for (const raw of u.notes.split("\n")) {
+      const line = raw.trim(), heading = line.match(/^#+\s+(.*)/), item = line.match(/^[-*]\s+(.*)/);
+      if (!line) last = null;
+      else if (heading) { list = last = null; body.append(inline("strong", heading[1])); }
+      else if (item) { list ??= body.appendChild(document.createElement("ul")); last = list.appendChild(inline("li", item[1])); }
+      // A wrapped line goes on with the item or paragraph above it.
+      else if (last) last.append(" ", ...inline("span", line).childNodes);
+      else { list = null; last = body.appendChild(inline("p", line)); }
+    }
+    box.replaceChildren(title, body);
   }
   // One check at a time: a click while the hourly check runs shows that one's result.
   async function checkUpdate() {
