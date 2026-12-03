@@ -1751,88 +1751,6 @@
                   "w": "fill"
                 },
                 {
-                  "as": "li",
-                  "children": [
-                    {
-                      "align": "center",
-                      "children": [
-                        {
-                          "id": "n3945",
-                          "text": "Background",
-                          "textStyle": "Body",
-                          "w": "fill"
-                        },
-                        {
-                          "color": "$color.muted",
-                          "id": "n3946",
-                          "text": "100 %",
-                          "textStyle": "Small"
-                        }
-                      ],
-                      "id": "n3944",
-                      "layout": "row",
-                      "name": "Label row",
-                      "type": "frame",
-                      "w": "fill"
-                    },
-                    {
-                      "align": "center",
-                      "as": "input",
-                      "children": [
-                        {
-                          "fill": "$color.ink",
-                          "h": 4,
-                          "id": "n3948",
-                          "name": "Filled",
-                          "radius": 2,
-                          "type": "rect",
-                          "w": "fill"
-                        },
-                        {
-                          "fill": "$color.handle",
-                          "h": 16,
-                          "id": "n3949",
-                          "name": "Knob",
-                          "stroke": "1.5 $color.fixed-ink",
-                          "type": "ellipse",
-                          "w": 16
-                        }
-                      ],
-                      "h": 16,
-                      "id": "n3947",
-                      "layout": "row",
-                      "name": "Slider",
-                      "type": "frame",
-                      "w": "fill"
-                    },
-                    {
-                      "color": "$color.muted",
-                      "id": "n3950",
-                      "text": "Under 100 %, the desktop shows through the canvas, blurred.",
-                      "textStyle": "Small",
-                      "w": "fill"
-                    }
-                  ],
-                  "gap": 6,
-                  "id": "n3943",
-                  "layout": "column",
-                  "name": "Background",
-                  "note": "macOS: the opacity of the canvas behind every view, from 100 % (opaque) down to 0 %. Below 100 % the desktop behind the window shows through, blurred by the window server, with no tint; bars, panels and screens stay opaque. Kept on this Mac.",
-                  "padding": [
-                    9,
-                    12
-                  ],
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "type": "frame",
-                  "w": "fill"
-                },
-                {
                   "id": "n2019",
                   "name": "Views in the bar",
                   "note": "Each view can be hidden to unclutter the bar (kept on this Mac); the view shown stays in the bar, and one view at least stays.",
@@ -2107,6 +2025,83 @@
                   "of": "Menu item",
                   "props": {
                     "label": "Dark"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3964",
+                  "name": "Background",
+                  "note": "macOS: the canvas behind every view (kept on this Mac). Opaque (default), Translucent (half its colour) or Transparent (none, 2 % kept so the blur stays). With the last two the desktop behind the window shows through, blurred by the window server, with no tint; bars, panels and screens stay opaque. Hidden where the app cannot show it.",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Background"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Title"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3965",
+                  "name": "Opaque",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Opaque"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Chosen"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3966",
+                  "name": "Translucent",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Translucent"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3967",
+                  "name": "Transparent",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Transparent"
                   },
                   "stroke": {
                     "color": "$color.line",

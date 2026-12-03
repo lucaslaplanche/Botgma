@@ -11,8 +11,8 @@ the Homebrew tap and in the update manifest.
 
 - In the versions menu, under each alternative: **Set default** makes it the default version,
   and **Delete** moves it to Botgma's trash (after a confirmation).
-- A **Background** slider in the logo's menu (macOS): from 100 % down to 0 %, the desktop
-  shows through the canvas, blurred.
+- A **Background** choice in the logo's menu (macOS): Opaque, Translucent or Transparent. The
+  last two show the desktop through the canvas, blurred.
 
 ### Changed
 

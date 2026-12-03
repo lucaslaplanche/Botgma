@@ -213,9 +213,6 @@ A click on the logo opens its menu, kept on this Mac:
 - **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to
   bring the buttons back. Keyboard shortcuts keep working.
-- **Background** (macOS): the opacity of the canvas behind every view, from 100 % (opaque) down
-  to 0 %. Under 100 %, the desktop and the windows behind Botgma show through, blurred; the
-  blur stays down to 0 %, where only the canvas colour is gone. The bars, panels and the mockup's screens stay opaque.
 - **Views in the bar**: uncheck a view (Moodboard, Library, Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
   (from search or a suggestion of the agent), and one view at least stays.
 - **Theme**: the app's colors, the logo's included. **Botgma** (the default), **Minimal**
@@ -225,6 +222,10 @@ A click on the logo opens its menu, kept on this Mac:
   lightened or darkened until the text reads (WCAG 2.2 AA).
 - **Light / dark**: **System** (the default: follows macOS), **Light** or **Dark**, for the
   theme chosen. The mockup itself keeps its own light or dark (`T`).
+- **Background** (macOS): the canvas behind every view. **Opaque** (the default),
+  **Translucent** (half its colour) or **Transparent** (none). With the last two, the desktop and
+  the windows behind Botgma show through, blurred. The bars, panels and the mockup's screens
+  stay opaque.
 
 ## Updates
 

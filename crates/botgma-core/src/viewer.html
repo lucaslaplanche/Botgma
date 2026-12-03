@@ -240,12 +240,6 @@
      light / dark); state of an update line (a spinner while
      checking or downloading, then the result: no toast). */
   #settings-menu > button { align-items: center; }
-  /* The Background slider: its value beside its name, a hint under it. */
-  #backdrop-setting { display: flex; flex-direction: column; gap: 6px; padding: 9px 12px; }
-  #backdrop-setting[hidden] { display: none; }
-  #backdrop-setting label { display: flex; justify-content: space-between; }
-  #backdrop-setting output, #backdrop-setting small { color: var(--muted); font-size: 11px; }
-  #backdrop { width: 100%; margin: 0; accent-color: var(--ink); }
   .menu :is([role="menuitemcheckbox"], [role="menuitemradio"], [data-state])::after {
     content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px;
     font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
@@ -626,11 +620,6 @@
       <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
       <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
-      <div id="backdrop-setting" hidden>
-        <label for="backdrop"><span>Background</span><output id="backdrop-value" for="backdrop"></output></label>
-        <input type="range" id="backdrop" min="0" max="100" step="5" aria-describedby="backdrop-hint">
-        <small id="backdrop-hint">Under 100 %, the desktop shows through the canvas, blurred.</small>
-      </div>
       <div role="group" aria-labelledby="views-setting-title" id="views-setting">
         <div class="menu-title" id="views-setting-title">Views in the bar</div>
       </div>
@@ -648,6 +637,12 @@
         <button role="menuitemradio" data-scheme="">System</button>
         <button role="menuitemradio" data-scheme="light">Light</button>
         <button role="menuitemradio" data-scheme="dark">Dark</button>
+      </div>
+      <div role="group" aria-labelledby="backdrop-setting-title" id="backdrop-setting" hidden>
+        <div class="menu-title" id="backdrop-setting-title">Background</div>
+        <button role="menuitemradio" data-backdrop="100">Opaque</button>
+        <button role="menuitemradio" data-backdrop="50">Translucent</button>
+        <button role="menuitemradio" data-backdrop="0">Transparent</button>
       </div>
     </div>
   </div>
@@ -1802,9 +1797,7 @@
   // Arrow keys move between the choices of a menu.
   for (const m of document.querySelectorAll(".menu")) {
     m.addEventListener("keydown", (e) => {
-      // A slider takes the arrow keys for its value.
-      if (e.target.type === "range") return;
-      const items = [...m.querySelectorAll("button, input[type=range]")].filter((b) => b.offsetParent && !b.disabled);
+      const items = [...m.querySelectorAll("button")].filter((b) => b.offsetParent && !b.disabled);
       const i = items.indexOf(document.activeElement);
       if (e.key === "ArrowDown") { items[(i + 1) % items.length].focus(); e.preventDefault(); }
       if (e.key === "ArrowUp") { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
@@ -1837,31 +1830,30 @@
     };
   }
   applySettings();
-  // Background: the canvas from 100 % down to 0 %, the desktop behind the window showing
-  // through, blurred (the app's window_backdrop). Kept on this Mac; hidden where the app cannot
-  // show it.
-  const backdrop = $("backdrop");
+  // Background: the canvas opaque, translucent (50 %) or transparent, the desktop behind the
+  // window showing through, blurred (the app's window_backdrop). Kept on this Mac; hidden where
+  // the app cannot show it.
+  const BACKDROPS = [...$("backdrop-setting").querySelectorAll("button")];
   let backdropSeq = 0;
   async function applyBackdrop() {
     const seq = ++backdropSeq;
     const saved = store.get("ui:backdrop");
-    const pct = typeof saved === "number" && saved >= 0 && saved <= 100 ? Math.round(saved) : 100;
-    backdrop.value = pct;
-    $("backdrop-value").textContent = `${pct} %`;
+    const pct = BACKDROPS.some((b) => Number(b.dataset.backdrop) === saved) ? saved : 100;
+    for (const b of BACKDROPS) b.setAttribute("aria-checked", String(Number(b.dataset.backdrop) === pct));
     let shown = false;
     try {
       shown = await app.invoke("window_backdrop", { on: pct < 100 });
     } catch (err) {
       fail(`Could not change the background: ${err.message || err}`);
     }
-    // Dragging the slider sends one change per step: only the last answer counts.
+    // Choices made in a row: only the last answer counts.
     if (seq !== backdropSeq) return;
     $("backdrop-setting").hidden = !shown;
     // 2 % at least: macOS blurs only behind pixels that are not fully transparent, so the blur
     // stays at 0 % while the canvas colour fades out.
     document.documentElement.style.setProperty("--backdrop", `${shown ? Math.max(pct, 2) : 100}%`);
   }
-  backdrop.oninput = () => { store.set("ui:backdrop", Number(backdrop.value)); applyBackdrop(); };
+  for (const b of BACKDROPS) b.onclick = () => { store.set("ui:backdrop", Number(b.dataset.backdrop)); applyBackdrop(); };
   applyBackdrop();
   // Views in the bar: each one can be hidden to unclutter it (kept on this Mac).
   for (const v of VIEWS) {

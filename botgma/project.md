@@ -145,8 +145,8 @@ rien perdre, et sans demander de migration à la main.**
   notes comprises) et Delete (après confirmation, vers ~/.botgma/trash avec ses notes). Les
   actions de l'app sont des boutons (écran Versions · manage ; versions.rs `set_default`,
   `delete`).
-- 2026-12-03 (note a3) : curseur Background de 100 % à 0 % dans les réglages (macOS) : sous
-  100 %, le bureau se voit flouté derrière le canevas ; barres, panneaux et écrans restent
+- 2026-12-03 (note a3) : choix Background dans les réglages (macOS) : Opaque, Translucent
+  (50 %) ou Transparent (0 %), trois choix plutôt qu'un curseur de 5 en 5. En Translucent ou Transparent, le bureau se voit flouté derrière le canevas ; barres, panneaux et écrans restent
   opaques. Le flou est celui du serveur de fenêtres (CGSSetWindowBackgroundBlurRadius, comme
   iTerm2 et kitty) : un NSVisualEffectView, essayé d'abord, recouvrait le canevas d'un gris
   presque opaque quand l'app est au premier plan. Le flou ne se coupe jamais, même à 0 % : seule
