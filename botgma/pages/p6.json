@@ -1817,7 +1817,7 @@
                   "id": "n3943",
                   "layout": "column",
                   "name": "Background",
-                  "note": "macOS: the opacity of the canvas behind every view, from 100 % (opaque) down to 0 %. Below 100 % the desktop behind the window shows through, blurred (NSVisualEffectView, FullScreenUI material); bars, panels and screens stay opaque. Kept on this Mac.",
+                  "note": "macOS: the opacity of the canvas behind every view, from 100 % (opaque) down to 0 %. Below 100 % the desktop behind the window shows through, blurred by the window server, with no tint; bars, panels and screens stay opaque. Kept on this Mac.",
                   "padding": [
                     9,
                     12

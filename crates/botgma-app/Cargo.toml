@@ -25,4 +25,4 @@ tar = { version = "0.4.46", default-features = false }
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.4"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSValue"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSColor", "NSResponder", "NSView", "NSVisualEffectView", "NSWindow", "NSGraphics", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSColor", "NSResponder", "NSView", "NSWindow"] }

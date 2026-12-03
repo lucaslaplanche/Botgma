@@ -147,8 +147,9 @@ rien perdre, et sans demander de migration à la main.**
   `delete`).
 - 2026-12-03 (note a3) : curseur Background de 100 % à 0 % dans les réglages (macOS) : sous
   100 %, le bureau se voit flouté derrière le canevas ; barres, panneaux et écrans restent
-  opaques. Matériau FullScreenUI : UnderWindowBackground, essayé d'abord, laissait le fond
-  presque opaque (écran Settings ; botgma-app `backdrop.rs`).
+  opaques. Le flou est celui du serveur de fenêtres (CGSSetWindowBackgroundBlurRadius, comme
+  iTerm2 et kitty) : un NSVisualEffectView, essayé d'abord, recouvrait le canevas d'un gris
+  presque opaque quand l'app est au premier plan (écran Settings ; botgma-app `backdrop.rs`).
 - 2026-12-03 (annotations a1, a4–a13) : les jeux de composants n'ont plus de contour violet en
   pointillés ni de points sous les écrans, cadres et jeux : un fin bord pointillé les marque.
   Le Moodboard met ses cartes sur une ligne ; la Library met Design system, Icons et Components
