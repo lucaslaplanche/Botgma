@@ -195,6 +195,94 @@ pub fn describe(store: &Store, project: &str, id: u32, description: &str) -> Res
     Ok(index.versions[at].clone())
 }
 
+/// Make version `id` the default: the default and `id` trade places (files, descriptions, the
+/// notes about them), so the former default waits as alternative `id` and nothing is lost.
+pub fn set_default(store: &Store, project: &str, id: u32) -> Result<Version, String> {
+    let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let p = store.load_shared(project)?;
+    let mut index = read_index(store, &p.id)?;
+    let at = find(&index, project, id)?;
+    if id == DEFAULT {
+        return Ok(index.versions[at].clone());
+    }
+    // The notes first: notes that cannot be read stop it before anything moves.
+    let notes = crate::annotations::load(store, &p.id)?;
+    // The current version's own file is stale (the maquette is it): only the other one moves.
+    let (dir, default, other) = (dir(store, &p.id), file_name(DEFAULT), file_name(id));
+    let (moves, current) = match index.current {
+        c if c == id => (vec![(default.as_str(), other.as_str())], DEFAULT),
+        DEFAULT => (vec![(other.as_str(), default.as_str())], id),
+        c => (vec![(other.as_str(), "swap.json"), (default.as_str(), other.as_str()), ("swap.json", default.as_str())], c),
+    };
+    index.current = current;
+    let (left, right) = index.versions.split_at_mut(at);
+    let (first, chosen) = (&mut left[0], &mut right[0]);
+    std::mem::swap(&mut first.description, &mut chosen.description);
+    // The default shows no age; the former default became alternative `id` now.
+    chosen.created = now_ms();
+    let mut moved = Vec::new();
+    let done = moves.iter().try_for_each(|&(from, to)| {
+        std::fs::rename(dir.join(from), dir.join(to)).map_err(|e| format!("cannot move versions/{from}: {e}"))?;
+        moved.push((from, to));
+        Ok(())
+    });
+    if let Err(e) = done.and_then(|()| write(store, &p.id, "index.json", &index)) {
+        // Files and index stay in step: the files moved go back (the index was not written).
+        for (from, to) in moved.into_iter().rev() {
+            if let Err(back) = std::fs::rename(dir.join(to), dir.join(from)) {
+                return Err(format!("{e}; versions/{to} could not go back to versions/{from} ({back})"));
+            }
+        }
+        return Err(e);
+    }
+    crate::annotations::swap_versions(store, &p.id, notes, DEFAULT, id)?;
+    Ok(index.versions[0].clone())
+}
+
+/// Delete alternative `id` (never the default), with the notes about it: both go to Botgma's
+/// trash first. The maquette becomes the default when it is `id`. The last alternative gone,
+/// `versions/` goes too: the maquette is its default version again, as before it had any.
+pub fn delete(store: &Store, project: &str, id: u32) -> Result<Version, String> {
+    let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    if id == DEFAULT {
+        return Err("the default version cannot be deleted: make another one the default first".into());
+    }
+    let live = store.load_shared(project)?;
+    let mut index = read_index(store, &live.id)?;
+    let at = find(&index, project, id)?;
+    let (dir, current) = (dir(store, &live.id), index.current == id);
+    let file = dir.join(file_name(id));
+    // The notes first: notes that cannot be read stop it before anything is copied or removed.
+    let all = crate::annotations::load(store, &live.id)?;
+    // The trash first: nothing is removed before the version and its notes are kept there.
+    let trash = store.trash_dir(&format!("{}-alternative-{id}", live.id));
+    std::fs::create_dir_all(&trash).map_err(|e| format!("{}: {e}", trash.display()))?;
+    let copy = if current { crate::store::pretty(&*live) } else { std::fs::read(&file).map_err(|e| e.to_string()) };
+    copy.and_then(|bytes| write_atomic(&trash.join(file_name(id)), &bytes)).map_err(|e| format!("cannot move {} to the trash: {e}", label(id)))?;
+    let (notes, kept): (Vec<_>, Vec<_>) = all.into_iter().partition(|a| a.version == Some(id));
+    if !notes.is_empty() {
+        write_atomic(&trash.join("annotations.json"), &crate::store::pretty(&notes)?)?;
+    }
+    // Then the maquette leaves it, and the index says so before the files go.
+    if current {
+        if let Err(e) = read_version(store, &live.id, DEFAULT).and_then(|next| become_version(store, &live, &index, next)) {
+            // Not deleted: its copy leaves the trash. Should that fail, an extra copy stays there,
+            // which loses nothing.
+            let _ = std::fs::remove_dir_all(&trash);
+            return Err(e);
+        }
+        index.current = DEFAULT;
+    }
+    let gone = index.versions.remove(at);
+    write(store, &live.id, "index.json", &index)?;
+    let removed = if index.versions.len() == 1 { std::fs::remove_dir_all(&dir) } else { std::fs::remove_file(&file) };
+    removed.map_err(|e| format!("{} is deleted, but {} is left: {e}", label(id), file.display()))?;
+    if !notes.is_empty() {
+        crate::annotations::save(store, &live.id, &kept)?;
+    }
+    Ok(gone)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -351,6 +439,77 @@ mod tests {
         assert_eq!(ids(&store), (vec![0, 1, 2], 2, 3));
         switch(&store, "demo", DEFAULT).unwrap();
         assert_eq!((title(&store), file_title(&store, 2)), ("Now".into(), "Kept".into()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_alternative_becomes_the_default() {
+        let (dir, store) = demo("default");
+        set_title(&store, "One");
+        crate::annotations::add(&store, "demo", crate::annotations::Author::User, None, None, "On the default", (None, None)).unwrap();
+        create(&store, "demo", DEFAULT, "Bolder").unwrap();
+        set_title(&store, "Two");
+        crate::annotations::add(&store, "demo", crate::annotations::Author::User, None, None, "On 1", (None, None)).unwrap();
+        // The current alternative becomes the default; the former default waits as alternative 1.
+        let v = set_default(&store, "demo", 1).unwrap();
+        assert_eq!((v.id, v.description.as_str()), (DEFAULT, "Bolder"));
+        assert_eq!(ids(&store), (vec![0, 1], 0, 2));
+        assert_eq!((title(&store), file_title(&store, 1)), ("Two".to_string(), "One".to_string()));
+        let notes: Vec<(String, Option<u32>)> = crate::annotations::list(&store, "demo").into_iter().map(|a| (a.text, a.version)).collect();
+        assert_eq!(notes, [("On the default".to_string(), Some(1)), ("On 1".to_string(), Some(DEFAULT))]);
+        // Ages: the default shows none, the former default became alternative 1 just now.
+        let before = now_ms();
+        let ages: Vec<u64> = list(&store, "demo").unwrap().index.versions.iter().map(|v| v.created).collect();
+        assert_eq!(ages[0], 0);
+        assert!(ages[1] > 0 && ages[1] <= before);
+        // Back, while the default is shown: alternative 1 becomes the current default again.
+        set_default(&store, "demo", 1).unwrap();
+        assert_eq!((ids(&store).1, title(&store), file_title(&store, DEFAULT)), (1, "Two".to_string(), "One".to_string()));
+        // Neither version shown: their files trade places.
+        create(&store, "demo", DEFAULT, "").unwrap();
+        set_default(&store, "demo", 1).unwrap();
+        assert_eq!((ids(&store).1, file_title(&store, DEFAULT), title(&store)), (2, "Two".to_string(), "One".to_string()));
+        assert_eq!(file_title(&store, 1), "One");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn delete_an_alternative() {
+        let (dir, store) = demo("delete");
+        set_title(&store, "One");
+        create(&store, "demo", DEFAULT, "").unwrap();
+        set_title(&store, "Two");
+        crate::annotations::add(&store, "demo", crate::annotations::Author::User, None, None, "On 1", (None, None)).unwrap();
+        create(&store, "demo", DEFAULT, "Third").unwrap();
+        assert!(delete(&store, "demo", DEFAULT).unwrap_err().starts_with("the default version cannot be deleted"));
+        // Alternative 1, not shown: its file and notes go to the trash; the maquette stays 2.
+        assert_eq!(delete(&store, "demo", 1).unwrap().id, 1);
+        assert_eq!(ids(&store), (vec![0, 2], 2, 3));
+        assert!(crate::annotations::list(&store, "demo").is_empty());
+        let trashed: Vec<_> = std::fs::read_dir(store.root.join("trash")).unwrap().flatten().map(|e| e.path()).collect();
+        assert_eq!(trashed.len(), 1);
+        assert!(trashed[0].join("1.json").is_file() && trashed[0].join("annotations.json").is_file());
+        // The current one, the last alternative: the maquette is the default again, without
+        // versions/.
+        delete(&store, "demo", 2).unwrap();
+        assert_eq!((ids(&store), title(&store)), ((vec![0], 0, 1), "One".to_string()));
+        assert!(!dir.join("workspace/demo/botgma/versions").exists());
+        assert_eq!(delete(&store, "demo", 2).unwrap_err(), "no alternative 2 of \"demo\"");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn unreadable_notes_change_nothing() {
+        let (dir, store) = demo("unreadable-notes");
+        set_title(&store, "One");
+        create(&store, "demo", DEFAULT, "").unwrap();
+        set_title(&store, "Two");
+        // Notes written by a newer Botgma: neither action moves a file or fills the trash.
+        std::fs::write(dir.join("workspace/demo/botgma/annotations.json"), "{\"newer\": true}").unwrap();
+        assert!(set_default(&store, "demo", 1).unwrap_err().starts_with("cannot read annotations.json"));
+        assert!(delete(&store, "demo", 1).unwrap_err().starts_with("cannot read annotations.json"));
+        assert_eq!((ids(&store), title(&store), file_title(&store, DEFAULT)), ((vec![0, 1], 1, 2), "Two".to_string(), "One".to_string()));
+        assert_eq!(std::fs::read_dir(store.root.join("trash")).unwrap().count(), 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

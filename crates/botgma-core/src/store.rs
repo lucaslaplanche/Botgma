@@ -112,6 +112,17 @@ impl Page {
             }
         })
     }
+
+    /// [`Page::screens`], to change them.
+    pub fn screens_mut(&mut self) -> impl Iterator<Item = &mut Value> {
+        self.children.iter_mut().flat_map(|c| {
+            if c.get("type").and_then(Value::as_str) == Some("section") {
+                c.get_mut("children").and_then(Value::as_array_mut).map(Vec::as_mut_slice).unwrap_or_default()
+            } else {
+                std::slice::from_mut(c)
+            }
+        })
+    }
 }
 
 /// Media label of a device kind ("mobile" → "Mobile").
@@ -219,8 +230,15 @@ impl Project {
         }
     }
 
-    /// Convert v1 tokens (colors + typography) to a variable collection and text styles.
+    /// Bring a maquette an older Botgma wrote up to date: v1 tokens (colors + typography) become
+    /// a variable collection and text styles; component sets lose the purple dashed border Botgma
+    /// drew around them (`rules::group_sets` no longer adds it); a stroke given to a set stays.
     pub fn migrate(&mut self) {
+        for set in self.pages.iter_mut().flat_map(Page::screens_mut).filter_map(Value::as_object_mut) {
+            if set.contains_key("set") && set.get("stroke").is_some_and(|s| s["color"] == "#9747ff") {
+                set.remove("stroke");
+            }
+        }
         if let Some(t) = self.tokens.take() {
             if !t.colors.is_empty() {
                 self.variables.push(Collection {
@@ -1003,7 +1021,7 @@ impl Store {
                 children: content.children,
             });
         }
-        let p = Arc::new(Project {
+        let mut p = Project {
             id: id.to_string(),
             name: meta.name,
             variables: meta.variables,
@@ -1012,7 +1030,9 @@ impl Store {
             tokens: None,
             pages,
             next_id: meta.next_id,
-        });
+        };
+        p.migrate();
+        let p = Arc::new(p);
         self.cache
             .lock()
             .unwrap()
@@ -1151,6 +1171,11 @@ impl Store {
         Ok(())
     }
 
+    /// A new folder of Botgma's trash for `name`, named after it and the time.
+    pub fn trash_dir(&self, name: &str) -> PathBuf {
+        self.root.join("trash").join(format!("{name}-{}", now_ms()))
+    }
+
     /// Move a maquette (`<project>/botgma/`, never the project's other files) to
     /// ~/.botgma/trash, and forget the project.
     pub fn trash(&self, id: &str) -> Result<PathBuf, String> {
@@ -1158,7 +1183,7 @@ impl Store {
         if !self.exists(id) {
             return Err(format!("no maquette \"{id}\""));
         }
-        let dest = self.root.join("trash").join(format!("{id}-{}", now_ms()));
+        let dest = self.trash_dir(id);
         move_dir(&self.project_dir(id), &dest).map_err(|e| format!("cannot move the maquette to the trash: {e}"))?;
         let mut reg = self.registry();
         if reg.remove(id).is_some() {
@@ -1517,6 +1542,30 @@ mod tests {
         store.trash("kwitzy").unwrap();
         assert!(!app.join(MAQUETTE_DIR).exists() && app.join("README.md").exists() && app.join("src").exists());
         assert!(!store.ids().iter().any(|(id, _)| id == "kwitzy"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn older_component_sets_lose_their_dashed_border() {
+        let dir = std::env::temp_dir().join(format!("botgma-set-borders-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let mut p = store.create("Sets").unwrap();
+        let comps = p.page_index(Some("Components")).unwrap();
+        let old = json!({"width": 1.5, "color": "#9747ff", "dash": [6, 4], "align": "inside"});
+        p.pages[comps].children = vec![
+            json!({"id": "s1", "type": "frame", "set": "Button", "stroke": old}),
+            json!({"id": "m", "type": "section", "name": "Mobile", "children": [{"id": "s2", "type": "frame", "set": "Tab", "stroke": old}]}),
+            json!({"id": "f1", "type": "frame", "stroke": old}),
+            json!({"id": "s3", "type": "frame", "set": "Card", "stroke": "1 $color.line"}),
+        ];
+        store.write(&p).unwrap();
+        // As an app opening the maquette later reads it.
+        let p = Store::open_at(dir.join("machine"), dir.join("workspace")).load(&p.id).unwrap();
+        let sets = &p.pages[comps].children;
+        assert!(sets[0].get("stroke").is_none() && sets[1]["children"][0].get("stroke").is_none(), "{sets:?}");
+        assert_eq!(sets[2]["stroke"], old, "only sets lose it");
+        assert_eq!(sets[3]["stroke"], "1 $color.line", "a stroke given to a set stays");
         let _ = fs::remove_dir_all(dir);
     }
 }

@@ -7,6 +7,28 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- In the versions menu, under each alternative: **Set default** makes it the default version,
+  and **Delete** moves it to Botgma's trash (after a confirmation).
+- A **Background** choice in the logo's menu (macOS): Opaque, Translucent or Transparent. The
+  last two show the desktop through the canvas, blurred.
+
+### Changed
+
+- The Moodboard lays its cards on one row; the Library puts the Design system, the Icons and
+  the Components side by side, the Design system in one column.
+- Component sets have no purple dashed border and the canvas no dots under screens, frames and
+  sets: a thin dashed edge marks each one.
+- In the Annotations panel, the replies and the Note on the whole mockup button take the
+  panel's full width.
+- The versions menu is wider and lists each version by its tag (green on the current one) and
+  age, its description on hover; **Describe** is a button under each version.
+
+### Fixed
+
+- The Annotations panel lists the notes again, with its Send to bar for agent apps.
+
 ## [0.13.0] - 2026-12-03
 
 ### Added

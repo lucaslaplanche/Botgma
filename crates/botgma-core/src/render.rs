@@ -132,8 +132,8 @@ pub const LIBRARY: [&str; 3] = ["design-system", "icons", "components"];
 /// Space between the pages of the Library, in canvas units.
 const LIBRARY_GAP: f32 = 240.0;
 
-/// The app's Library view: the Design system and the Icons stacked on the left, the Components
-/// on the right, each titled with its page's name; a page the maquette lacks is left out. The
+/// The app's Library view: the Design system, the Icons and the Components on one row, tops
+/// aligned, each titled with its page's name; a page the maquette lacks is left out. The
 /// Components page keeps its place, so that its layers, annotations and `show` bounds need no
 /// change; `offsets` says how far the others moved.
 pub fn library_parts(store: &Store, p: &Project) -> PageParts {
@@ -154,28 +154,24 @@ pub fn library_parts(store: &Store, p: &Project) -> PageParts {
             (*i, laid, frames)
         })
         .collect();
-    let components = pages.iter().find(|(i, ..)| p.pages[*i].kind.as_deref() == Some("components"));
-    // The left column ends one gap before the Components, at their top.
-    let (right, top) = components.map_or((0.0, 0.0), |(_, laid, _)| {
+    let components = crate::rules::components_page(p);
+    // The others end one gap before the Components, at their top, laid from right to left.
+    let (mut right, top) = pages.iter().find(|(i, ..)| Some(*i) == components).map_or((0.0, 0.0), |(_, laid, _)| {
         let (x, y, _, _) = layout::page_bounds(laid);
         (x - LIBRARY_GAP, y)
     });
-    let column = pages
-        .iter()
-        .filter(|(i, ..)| p.pages[*i].kind.as_deref() != Some("components"))
-        .map(|(_, laid, _)| layout::page_bounds(laid).2)
-        .fold(0.0f32, f32::max);
-    let (mut y, mut parts, mut frames, mut offsets) = (top, vec![], vec![], vec![]);
+    let mut moved: Vec<(f32, f32)> = vec![(0.0, 0.0); pages.len()];
+    for (k, (i, laid, _)) in pages.iter().enumerate().rev() {
+        if Some(*i) != components {
+            let (bx, by, bw, _) = layout::page_bounds(laid);
+            moved[k] = (right - bw - bx, top - by);
+            right -= bw + LIBRARY_GAP;
+        }
+    }
+    let (mut parts, mut frames, mut offsets) = (vec![], vec![], vec![]);
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for (i, laid, page_frames) in &pages {
+    for ((i, laid, page_frames), offset) in pages.iter().zip(moved) {
         let (bx, by, bw, bh) = layout::page_bounds(laid);
-        let offset = if p.pages[*i].kind.as_deref() == Some("components") {
-            (0.0, 0.0)
-        } else {
-            let o = (right - column - bx, y - by);
-            y += bh + LIBRARY_GAP;
-            o
-        };
         let (dx, dy) = offset;
         parts.extend(laid.children.iter().map(|c| part(&ctx, c, laid, offset)));
         // The page's title, then its own (moved).

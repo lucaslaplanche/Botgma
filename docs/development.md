@@ -4,7 +4,7 @@
 | --- | --- |
 | `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, code-to-maquette links (`sync.rs`: `source` props, the Claude Code hook), the app's viewer page (`viewer.html`), its bridge to the app (`bridge.js`: commands, live events, file drops) and its routes (`viewer.rs`) |
 | `crates/botgma-cli` | `botgma` binary: CLI (with `botgma hook`, run by Claude Code after each edit), skills built in from `skills/` (`skills.rs`, served by the `skills` tool and as MCP prompts), MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the `--code-mode` JavaScript sandbox) |
-| `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`), sending notes to the agent apps installed (`agent_apps.rs`: T3 Code through its `t3` command, Claude Code and Codex in a terminal) |
+| `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`), sending notes to the agent apps installed (`agent_apps.rs`: T3 Code through its `t3` command, Claude Code and Codex in a terminal), the blurred desktop behind the window on macOS (`backdrop.rs`: AppKit through objc2, and the window server's blur) |
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
 The app's own maquette is in `botgma/` (open this repository's folder in Botgma): its screens
@@ -21,7 +21,8 @@ rustup.
 mise install                     # bun (runs the Tauri CLI's `signer` for update archives)
 cargo run -p botgma-app          # the app (debug); on Linux: libgtk-4-dev, libwebkitgtk-6.0-dev
 mise run test                    # cargo test: engine, viewer routes, live events, MCP tools,
-                                 # viewer.html check (script parses, ids and app commands exist),
+                                 # viewer.html check (scripts compile, no function declared
+                                 # twice, ids and app commands exist),
                                  # versioning rules (docs/versioning.md)
 mise run lint                    # clippy on the workspace
 mise run version                 # current version (cargo xtask version; `-- bump minor` for a release)

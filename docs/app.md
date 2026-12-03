@@ -43,15 +43,14 @@ In the order a design is built:
 
 | View | Shows |
 | --- | --- |
-| **Moodboard** | the graphic directions to choose from, the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette and fonts, and the inspiration images (generated from the brief) |
-| **Library** | one canvas: the **Design system** (variables and text styles, generated) and the **Icons** the mockup uses (generated) on the left, the **Components** on the right, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their three pages side by side |
+| **Moodboard** | the graphic directions to choose from, then on one row the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette, fonts and the inspiration images (generated from the brief) |
+| **Library** | one canvas, its blocks side by side: the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their three pages side by side |
 | **Screens** | the Mobile, Tablet or Desktop page (bar at the bottom) |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
 
-The canvas is plain, in the page's background color. Each screen, frame and component set lies
-on a dotted sheet with a thin dashed edge, its title above it; the dots and the edge keep their
-size at every zoom.
+The canvas is plain, in the page's background color. Each screen, frame and component set has a
+thin dashed edge around it, its title above it; the edge keeps its size at every zoom.
 
 The view never gets lost in empty space: its center always stays on the content, so any element
 (even one at an edge) can be brought to the center when zoomed in, and you cannot zoom out past
@@ -78,8 +77,8 @@ agent's for you (a proposal, a question), which you answer.
   - Yours have **Show** (goes to it), **Edit** and **Delete**.
   - The agent's (a proposal, a question) have **Reply**, which sends it your answer: the agent
     reads it with the MCP tool `annotations` and acts on it. The replies show under each note
-    as message bubbles, each with who wrote it (**You**, or the agent with its logo), yours on
-    the right, and *Sent to …* once yours is the last.
+    as full-width message bubbles, each with who wrote it (**You**, or the agent with its
+    logo), and *Sent to …* once yours is the last.
 - Each note is about a version of the mockup ([Versions](#versions)): the one shown when it
   was written, for good. Once the mockup has alternatives, each note shows its version in a tag
   (**All** for a note written before versions, **Default** or the alternative's number). Only the
@@ -157,10 +156,17 @@ with **Default** or the alternative's number. Its menu:
 - **New alternative…** opens a dialog: **From** picks the version it starts from (the current
   one, or any other). **Create** (⌘↩) makes the mockup that new alternative, numbered after the
   others; the version left keeps its state.
-- The versions: the default one first, then the alternatives, newest first, each with its tag,
-  description and when it was made (✓ the current one). Click one to switch to it: the mockup
-  becomes that version, and the version left keeps its state, so nothing is lost. The pencil
-  beside a version edits its description, whichever version the mockup is.
+- The versions: the default one first, then the alternatives, newest first, each with its tag
+  (green on the current one) and when it was made; its description shows beside the menu
+  while the pointer is on the version or its buttons. Click one to switch to it: the mockup
+  becomes that version, and the version left keeps its state, so nothing is lost.
+- Under each version, buttons on one line: **Describe** edits its description; on an
+  alternative, **Set default** makes it the default version (the former default takes its
+  number, as an alternative, with its notes) and **Delete**, after a confirmation, moves it to
+  Botgma's trash (`~/.botgma/trash`) with its notes (the mockup shows the default version if it
+  was that one).
+  With the last alternative gone, the mockup is its default version again, without a
+  `versions/` folder.
 
 A version has no title: it is **Default** or a number. Its description says what it holds; the
 agent writes it (for an alternative you started too, once it designs it), and you change it at
@@ -216,6 +222,10 @@ A click on the logo opens its menu, kept on this Mac:
   lightened or darkened until the text reads (WCAG 2.2 AA).
 - **Light / dark**: **System** (the default: follows macOS), **Light** or **Dark**, for the
   theme chosen. The mockup itself keeps its own light or dark (`T`).
+- **Background** (macOS): the canvas behind every view. **Opaque** (the default),
+  **Translucent** (half its colour) or **Transparent** (none). With the last two, the desktop and
+  the windows behind Botgma show through, blurred. The bars, panels and the mockup's screens
+  stay opaque.
 
 ## Updates
 

@@ -644,12 +644,12 @@
           "children": [
             {
               "fit": "fill",
-              "h": 720,
+              "h": 364,
               "id": "n1357",
               "name": "Page",
-              "src": "asset:kwitzy-moodboard.png",
-              "w": 729,
-              "x": "center",
+              "src": "asset:kwitzy-moodboard-row.png",
+              "w": 1360,
+              "x": 40,
               "y": 100
             },
             {
@@ -700,14 +700,14 @@
             },
             {
               "fit": "fill",
-              "h": 335,
+              "h": 900,
               "id": "n2210",
               "name": "Design system",
               "radius": 8,
-              "src": "asset:kwitzy-design-system.png",
+              "src": "asset:kwitzy-design-system-column.png",
               "stroke": "1 $color.line",
               "type": "image",
-              "w": 862,
+              "w": 260,
               "x": 40,
               "y": 110
             },
@@ -717,21 +717,21 @@
               "name": "Label · Icons",
               "text": "Icons",
               "textStyle": "Small",
-              "x": 40,
-              "y": 470
+              "x": 360,
+              "y": 92
             },
             {
               "fit": "fill",
-              "h": 113,
+              "h": 35,
               "id": "n2212",
               "name": "Icons",
               "radius": 8,
-              "src": "asset:kwitzy-icons.png",
+              "src": "asset:kwitzy-icons-row.png",
               "stroke": "1 $color.line",
               "type": "image",
-              "w": 648,
-              "x": 40,
-              "y": 488
+              "w": 200,
+              "x": 360,
+              "y": 110
             },
             {
               "color": "$color.muted",
@@ -739,20 +739,20 @@
               "name": "Label · Components",
               "text": "Components",
               "textStyle": "Small",
-              "x": 940,
+              "x": 620,
               "y": 92
             },
             {
               "fit": "fill",
-              "h": 414,
+              "h": 876,
               "id": "n2214",
               "name": "Components",
               "radius": 8,
-              "src": "asset:kwitzy-components.png",
+              "src": "asset:kwitzy-components-row.png",
               "stroke": "1 $color.line",
               "type": "image",
-              "w": 460,
-              "x": 940,
+              "w": 607,
+              "x": 620,
               "y": 110
             },
             {
@@ -789,7 +789,7 @@
           "h": 900,
           "id": "n2208",
           "name": "Library",
-          "note": "Design system, Icons and Components on one canvas, the Library: the variables and text styles and the icons on the left, every main component on the right with its Shared, Mobile, Tablet and Desktop groups as titled blocks, no bar at the bottom to switch device. Older maquettes show it too: the app puts their three pages side by side.",
+          "note": "Design system, Icons and Components on one canvas, the Library: three blocks side by side, tops aligned — the variables and text styles in one column, the icons, then every main component with its Shared, Mobile, Tablet and Desktop groups as titled blocks; no bar at the bottom to switch device. Older maquettes show it too: the app puts their three pages side by side.",
           "source": "crates/botgma-core/src/viewer.html",
           "type": "frame",
           "w": 1440.0
@@ -956,7 +956,8 @@
                       "variant": {
                         "State": "Default",
                         "Type": "Outline"
-                      }
+                      },
+                      "w": "fill"
                     }
                   ],
                   "id": "n2413",
@@ -2036,6 +2037,83 @@
                     "Kind": "Choice"
                   },
                   "w": "fill"
+                },
+                {
+                  "id": "n3964",
+                  "name": "Background",
+                  "note": "macOS: the canvas behind every view (kept on this Mac). Opaque (default), Translucent (half its colour) or Transparent (none, 2 % kept so the blur stays). With the last two the desktop behind the window shows through, blurred by the window server, with no tint; bars, panels and screens stay opaque. Hidden where the app cannot show it.",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Background"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Title"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3965",
+                  "name": "Opaque",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Opaque"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Chosen"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3966",
+                  "name": "Translucent",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Translucent"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "id": "n3967",
+                  "name": "Transparent",
+                  "of": "Menu item",
+                  "props": {
+                    "label": "Transparent"
+                  },
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "variant": {
+                    "Kind": "Choice"
+                  },
+                  "w": "fill"
                 }
               ],
               "clip": true,
@@ -2247,6 +2325,483 @@
           "id": "n3715",
           "name": "Versions",
           "note": "The versions menu while alternative 2 is shown. Versions are alternatives to compare (the user's or the agent's proposals), not releases: the default version is the mockup as it always was. New alternative… starts one from any version, Describe edits the current one, a click on a version switches to it; nothing is lost.",
+          "w": 1440.0,
+          "x": 7600
+        },
+        {
+          "children": [
+            {
+              "fit": "fill",
+              "h": 3351,
+              "id": "n3836",
+              "name": "Page",
+              "src": "asset:kwitzy-mobile.png",
+              "type": "image",
+              "w": 1360,
+              "x": 40,
+              "y": 90
+            },
+            {
+              "bottom": 12,
+              "id": "n3837",
+              "name": "Corner",
+              "of": "Corner",
+              "right": 12
+            },
+            {
+              "bottom": 12,
+              "id": "n3838",
+              "name": "Media",
+              "of": "Media bar",
+              "variant": {
+                "Group": "Screens"
+              },
+              "x": "center"
+            },
+            {
+              "id": "n3839",
+              "name": "Top bar",
+              "of": "Top bar",
+              "overrides": {
+                "Version": {
+                  "props": {
+                    "number": "2"
+                  },
+                  "variant": {
+                    "State": "Open"
+                  }
+                }
+              },
+              "variant": {
+                "View": "Screens"
+              },
+              "x": 12,
+              "y": 12
+            },
+            {
+              "id": "n3840",
+              "name": "Actions",
+              "of": "Actions bar",
+              "right": 12,
+              "variant": {
+                "Mode": "Canvas"
+              },
+              "y": 12
+            },
+            {
+              "align": "stretch",
+              "as": "ul",
+              "children": [
+                {
+                  "id": "n3923",
+                  "name": "New alternative",
+                  "of": "Menu item",
+                  "props": {
+                    "icon": "plus",
+                    "label": "New alternative…"
+                  },
+                  "variant": {
+                    "Kind": "Action"
+                  },
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "as": "li",
+                  "children": [
+                    {
+                      "id": "n3925",
+                      "of": "Version tag",
+                      "props": {
+                        "number": "Default"
+                      }
+                    }
+                  ],
+                  "id": "n3924",
+                  "layout": "row",
+                  "name": "Default",
+                  "note": "Hover shows the description beside the menu.",
+                  "padding": [
+                    7,
+                    10
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "as": "li",
+                  "children": [
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.ink",
+                          "icon": "pencil",
+                          "id": "n3953",
+                          "size": 14,
+                          "type": "icon"
+                        },
+                        {
+                          "id": "n3954",
+                          "text": "Describe",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "gap": 6,
+                      "h": 28,
+                      "id": "n3952",
+                      "layout": "row",
+                      "name": "Describe",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n3951",
+                  "layout": "row",
+                  "name": "Default actions",
+                  "padding": [
+                    0,
+                    10,
+                    8,
+                    10
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "as": "li",
+                  "children": [
+                    {
+                      "fill": "$color.lime",
+                      "id": "n3927",
+                      "of": "Version tag",
+                      "props": {
+                        "number": "2"
+                      }
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n3928",
+                      "text": "just now",
+                      "textStyle": "Small"
+                    }
+                  ],
+                  "id": "n3926",
+                  "justify": "space-between",
+                  "layout": "row",
+                  "name": "2 · current",
+                  "note": "The version shown: its tag is green, no box.",
+                  "padding": [
+                    7,
+                    10
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "as": "li",
+                  "children": [
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.ink",
+                          "icon": "pencil",
+                          "id": "n3931",
+                          "size": 14,
+                          "type": "icon"
+                        },
+                        {
+                          "id": "n3932",
+                          "text": "Describe",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "gap": 6,
+                      "h": 28,
+                      "id": "n3930",
+                      "layout": "row",
+                      "name": "Describe",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "id": "n3934",
+                          "text": "Set default",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "h": 28,
+                      "id": "n3933",
+                      "layout": "row",
+                      "name": "Set default",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.bad",
+                          "icon": "trash-2",
+                          "id": "n3936",
+                          "size": 14,
+                          "type": "icon"
+                        },
+                        {
+                          "color": "$color.bad",
+                          "id": "n3937",
+                          "text": "Delete",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "gap": 6,
+                      "h": 28,
+                      "id": "n3935",
+                      "layout": "row",
+                      "name": "Delete",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n3929",
+                  "layout": "row",
+                  "name": "Version 2 actions",
+                  "note": "Under each version, always shown, on one line: Describe; on an alternative, Set default (the former default takes its number, with its notes) and Delete (after a confirmation, to Botgma's trash with its notes).",
+                  "padding": [
+                    0,
+                    10,
+                    8,
+                    10
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "as": "li",
+                  "children": [
+                    {
+                      "id": "n3939",
+                      "of": "Version tag",
+                      "props": {
+                        "number": "1"
+                      }
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n3940",
+                      "text": "2 days ago",
+                      "textStyle": "Small"
+                    }
+                  ],
+                  "id": "n3938",
+                  "justify": "space-between",
+                  "layout": "row",
+                  "name": "1",
+                  "padding": [
+                    7,
+                    10
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "as": "li",
+                  "children": [
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.ink",
+                          "icon": "pencil",
+                          "id": "n3957",
+                          "size": 14,
+                          "type": "icon"
+                        },
+                        {
+                          "id": "n3958",
+                          "text": "Describe",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "gap": 6,
+                      "h": 28,
+                      "id": "n3956",
+                      "layout": "row",
+                      "name": "Describe",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "id": "n3960",
+                          "text": "Set default",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "h": 28,
+                      "id": "n3959",
+                      "layout": "row",
+                      "name": "Set default",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.bad",
+                          "icon": "trash-2",
+                          "id": "n3962",
+                          "size": 14,
+                          "type": "icon"
+                        },
+                        {
+                          "color": "$color.bad",
+                          "id": "n3963",
+                          "text": "Delete",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "gap": 6,
+                      "h": 28,
+                      "id": "n3961",
+                      "layout": "row",
+                      "name": "Delete",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n3955",
+                  "layout": "row",
+                  "name": "Version 1 actions",
+                  "padding": [
+                    0,
+                    10,
+                    8,
+                    10
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                }
+              ],
+              "clip": true,
+              "fill": "$color.ui",
+              "id": "n3841",
+              "layout": "column",
+              "name": "Menu",
+              "radius": "$radius.block",
+              "stroke": "1 $color.line",
+              "w": 320,
+              "x": 221,
+              "y": 56
+            },
+            {
+              "children": [
+                {
+                  "id": "n3942",
+                  "text": "Bolder header",
+                  "textStyle": "Body"
+                }
+              ],
+              "fill": "$color.ui",
+              "id": "n3941",
+              "layout": "row",
+              "name": "Description on hover",
+              "note": "Hovering a version or the buttons under it shows its description here, beside the menu.",
+              "padding": [
+                8,
+                10
+              ],
+              "radius": 10,
+              "stroke": "1.5 $color.line",
+              "type": "frame",
+              "x": 549,
+              "y": 126
+            }
+          ],
+          "clip": true,
+          "fill": "$color.void",
+          "h": 900,
+          "id": "n3835",
+          "name": "Versions · manage",
+          "note": "Versions menu (annotation a2): each version is its tag (green on the version shown) and its age; its description shows beside the menu only while the pointer is on it. Under each version, always shown: Describe, and on an alternative Set default and Delete.",
           "w": 1440.0,
           "x": 7600
         },
@@ -3885,7 +4440,8 @@
                       "variant": {
                         "State": "Default",
                         "Type": "Outline"
-                      }
+                      },
+                      "w": "fill"
                     }
                   ],
                   "id": "n2415",
@@ -4848,7 +5404,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3291",
@@ -5268,7 +5825,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3326",
@@ -5698,7 +6256,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3362",
@@ -6118,7 +6677,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3397",
@@ -6548,7 +7108,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3433",
@@ -6968,7 +7529,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3468",
@@ -7398,7 +7960,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3504",
@@ -7818,7 +8381,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3539",
@@ -8248,7 +8812,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3575",
@@ -8668,7 +9233,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3610",
@@ -9098,7 +9664,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3646",
@@ -9518,7 +10085,8 @@
                               "variant": {
                                 "State": "Default",
                                 "Type": "Outline"
-                              }
+                              },
+                              "w": "fill"
                             }
                           ],
                           "id": "n3681",
