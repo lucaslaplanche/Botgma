@@ -12,6 +12,8 @@ the Homebrew tap and in the update manifest.
 - The activity button at the bottom left names the mockup the agent works on, even the one
   open, and says what it does down to the screen or the note: "Claude Code · editing Expenses
   in Mobile", "fixing note 2 on Expenses", "writing project.md".
+- Agents show as Botgma's robot followed by their name, in the activity button and in the
+  notes, instead of their brand logos.
 
 ## [0.14.0] - 2026-12-03
 

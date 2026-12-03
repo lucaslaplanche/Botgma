@@ -77,8 +77,8 @@ agent's for you (a proposal, a question), which you answer.
   - Yours have **Show** (goes to it), **Edit** and **Delete**.
   - The agent's (a proposal, a question) have **Reply**, which sends it your answer: the agent
     reads it with the MCP tool `annotations` and acts on it. The replies show under each note
-    as full-width message bubbles, each with who wrote it (**You**, or the agent with its
-    logo), and *Sent to …* once yours is the last.
+    as full-width message bubbles, each with who wrote it (**You**, or the agent's name after
+    a robot), and *Sent to …* once yours is the last.
 - Each note is about a version of the mockup ([Versions](#versions)): the one shown when it
   was written, for good. Once the mockup has alternatives, each note shows its version in a tag
   (**All** for a note written before versions, **Default** or the alternative's number). Only the
@@ -138,8 +138,8 @@ for your agent: describe a style or a reference, or leave it as is to get its ow
 ## Agent activity
 
 While an agent works, a button at the bottom left shows the mockup it works on (always, even
-the one open: an agent can edit another), then its logo and name (Claude, Codex, Cursor,
-Gemini, GitHub Copilot, Windsurf and Zed have their own logo, other agents a generic one) and
+the one open: an agent can edit another), then a robot and the agent's name (Claude Code,
+Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed, or the name its MCP client gives) and
 what it is doing, down to the screen its last call targets: "Claude Code · editing Expenses in
 Mobile", "checking Profile in Mobile", "fixing note 2 on Expenses", "writing project.md",
 "working". Its dot pulses. It hides 10 seconds after the agent's last call. Click it to open

@@ -189,15 +189,14 @@ fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult 
 
 /// The agent's name, as the app shows it.
 pub(super) fn agent_name() -> String {
-    AGENT.get().map_or("Agent", |a| a.0.as_str()).to_string()
+    AGENT.get().map_or("Agent", String::as_str).to_string()
 }
 
-/// The agent working now, for the activity button of the app: its name, its logo, the tool it
-/// calls and what the call works on ([`focus`]).
+/// The agent working now, for the activity button of the app: its name, the tool it calls and
+/// what the call works on ([`focus`]).
 fn set_agent(store: &Store, tool: &str, args: &Map<String, Value>) {
     let mut agent = focus(store, tool, args);
     agent.insert("name".into(), agent_name().into());
-    agent.insert("logo".into(), AGENT.get().map_or("agent", |a| a.1).into());
     agent.insert("tool".into(), tool.into());
     agent.insert("t".into(), now_ms().into());
     store.set_state("agent", agent.into());
@@ -287,48 +286,44 @@ fn catch_panic(f: impl FnOnce() -> ToolResult) -> ToolResult {
         .unwrap_or_else(|_| Err("internal error (panic) — please report".into()))
 }
 
-/// The agent using this server, from the MCP client name: its name and its logo in the app.
-static AGENT: std::sync::OnceLock<(String, &'static str)> = std::sync::OnceLock::new();
+/// The agent using this server: its name in the app, from the MCP client name.
+static AGENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Agents the app knows by a word of their MCP client name: their name, and their logo in the
-/// app (`logo-<key>` in the viewer page). The first match wins (Cursor's client name may also
-/// say VS Code).
-const AGENTS: &[(&[&str], &str, &str)] = &[
-    (&["codex"], "Codex", "codex"),
-    (&["cursor"], "Cursor", "cursor"),
-    (&["gemini"], "Gemini", "gemini"),
-    (&["windsurf"], "Windsurf", "windsurf"),
+/// Agents the app names by a word of their MCP client name. The first match wins (Cursor's
+/// client name may also say VS Code).
+const AGENTS: &[(&[&str], &str)] = &[
+    (&["codex"], "Codex"),
+    (&["cursor"], "Cursor"),
+    (&["gemini"], "Gemini"),
+    (&["windsurf"], "Windsurf"),
     // VS Code's own client: its agent is Copilot (an extension's client name says its own).
-    (&["copilot", "visual studio code"], "GitHub Copilot", "copilot"),
-    (&["zed"], "Zed", "zed"),
+    (&["copilot", "visual studio code"], "GitHub Copilot"),
+    (&["zed"], "Zed"),
 ];
 
 /// The known agent a client name is, if any: a word of the name starts with one of its keys.
-fn known_agent(client: &str) -> Option<(&'static str, &'static str)> {
+fn known_agent(client: &str) -> Option<&'static str> {
     let c = client.to_lowercase();
     let words: Vec<&str> = c.split(|ch: char| !ch.is_alphanumeric()).collect();
     AGENTS
         .iter()
-        .find(|(keys, ..)| keys.iter().any(|k| if k.contains(' ') { c.contains(k) } else { words.iter().any(|w| w.starts_with(k)) }))
-        .map(|(_, label, logo)| (*label, *logo))
+        .find(|(keys, _)| keys.iter().any(|k| if k.contains(' ') { c.contains(k) } else { words.iter().any(|w| w.starts_with(k)) }))
+        .map(|(_, label)| *label)
 }
 
-/// The agent's name and its logo in the app (`logo-<key>`; a generic bot for an unknown agent). A Claude client keeps Claude's logo and is never named after another
-/// agent.
-fn agent(client: &str) -> (String, &'static str) {
+/// The agent's name in the app. A Claude client is never named after another agent.
+fn agent(client: &str) -> String {
     let lower = client.to_ascii_lowercase();
     match lower.as_str() {
-        "claude-code" | "claude" => return ("Claude Code".into(), "claude"),
-        "claude-ai" => return ("Claude".into(), "claude"),
+        "claude-code" | "claude" => return "Claude Code".into(),
+        "claude-ai" => return "Claude".into(),
         _ => {}
     }
-    let claude = lower.starts_with("claude");
-    if let Some((label, logo)) = known_agent(client).filter(|_| !claude) {
-        return (label.into(), logo);
+    if let Some(label) = known_agent(client).filter(|_| !lower.starts_with("claude")) {
+        return label.into();
     }
     let words: Vec<&str> = client.split(['-', '_', ' ']).filter(|w| !w.is_empty()).collect();
-    let label = if words.is_empty() { "Agent".into() } else { botgma_core::text::apply_transform(&words.join(" "), Some("capitalize")) };
-    (label, if claude { "claude" } else { "agent" })
+    if words.is_empty() { "Agent".into() } else { botgma_core::text::apply_transform(&words.join(" "), Some("capitalize")) }
 }
 
 fn content_json(c: Content) -> Value {
@@ -593,29 +588,29 @@ mod tests {
 
     #[test]
     fn agent_names() {
-        for (client, label, logo) in [
-            ("claude-code", "Claude Code", "claude"),
-            ("claude-ai", "Claude", "claude"),
-            ("codex-mcp-client", "Codex", "codex"),
-            ("Cursor-VSCode", "Cursor", "cursor"),
-            ("my_agent", "My Agent", "agent"),
-            ("", "Agent", "agent"),
+        for (client, label) in [
+            ("claude-code", "Claude Code"),
+            ("claude-ai", "Claude"),
+            ("codex-mcp-client", "Codex"),
+            ("Cursor-VSCode", "Cursor"),
+            ("my_agent", "My Agent"),
+            ("", "Agent"),
             // By character, not byte: a name may start with "é".
-            ("éclair-agent", "Éclair Agent", "agent"),
+            ("éclair-agent", "Éclair Agent"),
             // Other agents that can use Botgma, by a word of their client name.
-            ("gemini-cli-mcp-client", "Gemini", "gemini"),
-            ("Visual Studio Code", "GitHub Copilot", "copilot"),
-            ("github-copilot", "GitHub Copilot", "copilot"),
-            ("windsurf-client", "Windsurf", "windsurf"),
-            ("Zed", "Zed", "zed"),
-            ("opencode", "Opencode", "agent"),
-            ("continue-vscode", "Continue Vscode", "agent"),
+            ("gemini-cli-mcp-client", "Gemini"),
+            ("Visual Studio Code", "GitHub Copilot"),
+            ("github-copilot", "GitHub Copilot"),
+            ("windsurf-client", "Windsurf"),
+            ("Zed", "Zed"),
+            ("opencode", "Opencode"),
+            ("continue-vscode", "Continue Vscode"),
             // A Claude client is never named after another agent.
-            ("claude-vscode", "Claude Vscode", "claude"),
+            ("claude-vscode", "Claude Vscode"),
             // A word must start with the key: "authorized" is not Zed.
-            ("authorized-client", "Authorized Client", "agent"),
+            ("authorized-client", "Authorized Client"),
         ] {
-            assert_eq!(agent(client), (label.to_string(), logo), "{client}");
+            assert_eq!(agent(client), label, "{client}");
         }
     }
 
