@@ -708,7 +708,7 @@
 <div id="scrim" aria-hidden="true"></div>
 <div id="note-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="note-title">
   <h2 id="note-title">Annotation</h2>
-  <md-field id="note-text" aria-label="Note for the agent" placeholder="What should the agent change here?"></md-field>
+  <md-field id="note-text" aria-label="Note for the agent"></md-field>
   <div class="row"><button id="note-cancel">Cancel</button><button id="note-add-send" hidden></button><button id="note-save" class="primary"><span id="note-save-label">Add</span> <kbd data-key="↩"></kbd></button></div>
 </div>
 <div id="version-tip" aria-hidden="true" hidden></div>
@@ -716,7 +716,7 @@
   <h2 id="version-title"></h2>
   <label id="version-from-field">From<select id="version-from"></select></label>
   <p id="version-new-hint">Your agent describes it once it designs it. You can change the description any time, with Describe under it.</p>
-  <label id="version-text-field">Description<md-field id="version-text" aria-label="Description" placeholder="What it tries: a darker header, a shorter sign-up…"></md-field></label>
+  <label id="version-text-field">Description<md-field id="version-text" aria-label="Description" aria-placeholder="What it tries: a darker header, a shorter sign-up…"></md-field></label>
   <div class="row"><button id="version-cancel">Cancel</button><button id="version-save" class="primary"><span id="version-save-label"></span> <kbd data-key="↩"></kbd></button></div>
 </div>
 <div id="confirm-dialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
@@ -2022,6 +2022,10 @@
     el.replaceChildren(mdBlocks(text));
     return el;
   }
+  // `text` without its markers, on one line: where only plain text goes (labels, toasts, options).
+  function mdPlain(text) {
+    return text.split("\n").map((line) => mdInline(line.replace(/^- /, "")).textContent).join(" ");
+  }
   // Back from rendered blocks to Markdown, whatever the editing left in them (stray text, a
   // style emptied: no markers); `spot(node, offset, at)` gets each caret position, in document
   // order, with its offset in the Markdown.
@@ -2103,11 +2107,12 @@
       return { md, start, end: Math.max(start, end ?? start) };
     }
     // The caret at `at` in the Markdown: the last place with that offset, so after the markers
-    // that close there (typing goes on outside the style), never after a line's <br>.
+    // that close there (typing goes on outside the style), inside a line (between two lines the
+    // web view would draw it at the start of the next one), never after a line's <br>.
     #caret(at) {
       let best = null;
       mdWalk(this, (node, offset, o) => {
-        if (o <= at && !(node.childNodes[offset - 1]?.nodeName === "BR")) best = [node, offset];
+        if (o <= at && node !== this && !(node.childNodes[offset - 1]?.nodeName === "BR")) best = [node, offset];
       });
       if (best) getSelection().collapse(...best);
     }
@@ -2189,7 +2194,7 @@
       b.className = (byAgent(n) ? "pin agent" : "pin") + (onIt(n) ? " working" : "");
       b.textContent = i + 1;
       b.dataset.id = n.id;
-      b.setAttribute("aria-label", `${byAgent(n) ? `Annotation of ${agentName()}` : "Annotation"} ${i + 1}: ${n.text}`);
+      b.setAttribute("aria-label", `${byAgent(n) ? `Annotation of ${agentName()}` : "Annotation"} ${i + 1}: ${mdPlain(n.text)}`);
       b.onclick = (e) => { e.stopPropagation(); openPin(n, b); };
       b.addEventListener("pointerdown", (e) => e.stopPropagation());
       pins.appendChild(b);
@@ -2535,7 +2540,7 @@
     if (!versions) return;
     const now = currentVersion();
     versionTag(versions.current, $("version-name"));
-    $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${now.description}` : ""}: versions of this mockup`);
+    $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${mdPlain(now.description)}` : ""}: versions of this mockup`);
     const list = $("version-list");
     // A refresh rebuilds the list under the pointer: the description shown stays.
     const hovered = hoveredVersion;
@@ -2547,7 +2552,7 @@
       b.setAttribute("aria-checked", String(v.id === versions.current));
       b.className = "version-item";
       when.textContent = v.created ? ago(v.created) : "";
-      b.setAttribute("aria-label", [versionWord(v.id), v.description || "no description", when.textContent].filter(Boolean).join(", "));
+      b.setAttribute("aria-label", [versionWord(v.id), v.description ? mdPlain(v.description) : "no description", when.textContent].filter(Boolean).join(", "));
       b.append(versionTag(v.id), when);
       b.onclick = () => switchVersion(v);
       // The version and its actions: its description shows beside the menu while the pointer
@@ -2626,7 +2631,7 @@
   // Nothing is lost: the version left keeps its state.
   function switchVersion(v) {
     if (v.id === versions.current) return openMenu("version", false);
-    changeVersion(v, "switch_version", `The mockup is now ${versionWord(v.id)}${v.description ? `: ${v.description}` : ""}`);
+    changeVersion(v, "switch_version", `The mockup is now ${versionWord(v.id)}${v.description ? `: ${mdPlain(v.description)}` : ""}`);
   }
   // The dialog of a new alternative (`id` null: from which version; the agent describes it) or
   // of version `id`'s description.
@@ -2638,7 +2643,7 @@
     $("version-from-field").hidden = $("version-new-hint").hidden = !creating;
     $("version-text-field").hidden = creating;
     $("version-from").replaceChildren(...versionsInOrder().map((v) => {
-      const label = `${isDefault(v.id) ? "Default" : v.id}${v.description ? ` · ${v.description}` : ""}${v.id === versions.current ? " (current)" : ""}`;
+      const label = `${isDefault(v.id) ? "Default" : v.id}${v.description ? ` · ${mdPlain(v.description)}` : ""}${v.id === versions.current ? " (current)" : ""}`;
       return new Option(label, v.id, false, v.id === versions.current);
     }));
     $("version-text").defaultValue = $("version-text").value = creating ? "" : versions.versions.find((v) => v.id === id)?.description || "";
@@ -2650,6 +2655,8 @@
   function closeVersionDialog() { $("version-dialog").classList.remove("open"); versionMode = null; stage.focus(); }
   $("version-new").onclick = () => openVersionDialog(null);
   $("version-cancel").onclick = closeVersionDialog;
+  // Its label focuses the field, as a textarea's would (a custom element is not labelable).
+  $("version-text-field").onclick = (e) => { if (e.target === e.currentTarget) $("version-text").focus(); };
   // The dialog stays open on an error, with what was typed.
   $("version-save").onclick = async () => {
     const mode = versionMode, project = current.project, description = $("version-text").value;
