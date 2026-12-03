@@ -2061,597 +2061,6 @@
         {
           "children": [
             {
-              "children": [
-                {
-                  "blur": 120,
-                  "fill": "#f9a8d4",
-                  "h": 560,
-                  "id": "n3907",
-                  "type": "ellipse",
-                  "w": 700,
-                  "x": -120,
-                  "y": 80
-                },
-                {
-                  "blur": 120,
-                  "fill": "#fdba74",
-                  "h": 520,
-                  "id": "n3908",
-                  "type": "ellipse",
-                  "w": 760,
-                  "x": 620,
-                  "y": -160
-                },
-                {
-                  "blur": 140,
-                  "fill": "#bef264",
-                  "h": 600,
-                  "id": "n3909",
-                  "type": "ellipse",
-                  "w": 720,
-                  "x": 820,
-                  "y": 420
-                }
-              ],
-              "clip": true,
-              "fill": "#5b6b8c",
-              "h": 900,
-              "id": "n3906",
-              "name": "Desktop behind the window",
-              "note": "Stands for the macOS desktop or the windows behind Botgma.",
-              "type": "frame",
-              "w": 1440,
-              "x": 0,
-              "y": 0
-            },
-            {
-              "backdropBlur": 40,
-              "fill": "$color.void/70",
-              "h": 900,
-              "id": "n3910",
-              "name": "Canvas · 70 %",
-              "note": "The canvas at the chosen opacity, over a blur of what is behind the window.",
-              "type": "rect",
-              "w": 1440,
-              "x": 0,
-              "y": 0
-            },
-            {
-              "fit": "fill",
-              "h": 1852,
-              "id": "n3871",
-              "name": "Page",
-              "src": "asset:kwitzy-mobile-transparent.png",
-              "type": "image",
-              "w": 1360,
-              "x": 40,
-              "y": 90
-            },
-            {
-              "bottom": 12,
-              "id": "n3872",
-              "name": "Corner",
-              "of": "Corner",
-              "right": 12
-            },
-            {
-              "bottom": 12,
-              "id": "n3873",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center"
-            },
-            {
-              "id": "n3874",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
-              "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n3875",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
-              "y": 12
-            },
-            {
-              "fill": "$color.handle",
-              "h": 12,
-              "id": "n3876",
-              "name": "Update dot",
-              "stroke": "1.5 $color.fixed-ink",
-              "type": "ellipse",
-              "w": 12,
-              "x": 46,
-              "y": 7
-            },
-            {
-              "align": "stretch",
-              "as": "ul",
-              "children": [
-                {
-                  "id": "n3878",
-                  "name": "Install Botgma 0.5.0 and restart",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Install Botgma 0.5.0 and restart"
-                  },
-                  "variant": {
-                    "Kind": "Update"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3879",
-                  "name": "Compact buttons",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Compact buttons"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Unchecked"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3880",
-                  "name": "Thin borders",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Thin borders"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Checked"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3881",
-                  "name": "Hide the buttons",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Hide the buttons"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Unchecked"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "as": "li",
-                  "children": [
-                    {
-                      "align": "center",
-                      "children": [
-                        {
-                          "id": "n3899",
-                          "text": "Background",
-                          "textStyle": "Body",
-                          "w": "fill"
-                        },
-                        {
-                          "color": "$color.muted",
-                          "id": "n3900",
-                          "name": "Value",
-                          "text": "70 %",
-                          "textStyle": "Small"
-                        }
-                      ],
-                      "id": "n3898",
-                      "layout": "row",
-                      "name": "Label row",
-                      "type": "frame",
-                      "w": "fill"
-                    },
-                    {
-                      "align": "center",
-                      "as": "input",
-                      "children": [
-                        {
-                          "fill": "$color.ink",
-                          "h": 4,
-                          "id": "n3902",
-                          "name": "Filled",
-                          "radius": 2,
-                          "type": "rect",
-                          "w": 94
-                        },
-                        {
-                          "fill": "$color.handle",
-                          "h": 16,
-                          "id": "n3903",
-                          "name": "Knob",
-                          "stroke": "1.5 $color.fixed-ink",
-                          "type": "ellipse",
-                          "w": 16
-                        },
-                        {
-                          "fill": "$color.line",
-                          "h": 4,
-                          "id": "n3904",
-                          "name": "Rest",
-                          "radius": 2,
-                          "type": "rect",
-                          "w": "fill"
-                        }
-                      ],
-                      "h": 16,
-                      "id": "n3901",
-                      "layout": "row",
-                      "name": "Slider",
-                      "type": "frame",
-                      "w": "fill"
-                    },
-                    {
-                      "color": "$color.muted",
-                      "id": "n3905",
-                      "name": "Hint",
-                      "text": "Under 100 %, the desktop shows through the canvas, blurred.",
-                      "textStyle": "Small",
-                      "w": "fill"
-                    }
-                  ],
-                  "gap": 6,
-                  "id": "n3897",
-                  "layout": "column",
-                  "name": "Background",
-                  "note": "Annotation a3, as the user asked: the opacity of the window's background, from 100 % (opaque, as now) down to 50 %. Below 100 % every view's background (the canvas) lets the desktop show through, blurred; the bars, panels and the mockup stay opaque. Kept on this Mac. A slider (range input, 50 to 100, steps of 5).",
-                  "padding": [
-                    9,
-                    12
-                  ],
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "type": "frame",
-                  "w": "fill"
-                },
-                {
-                  "id": "n3882",
-                  "name": "Views in the bar",
-                  "note": "Each view can be hidden to unclutter the bar (kept on this Mac); the view shown stays in the bar, and one view at least stays.",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Views in the bar"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Title"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3883",
-                  "name": "Moodboard",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Moodboard"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Checked"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3884",
-                  "name": "Library",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Library"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Checked"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3885",
-                  "name": "Screens",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Screens"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Checked"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3886",
-                  "name": "Theme",
-                  "note": "The app's colors, the logo's included (kept on this Mac): Botgma (default), Minimal, and four VS Code themes with a light and a dark variant.",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Theme"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Title"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3887",
-                  "name": "Botgma",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Botgma"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Chosen"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3888",
-                  "name": "Minimal",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Minimal"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Choice"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3889",
-                  "name": "Catppuccin",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Catppuccin"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Choice"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3890",
-                  "name": "Rosé Pine",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Rosé Pine"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Choice"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3891",
-                  "name": "Tokyo Night",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Tokyo Night"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Choice"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3892",
-                  "name": "GitHub",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "GitHub"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Choice"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3893",
-                  "name": "Light / dark",
-                  "note": "System follows macOS; Light or Dark forces it, for the theme chosen. The mockup keeps its own light / dark (T).",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Light / dark"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Title"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3894",
-                  "name": "System",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "System"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Chosen"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3895",
-                  "name": "Light",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Light"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Choice"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3896",
-                  "name": "Dark",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Dark"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Choice"
-                  },
-                  "w": "fill"
-                }
-              ],
-              "clip": true,
-              "fill": "$color.ui",
-              "id": "n3877",
-              "layout": "column",
-              "name": "Menu",
-              "radius": "$radius.block",
-              "stroke": "1 $color.line",
-              "w": 280,
-              "x": 12,
-              "y": 56
-            }
-          ],
-          "clip": true,
-          "h": 900,
-          "id": "n3870",
-          "name": "Settings · background",
-          "note": "Annotation a3: Background at 70 %: the whole window's background, behind every view, is the desktop, blurred; the bars, the menu and the mockup's screens stay opaque.",
-          "w": 1440.0
-        },
-        {
-          "children": [
-            {
               "fit": "fill",
               "h": 3351,
               "id": "n3716",
@@ -2907,7 +2316,7 @@
               "as": "ul",
               "children": [
                 {
-                  "id": "n3847",
+                  "id": "n3923",
                   "name": "New alternative",
                   "of": "Menu item",
                   "props": {
@@ -2920,20 +2329,25 @@
                   "w": "fill"
                 },
                 {
-                  "id": "n3850",
+                  "align": "center",
+                  "as": "li",
+                  "children": [
+                    {
+                      "id": "n3925",
+                      "of": "Version tag",
+                      "props": {
+                        "number": "Default"
+                      }
+                    }
+                  ],
+                  "id": "n3924",
+                  "layout": "row",
                   "name": "Default",
-                  "of": "Version row",
-                  "overrides": {
-                    "Description": {
-                      "color": "$color.muted"
-                    },
-                    "When": false
-                  },
-                  "props": {
-                    "description": "The mockup",
-                    "number": "Default",
-                    "when": ""
-                  },
+                  "note": "Hover shows the description beside the menu.",
+                  "padding": [
+                    7,
+                    10
+                  ],
                   "stroke": {
                     "color": "$color.line",
                     "sides": [
@@ -2941,20 +2355,37 @@
                     ],
                     "width": 1
                   },
-                  "variant": {
-                    "Kind": "Other"
-                  },
+                  "type": "frame",
                   "w": "fill"
                 },
                 {
-                  "id": "n3851",
-                  "name": "2",
-                  "of": "Version row",
-                  "props": {
-                    "description": "Bolder header",
-                    "number": "2",
-                    "when": "just now"
-                  },
+                  "align": "center",
+                  "as": "li",
+                  "children": [
+                    {
+                      "fill": "$color.lime",
+                      "id": "n3927",
+                      "of": "Version tag",
+                      "props": {
+                        "number": "2"
+                      }
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n3928",
+                      "text": "just now",
+                      "textStyle": "Small"
+                    }
+                  ],
+                  "id": "n3926",
+                  "justify": "space-between",
+                  "layout": "row",
+                  "name": "2 · current",
+                  "note": "The version shown: its tag is green, no box.",
+                  "padding": [
+                    7,
+                    10
+                  ],
                   "stroke": {
                     "color": "$color.line",
                     "sides": [
@@ -2962,9 +2393,7 @@
                     ],
                     "width": 1
                   },
-                  "variant": {
-                    "Kind": "Current"
-                  },
+                  "type": "frame",
                   "w": "fill"
                 },
                 {
@@ -2976,13 +2405,43 @@
                       "as": "button",
                       "children": [
                         {
-                          "id": "n3919",
+                          "color": "$color.ink",
+                          "icon": "pencil",
+                          "id": "n3931",
+                          "size": 14,
+                          "type": "icon"
+                        },
+                        {
+                          "id": "n3932",
+                          "text": "Describe",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "gap": 6,
+                      "h": 28,
+                      "id": "n3930",
+                      "layout": "row",
+                      "name": "Describe",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "id": "n3934",
                           "text": "Set default",
                           "textStyle": "Body"
                         }
                       ],
                       "h": 28,
-                      "id": "n3918",
+                      "id": "n3933",
                       "layout": "row",
                       "name": "Set default",
                       "padding": [
@@ -3000,22 +2459,22 @@
                         {
                           "color": "$color.bad",
                           "icon": "trash-2",
-                          "id": "n3921",
+                          "id": "n3936",
                           "size": 14,
                           "type": "icon"
                         },
                         {
                           "color": "$color.bad",
-                          "id": "n3922",
+                          "id": "n3937",
                           "text": "Delete",
                           "textStyle": "Body"
                         }
                       ],
                       "gap": 6,
                       "h": 28,
-                      "id": "n3920",
+                      "id": "n3935",
                       "layout": "row",
-                      "name": "Delete version 2",
+                      "name": "Delete",
                       "padding": [
                         0,
                         8
@@ -3026,13 +2485,13 @@
                     }
                   ],
                   "gap": 8,
-                  "id": "n3911",
+                  "id": "n3929",
                   "layout": "row",
-                  "name": "Version 2 options",
-                  "note": "Under the current version when it is an alternative: Set default (the former default takes its number, with its notes) and Delete (after a confirmation, to Botgma's trash with its notes; the mockup shows the default). Buttons, no line inside a version.",
+                  "name": "Version 2 actions",
+                  "note": "Under the version shown, on one line: Describe; on an alternative, Set default (the former default takes its number, with its notes) and Delete (after a confirmation, to Botgma's trash with its notes; the mockup shows the default).",
                   "padding": [
                     0,
-                    8,
+                    10,
                     8,
                     10
                   ],
@@ -3040,14 +2499,31 @@
                   "w": "fill"
                 },
                 {
-                  "id": "n3917",
+                  "align": "center",
+                  "as": "li",
+                  "children": [
+                    {
+                      "id": "n3939",
+                      "of": "Version tag",
+                      "props": {
+                        "number": "1"
+                      }
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n3940",
+                      "text": "2 days ago",
+                      "textStyle": "Small"
+                    }
+                  ],
+                  "id": "n3938",
+                  "justify": "space-between",
+                  "layout": "row",
                   "name": "1",
-                  "of": "Version row",
-                  "props": {
-                    "description": "Darker palette",
-                    "number": "1",
-                    "when": "2 days ago"
-                  },
+                  "padding": [
+                    7,
+                    10
+                  ],
                   "stroke": {
                     "color": "$color.line",
                     "sides": [
@@ -3055,9 +2531,7 @@
                     ],
                     "width": 1
                   },
-                  "variant": {
-                    "Kind": "Other"
-                  },
+                  "type": "frame",
                   "w": "fill"
                 }
               ],
@@ -3071,6 +2545,29 @@
               "w": 320,
               "x": 221,
               "y": 56
+            },
+            {
+              "children": [
+                {
+                  "id": "n3942",
+                  "text": "Bolder header",
+                  "textStyle": "Body"
+                }
+              ],
+              "fill": "$color.ui",
+              "id": "n3941",
+              "layout": "row",
+              "name": "Description on hover",
+              "note": "Hovering or focusing a version shows its description here, beside the menu.",
+              "padding": [
+                8,
+                10
+              ],
+              "radius": 10,
+              "stroke": "1.5 $color.line",
+              "type": "frame",
+              "x": 549,
+              "y": 126
             }
           ],
           "clip": true,
@@ -3078,7 +2575,7 @@
           "h": 900,
           "id": "n3835",
           "name": "Versions · manage",
-          "note": "Proposal (annotation a2), as the user asked: under the current version, a Set default checkbox and a trash button. Set default swaps the current version and the default (nothing is lost). The trash deletes the current version after a confirmation, then shows the default.",
+          "note": "Versions menu (annotation a2): each version is its tag (green on the version shown) and its age; its description shows beside the menu on hover. Under the version shown, buttons on one line: Describe, and on an alternative Set default and Delete.",
           "w": 1440.0,
           "x": 7600
         },

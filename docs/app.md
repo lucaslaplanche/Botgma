@@ -156,16 +156,16 @@ with **Default** or the alternative's number. Its menu:
 - **New alternative…** opens a dialog: **From** picks the version it starts from (the current
   one, or any other). **Create** (⌘↩) makes the mockup that new alternative, numbered after the
   others; the version left keeps its state.
-- The versions: the default one first, then the alternatives, newest first, each with its tag,
-  description on one line and when it was made (✓ the current one); a description too long for
-  its line shows whole beside the menu on hover. Click one to switch to it: the mockup becomes
-  that version, and the version left keeps its state, so nothing is lost. The pencil button
-  beside a version edits its description, whichever version the mockup is.
-- Under the current version, when it is an alternative, two buttons: **Set default** makes it
-  the default version (the former default takes its number, as an alternative, with its
-  notes); **Delete**, after a confirmation, moves it to Botgma's trash (`~/.botgma/trash`) with
-  its notes, and the mockup shows the default version. With the last alternative gone, the
-  mockup is its default version again, without a `versions/` folder.
+- The versions: the default one first, then the alternatives, newest first, each with its tag
+  (green on the current one) and when it was made; its description shows beside the menu on
+  hover. Click one to switch to it: the mockup becomes that version, and the version left keeps
+  its state, so nothing is lost.
+- Under the current version, buttons on one line: **Describe** edits its description; on an
+  alternative, **Set default** makes it the default version (the former default takes its
+  number, as an alternative, with its notes) and **Delete**, after a confirmation, moves it to
+  Botgma's trash (`~/.botgma/trash`) with its notes, and the mockup shows the default version.
+  With the last alternative gone, the mockup is its default version again, without a
+  `versions/` folder.
 
 A version has no title: it is **Default** or a number. Its description says what it holds; the
 agent writes it (for an alternative you started too, once it designs it), and you change it at
@@ -212,9 +212,6 @@ A click on the logo opens its menu, kept on this Mac:
 - **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to
   bring the buttons back. Keyboard shortcuts keep working.
-- **Background** (macOS): the opacity of the canvas behind every view, from 100 % (opaque) down
-  to 50 %. Under 100 %, the desktop and the windows behind Botgma show through, blurred; the
-  bars, panels and the mockup's screens stay opaque.
 - **Views in the bar**: uncheck a view (Moodboard, Library, Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
   (from search or a suggestion of the agent), and one view at least stays.
 - **Theme**: the app's colors, the logo's included. **Botgma** (the default), **Minimal**

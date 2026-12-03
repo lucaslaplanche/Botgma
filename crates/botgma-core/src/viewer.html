@@ -126,6 +126,7 @@
     /* Defined on body so the settings (classes on body) change them. */
     --edge: var(--edge-w) solid var(--line);
     --inner: calc(var(--round) - var(--edge-w));
+    background: var(--ui);
     font: 12px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-ligatures: contextual common-ligatures;
     font-feature-settings: "calt" 1, "liga" 1;
@@ -136,9 +137,8 @@
   }
   #stage {
     position: fixed; inset: 0; cursor: grab; outline: none;
-    /* The page's own background once a mockup is open; the app's canvas color before. Under
-       100 % (the Background setting), the desktop behind the window shows through, blurred. */
-    background-color: color-mix(in srgb, var(--canvas, var(--void)) var(--backdrop, 100%), transparent);
+    /* The page's own background once a mockup is open; the app's canvas color before. */
+    background-color: var(--canvas, var(--void));
   }
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -237,15 +237,9 @@
   #update-notes li + li { margin-top: 3px; }
   #update-notes code { padding: 0 4px; border-radius: 4px; background: var(--subtle); }
   /* A box at the end of a line: checkbox of a setting, round for a choice among several (theme,
-     light / dark, the version the mockup is); state of an update line (a spinner while
+     light / dark); state of an update line (a spinner while
      checking or downloading, then the result: no toast). */
   #settings-menu > button { align-items: center; }
-  /* The Background slider: its value beside its name, a hint under it. */
-  #backdrop-setting { display: flex; flex-direction: column; gap: 6px; padding: 9px 12px; }
-  #backdrop-setting[hidden] { display: none; }
-  #backdrop-setting label { display: flex; justify-content: space-between; }
-  #backdrop-setting output, #backdrop-setting small { color: var(--muted); font-size: 11px; }
-  #backdrop { width: 100%; margin: 0; accent-color: var(--ink); }
   .menu :is([role="menuitemcheckbox"], [role="menuitemradio"], [data-state])::after {
     content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px;
     font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
@@ -277,21 +271,17 @@
   #version-menu { min-width: 0; width: 320px; }
   #version-menu > button { justify-content: flex-start; padding: 7px 10px; }
   #version-list { max-height: 50vh; overflow-y: auto; }
-  /* A version: switch to it, or describe it (the pencil). Its actions are buttons, without
-     lines between its parts. */
-  .version-row { display: flex; align-items: center; padding-right: 8px; }
-  /* height: the menu sits in the bar's chip, whose buttons fill its height. */
-  #version-list .version-row > button:first-child { flex: 1; min-width: 0; height: auto; padding: 6px 10px; gap: 8px; }
-  #version-list .version-action { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 28px; height: 28px; padding: 0 8px; border: var(--edge); border-radius: 8px; }
+  /* A version: its tag (green on the version shown, no box) and its age; its description shows
+     beside the menu on hover. */
+  #version-list .version-item { justify-content: flex-start; padding: 7px 10px; }
+  #version-list .version-item::after { content: none; }
+  #version-list .version-item small { margin-left: auto; }
+  #version-list .version-item[aria-checked="true"] .version-tag { background: var(--lime); color: var(--on-pastel); }
+  /* Under the version shown, its actions: bordered buttons on one line, no line above them. */
+  #version-list .version-options { display: flex; align-items: center; gap: 8px; padding: 0 10px 8px; border-top: none; }
+  #version-list .version-action { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 28px; padding: 0 8px; border: var(--edge); border-radius: 8px; }
   #version-list .version-action.danger-icon { color: var(--bad); }
-  /* Under the version shown, an alternative: make it the default, delete it. */
-  #version-list .version-options { display: flex; align-items: center; gap: 8px; padding: 0 8px 8px 10px; border-top: none; }
-  /* A description too long for its line, whole, beside the menu. */
   #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 10px; background: var(--ui); color: var(--ink); border: var(--edge); border-radius: 10px; font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
-  .version-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-  .version-head { display: flex; align-items: center; gap: 8px; }
-  .version-text { max-width: 100%; font-size: 11px; line-height: 1.3; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .version-text.none { color: var(--muted); }
   #version-title { display: flex; align-items: center; gap: 8px; }
   #version-new-hint { margin: 0; color: var(--muted); }
   #version-dialog label:not([hidden]) { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
@@ -356,7 +346,7 @@
 
   .menu { position: absolute; display: none; flex-direction: column; min-width: 200px; padding: 0; overflow: hidden; z-index: 12; }
   .menu.open { display: flex; }
-  .menu > button, .menu [role="group"] > button, .menu .version-row > button { width: 100%; text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .menu > button, .menu [role="group"] > button { width: 100%; text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .menu[role="menu"] > :not([hidden]) ~ :not([hidden]), .menu [role="group"] > :not([hidden]) ~ :not([hidden]) { border-top: var(--edge); }
   .menu small { color: var(--muted); }
   .menu .menu-title { padding: 8px 12px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
@@ -630,11 +620,6 @@
       <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
       <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
-      <div id="backdrop-setting" hidden>
-        <label for="backdrop"><span>Background</span><output id="backdrop-value" for="backdrop"></output></label>
-        <input type="range" id="backdrop" min="50" max="100" step="5" aria-describedby="backdrop-hint">
-        <small id="backdrop-hint">Under 100 %, the desktop shows through the canvas, blurred.</small>
-      </div>
       <div role="group" aria-labelledby="views-setting-title" id="views-setting">
         <div class="menu-title" id="views-setting-title">Views in the bar</div>
       </div>
@@ -723,7 +708,7 @@
 <div id="version-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="version-title">
   <h2 id="version-title"></h2>
   <label id="version-from-field">From<select id="version-from"></select></label>
-  <p id="version-new-hint">Your agent describes it once it designs it. You can change the description any time, with the pencil beside it.</p>
+  <p id="version-new-hint">Your agent describes it once it designs it. You can change the description any time, with Describe under it.</p>
   <label id="version-text-field">Description<textarea id="version-text" rows="2" placeholder="What it tries: a darker header, a shorter sign-up…"></textarea></label>
   <div class="row"><button id="version-cancel">Cancel</button><button id="version-save" class="primary"><span id="version-save-label"></span> <kbd data-key="↩"></kbd></button></div>
 </div>
@@ -1227,6 +1212,7 @@
     const first = !data || data.project !== current.project || data.page !== current.page;
     data = next;
     current.page = data.page;
+    document.body.style.background = data.background;
     stage.style.setProperty("--canvas", data.background);
     const dark = isDark(data.background);
     // Titles and backdrops of the canvas follow the page (CSS: body[data-page]).
@@ -1804,9 +1790,7 @@
   // Arrow keys move between the choices of a menu.
   for (const m of document.querySelectorAll(".menu")) {
     m.addEventListener("keydown", (e) => {
-      // A slider takes the arrow keys for its value.
-      if (e.target.type === "range") return;
-      const items = [...m.querySelectorAll("button, input[type=range]")].filter((b) => b.offsetParent && !b.disabled);
+      const items = [...m.querySelectorAll("button")].filter((b) => b.offsetParent && !b.disabled);
       const i = items.indexOf(document.activeElement);
       if (e.key === "ArrowDown") { items[(i + 1) % items.length].focus(); e.preventDefault(); }
       if (e.key === "ArrowUp") { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
@@ -1839,30 +1823,6 @@
     };
   }
   applySettings();
-  // Background: the canvas from 100 % down to 50 %, the desktop behind the window showing
-  // through, blurred (the app's window_backdrop). Kept on this Mac; hidden where the app cannot
-  // show it.
-  const backdrop = $("backdrop");
-  let backdropSeq = 0;
-  async function applyBackdrop() {
-    const seq = ++backdropSeq;
-    const saved = Number(store.get("ui:backdrop"));
-    const pct = saved >= 50 && saved <= 100 ? Math.round(saved) : 100;
-    backdrop.value = pct;
-    $("backdrop-value").textContent = `${pct} %`;
-    let shown = false;
-    try {
-      shown = await app.invoke("window_backdrop", { on: pct < 100 });
-    } catch (err) {
-      fail(`Could not change the background: ${err.message || err}`);
-    }
-    // Dragging the slider sends one change per step: only the last answer counts.
-    if (seq !== backdropSeq) return;
-    $("backdrop-setting").hidden = !shown;
-    document.documentElement.style.setProperty("--backdrop", `${shown ? pct : 100}%`);
-  }
-  backdrop.oninput = () => { store.set("ui:backdrop", Number(backdrop.value)); applyBackdrop(); };
-  applyBackdrop();
   // Views in the bar: each one can be hidden to unclutter it (kept on this Mac).
   for (const v of VIEWS) {
     const b = document.createElement("button");
@@ -2328,8 +2288,8 @@
 
   // --- versions of the mockup (the selector beside its name) -----------------------------------
   // The mockup's default version and alternatives of it (proposals to compare); the mockup is
-  // one of them: switch to another, start an alternative from any of them, or describe one
-  // (botgma_core::versions). Refreshed with each drawing of the page.
+  // one of them: switch to another, start an alternative from any of them, and describe the one
+  // shown, make it the default or delete it (botgma_core::versions). Refreshed with each drawing of the page.
   async function loadVersions() {
     const project = current.project, seq = ++versionsSeq;
     let answer = null;
@@ -2369,35 +2329,24 @@
     const list = $("version-list");
     list.replaceChildren();
     for (const v of versionsInOrder()) {
-      const b = document.createElement("button");
+      const b = document.createElement("button"), when = document.createElement("small");
       b.setAttribute("role", "menuitemradio");
       b.setAttribute("aria-checked", String(v.id === versions.current));
-      const info = document.createElement("span"), head = document.createElement("span");
-      const text = document.createElement("span"), when = document.createElement("small");
-      info.className = "version-info";
-      head.className = "version-head";
-      text.className = "version-text" + (v.description ? "" : " none");
-      text.textContent = v.description || (isDefault(v.id) ? "The mockup" : "No description");
+      b.className = "version-item";
       when.textContent = v.created ? ago(v.created) : "";
       b.setAttribute("aria-label", [versionWord(v.id), v.description || "no description", when.textContent].filter(Boolean).join(", "));
-      head.append(versionTag(v.id), when);
-      info.append(head, text);
-      b.append(info);
+      b.append(versionTag(v.id), when);
       b.onclick = () => switchVersion(v);
-      // The whole description, when its line cuts it.
-      b.onpointerenter = b.onfocus = () => showVersionTip(b, text);
+      // Its description, beside the menu.
+      b.onpointerenter = b.onfocus = () => showVersionTip(b, v.description);
       b.onpointerleave = b.onblur = () => { $("version-tip").hidden = true; };
-      const row = document.createElement("div");
-      row.className = "version-row";
-      row.setAttribute("role", "none");
-      row.append(b, versionAction(`Describe ${versionWord(v.id)}`, "#icon-pencil", "", () => openVersionDialog(v.id)));
-      list.appendChild(row);
-      if (v.id === versions.current && !isDefault(v.id)) list.appendChild(versionOptions(v));
+      list.appendChild(b);
+      if (v.id === versions.current) list.appendChild(versionActions(v));
     }
     // The pins and the notes' tags follow the version shown.
     renderPins();
   }
-  // An action on a version: a bordered button, its icon and (when given) its words.
+  // An action on a version: a bordered button, its icon (when given) and its words.
   function versionAction(label, icon, words, action) {
     const b = document.createElement("button");
     b.setAttribute("role", "menuitem");
@@ -2405,14 +2354,14 @@
     b.title = label;
     b.setAttribute("aria-label", label);
     if (icon) b.innerHTML = iconSvg(icon);
-    if (words) b.append(words);
+    b.append(words);
     b.onclick = action;
     return b;
   }
-  function showVersionTip(b, text) {
+  function showVersionTip(b, description) {
     const tip = $("version-tip");
-    if (text.scrollWidth <= text.clientWidth) return;
-    tip.textContent = text.textContent;
+    if (!description) return;
+    tip.textContent = description;
     tip.hidden = false;
     // Beside the menu, on the right unless the window ends there.
     const r = b.getBoundingClientRect(), m = $("version-menu").getBoundingClientRect();
@@ -2420,11 +2369,14 @@
     tip.style.left = `${left}px`;
     tip.style.top = `${Math.max(8, Math.min(r.top, innerHeight - tip.offsetHeight - 8))}px`;
   }
-  // Under the version shown, an alternative: make it the default, or delete it.
-  function versionOptions(v) {
+  // Under the version shown, on one line: describe it and, on an alternative, make it the
+  // default or delete it.
+  function versionActions(v) {
     const row = document.createElement("div");
     row.className = "version-options";
     row.setAttribute("role", "none");
+    row.append(versionAction(`Describe ${versionWord(v.id)}`, "#icon-pencil", "Describe", () => openVersionDialog(v.id)));
+    if (isDefault(v.id)) return row;
     const set = versionAction(`Make ${versionWord(v.id)} the default; the default becomes alternative ${v.id}`, "", "Set default",
       () => changeVersion(v, "set_default_version", `Alternative ${v.id} is now the default; the former default is alternative ${v.id}`));
     const del = versionAction(`Delete ${versionWord(v.id)}`, "#icon-trash", "Delete", async () => {
