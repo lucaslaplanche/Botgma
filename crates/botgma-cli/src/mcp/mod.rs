@@ -182,9 +182,17 @@ fn prompt(params: &Value, code_mode: bool) -> Result<Value, String> {
 }
 
 /// Runs one tool for the agent; the app shows it as working, on what the call targets.
+/// Its target is read on the agent's arguments, so inside the panic guard too.
 fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult {
-    set_agent(store, name, args);
-    catch_panic(|| call(store, name, args))
+    catch_panic(|| {
+        set_agent(store, name, args);
+        let res = call(store, name, args);
+        // A version created or switched to is the one its next edits go to: say it now.
+        if name == "versions" {
+            set_agent(store, name, args);
+        }
+        res
+    })
 }
 
 /// The agent's name, as the app shows it.
@@ -1035,6 +1043,7 @@ mod tests {
         // The version its edits go to: the default one, then the alternative the maquette became.
         assert_eq!(focus()["version"].as_u64(), Some(0));
         assert!(!tool(&store, "versions", json!({"action": "create", "description": "Darker"})).1);
+        assert_eq!(focus()["version"].as_u64(), Some(1));
         assert!(!tool(&store, "render", json!({"page": "Mobile"})).1);
         assert_eq!(focus()["version"].as_u64(), Some(1));
         let _ = std::fs::remove_dir_all(dir);

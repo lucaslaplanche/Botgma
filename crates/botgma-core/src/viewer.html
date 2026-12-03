@@ -378,11 +378,11 @@
   #toast #toast-close { border: 0; min-width: 24px; padding: 3px 6px; }
   body.has-media-nav #toast { bottom: 68px; }
 
-  /* Agent activity: a block at the bottom left [status | mockup | logo, name and what it does],
+  /* Agent activity: a block at the bottom left [status | mockup | robot, name and what it does],
      shown while an agent works (and while its panel is open); the panel lists what agents did. */
   #activity-wrap { bottom: 12px; left: 12px; }
   #activity-wrap[hidden] { display: none; }
-  #activity .agent-logo { width: 16px; height: 16px; flex: none; }
+  #activity .agent-icon { width: 16px; height: 16px; flex: none; }
   #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: stretch; }
   #activity > span { display: flex; align-items: center; gap: 8px; }
   #activity .status { width: calc(var(--bar-h) - 4px); justify-content: center; background: var(--subtle); }
@@ -464,7 +464,7 @@
   .note-by .version-tag { margin-left: auto; font-size: 11px; }
   .note-by .version-tag svg { width: 12px; height: 12px; }
   /* The replies under a note: full-width message bubbles, each with who wrote it (the agent
-     with its logo); the user's on the panel's color. */
+     after a robot); the user's on the panel's color. */
   .thread { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .thread li { padding: 6px 9px; border: var(--edge); border-radius: 10px; background: var(--subtle); white-space: pre-wrap; overflow-wrap: anywhere; }
   .thread li.user { background: var(--ui); }
@@ -685,7 +685,7 @@
 <div id="toast"><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
 <div id="activity-wrap" class="float" hidden>
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
-    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="project" id="activity-project" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg><b id="activity-project-name"></b><span id="activity-version" hidden></span></span><span class="info"><svg class="agent-logo" aria-hidden="true" focusable="false"><use href="#icon-bot"/></svg><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
+    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="project" id="activity-project" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg><b id="activity-project-name"></b><span id="activity-version" hidden></span></span><span class="info"><svg class="agent-icon" aria-hidden="true" focusable="false"><use href="#icon-bot"/></svg><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
   </button>
   <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
 </div>
@@ -2736,7 +2736,7 @@
   let unseen = 0;
   const agentName = () => agent.name || "The agent";
   const theAgent = () => agent.name || "the agent"; // inside a sentence
-  // The button shows while an agent works (its logo and name) and while its panel is open.
+  // The button shows while an agent works (a robot and its name) and while its panel is open.
   // Redrawn on events, then again only while something can change on its own: "working" ends
   // 10 s after the agent's last call, and the open panel's "… ago" times age.
   let activityTimer = 0, pinsWorking = false;
