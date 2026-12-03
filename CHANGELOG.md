@@ -7,6 +7,8 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-03
+
 ### Added
 
 - When a new version is ready, the logo's menu shows what's new in it under its install line.
@@ -546,7 +548,8 @@ First release.
   signed with the release key.
 - `botgma --version`.
 
-[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/lucaslaplanche/Botgma/compare/v0.10.0...v0.10.1
