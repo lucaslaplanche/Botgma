@@ -7,6 +7,11 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- Notes, replies and version descriptions show their Markdown rendered (bold, italic, code,
+  links, bullet lists), and the fields you type them in render it as you type.
+
 ### Changed
 
 - The activity button at the bottom left names the mockup the agent works on, even the one
