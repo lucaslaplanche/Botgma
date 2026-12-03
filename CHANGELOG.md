@@ -9,8 +9,9 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
-- In the versions menu, under the current version: **Set default** makes it the default
-  version, and the trash deletes an alternative (after a confirmation, to Botgma's trash).
+- In the versions menu, under the current alternative: **Set default** makes it the default
+  version, and **Delete** moves it to Botgma's trash (after a confirmation). A description too
+  long for its line shows whole on hover, and the menu is wider.
 - A **Background** slider in the logo's menu (macOS): from 100 % down to 50 %, the desktop
   shows through the canvas, blurred.
 

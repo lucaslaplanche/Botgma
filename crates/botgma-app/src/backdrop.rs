@@ -50,14 +50,17 @@ pub fn set(on: bool) -> bool {
     let Some(frame) = (unsafe { content.superview() }) else { return false };
     window.setOpaque(!on);
     window.setBackgroundColor(Some(&*if on { NSColor::clearColor() } else { NSColor::windowBackgroundColor() }));
-    // `drawsBackground`: WebKit's key for it (the macOS WKWebView has no public setter).
+    // `drawsBackground`: WebKit's key for it (the macOS WKWebView has no public setter); the
+    // web view clears its layer on its next drawing.
     let _: () = unsafe { msg_send![&*web, setValue: &*NSNumber::new_bool(!on), forKey: ns_string!("drawsBackground")] };
     match blur {
         Some(blur) => blur.setHidden(!on),
         None => {
             let blur = NSVisualEffectView::initWithFrame(NSVisualEffectView::alloc(mtm), frame.bounds());
             blur.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
-            blur.setMaterial(NSVisualEffectMaterial::UnderWindowBackground);
+            // The lightest tint that follows light / dark: the desktop shows through
+            // (UnderWindowBackground, the window's own, is as grey as an opaque window).
+            blur.setMaterial(NSVisualEffectMaterial::FullScreenUI);
             blur.setState(NSVisualEffectState::Active);
             blur.setAutoresizingMask(NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable);
             frame.addSubview_positioned_relativeTo(&blur, NSWindowOrderingMode::Below, Some(&content));

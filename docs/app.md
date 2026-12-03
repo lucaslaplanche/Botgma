@@ -157,14 +157,15 @@ with **Default** or the alternative's number. Its menu:
   one, or any other). **Create** (⌘↩) makes the mockup that new alternative, numbered after the
   others; the version left keeps its state.
 - The versions: the default one first, then the alternatives, newest first, each with its tag,
-  description and when it was made (✓ the current one). Click one to switch to it: the mockup
-  becomes that version, and the version left keeps its state, so nothing is lost. The pencil
+  description on one line and when it was made (✓ the current one); a description too long for
+  its line shows whole beside the menu on hover. Click one to switch to it: the mockup becomes
+  that version, and the version left keeps its state, so nothing is lost. The pencil button
   beside a version edits its description, whichever version the mockup is.
-- Under the current version: **Set default** makes it the default version; the former default
-  takes its number, as an alternative, with its notes (checked under the default version).
-  On an alternative, the trash deletes it after a confirmation: it moves to Botgma's trash
-  (`~/.botgma/trash`) with its notes, and the mockup shows the default version. With the last
-  alternative gone, the mockup is its default version again, without a `versions/` folder.
+- Under the current version, when it is an alternative, two buttons: **Set default** makes it
+  the default version (the former default takes its number, as an alternative, with its
+  notes); **Delete**, after a confirmation, moves it to Botgma's trash (`~/.botgma/trash`) with
+  its notes, and the mockup shows the default version. With the last alternative gone, the
+  mockup is its default version again, without a `versions/` folder.
 
 A version has no title: it is **Default** or a number. Its description says what it holds; the
 agent writes it (for an alternative you started too, once it designs it), and you change it at

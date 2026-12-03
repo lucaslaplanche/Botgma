@@ -2973,30 +2973,25 @@
                   "children": [
                     {
                       "align": "center",
-                      "as": "label",
+                      "as": "button",
                       "children": [
                         {
-                          "fill": "$color.ui",
-                          "h": 14,
-                          "id": "n3913",
-                          "name": "Checkbox",
-                          "radius": 3,
-                          "stroke": "1.5 $color.line",
-                          "type": "frame",
-                          "w": 14
-                        },
-                        {
-                          "id": "n3914",
+                          "id": "n3919",
                           "text": "Set default",
                           "textStyle": "Body"
                         }
                       ],
-                      "gap": 6,
-                      "id": "n3912",
+                      "h": 28,
+                      "id": "n3918",
                       "layout": "row",
                       "name": "Set default",
-                      "type": "frame",
-                      "w": "fill"
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
                     },
                     {
                       "align": "center",
@@ -3005,32 +3000,41 @@
                         {
                           "color": "$color.bad",
                           "icon": "trash-2",
-                          "id": "n3916",
+                          "id": "n3921",
                           "size": 14,
                           "type": "icon"
+                        },
+                        {
+                          "color": "$color.bad",
+                          "id": "n3922",
+                          "text": "Delete",
+                          "textStyle": "Body"
                         }
                       ],
-                      "h": 24,
-                      "id": "n3915",
-                      "justify": "center",
+                      "gap": 6,
+                      "h": 28,
+                      "id": "n3920",
                       "layout": "row",
                       "name": "Delete version 2",
-                      "radius": "$radius.small",
-                      "stroke": "1 $color.line",
-                      "type": "frame",
-                      "w": 24
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
                     }
                   ],
                   "gap": 8,
                   "id": "n3911",
                   "layout": "row",
                   "name": "Version 2 options",
-                  "note": "Under the current version only. Set default: the current version becomes the default and the former default takes its number, as an alternative (checked and disabled under the default). The trash deletes the current alternative after a confirmation (to Botgma's trash, with its notes), then shows the default; never under the default.",
+                  "note": "Under the current version when it is an alternative: Set default (the former default takes its number, with its notes) and Delete (after a confirmation, to Botgma's trash with its notes; the mockup shows the default). Buttons, no line inside a version.",
                   "padding": [
-                    4,
-                    6,
-                    6,
-                    47
+                    0,
+                    8,
+                    8,
+                    10
                   ],
                   "type": "frame",
                   "w": "fill"
@@ -3064,7 +3068,7 @@
               "name": "Menu",
               "radius": "$radius.block",
               "stroke": "1 $color.line",
-              "w": 300,
+              "w": 320,
               "x": 221,
               "y": 56
             }

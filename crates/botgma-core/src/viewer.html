@@ -274,24 +274,23 @@
   .version-tag svg, #version-menu svg { width: 14px; height: 14px; flex: none; }
   .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border: var(--edge); border-radius: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
   /* Compact: tight rows, each a tag with its age, its description below in small type. */
-  #version-menu { min-width: 0; width: 260px; }
+  #version-menu { min-width: 0; width: 320px; }
   #version-menu > button { justify-content: flex-start; padding: 7px 10px; }
   #version-list { max-height: 50vh; overflow-y: auto; }
-  /* A version: switch to it, or describe it (the pencil). */
-  .version-row { display: flex; }
+  /* A version: switch to it, or describe it (the pencil). Its actions are buttons, without
+     lines between its parts. */
+  .version-row { display: flex; align-items: center; padding-right: 8px; }
   /* height: the menu sits in the bar's chip, whose buttons fill its height. */
-  #version-list .version-row > button { height: auto; padding: 6px 10px; gap: 8px; }
-  .version-row > button:first-child { flex: 1; min-width: 0; }
-  #version-list .version-row > .version-edit { flex: none; width: auto; padding-inline: 9px; border-left: var(--edge); }
-  /* Under the version shown: make it the default (its box first, then the words), delete it. */
-  #version-list .version-options { display: flex; align-items: center; gap: 8px; padding: 0 8px 6px 10px; border-top: none; }
-  #version-list .version-options > button { height: 28px; }
-  .version-options > [role="menuitemcheckbox"] { flex: 1; flex-direction: row-reverse; justify-content: flex-end; gap: 8px; padding: 0 4px; }
-  .version-options > [role="menuitemcheckbox"]:disabled { opacity: 1; }
-  #version-list .version-options > .version-delete { flex: none; width: 28px; padding: 0; justify-content: center; border: var(--edge); border-radius: 8px; color: var(--bad); }
+  #version-list .version-row > button:first-child { flex: 1; min-width: 0; height: auto; padding: 6px 10px; gap: 8px; }
+  #version-list .version-action { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 28px; height: 28px; padding: 0 8px; border: var(--edge); border-radius: 8px; }
+  #version-list .version-action.danger-icon { color: var(--bad); }
+  /* Under the version shown, an alternative: make it the default, delete it. */
+  #version-list .version-options { display: flex; align-items: center; gap: 8px; padding: 0 8px 8px 10px; border-top: none; }
+  /* A description too long for its line, whole, beside the menu. */
+  #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 10px; background: var(--ui); color: var(--ink); border: var(--edge); border-radius: 10px; font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
   .version-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
   .version-head { display: flex; align-items: center; gap: 8px; }
-  .version-text { max-width: 100%; font-size: 11px; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .version-text { max-width: 100%; font-size: 11px; line-height: 1.3; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .version-text.none { color: var(--muted); }
   #version-title { display: flex; align-items: center; gap: 8px; }
   #version-new-hint { margin: 0; color: var(--muted); }
@@ -720,6 +719,7 @@
   <textarea id="note-text" rows="3" placeholder="What should the agent change here?"></textarea>
   <div class="row"><button id="note-cancel">Cancel</button><button id="note-add-send" hidden></button><button id="note-save" class="primary"><span id="note-save-label">Add</span> <kbd data-key="↩"></kbd></button></div>
 </div>
+<div id="version-tip" aria-hidden="true" hidden></div>
 <div id="version-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="version-title">
   <h2 id="version-title"></h2>
   <label id="version-from-field">From<select id="version-from"></select></label>
@@ -2384,55 +2384,60 @@
       info.append(head, text);
       b.append(info);
       b.onclick = () => switchVersion(v);
-      const edit = document.createElement("button");
-      edit.setAttribute("role", "menuitem");
-      edit.className = "version-edit";
-      edit.title = "Describe";
-      edit.setAttribute("aria-label", `Describe ${versionWord(v.id)}`);
-      edit.innerHTML = iconSvg("#icon-pencil");
-      edit.onclick = () => openVersionDialog(v.id);
+      // The whole description, when its line cuts it.
+      b.onpointerenter = b.onfocus = () => showVersionTip(b, text);
+      b.onpointerleave = b.onblur = () => { $("version-tip").hidden = true; };
       const row = document.createElement("div");
       row.className = "version-row";
       row.setAttribute("role", "none");
-      row.append(b, edit);
+      row.append(b, versionAction(`Describe ${versionWord(v.id)}`, "#icon-pencil", "", () => openVersionDialog(v.id)));
       list.appendChild(row);
-      if (v.id === versions.current) list.appendChild(versionOptions(v));
+      if (v.id === versions.current && !isDefault(v.id)) list.appendChild(versionOptions(v));
     }
     // The pins and the notes' tags follow the version shown.
     renderPins();
   }
-  // Under the version shown: "Set default" (checked, and nothing to do, on the default) and,
-  // on an alternative, its trash.
+  // An action on a version: a bordered button, its icon and (when given) its words.
+  function versionAction(label, icon, words, action) {
+    const b = document.createElement("button");
+    b.setAttribute("role", "menuitem");
+    b.className = "version-action";
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    if (icon) b.innerHTML = iconSvg(icon);
+    if (words) b.append(words);
+    b.onclick = action;
+    return b;
+  }
+  function showVersionTip(b, text) {
+    const tip = $("version-tip");
+    if (text.scrollWidth <= text.clientWidth) return;
+    tip.textContent = text.textContent;
+    tip.hidden = false;
+    // Beside the menu, on the right unless the window ends there.
+    const r = b.getBoundingClientRect(), m = $("version-menu").getBoundingClientRect();
+    const left = m.right + 8 + tip.offsetWidth <= innerWidth ? m.right + 8 : Math.max(8, m.left - 8 - tip.offsetWidth);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${Math.max(8, Math.min(r.top, innerHeight - tip.offsetHeight - 8))}px`;
+  }
+  // Under the version shown, an alternative: make it the default, or delete it.
   function versionOptions(v) {
     const row = document.createElement("div");
     row.className = "version-options";
     row.setAttribute("role", "none");
-    const set = document.createElement("button");
-    set.setAttribute("role", "menuitemcheckbox");
-    set.setAttribute("aria-checked", String(isDefault(v.id)));
-    set.disabled = isDefault(v.id);
-    set.textContent = "Set default";
-    set.title = isDefault(v.id) ? "This is the default version" : `Make ${versionWord(v.id)} the default; the default becomes alternative ${v.id}`;
-    set.onclick = () => changeVersion(v, "set_default_version", `Alternative ${v.id} is now the default; the former default is alternative ${v.id}`);
-    row.append(set);
-    if (!isDefault(v.id)) {
-      const del = document.createElement("button");
-      del.setAttribute("role", "menuitem");
-      del.className = "version-delete";
-      del.title = `Delete ${versionWord(v.id)}`;
-      del.setAttribute("aria-label", `Delete ${versionWord(v.id)}`);
-      del.innerHTML = iconSvg("#icon-trash");
-      del.onclick = async () => {
-        openMenu("version", false);
-        const ok = await confirmAction({
-          title: `Delete ${versionWord(v.id)}?`,
-          message: "It moves to Botgma's trash (~/.botgma/trash) with its notes; the mockup shows the default version.",
-          action: "Delete",
-        });
-        if (ok) changeVersion(v, "delete_version", `Alternative ${v.id} moved to the trash`);
-      };
-      row.append(del);
-    }
+    const set = versionAction(`Make ${versionWord(v.id)} the default; the default becomes alternative ${v.id}`, "", "Set default",
+      () => changeVersion(v, "set_default_version", `Alternative ${v.id} is now the default; the former default is alternative ${v.id}`));
+    const del = versionAction(`Delete ${versionWord(v.id)}`, "#icon-trash", "Delete", async () => {
+      openMenu("version", false);
+      const ok = await confirmAction({
+        title: `Delete ${versionWord(v.id)}?`,
+        message: "It moves to Botgma's trash (~/.botgma/trash) with its notes; the mockup shows the default version.",
+        action: "Delete",
+      });
+      if (ok) changeVersion(v, "delete_version", `Alternative ${v.id} moved to the trash`);
+    });
+    del.classList.add("danger-icon");
+    row.append(set, del);
     return row;
   }
   async function changeVersion(v, command, done) {
