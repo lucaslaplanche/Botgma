@@ -273,18 +273,18 @@
   #version-btn { font-weight: 700; font-variant-numeric: tabular-nums; }
   .version-tag svg, #version-menu svg { width: 14px; height: 14px; flex: none; }
   .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border: var(--edge); border-radius: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  /* Compact: tight rows, each a tag with its age, its description below in small type. */
+  /* Compact: tight rows, each a tag with its age and its actions under it. */
   #version-menu { min-width: 0; width: 320px; }
   #version-menu > button { justify-content: flex-start; padding: 7px 10px; }
   #version-list { max-height: 50vh; overflow-y: auto; }
   /* A version: its tag (green on the version shown, no box) and its age; its description shows
-     beside the menu on hover. */
-  #version-list .version-item { justify-content: flex-start; padding: 7px 10px; }
+     beside the menu while the pointer is on the version or its actions. */
+  #version-list .version-item { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 7px 10px; }
   #version-list .version-item::after { content: none; }
   #version-list .version-item small { margin-left: auto; }
   #version-list .version-item[aria-checked="true"] .version-tag { background: var(--lime); color: var(--on-pastel); }
-  /* Under the version shown, its actions: bordered buttons on one line, no line above them. */
-  #version-list .version-options { display: flex; align-items: center; gap: 8px; padding: 0 10px 8px; border-top: none; }
+  /* Under each version, its actions: bordered buttons on one line. */
+  #version-list .version-options { display: flex; align-items: center; gap: 8px; padding: 0 10px 8px; }
   #version-list .version-action { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 28px; padding: 0 8px; border: var(--edge); border-radius: 8px; }
   #version-list .version-action.danger-icon { color: var(--bad); }
   #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 10px; background: var(--ui); color: var(--ink); border: var(--edge); border-radius: 10px; font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
@@ -628,7 +628,7 @@
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
       <div id="backdrop-setting" hidden>
         <label for="backdrop"><span>Background</span><output id="backdrop-value" for="backdrop"></output></label>
-        <input type="range" id="backdrop" min="30" max="100" step="5" aria-describedby="backdrop-hint">
+        <input type="range" id="backdrop" min="0" max="100" step="5" aria-describedby="backdrop-hint">
         <small id="backdrop-hint">Under 100 %, the desktop shows through the canvas, blurred.</small>
       </div>
       <div role="group" aria-labelledby="views-setting-title" id="views-setting">
@@ -1837,15 +1837,15 @@
     };
   }
   applySettings();
-  // Background: the canvas from 100 % down to 30 %, the desktop behind the window showing
+  // Background: the canvas from 100 % down to 0 %, the desktop behind the window showing
   // through, blurred (the app's window_backdrop). Kept on this Mac; hidden where the app cannot
   // show it.
   const backdrop = $("backdrop");
   let backdropSeq = 0;
   async function applyBackdrop() {
     const seq = ++backdropSeq;
-    const saved = Number(store.get("ui:backdrop"));
-    const pct = saved >= 30 && saved <= 100 ? Math.round(saved) : 100;
+    const saved = store.get("ui:backdrop");
+    const pct = typeof saved === "number" && saved >= 0 && saved <= 100 ? Math.round(saved) : 100;
     backdrop.value = pct;
     $("backdrop-value").textContent = `${pct} %`;
     let shown = false;
@@ -2376,11 +2376,14 @@
       b.setAttribute("aria-label", [versionWord(v.id), v.description || "no description", when.textContent].filter(Boolean).join(", "));
       b.append(versionTag(v.id), when);
       b.onclick = () => switchVersion(v);
-      // Its description beside the menu, while the pointer is on it.
-      b.onpointerenter = () => showVersionTip(b, v.description);
-      b.onpointerleave = hideVersionTip;
-      list.appendChild(b);
-      list.appendChild(versionActions(v));
+      // The version and its actions: its description shows beside the menu while the pointer
+      // is anywhere on them.
+      const section = document.createElement("div");
+      section.setAttribute("role", "none");
+      section.append(b, versionActions(v));
+      section.onpointerenter = () => showVersionTip(section, v.description);
+      section.onpointerleave = hideVersionTip;
+      list.appendChild(section);
     }
     // The pins and the notes' tags follow the version shown.
     renderPins();

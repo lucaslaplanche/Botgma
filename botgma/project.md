@@ -140,12 +140,12 @@ rien perdre, et sans demander de migration à la main.**
 
 - 2026-12-03 (note a2) : menu Versions plus large ; chaque version est son étiquette (verte
   sur la version affichée, sans case) et son âge ; sa description s'affiche à côté du menu
-  seulement pendant le survol. Sous chaque version, toujours visibles, des boutons sur une
+  seulement pendant le survol de la version ou de ses boutons. Sous chaque version, toujours visibles, des boutons sur une
   ligne : Describe, et sur une alternative Set default (échange avec la version par défaut,
   notes comprises) et Delete (après confirmation, vers ~/.botgma/trash avec ses notes). Les
   actions de l'app sont des boutons (écran Versions · manage ; versions.rs `set_default`,
   `delete`).
-- 2026-12-03 (note a3) : curseur Background de 100 % à 30 % dans les réglages (macOS) : sous
+- 2026-12-03 (note a3) : curseur Background de 100 % à 0 % dans les réglages (macOS) : sous
   100 %, le bureau se voit flouté derrière le canevas ; barres, panneaux et écrans restent
   opaques. Matériau FullScreenUI : UnderWindowBackground, essayé d'abord, laissait le fond
   presque opaque (écran Settings ; botgma-app `backdrop.rs`).

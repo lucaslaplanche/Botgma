@@ -157,8 +157,8 @@ with **Default** or the alternative's number. Its menu:
   one, or any other). **Create** (⌘↩) makes the mockup that new alternative, numbered after the
   others; the version left keeps its state.
 - The versions: the default one first, then the alternatives, newest first, each with its tag
-  (green on the current one) and when it was made; its description shows beside the menu on
-  hover. Click one to switch to it: the mockup becomes that version, and the version left keeps
+  (green on the current one) and when it was made; its description shows beside the menu
+  while the pointer is on the version or its buttons. Click one to switch to it: the mockup becomes that version, and the version left keeps
   its state, so nothing is lost.
 - Under each version, buttons on one line: **Describe** edits its description; on an
   alternative, **Set default** makes it the default version (the former default takes its
@@ -214,7 +214,7 @@ A click on the logo opens its menu, kept on this Mac:
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to
   bring the buttons back. Keyboard shortcuts keep working.
 - **Background** (macOS): the opacity of the canvas behind every view, from 100 % (opaque) down
-  to 30 %. Under 100 %, the desktop and the windows behind Botgma show through, blurred; the
+  to 0 %. Under 100 %, the desktop and the windows behind Botgma show through, blurred; the
   bars, panels and the mockup's screens stay opaque.
 - **Views in the bar**: uncheck a view (Moodboard, Library, Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
   (from search or a suggestion of the agent), and one view at least stays.

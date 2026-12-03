@@ -1817,7 +1817,7 @@
                   "id": "n3943",
                   "layout": "column",
                   "name": "Background",
-                  "note": "macOS: the opacity of the canvas behind every view, from 100 % (opaque) down to 30 %. Below 100 % the desktop behind the window shows through, blurred (NSVisualEffectView, FullScreenUI material); bars, panels and screens stay opaque. Kept on this Mac.",
+                  "note": "macOS: the opacity of the canvas behind every view, from 100 % (opaque) down to 0 %. Below 100 % the desktop behind the window shows through, blurred (NSVisualEffectView, FullScreenUI material); bars, panels and screens stay opaque. Kept on this Mac.",
                   "padding": [
                     9,
                     12
@@ -2789,7 +2789,7 @@
               "id": "n3941",
               "layout": "row",
               "name": "Description on hover",
-              "note": "Hovering or focusing a version shows its description here, beside the menu.",
+              "note": "Hovering a version or the buttons under it shows its description here, beside the menu.",
               "padding": [
                 8,
                 10
