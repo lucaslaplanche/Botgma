@@ -138,6 +138,15 @@ rien perdre, et sans demander de migration à la main.**
 
 ## Decisions
 
+- 2026-12-03 (annotations a1, a4–a13) : les jeux de composants n'ont plus de contour violet en
+  pointillés ni de points sous les écrans, cadres et jeux : un fin bord pointillé les marque.
+  Le Moodboard met ses cartes sur une ligne ; la Library met Design system, Icons et Components
+  côte à côte, le Design system en une colonne. Dans le panneau Annotations, les réponses et le
+  bouton « Note on the whole mockup » prennent toute la largeur. `color.line` devient opaque
+  (la teinte d'avant, précalculée sur `color.ui`) : deux traits qui se croisent ne font plus de
+  point plus foncé, et le premier segment d'une barre n'a plus de trait gauche en double. Le
+  panneau Annotations vide (et sa barre Send to) venait d'une fonction `renderNotes` déclarée
+  deux fois dans `viewer.html` ; le contrôle de la page refuse maintenant ce cas.
 - 2026-12-02 (project.md) : `brief.md` et `plan.md` sont remplacés par un seul
   `botgma/project.md` : but, parcours et écrans, périmètre, règles, plateformes, style, code,
   contraintes (ce qui doit continuer de marcher), décisions et questions ouvertes. Les tableaux
@@ -225,5 +234,11 @@ rien perdre, et sans demander de migration à la main.**
 
 ## Open questions
 
-- Une action « Make this the default » sur une alternative, pour garder une proposition comme
-  version par défaut (l'agent écrirait alors la décision ici) ?
+- Versions (note a2) : « Make default » sur la version affichée et une corbeille au survol
+  d'une alternative, confirmée dans le menu (écrans Versions · manage, Versions · delete). Les
+  notes d'une version supprimée partent avec elle, ou restent ?
+- Fond des vues (note a3) : un curseur Background (100 % → 40 %) qui laisse voir le bureau
+  flouté sous le canvas (écran Settings · background). Le canvas, ou plutôt les barres et
+  panneaux en verre dépoli ?
+- L'icône + du bouton « Note on the whole mockup » (note a11) : séparation non reproduite,
+  à préciser (zoom, thème).

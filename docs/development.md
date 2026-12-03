@@ -21,7 +21,8 @@ rustup.
 mise install                     # bun (runs the Tauri CLI's `signer` for update archives)
 cargo run -p botgma-app          # the app (debug); on Linux: libgtk-4-dev, libwebkitgtk-6.0-dev
 mise run test                    # cargo test: engine, viewer routes, live events, MCP tools,
-                                 # viewer.html check (script parses, ids and app commands exist),
+                                 # viewer.html check (scripts compile, no function declared
+                                 # twice, ids and app commands exist),
                                  # versioning rules (docs/versioning.md)
 mise run lint                    # clippy on the workspace
 mise run version                 # current version (cargo xtask version; `-- bump minor` for a release)

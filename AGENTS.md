@@ -12,8 +12,9 @@ at the end before you open one.
 
 Tools and commands go through mise (`mise tasks ls`):
 
-- `mise run test`: Rust tests, the viewer page check (its script parses, every `$("id")`
-  exists, every command it invokes is an arm of `Shell::invoke`) and the versioning rules.
+- `mise run test`: Rust tests, the viewer page check (its scripts compile with no function
+  declared twice, every `$("id")` exists, every command it invokes is an arm of
+  `Shell::invoke`) and the versioning rules.
 - `mise run lint`: clippy on the workspace. Add no warning in the files you touch.
 - `cargo run -p botgma-app`: the app; `mise run app` builds `Botgma.app`.
 

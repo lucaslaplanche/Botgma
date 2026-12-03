@@ -164,18 +164,18 @@
           "tokyo-night-light": "#96a883"
         },
         "color.line": {
-          "catppuccin-latte": "#4c4f6985",
-          "catppuccin-mocha": "#cdd6f473",
-          "dark": "#f4f1ea73",
-          "github-dark": "#f0f6fc73",
-          "github-light": "#1f232885",
-          "light": "#18161185",
-          "minimal-dark": "#ededed73",
-          "minimal-light": "#17171785",
-          "rose-pine": "#e0def473",
-          "rose-pine-dawn": "#46426185",
-          "tokyo-night": "#c0caf573",
-          "tokyo-night-light": "#343b5885"
+          "catppuccin-latte": "#9a9dac",
+          "catppuccin-mocha": "#6d7187",
+          "dark": "#7f7c77",
+          "github-dark": "#73787e",
+          "github-light": "#8a8c8f",
+          "light": "#85837f",
+          "minimal-dark": "#787878",
+          "minimal-light": "#868686",
+          "rose-pine": "#767487",
+          "rose-pine-dawn": "#9f9aa7",
+          "tokyo-night": "#656a83",
+          "tokyo-night-light": "#898d9f"
         },
         "color.line-strong": {
           "catppuccin-latte": "#4c4f69",
@@ -482,5 +482,5 @@
       "kind": "moodboard"
     }
   ],
-  "next_id": 3822
+  "next_id": 3910
 }

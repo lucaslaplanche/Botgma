@@ -926,14 +926,15 @@ mod tests {
             assert_eq!((status, page["page"].as_str()), (200, Some(comps_id.as_str())), "{asked}");
         }
         let (_, page) = get(&store, "/api/page", "project=demo&page=Components");
-        // The Components keep their place; the others sit to their left, 240 apart, stacked.
+        // The Components keep their place; the others sit to their left on one row, 240 apart,
+        // tops aligned: Design system, Icons, Components.
         assert_eq!(page["offsets"][&comps_id], json!([0.0, 0.0]));
         assert!(page["parts"].as_array().unwrap().iter().any(|part| part["id"] == "b1"));
         let (ds, icons) = (title(&page, "Design system"), title(&page, "Icons"));
-        let right = |f: &Value| f["x"].as_f64().unwrap() + f["w"].as_f64().unwrap();
-        assert!((right(&ds).max(right(&icons)) - (100.0 - 240.0)).abs() < 0.5, "{ds} {icons}");
-        assert!((ds["y"].as_f64().unwrap() - 50.0).abs() < 0.5, "{ds}");
-        assert!((icons["y"].as_f64().unwrap() - (ds["y"].as_f64().unwrap() + ds["h"].as_f64().unwrap() + 240.0)).abs() < 0.5);
+        let n = |f: &Value, k: &str| f[k].as_f64().unwrap();
+        assert!((n(&icons, "x") + n(&icons, "w") - (100.0 - 240.0)).abs() < 0.5, "{icons}");
+        assert!((n(&ds, "x") + n(&ds, "w") - (n(&icons, "x") - 240.0)).abs() < 0.5, "{ds} {icons}");
+        assert!((n(&ds, "y") - 50.0).abs() < 0.5 && (n(&icons, "y") - 50.0).abs() < 0.5, "{ds} {icons}");
         assert_eq!(page["offsets"].as_object().unwrap().len(), 3);
         assert!(page.get("groups").is_none(), "no device groups any more");
         // Another page shows alone, unmoved.

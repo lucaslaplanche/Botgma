@@ -10,8 +10,6 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 const MUTED: &str = "#6b7280";
-/// Color rows per card on the Design system page.
-const COLOR_ROWS: usize = 16;
 const LINE: &str = "#ececec";
 
 /// Ids of a generated page's layers, `g<page><n>`: one letter per page (`d` Design system, `i`
@@ -128,34 +126,20 @@ pub fn design_system(p: &Project) -> Vec<Value> {
                 _ => others.push((c, name.clone(), def.clone())),
             }
         }
-        // Long palettes are cut into cards of COLOR_ROWS so the columns stay balanced.
-        let chunks: Vec<Vec<Value>> = rows.chunks(COLOR_ROWS).map(<[Value]>::to_vec).collect();
-        let count = chunks.len();
-        for (i, mut rows) in chunks.into_iter().enumerate() {
+        if !rows.is_empty() {
             let mut header = vec![cell(&ids, 260.0, vec![])];
             for m in &c.modes {
                 header.push(cell(&ids, 200.0, vec![text(&ids, m, 12.0, 600, MUTED)]));
             }
             rows.insert(0, row(&ids, header));
             color_width = color_width.max(56.0 + 260.0 + 200.0 * c.modes.len() as f32);
-            let name = if count > 1 { format!("Colors · {} ({}/{count})", c.name, i + 1) } else { format!("Colors · {}", c.name) };
-            color_cards.push((name, rows));
+            color_cards.push((format!("Colors · {}", c.name), rows));
         }
     }
-    // Pack the color cards into columns of about COLOR_ROWS rows.
-    let mut color_cols: Vec<(f32, Vec<Value>)> = vec![];
-    let mut filled = usize::MAX;
-    for (name, rows) in color_cards {
-        let n = rows.len();
-        if filled.saturating_add(n) > COLOR_ROWS + 1 {
-            color_cols.push((color_width, vec![]));
-            filled = 0;
-        }
-        filled += n;
-        color_cols.last_mut().expect("a column").1.push(card(&ids, &name, color_width, rows));
-    }
+    // One column, its cards as wide as the widest: colors, typography, then the other tokens.
+    let width = color_width.max(960.0);
+    let mut cards: Vec<Value> = color_cards.into_iter().map(|(name, rows)| card(&ids, &name, width, rows)).collect();
 
-    let mut type_cards = vec![];
     if !p.styles.text.is_empty() {
         let mut rows = vec![];
         // Each device page: its label, kind and variable modes.
@@ -190,11 +174,9 @@ pub fn design_system(p: &Project) -> Vec<Value> {
                 cell(&ids, 220.0, vec![text(&ids, &spec, 12.0, 400, MUTED)]),
             ]));
         }
-        type_cards.push(card(&ids, "Typography", 960.0, rows));
+        cards.push(card(&ids, "Typography", width, rows));
     }
 
-    let mut token_cards = vec![];
-    const SIDE: f32 = 520.0;
     if !spacing.is_empty() {
         let rows = spacing
             .iter()
@@ -206,7 +188,7 @@ pub fn design_system(p: &Project) -> Vec<Value> {
                 row(&ids, vec![name, json!({"id": ids.next(), "type": "frame", "layout": "row", "gap": 12, "align": "center", "clip": false, "children": [bar, label]})])
             })
             .collect();
-        token_cards.push(card(&ids, "Spacing", SIDE, rows));
+        cards.push(card(&ids, "Spacing", width, rows));
     }
     if !radius.is_empty() {
         let tiles: Vec<Value> = radius
@@ -219,7 +201,7 @@ pub fn design_system(p: &Project) -> Vec<Value> {
             })
             .collect();
         let grid = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 24, "children": tiles});
-        token_cards.push(card(&ids, "Radius", SIDE, vec![grid]));
+        cards.push(card(&ids, "Radius", width, vec![grid]));
     }
     if !shadows.is_empty() {
         let tiles: Vec<Value> = shadows
@@ -232,7 +214,7 @@ pub fn design_system(p: &Project) -> Vec<Value> {
             })
             .collect();
         let grid = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 16, "padding": [8, 8, 16, 8], "fill": "#f9fafb", "radius": 12, "children": tiles});
-        token_cards.push(card(&ids, "Shadows", SIDE, vec![grid]));
+        cards.push(card(&ids, "Shadows", width, vec![grid]));
     }
     if !others.is_empty() {
         let rows = others
@@ -244,13 +226,12 @@ pub fn design_system(p: &Project) -> Vec<Value> {
                 ])
             })
             .collect();
-        token_cards.push(card(&ids, "Other variables", SIDE, rows));
+        cards.push(card(&ids, "Other variables", width, rows));
     }
-    token_cards.push(json!({"id": ids.next(), "type": "text", "name": "Tailwind", "w": SIDE,
+    cards.push(json!({"id": ids.next(), "type": "text", "name": "Tailwind", "w": width,
         "text": "Spacing, radius, type sizes, weights, line heights, letter spacing, shadows and blur follow Tailwind's defaults; only the changes show here.",
         "size": 12, "color": MUTED}));
-    color_cols.extend([(960.0, type_cards), (SIDE, token_cards)]);
-    columns(&ids, color_cols)
+    columns(&ids, vec![(width, cards)])
 }
 
 /// Lucide icon names used anywhere in the maquette (icon layers, props, overrides).
@@ -350,7 +331,7 @@ fn block(ids: &Ids, heading: &str, body: &str, list: Option<&str>) -> Value {
 const TILE: f32 = 300.0;
 
 /// Generated "Moodboard" page: the brief (goal, audience, flows, rules), the design direction,
-/// palette and fonts, and the inspiration images in columns.
+/// palette and fonts, and the inspiration images, side by side.
 pub fn moodboard(p: &Project) -> Vec<Value> {
     let ids = Ids::new('m');
     let b = &p.brief;
@@ -468,11 +449,15 @@ pub fn moodboard(p: &Project) -> Vec<Value> {
         vec![]
     };
 
-    let cards = |name: &str, w: f32, kids: Vec<Value>| if kids.is_empty() { vec![] } else { vec![card(&ids, name, w, kids)] };
-    let mut middle = cards("Direction", 440.0, direction);
-    middle.extend(cards("Palette", 440.0, palette));
-    middle.extend(cards("Typography", 440.0, fonts));
-    let mut out = columns(&ids, vec![(SIDE, cards("Brief", SIDE, brief)), (440.0, middle), (TILE * 3.0 + 48.0, references)]);
+    let cards = |name: &str, w: f32, kids: Vec<Value>| (w, if kids.is_empty() { vec![] } else { vec![card(&ids, name, w, kids)] });
+    // Every card on one row, tops aligned.
+    let mut out = columns(&ids, vec![
+        cards("Brief", SIDE, brief),
+        cards("Direction", 440.0, direction),
+        cards("Palette", 440.0, palette),
+        cards("Typography", 440.0, fonts),
+        (TILE * 3.0 + 48.0, references),
+    ]);
     // The graphic directions come first, above the brief.
     if !b.directions.is_empty() {
         let (row, height) = directions(&ids, &b.directions);
@@ -566,6 +551,30 @@ mod tests {
         assert!(d1[1]["id"].as_str().unwrap().starts_with('g') && d1[1]["children"][0]["id"].as_str().unwrap().starts_with('g'));
         // Without a type screen yet, a line says so.
         assert!(row[1]["children"][1]["text"].as_str().unwrap().contains("No type screen yet"));
+    }
+
+    #[test]
+    fn moodboard_cards_on_one_row_design_system_in_one_column() {
+        let mut p = Project::new("demo", "Demo");
+        p.brief.add(json!({"goal": "Split expenses", "direction": "Calm", "colors": [{"color": "#111111"}],
+            "fonts": [{"family": "Inter"}]}).as_object().unwrap()).unwrap();
+        let nodes = moodboard(&p);
+        let names: Vec<&str> = nodes.iter().map(|n| n["children"][0]["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["Brief", "Direction", "Palette", "Typography"]);
+        assert!(nodes.iter().all(|n| n["y"] == 0 && n["children"].as_array().unwrap().len() == 1));
+        let xs: Vec<f64> = nodes.iter().map(|n| n["x"].as_f64().unwrap()).collect();
+        assert!(xs.windows(2).all(|w| w[0] < w[1]), "{xs:?}");
+
+        p.variables = vec![crate::store::Collection {
+            name: "Colors".into(),
+            modes: vec!["Light".into()],
+            vars: serde_json::from_value(json!({"bg": {"Light": "#ffffff"}, "space.lg": {"Light": 40}})).unwrap(),
+        }];
+        p.styles.text.insert("body".into(), json!({"size": 16}));
+        let page = design_system(&p);
+        assert_eq!(page.len(), 1, "one column");
+        let cards: Vec<&str> = page[0]["children"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+        assert_eq!(cards, ["Colors · Colors", "Typography", "Spacing", "Tailwind"]);
     }
 
     /// Every text of a generated tree.

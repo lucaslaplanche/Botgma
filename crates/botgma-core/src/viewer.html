@@ -65,7 +65,6 @@
     /* The logo's outline: the text color, unless its blocks need a dark one (Minimal dark). */
     --logo-line: var(--ink);
     --void: #e9e6df;
-    --dot: rgba(0, 0, 0, 0.16);
     --edge-w: 1.5px;
     --round: 14px;
     --bar-h: 40px;
@@ -91,7 +90,6 @@
     --muted: #b3ad9f;
     --line-soft: color-mix(in srgb, var(--ink) 45%, transparent);
     --void: #100f0c;
-    --dot: rgba(255, 255, 255, 0.12);
     --subtle: #2a2722;
     --focus: #60a5fa;
     --ok: #4ade80;
@@ -118,8 +116,8 @@
   body[data-view="moodboard"] { --view: var(--orange); }
   body[data-view="library"] { --view: var(--lavender); }
   /* Titles and backdrops on the canvas follow the page's background (data-page, set per page). */
-  body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dot: rgba(0, 0, 0, 0.16); --dash: rgba(0, 0, 0, 0.3); }
-  body[data-page="dark"] { --label: #d6d1c6; --label-strong: #f4f1ea; --accent: #fdba74; --dot: rgba(255, 255, 255, 0.12); --dash: rgba(255, 255, 255, 0.26); }
+  body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dash: rgba(0, 0, 0, 0.3); }
+  body[data-page="dark"] { --label: #d6d1c6; --label-strong: #f4f1ea; --accent: #fdba74; --dash: rgba(255, 255, 255, 0.26); }
   * { box-sizing: border-box; }
   /* The page never scrolls or bounces as a whole (WebKit's elastic scroll): only its lists and
      text areas scroll. */
@@ -145,11 +143,10 @@
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
   #layer > svg { position: absolute; left: 0; top: 0; overflow: visible; }
-  /* Under the drawing: a dotted sheet with a thin dashed edge behind each screen, frame and
-     component set (drawBackdrops). */
+  /* Under the drawing: a thin dashed edge around each screen, frame and component set
+     (drawBackdrops). */
   #backdrops { pointer-events: none; }
-  #backdrops circle { fill: var(--dot); }
-  #backdrops rect { fill: url(#mq-dots); stroke: var(--dash); stroke-width: 1px; stroke-dasharray: 4 3; }
+  #backdrops rect { fill: none; stroke: var(--dash); stroke-width: 1px; stroke-dasharray: 4 3; }
   /* Zoomed out, a lighter drawing (measured on a page of 13,000 layers: about a third less
      drawing time): no shadows or blurs (lod-fx), and texts too small to read as bars of their
      lines (lod-text). The classes follow the zoom (commit). */
@@ -436,7 +433,7 @@
   @media (prefers-reduced-motion: reduce) { .pin.working { animation: none; } }
   .on-it { display: flex; align-items: center; gap: 6px; font-size: 11px; }
   .on-it svg { width: 14px; height: 14px; flex: none; }
-  #notes-new { flex: none; display: inline-flex; align-items: center; gap: 6px; margin: 10px 14px; padding: 4px 10px; font-weight: 600; }
+  #notes-new { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px 14px; padding: 4px 10px; font-weight: 600; }
   #notes-new svg { width: 14px; height: 14px; flex: none; }
   /* Send the notes to an agent app installed here: [Send to | app | Send N]. */
   #notes-send { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
@@ -461,11 +458,11 @@
      it was written. */
   .note-by .version-tag { margin-left: auto; font-size: 11px; }
   .note-by .version-tag svg { width: 12px; height: 12px; }
-  /* The replies under a note: message bubbles, each with who wrote it (the agent with its
-     logo), the user's on the right. */
+  /* The replies under a note: full-width message bubbles, each with who wrote it (the agent
+     with its logo); the user's on the panel's color. */
   .thread { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .thread li { padding: 6px 9px; border: var(--edge); border-radius: 10px; background: var(--subtle); white-space: pre-wrap; overflow-wrap: anywhere; margin-right: 24px; }
-  .thread li.user { margin: 0 0 0 24px; background: var(--ui); }
+  .thread li { padding: 6px 9px; border: var(--edge); border-radius: 10px; background: var(--subtle); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .thread li.user { background: var(--ui); }
   .thread .who { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 11px; font-weight: 700; white-space: normal; }
   .thread .who svg { width: 14px; height: 14px; flex: none; }
 
@@ -890,10 +887,10 @@
   let projects = [];
   let current = { project: null, page: null };
   let data = null; // last /api/page payload
-  // Screens, frames and component sets lie on a dotted sheet that extends this far around them
-  // (canvas units); their titles sit above it.
+  // Screens, frames and component sets have a dashed edge this far around them (canvas units);
+  // their titles sit above it.
   const BACKDROP_MARGIN = 16;
-  const onSheet = (f) => f.kind === "screen" || f.kind === "frame" || f.kind === "set";
+  const edged = (f) => f.kind === "screen" || f.kind === "frame" || f.kind === "set";
   // Camera: screen = (world - cam.x) * cam.z
   let cam = { x: 0, y: 0, z: 1 };
   let committed = { x: 0, y: 0, z: 1 }; // camera the SVG viewBox was last rendered with
@@ -1065,11 +1062,6 @@
       el.setAttribute("height", h);
       el.setAttribute("viewBox", `${cam.x} ${cam.y} ${w / cam.z} ${h / cam.z}`);
     }
-    // Dots 24 px apart and 2 px wide on screen at every zoom.
-    const dots = backEl.querySelector("pattern");
-    for (const k of ["width", "height"]) dots.setAttribute(k, 24 / cam.z);
-    for (const k of ["cx", "cy"]) dots.firstChild.setAttribute(k, 12 / cam.z);
-    dots.firstChild.setAttribute("r", 1 / cam.z);
     committed = { ...cam };
     layer.style.transform = "none";
     layer.classList.toggle("lod-fx", cam.z < LOD_FX_BELOW);
@@ -1121,8 +1113,8 @@
     data.frames.forEach((f, i) => {
       const el = items[i];
       if (!el) return;
-      // A section's title stays above the titles of the sheets it holds.
-      const m = onSheet(f) || f.kind === "section" ? BACKDROP_MARGIN : 0;
+      // A section's title stays above the titles of the frames it holds.
+      const m = edged(f) || f.kind === "section" ? BACKDROP_MARGIN : 0;
       el.style.left = (f.x - m - cam.x) * cam.z + "px";
       el.style.top = (f.y - m - cam.y) * cam.z + "px";
       el.style.maxWidth = Math.max((f.w + 2 * m) * cam.z, 60) + "px";
@@ -1171,9 +1163,8 @@
   layer.append(backEl);
   function drawBackdrops() {
     const m = BACKDROP_MARGIN;
-    const sheets = (data ? data.frames : []).filter(onSheet);
-    backEl.innerHTML = '<defs><pattern id="mq-dots" patternUnits="userSpaceOnUse"><circle/></pattern></defs>'
-      + sheets.map((f) => `<rect x="${f.x - m}" y="${f.y - m}" width="${f.w + 2 * m}" height="${f.h + 2 * m}" rx="${m / 2}" vector-effect="non-scaling-stroke"/>`).join("");
+    const framed = (data ? data.frames : []).filter(edged);
+    backEl.innerHTML = framed.map((f) => `<rect x="${f.x - m}" y="${f.y - m}" width="${f.w + 2 * m}" height="${f.h + 2 * m}" rx="${m / 2}" vector-effect="non-scaling-stroke"/>`).join("");
   }
   let shown = null; // { project, page, mode } of the drawing
   const shownHashes = () => (svgEl ? [...svgEl.children].map((g) => g.dataset.hash).filter(Boolean) : []);
@@ -2776,7 +2767,7 @@
     line.dataset.state = state;
     line.textContent = text;
     line.title = detail;
-    renderNotes(update && !installing && update.notes ? update : null);
+    renderUpdateNotes(update && !installing && update.notes ? update : null);
     $("update-dot").hidden = !update;
     $("settings-btn").setAttribute("aria-label", update ? `Botgma: settings, version ${update.version} available` : "Botgma: settings");
   }
@@ -2784,7 +2775,7 @@
   // headings, list items, `code`; links keep their text and open nothing. Screen readers hear
   // them as the line's description.
   let notesShown = "";
-  function renderNotes(u) {
+  function renderUpdateNotes(u) {
     const box = $("update-notes"), line = $("update-line");
     box.hidden = !u;
     if (u) line.setAttribute("aria-describedby", "update-notes"); else line.removeAttribute("aria-describedby");

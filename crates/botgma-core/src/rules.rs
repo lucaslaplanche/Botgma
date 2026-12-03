@@ -4,7 +4,7 @@
 //! - new top-level nodes without a position are stacked below the page's content;
 //! - all main components live on the Components page, in one section per media (Mobile,
 //!   Tablet, Desktop) when they are specific to one; each component's variants are grouped
-//!   in a "set" (Figma-like dashed box);
+//!   in a "set" frame, its variants in a grid;
 //! - audits: missing component states, repeated structures that should be components,
 //!   raw colors and text sizes that should be variables / text styles.
 
@@ -598,9 +598,8 @@ pub fn reorganize(store: &Store, p: &mut Project, arrange: bool) -> Vec<String> 
     changes
 }
 
-/// Group main components into Figma-like sets: one dashed box per component, its variants
-/// in a grid (one column per value of the last variant prop). Other layers are returned
-/// untouched.
+/// Group main components into sets: one frame per component, its variants in a grid (one
+/// column per value of the last variant prop). Other layers are returned untouched.
 fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) {
     let mut groups: Vec<(String, Vec<Value>)> = vec![];
     let mut others = vec![];
@@ -671,7 +670,6 @@ fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) 
         sets.push(json!({
             "id": id, "type": "frame", "name": name, "set": name,
             "layout": "grid", "columns": columns, "gap": 40, "padding": 40,
-            "stroke": {"width": 1.5, "color": "#9747ff", "dash": [6, 4], "align": "inside"},
             "radius": 16, "clip": false, "children": mains,
         }));
     }
@@ -911,10 +909,6 @@ pub fn audit(p: &Project) -> String {
             *instances += 1;
         }
         for k in ["fill", "color", "stroke"] {
-            // The dashed border of a component set is canvas chrome, not design.
-            if k == "stroke" && o.contains_key("set") {
-                continue;
-            }
             let mut strings = vec![];
             collect_strings(o.get(k), &mut strings);
             for s in strings {

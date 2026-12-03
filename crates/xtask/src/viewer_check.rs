@@ -1,6 +1,7 @@
-//! The app's page, crates/botgma-core/src/viewer.html: its scripts parse, every element it
-//! looks up with `$("id")` exists in the markup, and every command it invokes is answered by the
-//! desktop app (an arm of `Shell::invoke`'s match in crates/botgma-app/src/main.rs).
+//! The app's page, crates/botgma-core/src/viewer.html: its scripts compile, every element it
+//! looks up with `$("id")` exists in the markup, every command it invokes is answered by the
+//! desktop app (an arm of `Shell::invoke`'s match in crates/botgma-app/src/main.rs), and no
+//! function is declared twice at the top of a script.
 
 use std::collections::BTreeSet;
 
@@ -39,6 +40,17 @@ fn commands(app: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// Compile `script` as a module (not run: it needs the app's window), the page's `(() => { … })();`
+/// unwrapped: at the top of a module two `function` declarations of one name are a syntax error,
+/// where a classic script silently keeps the last one. The error's message, if any.
+fn compile_error(ctx: &rquickjs::Ctx, script: &str) -> Option<String> {
+    let trimmed = script.trim();
+    let body = trimmed.strip_prefix("(() => {").and_then(|s| s.strip_suffix("})();")).unwrap_or(trimmed);
+    let err = rquickjs::Module::declare(ctx.clone(), "viewer", body).err()?;
+    let detail = ctx.catch().into_exception().map(|x| x.to_string()).unwrap_or_default();
+    Some(format!("{err} {detail}"))
+}
+
 #[test]
 fn viewer_page_is_consistent() {
     let root = crate::root();
@@ -57,15 +69,13 @@ fn viewer_page_is_consistent() {
     assert!(!scripts.is_empty(), "viewer.html: no <script> block");
     let script = scripts.join("\n");
 
-    // Each script parses (compiled, not run: it needs the app's window).
+    // Each script compiles, without a function declared twice.
     let rt = rquickjs::Runtime::new().unwrap();
     let ctx = rquickjs::Context::full(&rt).unwrap();
     ctx.with(|ctx| {
         for script in &scripts {
-            let compiled: rquickjs::Result<rquickjs::Function> = ctx.eval(format!("(function () {{\n{script}\n}})"));
-            if let Err(e) = compiled {
-                let detail = ctx.catch().into_exception().map(|x| x.to_string()).unwrap_or_default();
-                panic!("viewer.html: a script does not parse: {e} {detail}");
+            if let Some(e) = compile_error(&ctx, script) {
+                panic!("viewer.html: a script does not compile: {e}");
             }
         }
     });
@@ -85,4 +95,12 @@ fn the_check_catches_mistakes() {
     let app = "fn invoke(&mut self) {\n        match cmd {\n            \"one\" => {}\n            \"two\" | \"three\" => match f {\n                \"png\" => 1,\n            },\n            _ => {}\n        }\n    }\n\n    fn later() {\n        \"four\" => {}\n    }";
     assert_eq!(commands(app), ["one", "three", "two"].map(String::from).into());
     assert_eq!(quoted_after("x $(\"a\") $(\"b\")", "$(\""), ["a", "b"].map(String::from).into());
+    let rt = rquickjs::Runtime::new().unwrap();
+    let ctx = rquickjs::Context::full(&rt).unwrap();
+    ctx.with(|ctx| {
+        assert!(compile_error(&ctx, "(() => {\n  function a() { function b() {} }\n  function c() { function b() {} }\n})();").is_none());
+        assert!(compile_error(&ctx, "(() => {\n  function a() {}\n  async function a() {}\n})();").is_some());
+        assert!(compile_error(&ctx, "const x = 1;\nfunction a() {}\nfunction a() {}").is_some());
+        assert!(compile_error(&ctx, "const x = ;").is_some());
+    });
 }

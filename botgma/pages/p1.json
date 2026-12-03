@@ -22,15 +22,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Logo",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 0.0,
       "y": 0.0
@@ -192,15 +183,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Segment",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 220.0,
       "y": 0.0
@@ -396,15 +378,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Dropdown",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 880.0,
       "y": 0.0
@@ -1078,15 +1051,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Button",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 1690.0,
       "y": 0.0
@@ -1442,15 +1406,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Menu item",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 0.0,
       "y": 432.7999877929687
@@ -1844,15 +1799,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Mockup card",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 0.0,
       "y": 666.9999847412109
@@ -1995,15 +1941,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Toast",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 0.0,
       "y": 1069.8999786376953
@@ -2046,15 +1983,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Pin",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 1440.0,
       "y": 1069.8999786376953
@@ -2243,12 +2171,6 @@
                   "layout": "row",
                   "name": "Agent reply",
                   "note": "The agent's reply: a bubble on the left, its logo and name first.",
-                  "padding": [
-                    0,
-                    24,
-                    0,
-                    0
-                  ],
                   "type": "frame",
                   "w": "fill"
                 },
@@ -2291,12 +2213,6 @@
                   "layout": "row",
                   "name": "Your reply",
                   "note": "The user's reply: a bubble on the right.",
-                  "padding": [
-                    0,
-                    0,
-                    0,
-                    24
-                  ],
                   "type": "frame",
                   "w": "fill"
                 }
@@ -2516,15 +2432,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Note row",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 1664.0,
       "y": 1069.8999786376953
@@ -2589,15 +2496,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Log row",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 0.0,
       "y": 1372.499984741211
@@ -2683,15 +2581,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Search row",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 620.0,
       "y": 1372.499984741211
@@ -2784,15 +2673,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Activity",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 1672.0,
       "y": 1372.499984741211
@@ -3380,15 +3260,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Top bar",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 0.0,
       "y": 1610.6999816894531
@@ -3404,13 +3275,6 @@
               "of": "Segment",
               "props": {
                 "label": "Annotate"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
               }
             },
             {
@@ -3485,14 +3349,7 @@
               "padding": [
                 6,
                 12
-              ],
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
+              ]
             },
             {
               "id": "n220",
@@ -3532,15 +3389,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Actions bar",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 0.0,
       "y": 1850.6999816894531
@@ -3626,15 +3474,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Media bar",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 609.0,
       "y": 1850.6999816894531
@@ -3744,15 +3583,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Corner",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 1020.0,
       "y": 1850.6999816894531
@@ -3909,15 +3739,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Mockups dialog",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 1395.0,
       "y": 1850.6999816894531
@@ -4129,15 +3950,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Agent logo",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 0.0,
       "y": 2306.7999572753906
@@ -5175,15 +4987,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Direction sample",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 608.0,
       "y": 2306.7999572753906
@@ -5281,15 +5084,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Direction request",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 1608.0,
       "y": 2306.7999572753906
@@ -5423,15 +5217,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Direction card",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 0.0,
       "y": 3026.7999572753906
@@ -5538,15 +5323,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Kbd",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 720.0,
       "y": 3026.7999572753906
@@ -5598,15 +5374,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Version tag",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 1022.0,
       "y": 3026.7999572753906
@@ -5711,15 +5478,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Version button",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 1257.0,
       "y": 3026.7999572753906
@@ -5859,15 +5617,6 @@
       "padding": 40,
       "radius": 16,
       "set": "Version row",
-      "stroke": {
-        "align": "inside",
-        "color": "#9747ff",
-        "dash": [
-          6,
-          4
-        ],
-        "width": 1.5
-      },
       "type": "frame",
       "x": 1649.0,
       "y": 3026.7999572753906

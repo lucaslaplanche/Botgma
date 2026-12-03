@@ -7,6 +7,19 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- The Moodboard lays its cards on one row; the Library puts the Design system, the Icons and
+  the Components side by side, the Design system in one column.
+- Component sets have no purple dashed border and the canvas no dots under screens, frames and
+  sets: a thin dashed edge marks each one.
+- In the Annotations panel, the replies and the Note on the whole mockup button take the
+  panel's full width.
+
+### Fixed
+
+- The Annotations panel lists the notes again, with its Send to bar for agent apps.
+
 ## [0.13.0] - 2026-12-03
 
 ### Added
