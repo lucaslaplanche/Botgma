@@ -126,7 +126,6 @@
     /* Defined on body so the settings (classes on body) change them. */
     --edge: var(--edge-w) solid var(--line);
     --inner: calc(var(--round) - var(--edge-w));
-    background: var(--ui);
     font: 12px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-ligatures: contextual common-ligatures;
     font-feature-settings: "calt" 1, "liga" 1;
@@ -137,8 +136,9 @@
   }
   #stage {
     position: fixed; inset: 0; cursor: grab; outline: none;
-    /* The page's own background once a mockup is open; the app's canvas color before. */
-    background-color: var(--canvas, var(--void));
+    /* The page's own background once a mockup is open; the app's canvas color before. Under
+       100 % (the Background setting), the desktop behind the window shows through, blurred. */
+    background-color: color-mix(in srgb, var(--canvas, var(--void)) var(--backdrop, 100%), transparent);
   }
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -240,6 +240,12 @@
      light / dark, the version the mockup is); state of an update line (a spinner while
      checking or downloading, then the result: no toast). */
   #settings-menu > button { align-items: center; }
+  /* The Background slider: its value beside its name, a hint under it. */
+  #backdrop-setting { display: flex; flex-direction: column; gap: 6px; padding: 9px 12px; }
+  #backdrop-setting[hidden] { display: none; }
+  #backdrop-setting label { display: flex; justify-content: space-between; }
+  #backdrop-setting output, #backdrop-setting small { color: var(--muted); font-size: 11px; }
+  #backdrop { width: 100%; margin: 0; accent-color: var(--ink); }
   .menu :is([role="menuitemcheckbox"], [role="menuitemradio"], [data-state])::after {
     content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px;
     font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
@@ -277,6 +283,12 @@
   #version-list .version-row > button { height: auto; padding: 6px 10px; gap: 8px; }
   .version-row > button:first-child { flex: 1; min-width: 0; }
   #version-list .version-row > .version-edit { flex: none; width: auto; padding-inline: 9px; border-left: var(--edge); }
+  /* Under the version shown: make it the default (its box first, then the words), delete it. */
+  #version-list .version-options { display: flex; align-items: center; gap: 8px; padding: 0 8px 6px 10px; border-top: none; }
+  #version-list .version-options > button { height: 28px; }
+  .version-options > [role="menuitemcheckbox"] { flex: 1; flex-direction: row-reverse; justify-content: flex-end; gap: 8px; padding: 0 4px; }
+  .version-options > [role="menuitemcheckbox"]:disabled { opacity: 1; }
+  #version-list .version-options > .version-delete { flex: none; width: 28px; padding: 0; justify-content: center; border: var(--edge); border-radius: 8px; color: var(--bad); }
   .version-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
   .version-head { display: flex; align-items: center; gap: 8px; }
   .version-text { max-width: 100%; font-size: 11px; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
@@ -560,6 +572,7 @@
   <symbol id="icon-tag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></g></symbol>
   <symbol id="icon-pencil" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></g></symbol>
   <symbol id="icon-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></g></symbol>
+  <symbol id="icon-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></g></symbol>
   <symbol id="icon-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></g></symbol>
   <symbol id="icon-external-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></g></symbol>
   <symbol id="icon-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></g></symbol>
@@ -618,6 +631,11 @@
       <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
       <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
+      <div id="backdrop-setting" hidden>
+        <label for="backdrop"><span>Background</span><output id="backdrop-value" for="backdrop"></output></label>
+        <input type="range" id="backdrop" min="50" max="100" step="5" aria-describedby="backdrop-hint">
+        <small id="backdrop-hint">Under 100 %, the desktop shows through the canvas, blurred.</small>
+      </div>
       <div role="group" aria-labelledby="views-setting-title" id="views-setting">
         <div class="menu-title" id="views-setting-title">Views in the bar</div>
       </div>
@@ -641,7 +659,7 @@
   <button id="search-btn" aria-label="Search" aria-haspopup="dialog" aria-controls="search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><kbd data-key="K"></kbd></button>
   <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
   <div id="version" hidden>
-    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe any)"><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe, make one the default, delete one)"><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="version-menu" class="menu" role="menu" aria-label="Versions" data-align="start">
       <button role="menuitem" id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg><span>New alternative…</span></button>
       <div role="group" aria-label="Versions" id="version-list"></div>
@@ -1209,7 +1227,6 @@
     const first = !data || data.project !== current.project || data.page !== current.page;
     data = next;
     current.page = data.page;
-    document.body.style.background = data.background;
     stage.style.setProperty("--canvas", data.background);
     const dark = isDark(data.background);
     // Titles and backdrops of the canvas follow the page (CSS: body[data-page]).
@@ -1787,7 +1804,9 @@
   // Arrow keys move between the choices of a menu.
   for (const m of document.querySelectorAll(".menu")) {
     m.addEventListener("keydown", (e) => {
-      const items = [...m.querySelectorAll("button")].filter((b) => b.offsetParent && !b.disabled);
+      // A slider takes the arrow keys for its value.
+      if (e.target.type === "range") return;
+      const items = [...m.querySelectorAll("button, input[type=range]")].filter((b) => b.offsetParent && !b.disabled);
       const i = items.indexOf(document.activeElement);
       if (e.key === "ArrowDown") { items[(i + 1) % items.length].focus(); e.preventDefault(); }
       if (e.key === "ArrowUp") { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
@@ -1820,6 +1839,30 @@
     };
   }
   applySettings();
+  // Background: the canvas from 100 % down to 50 %, the desktop behind the window showing
+  // through, blurred (the app's window_backdrop). Kept on this Mac; hidden where the app cannot
+  // show it.
+  const backdrop = $("backdrop");
+  let backdropSeq = 0;
+  async function applyBackdrop() {
+    const seq = ++backdropSeq;
+    const saved = Number(store.get("ui:backdrop"));
+    const pct = saved >= 50 && saved <= 100 ? Math.round(saved) : 100;
+    backdrop.value = pct;
+    $("backdrop-value").textContent = `${pct} %`;
+    let shown = false;
+    try {
+      shown = await app.invoke("window_backdrop", { on: pct < 100 });
+    } catch (err) {
+      fail(`Could not change the background: ${err.message || err}`);
+    }
+    // Dragging the slider sends one change per step: only the last answer counts.
+    if (seq !== backdropSeq) return;
+    $("backdrop-setting").hidden = !shown;
+    document.documentElement.style.setProperty("--backdrop", `${shown ? pct : 100}%`);
+  }
+  backdrop.oninput = () => { store.set("ui:backdrop", Number(backdrop.value)); applyBackdrop(); };
+  applyBackdrop();
   // Views in the bar: each one can be hidden to unclutter it (kept on this Mac).
   for (const v of VIEWS) {
     const b = document.createElement("button");
@@ -2353,9 +2396,55 @@
       row.setAttribute("role", "none");
       row.append(b, edit);
       list.appendChild(row);
+      if (v.id === versions.current) list.appendChild(versionOptions(v));
     }
     // The pins and the notes' tags follow the version shown.
     renderPins();
+  }
+  // Under the version shown: "Set default" (checked, and nothing to do, on the default) and,
+  // on an alternative, its trash.
+  function versionOptions(v) {
+    const row = document.createElement("div");
+    row.className = "version-options";
+    row.setAttribute("role", "none");
+    const set = document.createElement("button");
+    set.setAttribute("role", "menuitemcheckbox");
+    set.setAttribute("aria-checked", String(isDefault(v.id)));
+    set.disabled = isDefault(v.id);
+    set.textContent = "Set default";
+    set.title = isDefault(v.id) ? "This is the default version" : `Make ${versionWord(v.id)} the default; the default becomes alternative ${v.id}`;
+    set.onclick = () => changeVersion(v, "set_default_version", `Alternative ${v.id} is now the default; the former default is alternative ${v.id}`);
+    row.append(set);
+    if (!isDefault(v.id)) {
+      const del = document.createElement("button");
+      del.setAttribute("role", "menuitem");
+      del.className = "version-delete";
+      del.title = `Delete ${versionWord(v.id)}`;
+      del.setAttribute("aria-label", `Delete ${versionWord(v.id)}`);
+      del.innerHTML = iconSvg("#icon-trash");
+      del.onclick = async () => {
+        openMenu("version", false);
+        const ok = await confirmAction({
+          title: `Delete ${versionWord(v.id)}?`,
+          message: "It moves to Botgma's trash (~/.botgma/trash) with its notes; the mockup shows the default version.",
+          action: "Delete",
+        });
+        if (ok) changeVersion(v, "delete_version", `Alternative ${v.id} moved to the trash`);
+      };
+      row.append(del);
+    }
+    return row;
+  }
+  async function changeVersion(v, command, done) {
+    openMenu("version", false);
+    const project = current.project;
+    try {
+      await app.invoke(command, { project, id: v.id });
+      toast(done, 4000);
+    } catch (err) {
+      return fail(`Could not change ${versionWord(v.id)}: ${err.message || err}`);
+    }
+    if (project === current.project) loadVersions();
   }
   // Nothing is lost: the version left keeps its state.
   async function switchVersion(v) {

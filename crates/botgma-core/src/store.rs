@@ -231,11 +231,11 @@ impl Project {
     }
 
     /// Bring a maquette an older Botgma wrote up to date: v1 tokens (colors + typography) become
-    /// a variable collection and text styles; component sets lose their stroke (the dashed
-    /// border Botgma drew around them; `rules::group_sets` rebuilds sets without one).
+    /// a variable collection and text styles; component sets lose the purple dashed border Botgma
+    /// drew around them (`rules::group_sets` no longer adds it); a stroke given to a set stays.
     pub fn migrate(&mut self) {
         for set in self.pages.iter_mut().flat_map(Page::screens_mut).filter_map(Value::as_object_mut) {
-            if set.contains_key("set") {
+            if set.contains_key("set") && set.get("stroke").is_some_and(|s| s["color"] == "#9747ff") {
                 set.remove("stroke");
             }
         }
@@ -1552,6 +1552,7 @@ mod tests {
             json!({"id": "s1", "type": "frame", "set": "Button", "stroke": old}),
             json!({"id": "m", "type": "section", "name": "Mobile", "children": [{"id": "s2", "type": "frame", "set": "Tab", "stroke": old}]}),
             json!({"id": "f1", "type": "frame", "stroke": old}),
+            json!({"id": "s3", "type": "frame", "set": "Card", "stroke": "1 $color.line"}),
         ];
         store.write(&p).unwrap();
         // As an app opening the maquette later reads it.
@@ -1559,6 +1560,7 @@ mod tests {
         let sets = &p.pages[comps].children;
         assert!(sets[0].get("stroke").is_none() && sets[1]["children"][0].get("stroke").is_none(), "{sets:?}");
         assert_eq!(sets[2]["stroke"], old, "only sets lose it");
+        assert_eq!(sets[3]["stroke"], "1 $color.line", "a stroke given to a set stays");
         let _ = fs::remove_dir_all(dir);
     }
 }

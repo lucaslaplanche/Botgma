@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_apps;
+mod backdrop;
 mod updater;
 
 use botgma_core::store::Store;
@@ -286,6 +287,8 @@ impl Shell {
                 let (left, right) = cx.window_controls().map_or((0., 0.), |c| c.insets(cx.window_size().0));
                 Ok(json!({"left": left, "right": right}))
             }
+            // The Background setting: the desktop behind the window, blurred, below 100 %.
+            "window_backdrop" => Ok(json!(backdrop::set(args["on"].as_bool().unwrap_or(false)))),
             "drag_regions" => {
                 self.drag_regions = drag_regions(&args["rects"]);
                 cx.notify();
@@ -380,14 +383,17 @@ impl Shell {
                     Ok(name)
                 }, |_, name, _| Ok(json!(name)));
             }
-            // The version selector: a new version from any other, switching, and describing one
-            // (off the main thread: a large maquette takes a moment to copy).
-            "create_version" | "switch_version" | "describe_version" => {
+            // The version selector: a new version from any other, switching, describing one,
+            // making one the default and deleting one (off the main thread: a large maquette
+            // takes a moment to copy).
+            "create_version" | "switch_version" | "describe_version" | "set_default_version" | "delete_version" => {
                 use botgma_core::versions::{self, Version};
                 type Work = fn(&Store, &str, u32, &str) -> Result<Version, String>;
                 let (key, work): (_, Work) = match cmd {
                     "create_version" => ("from", versions::create),
                     "switch_version" => ("id", |store, project, id, _| versions::switch(store, project, id)),
+                    "set_default_version" => ("id", |store, project, id, _| versions::set_default(store, project, id)),
+                    "delete_version" => ("id", |store, project, id, _| versions::delete(store, project, id)),
                     _ => ("id", versions::describe),
                 };
                 let version = args[key].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| format!("{cmd}: missing {key}"));

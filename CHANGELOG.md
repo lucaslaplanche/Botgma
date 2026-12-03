@@ -7,6 +7,13 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- In the versions menu, under the current version: **Set default** makes it the default
+  version, and the trash deletes an alternative (after a confirmation, to Botgma's trash).
+- A **Background** slider in the logo's menu (macOS): from 100 % down to 50 %, the desktop
+  shows through the canvas, blurred.
+
 ### Changed
 
 - The Moodboard lays its cards on one row; the Library puts the Design system, the Icons and

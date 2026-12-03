@@ -2285,7 +2285,7 @@
                           "name": "Filled",
                           "radius": 2,
                           "type": "rect",
-                          "w": 166
+                          "w": 94
                         },
                         {
                           "fill": "$color.handle",
@@ -2326,7 +2326,7 @@
                   "id": "n3897",
                   "layout": "column",
                   "name": "Background",
-                  "note": "Proposal (annotation a3): the opacity of the views' background, the canvas, from 100 % (opaque, as now) down to 40 %. Below 100 % the window lets the desktop show through, blurred, under the canvas; the bars, panels and the mockup stay opaque. Kept on this Mac. A slider (range input): arrows move it by 10 %.",
+                  "note": "Annotation a3, as the user asked: the opacity of the window's background, from 100 % (opaque, as now) down to 50 %. Below 100 % every view's background (the canvas) lets the desktop show through, blurred; the bars, panels and the mockup stay opaque. Kept on this Mac. A slider (range input, 50 to 100, steps of 5).",
                   "padding": [
                     9,
                     12
@@ -2646,7 +2646,7 @@
           "h": 900,
           "id": "n3870",
           "name": "Settings · background",
-          "note": "Proposal (annotation a3): Background at 70 %: the canvas lets the desktop show through, blurred; the bars, the menu and the mockup's screens stay opaque.",
+          "note": "Annotation a3: Background at 70 %: the whole window's background, behind every view, is the desktop, blurred; the bars, the menu and the mockup's screens stay opaque.",
           "w": 1440.0
         },
         {
@@ -2920,51 +2920,6 @@
                   "w": "fill"
                 },
                 {
-                  "id": "n3848",
-                  "name": "Describe",
-                  "of": "Menu item",
-                  "props": {
-                    "icon": "pencil",
-                    "label": "Describe",
-                    "showTag": true,
-                    "tag": "2"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Action"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3849",
-                  "name": "Make default",
-                  "note": "Hidden while the default version is shown. The current version becomes the default; the former default becomes an alternative with the next number.",
-                  "of": "Menu item",
-                  "props": {
-                    "icon": "star",
-                    "label": "Make default",
-                    "showTag": true,
-                    "tag": "2"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Action"
-                  },
-                  "w": "fill"
-                },
-                {
                   "id": "n3850",
                   "name": "Default",
                   "of": "Version row",
@@ -3017,18 +2972,30 @@
                   "as": "li",
                   "children": [
                     {
-                      "id": "n3853",
-                      "name": "Tag",
-                      "of": "Version tag",
-                      "props": {
-                        "number": "1"
-                      }
-                    },
-                    {
-                      "id": "n3854",
-                      "name": "Description",
-                      "text": "Darker palette",
-                      "textStyle": "Body",
+                      "align": "center",
+                      "as": "label",
+                      "children": [
+                        {
+                          "fill": "$color.ui",
+                          "h": 14,
+                          "id": "n3913",
+                          "name": "Checkbox",
+                          "radius": 3,
+                          "stroke": "1.5 $color.line",
+                          "type": "frame",
+                          "w": 14
+                        },
+                        {
+                          "id": "n3914",
+                          "text": "Set default",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "gap": 6,
+                      "id": "n3912",
+                      "layout": "row",
+                      "name": "Set default",
+                      "type": "frame",
                       "w": "fill"
                     },
                     {
@@ -3038,33 +3005,45 @@
                         {
                           "color": "$color.bad",
                           "icon": "trash-2",
-                          "id": "n3856",
+                          "id": "n3916",
                           "size": 14,
                           "type": "icon"
                         }
                       ],
                       "h": 24,
-                      "id": "n3855",
+                      "id": "n3915",
                       "justify": "center",
                       "layout": "row",
-                      "name": "Delete version 1",
-                      "note": "Shows on the hovered or focused row of an alternative; its label says which version it deletes.",
+                      "name": "Delete version 2",
                       "radius": "$radius.small",
+                      "stroke": "1 $color.line",
                       "type": "frame",
                       "w": 24
                     }
                   ],
-                  "fill": "$color.subtle",
-                  "gap": 12,
-                  "id": "n3852",
+                  "gap": 8,
+                  "id": "n3911",
                   "layout": "row",
-                  "name": "1 · hovered",
+                  "name": "Version 2 options",
+                  "note": "Under the current version only. Set default: the current version becomes the default and the former default takes its number, as an alternative (checked and disabled under the default). The trash deletes the current alternative after a confirmation (to Botgma's trash, with its notes), then shows the default; never under the default.",
                   "padding": [
+                    4,
                     6,
                     6,
-                    6,
-                    12
+                    47
                   ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "id": "n3917",
+                  "name": "1",
+                  "of": "Version row",
+                  "props": {
+                    "description": "Darker palette",
+                    "number": "1",
+                    "when": "2 days ago"
+                  },
                   "stroke": {
                     "color": "$color.line",
                     "sides": [
@@ -3072,7 +3051,9 @@
                     ],
                     "width": 1
                   },
-                  "type": "frame",
+                  "variant": {
+                    "Kind": "Other"
+                  },
                   "w": "fill"
                 }
               ],
@@ -3093,289 +3074,7 @@
           "h": 900,
           "id": "n3835",
           "name": "Versions · manage",
-          "note": "Proposal (annotation a2): the versions menu while alternative 2 is shown, the pointer on alternative 1. Make default makes the current version the default: the former default becomes an alternative with the next number, nothing is lost. The trash on a hovered alternative (never on the default) deletes it, after a confirmation in the menu (Versions · delete).",
-          "w": 1440.0,
-          "x": 7600
-        },
-        {
-          "children": [
-            {
-              "fit": "fill",
-              "h": 3351,
-              "id": "n3824",
-              "name": "Page",
-              "src": "asset:kwitzy-mobile.png",
-              "type": "image",
-              "w": 1360,
-              "x": 40,
-              "y": 90
-            },
-            {
-              "bottom": 12,
-              "id": "n3825",
-              "name": "Corner",
-              "of": "Corner",
-              "right": 12
-            },
-            {
-              "bottom": 12,
-              "id": "n3826",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center"
-            },
-            {
-              "id": "n3827",
-              "name": "Top bar",
-              "of": "Top bar",
-              "overrides": {
-                "Version": {
-                  "props": {
-                    "number": "2"
-                  },
-                  "variant": {
-                    "State": "Open"
-                  }
-                }
-              },
-              "variant": {
-                "View": "Screens"
-              },
-              "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n3828",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
-              "y": 12
-            },
-            {
-              "align": "stretch",
-              "as": "ul",
-              "children": [
-                {
-                  "id": "n3857",
-                  "name": "New alternative",
-                  "of": "Menu item",
-                  "props": {
-                    "icon": "plus",
-                    "label": "New alternative…"
-                  },
-                  "variant": {
-                    "Kind": "Action"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3858",
-                  "name": "Describe",
-                  "of": "Menu item",
-                  "props": {
-                    "icon": "pencil",
-                    "label": "Describe",
-                    "showTag": true,
-                    "tag": "2"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Action"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3859",
-                  "name": "Make default",
-                  "of": "Menu item",
-                  "props": {
-                    "icon": "star",
-                    "label": "Make default",
-                    "showTag": true,
-                    "tag": "2"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Action"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3860",
-                  "name": "Default",
-                  "of": "Version row",
-                  "overrides": {
-                    "Description": {
-                      "color": "$color.muted"
-                    },
-                    "When": false
-                  },
-                  "props": {
-                    "description": "The mockup",
-                    "number": "Default",
-                    "when": ""
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Other"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "id": "n3861",
-                  "name": "2",
-                  "of": "Version row",
-                  "props": {
-                    "description": "Bolder header",
-                    "number": "2",
-                    "when": "just now"
-                  },
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "variant": {
-                    "Kind": "Current"
-                  },
-                  "w": "fill"
-                },
-                {
-                  "as": "li",
-                  "children": [
-                    {
-                      "align": "center",
-                      "children": [
-                        {
-                          "id": "n3864",
-                          "name": "Tag",
-                          "of": "Version tag",
-                          "props": {
-                            "number": "1"
-                          }
-                        },
-                        {
-                          "id": "n3865",
-                          "name": "Text",
-                          "text": "Delete Darker palette?",
-                          "textStyle": "Strong",
-                          "w": "fill"
-                        }
-                      ],
-                      "gap": 8,
-                      "id": "n3863",
-                      "layout": "row",
-                      "name": "Question",
-                      "type": "frame",
-                      "w": "fill"
-                    },
-                    {
-                      "color": "$color.muted",
-                      "id": "n3866",
-                      "name": "Detail",
-                      "text": "Its 2 notes go with it.",
-                      "textStyle": "Small"
-                    },
-                    {
-                      "children": [
-                        {
-                          "id": "n3868",
-                          "name": "Cancel",
-                          "of": "Button",
-                          "props": {
-                            "label": "Cancel"
-                          },
-                          "variant": {
-                            "State": "Default",
-                            "Type": "Outline"
-                          }
-                        },
-                        {
-                          "id": "n3869",
-                          "name": "Delete",
-                          "of": "Button",
-                          "props": {
-                            "label": "Delete"
-                          },
-                          "variant": {
-                            "State": "Default",
-                            "Type": "Danger"
-                          }
-                        }
-                      ],
-                      "gap": 8,
-                      "id": "n3867",
-                      "justify": "end",
-                      "layout": "row",
-                      "name": "Buttons",
-                      "type": "frame",
-                      "w": "fill"
-                    }
-                  ],
-                  "fill": "$color.subtle",
-                  "gap": 8,
-                  "id": "n3862",
-                  "layout": "column",
-                  "name": "1 · confirm delete",
-                  "padding": [
-                    9,
-                    12
-                  ],
-                  "stroke": {
-                    "color": "$color.line",
-                    "sides": [
-                      "top"
-                    ],
-                    "width": 1
-                  },
-                  "type": "frame",
-                  "w": "fill"
-                }
-              ],
-              "clip": true,
-              "fill": "$color.ui",
-              "id": "n3829",
-              "layout": "column",
-              "name": "Menu",
-              "radius": "$radius.block",
-              "stroke": "1 $color.line",
-              "w": 300,
-              "x": 221,
-              "y": 56
-            }
-          ],
-          "clip": true,
-          "fill": "$color.void",
-          "h": 900,
-          "id": "n3823",
-          "name": "Versions · delete",
-          "note": "Proposal (annotation a2): after a click on the trash of alternative 1, its row asks to confirm in place. Delete removes the alternative and the notes written on it; deleting the version shown switches to the default first. Cancel or Escape keeps it.",
+          "note": "Proposal (annotation a2), as the user asked: under the current version, a Set default checkbox and a trash button. Set default swaps the current version and the default (nothing is lost). The trash deletes the current version after a confirmation, then shows the default.",
           "w": 1440.0,
           "x": 7600
         },

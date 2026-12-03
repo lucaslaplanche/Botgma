@@ -265,6 +265,21 @@ pub fn restore(store: &Store, project: &str, notes: &[Annotation]) -> Result<Vec
     Ok(back)
 }
 
+/// Notes about version `a` become about `b`, and the other way round (`versions::set_default`).
+pub fn swap_versions(store: &Store, project: &str, a: u32, b: u32) -> Result<(), String> {
+    let mut all = load(store, project)?;
+    for n in &mut all {
+        n.version = n.version.map(|v| if v == a { b } else if v == b { a } else { v });
+    }
+    save(store, project, &all)
+}
+
+/// Remove the notes about version `id` (`versions::delete`).
+pub fn drop_version(store: &Store, project: &str, id: u32) -> Result<(), String> {
+    let kept: Vec<_> = load(store, project)?.into_iter().filter(|a| a.version != Some(id)).collect();
+    save(store, project, &kept)
+}
+
 /// Last change of a maquette's annotations (0 when it has none), to refresh the viewer.
 pub fn stamp(store: &Store, project: &str) -> u128 {
     crate::store::mtime(&path(store, project))

@@ -138,6 +138,14 @@ rien perdre, et sans demander de migration à la main.**
 
 ## Decisions
 
+- 2026-12-03 (note a2) : sous la version affichée, une case « Set default » et une corbeille.
+  Set default échange la version et la version par défaut (l'ancienne prend son numéro, avec ses
+  notes) ; la corbeille supprime l'alternative après confirmation, vers ~/.botgma/trash avec ses
+  notes, et la maquette revient à la version par défaut (écran Versions · manage ;
+  versions.rs `set_default`, `delete`).
+- 2026-12-03 (note a3) : un curseur Background de 100 % à 50 % dans les réglages (macOS) : le
+  fond de toute la fenêtre, derrière chaque vue, est le bureau flouté ; barres, panneaux et
+  écrans restent opaques (écran Settings · background ; botgma-app `backdrop.rs`).
 - 2026-12-03 (annotations a1, a4–a13) : les jeux de composants n'ont plus de contour violet en
   pointillés ni de points sous les écrans, cadres et jeux : un fin bord pointillé les marque.
   Le Moodboard met ses cartes sur une ligne ; la Library met Design system, Icons et Components
@@ -234,11 +242,5 @@ rien perdre, et sans demander de migration à la main.**
 
 ## Open questions
 
-- Versions (note a2) : « Make default » sur la version affichée et une corbeille au survol
-  d'une alternative, confirmée dans le menu (écrans Versions · manage, Versions · delete). Les
-  notes d'une version supprimée partent avec elle, ou restent ?
-- Fond des vues (note a3) : un curseur Background (100 % → 40 %) qui laisse voir le bureau
-  flouté sous le canvas (écran Settings · background). Le canvas, ou plutôt les barres et
-  panneaux en verre dépoli ?
 - L'icône + du bouton « Note on the whole mockup » (note a11) : séparation non reproduite,
   à préciser (zoom, thème).
