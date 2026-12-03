@@ -1474,7 +1474,7 @@ impl<'c> Emitter<'c> {
         let color = l.n.str("color").and_then(|c| parse_color(c).ok()).map(|c| c.hex());
         // Style sheets would apply to the whole page around the drawing: their rules are made
         // attributes first (usvg), then the sheet is dropped with the rest (`clean_svg`).
-        let styled = if src.to_ascii_lowercase().contains("<style") {
+        let styled = if src.as_bytes().windows(6).any(|w| w.eq_ignore_ascii_case(b"<style")) {
             inline_styles(src, color.as_deref())
         } else {
             None
@@ -1488,17 +1488,15 @@ impl<'c> Emitter<'c> {
         let root = doc.root_element();
         let prefix = self.uid("s");
         let mut attrs = String::new();
-        for a in root.attributes() {
-            if ["width", "height", "x", "y", "class", "style", "id"].contains(&a.name())
-                || a.name().to_ascii_lowercase().starts_with("on")
-                || a.namespace().is_some()
-            {
-                continue;
+        // The box is the layer's; the layer's color replaces the drawing's.
+        let replaced = |name: &str| {
+            ["width", "height", "x", "y", "class"].iter().any(|n| name.eq_ignore_ascii_case(n))
+                || (color.is_some() && name.eq_ignore_ascii_case("color"))
+        };
+        for a in root.attributes().filter(|a| !replaced(a.name())) {
+            if let Some((name, value)) = clean_attr(&a, &prefix) {
+                let _ = write!(attrs, " {name}=\"{}\"", esc(&value));
             }
-            let _ = write!(attrs, " {}=\"{}\"", a.name(), esc(a.value()));
-        }
-        if let Some(style) = root.attribute("style") {
-            let _ = write!(attrs, " style=\"{}\"", esc(style));
         }
         if !attrs.contains("viewBox")
             && let Some((w, h)) = crate::layout::svg_size(src)
@@ -1538,12 +1536,6 @@ const DRAWING_ELEMENTS: &[&str] = &[
 /// or restyle the app.
 fn clean_svg(node: resvg::usvg::roxmltree::Node, prefix: &str, out: &mut String) {
     const SVG: &str = "http://www.w3.org/2000/svg";
-    const XLINK: &str = "http://www.w3.org/1999/xlink";
-    let refs = |v: &str| {
-        ["url(#", "url('#", "url(\"#"]
-            .iter()
-            .fold(v.to_string(), |v, u| v.replace(u, &format!("{u}{prefix}_")))
-    };
     for c in node.children() {
         if c.is_text() {
             out.push_str(&esc(c.text().unwrap_or("")));
@@ -1562,34 +1554,44 @@ fn clean_svg(node: resvg::usvg::roxmltree::Node, prefix: &str, out: &mut String)
         }
         let _ = write!(out, "<{}", tag.name());
         for a in c.attributes() {
-            let (name, value) = (a.name(), a.value());
-            // Attribute names too reach the page lowercased: `HREF` is a link.
-            let link = name.eq_ignore_ascii_case("href") && matches!(a.namespace(), None | Some(XLINK));
-            if name.to_ascii_lowercase().starts_with("on") || (a.namespace().is_some() && !link) {
-                continue;
+            if let Some((name, value)) = clean_attr(&a, prefix) {
+                let _ = write!(out, " {name}=\"{}\"", esc(&value));
             }
-            let value = if link {
-                match value.strip_prefix('#') {
-                    Some(id) => format!("#{prefix}_{id}"),
-                    None if value.starts_with("data:image/") => value.to_string(),
-                    None => continue,
-                }
-            } else if name.eq_ignore_ascii_case("id") {
-                format!("{prefix}_{value}")
-            } else {
-                refs(value)
-            };
-            let name = match (link, a.namespace().is_some()) {
-                (true, true) => "xlink:href",
-                (true, false) => "href",
-                _ => name,
-            };
-            let _ = write!(out, " {name}=\"{}\"", esc(&value));
         }
         out.push('>');
         clean_svg(c, prefix, out);
         let _ = write!(out, "</{}>", tag.name());
     }
+}
+
+/// An attribute of agent markup as it may reach the page, None when it may not: no event
+/// handler or other namespace, links only to the drawing's own ids (prefixed) or embedded
+/// images, ids and `url(#…)` references prefixed. Names reach the page lowercased: `HREF` is a
+/// link, `ONLOAD` a handler.
+fn clean_attr<'a>(a: &resvg::usvg::roxmltree::Attribute<'a, 'a>, prefix: &str) -> Option<(&'a str, std::borrow::Cow<'a, str>)> {
+    use std::borrow::Cow;
+    const XLINK: &str = "http://www.w3.org/1999/xlink";
+    let (name, value) = (a.name(), a.value());
+    let link = name.eq_ignore_ascii_case("href") && matches!(a.namespace(), None | Some(XLINK));
+    if name.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("on")) || (a.namespace().is_some() && !link) {
+        return None;
+    }
+    if link {
+        let name = if a.namespace().is_some() { "xlink:href" } else { "href" };
+        return match value.strip_prefix('#') {
+            Some(id) => Some((name, Cow::Owned(format!("#{prefix}_{id}")))),
+            None if value.starts_with("data:image/") => Some((name, Cow::Borrowed(value))),
+            None => None,
+        };
+    }
+    if name.eq_ignore_ascii_case("id") {
+        return Some((name, Cow::Owned(format!("{prefix}_{value}"))));
+    }
+    if !value.contains("url(") {
+        return Some((name, Cow::Borrowed(value)));
+    }
+    let value = ["url(#", "url('#", "url(\"#"].iter().fold(value.to_string(), |v, u| v.replace(u, &format!("{u}{prefix}_")));
+    Some((name, Cow::Owned(value)))
 }
 
 /// SVG markup with its style sheets turned into attributes (usvg also draws texts as paths).
@@ -1598,19 +1600,15 @@ fn clean_svg(node: resvg::usvg::roxmltree::Node, prefix: &str, out: &mut String)
 fn inline_styles(src: &str, color: Option<&str>) -> Option<String> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
-    type Done = HashMap<(String, Option<String>), Option<String>>;
+    // By hash: the markup is not copied for every drawing that finds it here.
+    type Done = HashMap<(u64, Option<String>), Option<String>>;
     static DONE: OnceLock<Mutex<Done>> = OnceLock::new();
     let done = DONE.get_or_init(Default::default);
-    let key = (src.to_string(), color.map(str::to_string));
+    let key = (crate::store::fnv1a(src.as_bytes()), color.map(str::to_string));
     if let Some(hit) = done.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
         return hit.clone();
     }
-    let opts = resvg::usvg::Options {
-        fontdb: crate::text::db(),
-        style_sheet: color.map(|c| format!("svg {{ color: {c} }}")),
-        ..Default::default()
-    };
-    let out = resvg::usvg::Tree::from_str(src, &opts)
+    let out = crate::render::parse_with(src, color.map(|c| format!("svg {{ color: {c} }}")))
         .ok()
         .map(|t| t.to_string(&resvg::usvg::WriteOptions::default()));
     let mut done = done.lock().unwrap_or_else(|e| e.into_inner());

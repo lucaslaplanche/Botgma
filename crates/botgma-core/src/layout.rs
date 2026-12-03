@@ -139,7 +139,7 @@ const NO_VARS: &[&str] = &[
 
 /// `styles`: the text styles as they apply on the page (its device's overrides); `nesting`: the
 /// components being expanded around this node (`components::Nesting`).
-fn build_depth(
+fn build_node(
     v: &Value,
     ctx: &Ctx,
     vars: &Vars,
@@ -156,18 +156,11 @@ fn build_depth(
     let ty_name = node_type(obj);
     if ty_name == "instance" {
         let of = obj.get("of").and_then(Value::as_str).unwrap_or("");
-        let mut warns = vec![];
-        if !nesting.enter(components::component_of(of, &ctx.components), &id, &mut |w| warns.push(w)) {
-            for w in warns {
-                ctx.warn(w);
-            }
+        if !nesting.enter(components::component_of(of, &ctx.components), &id, &mut |w| ctx.warn(w)) {
             return None;
         }
-        let expanded = components::expand(obj, &id, &ctx.components, &mut |w| warns.push(w));
-        for w in warns {
-            ctx.warn(w);
-        }
-        let n = expanded.as_ref().map(|root| build_depth(root, ctx, vars, modes, styles, nesting));
+        let expanded = components::expand(obj, &id, &ctx.components, &mut |w| ctx.warn(w));
+        let n = expanded.as_ref().map(|root| build_node(root, ctx, vars, modes, styles, nesting));
         nesting.leave();
         return match n {
             Some(n) => n,
@@ -192,30 +185,24 @@ fn build_depth(
     }
     // A main component shows its props' default values (its layers hold "{prop}" placeholders).
     if let Some(name) = obj.get("component").and_then(Value::as_str)
-        && obj.get("props").is_some_and(Value::is_object)
+        && let Some(defaults) = obj.get("props").and_then(Value::as_object)
     {
-        let mut filled = v.clone();
-        let defaults = obj["props"].as_object().cloned().unwrap_or_default();
-        // Its own props too ("fill": "{bg}"), as an instance's (components::expand).
-        if let Some(o) = filled.as_object_mut() {
-            o.remove("props");
-        }
-        components::fill_placeholders(&mut filled, &defaults);
         // Its own instances inside it are a cycle too.
         if !nesting.enter(name, &id, &mut |w| ctx.warn(w)) {
             return None;
         }
-        let n = build_depth(&filled, ctx, vars, modes, styles, nesting);
+        let mut filled = v.clone();
+        // Its own props too ("fill": "{bg}"), as an instance's (components::expand).
+        if let Some(o) = filled.as_object_mut() {
+            o.remove("props");
+        }
+        components::fill_placeholders(&mut filled, defaults);
+        let n = build_node(&filled, ctx, vars, modes, styles, nesting);
         nesting.leave();
         return n;
     }
-    // Copied without its children (built below): cloning them at every level would copy each
-    // layer once per ancestor.
-    let mut p: Map<String, Value> = obj
-        .iter()
-        .filter(|(k, _)| *k != "children")
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
+    // Copied without its children, built below.
+    let mut p = components::without_children(obj);
     let ty = Ty::parse(&ty_name).unwrap_or_else(|| {
         ctx.warn(format!("{id}: unknown type '{ty_name}', drawn as rect"));
         Ty::Rect
@@ -270,7 +257,7 @@ fn build_depth(
     let children = match obj.get("children") {
         Some(Value::Array(kids)) => kids
             .iter()
-            .filter_map(|k| build_depth(k, ctx, vars, modes, styles, nesting))
+            .filter_map(|k| build_node(k, ctx, vars, modes, styles, nesting))
             .collect(),
         _ => vec![],
     };
@@ -1245,10 +1232,9 @@ pub fn page_root_from(p: &Project, page_idx: usize, ctx: &Ctx, nodes: &[Value]) 
     let vars = Vars::new(&ctx.variables);
     let modes = crate::vars::page_modes(&ctx.variables, page);
     let styles = PageStyles::new(&ctx.text_styles, page.kind.as_deref());
-    let children = nodes
-        .iter()
-        .filter_map(|c| build_depth(c, ctx, &vars, &modes, &styles, &mut components::Nesting::default()))
-        .collect();
+    // One count of instances for the whole page (`components::MAX_INSTANCES`).
+    let mut nesting = components::Nesting::default();
+    let children = nodes.iter().filter_map(|c| build_node(c, ctx, &vars, &modes, &styles, &mut nesting)).collect();
     let mut props = Map::new();
     props.insert("name".into(), Value::String(page.name.clone()));
     N {

@@ -760,10 +760,10 @@
   // Shortcuts shown on buttons and in titles: ⌘ on a Mac, Ctrl elsewhere (the key handlers take
   // both).
   const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl+";
-  // Keys drawn as icons (⌘, ↩), the others as text, a small gap between them.
-  // Screen readers get the keys' names (the icons are hidden from them).
   // An icon of the page's sprite (`href`: "#icon-x"), hidden from screen readers.
   const iconSvg = (href) => `<svg aria-hidden="true" focusable="false"><use href="${href}"/></svg>`;
+  // Keys drawn as icons (⌘, ↩), the others as text, a small gap between them.
+  // Screen readers get the keys' names (the icons are hidden from them).
   const KEY_ICONS = { "⌘": ["key-command", "Command"], "↩": ["key-enter", "Return"] };
   const keyPart = (key) => KEY_ICONS[key]
     ? `${iconSvg(`#${KEY_ICONS[key][0]}`)}<span class="sr">${KEY_ICONS[key][1]}</span>`
@@ -1171,12 +1171,9 @@
   function drawParts(parts) {
     const kept = new Map(svgEl ? [...svgEl.children].map((g) => [g.dataset.hash, g]) : []);
     if (parts.some((p) => p.svg === undefined && !kept.has(p.hash))) return false;
-    const fresh = parts.filter((p) => p.svg !== undefined);
     const holder = document.createElementNS(SVG_NS, "svg");
-    holder.innerHTML = fresh.map((p) => p.svg).join("");
-    let made = [...holder.children];
-    // Each part is one element; one that is not gets a group of its own, so none shifts.
-    if (made.length !== fresh.length) made = fresh.map((p) => { const g = document.createElementNS(SVG_NS, "g"); g.innerHTML = p.svg; return g; });
+    holder.innerHTML = parts.filter((p) => p.svg !== undefined).map((p) => p.svg).join("");
+    const made = [...holder.children];
     const nodes = parts.map((p) => {
       if (p.svg === undefined) return kept.get(p.hash);
       const g = made.shift();
@@ -2068,13 +2065,13 @@
   function closeNote() { $("note-dialog").classList.remove("open"); noteMode = null; stage.focus(); }
   $("note-cancel").onclick = closeNote;
   // `send`: the new note goes to the chosen agent app right away.
-  let savingNote = false;
   async function saveNote(send) {
     const text = $("note-text").value.trim();
     if (!text) return $("note-text").focus();
     // One save at a time: a second click would add the note twice.
-    if (savingNote) return;
-    savingNote = true;
+    const buttons = [$("note-save"), $("note-add-send")];
+    if (buttons[0].disabled) return;
+    buttons.forEach((b) => { b.disabled = true; });
     let added = null;
     try {
       const { kind, at, note } = noteMode;
@@ -2093,7 +2090,7 @@
     } catch (err) {
       // The dialog stays open with the text, to try again.
       return fail(`${err}`);
-    } finally { savingNote = false; }
+    } finally { buttons.forEach((b) => { b.disabled = false; }); }
     closeNote();
     if (send && added) {
       if (await sendNotes([added.id])) return;

@@ -25,11 +25,14 @@ const IDENTITY_KEYS: &[&str] = &[
     "props",
 ];
 
-fn variant_of(v: &Value) -> Map<String, Value> {
-    v.get("variant")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default()
+fn variant_of(v: &Value) -> Option<&Map<String, Value>> {
+    v.get("variant").and_then(Value::as_object)
+}
+
+/// A copy of a node without its children: cloning them with every ancestor that is copied
+/// would copy each layer once per level.
+pub fn without_children(o: &Map<String, Value>) -> Map<String, Value> {
+    o.iter().filter(|(k, _)| *k != "children").map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
 fn same(a: &Value, b: &Value) -> bool {
@@ -50,15 +53,8 @@ pub fn pick<'a>(
     variant: Option<&Map<String, Value>>,
 ) -> Option<&'a Value> {
     let direct = lib.get(of)?;
-    let mains: &Vec<Value> = match direct
-        .first()
-        .and_then(|m| m.get("component"))
-        .and_then(Value::as_str)
-    {
-        // `of` was an id: consider every variant of that component.
-        Some(name) if name != of => lib.get(name).unwrap_or(direct),
-        _ => direct,
-    };
+    // `of` was an id: consider every variant of that component.
+    let mains = lib.get(component_of(of, lib)).unwrap_or(direct);
     let wanted = match variant {
         Some(v) if !v.is_empty() => v,
         _ => {
@@ -70,17 +66,16 @@ pub fn pick<'a>(
         }
     };
     // Start from the variant of the main named by id (if any), then apply the wanted keys.
-    let mut target = if direct.len() == 1 {
-        variant_of(&direct[0])
-    } else {
-        Map::new()
+    let mut target = match direct.as_slice() {
+        [one] => variant_of(one).cloned().unwrap_or_default(),
+        _ => Map::new(),
     };
     target.extend(wanted.clone());
     mains
         .iter()
         .enumerate()
         .max_by_key(|(i, m)| {
-            let mv = m.get("variant").and_then(Value::as_object);
+            let mv = variant_of(m);
             let score: i32 = target
                 .iter()
                 .map(|(k, v)| match mv.and_then(|mv| mv.get(k)) {
@@ -303,10 +298,10 @@ pub fn apply_override(root: &mut Value, path: &str, val: &Value) -> bool {
 }
 
 /// Most components an instance can sit inside (a main holding an instance of another…).
-pub const MAX_NESTING: usize = 24;
-/// Most instances drawn in one tree: components that each hold several of the next would
-/// otherwise multiply at each level.
-pub const MAX_INSTANCES: usize = 20_000;
+const MAX_NESTING: usize = 24;
+/// Most instances drawn in one page or one expanded tree: components that each hold several of
+/// the next would otherwise multiply at each level.
+const MAX_INSTANCES: usize = 20_000;
 
 /// The components being expanded around a layer (outermost first, by component name), and the
 /// instances expanded so far in the whole tree.
@@ -367,27 +362,27 @@ fn expand_within(
         return v.clone();
     };
     let id = o.get("id").and_then(Value::as_str).unwrap_or("?");
-    let of = o.get("of").and_then(Value::as_str);
-    let (mut node, entered) = match of {
-        Some(of) if nesting.enter(component_of(of, lib), id, warn) => match expand(o, id, lib, warn) {
-            Some(e) => (e, true),
-            None => {
-                nesting.leave();
-                return v.clone();
-            }
-        },
-        Some(_) => return v.clone(),
-        None => (v.clone(), false),
-    };
-    if let Some(Value::Array(kids)) = node.get_mut("children") {
-        for k in kids.iter_mut() {
-            *k = expand_within(k, lib, nesting, warn);
+    let Some(of) = o.get("of").and_then(Value::as_str) else {
+        // Copied without its children, which come back expanded.
+        let mut node = without_children(o);
+        if let Some(Value::Array(kids)) = o.get("children") {
+            node.insert("children".into(), Value::Array(kids.iter().map(|k| expand_within(k, lib, nesting, warn)).collect()));
         }
+        return Value::Object(node);
+    };
+    if !nesting.enter(component_of(of, lib), id, warn) {
+        return v.clone();
     }
-    if entered {
-        nesting.leave();
-    }
-    node
+    let node = expand(o, id, lib, warn).map(|mut e| {
+        if let Some(Value::Array(kids)) = e.get_mut("children") {
+            for k in kids.iter_mut() {
+                *k = expand_within(k, lib, nesting, warn);
+            }
+        }
+        e
+    });
+    nesting.leave();
+    node.unwrap_or_else(|| v.clone())
 }
 
 #[cfg(test)]

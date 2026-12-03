@@ -462,16 +462,17 @@ fn style_props(style: &Map<String, Value>, vars: &Vars, multi: &Multi) -> Props 
         let mut v = raw.clone();
         vars.apply(&mut v, &Modes::new());
         let css = match (k, &v) {
-            ("size", v) => format_value(v, Some(Cat::Text)),
+            ("size", v) => css_value(v, Some(Cat::Text)),
             ("lineHeight", Value::String(x)) => Some(match x.strip_suffix('%') {
                 Some(pct) => format!("{}", pct.parse::<f64>().unwrap_or(100.0) / 100.0),
                 None => x.clone(),
             }),
-            ("lineHeight", v) => format_value(v, Some(Cat::Leading)),
+            ("lineHeight", v) => css_value(v, Some(Cat::Leading)),
             ("letterSpacing", Value::String(x)) if x.ends_with("em") => Some(x.clone()),
-            ("letterSpacing", v) => format_value(v, Some(Cat::Tracking)),
+            ("letterSpacing", v) => css_value(v, Some(Cat::Tracking)),
             (_, v) => Some(crate::model::parse_weight(Some(v)).to_string()),
         };
+        // One filter for every branch, the strings written as they are among them.
         if let Some(css) = css.filter(|c| safe_css(c)) {
             props.insert(sub, Prop::Value(css));
         }

@@ -168,20 +168,21 @@ impl<'a> Vars<'a> {
         if walk.chain.len() > 16 || walk.chain.iter().any(|c| c == name) {
             return None;
         }
-        let v = match self.lookup(name) {
-            None => crate::tailwind::default(name),
-            Some((c, def)) => Some(match Self::raw(def, c, self.mode_of(c, modes)) {
-                Value::String(s) if s.contains('$') => {
-                    walk.chain.push(name.to_string());
-                    let v = self.subst_in(&s, modes, walk);
-                    walk.chain.pop();
-                    v
-                }
-                other => other,
-            }),
+        let Some((c, def)) = self.lookup(name) else {
+            return crate::tailwind::default(name);
         };
-        walk.done.insert(name.to_string(), v.clone());
-        v
+        // Only a value made of references is kept: a plain one costs nothing to read again.
+        let v = match Self::raw(def, c, self.mode_of(c, modes)) {
+            Value::String(s) if s.contains('$') => {
+                walk.chain.push(name.to_string());
+                let v = self.subst_in(&s, modes, walk);
+                walk.chain.pop();
+                v
+            }
+            other => return Some(other),
+        };
+        walk.done.insert(name.to_string(), Some(v.clone()));
+        Some(v)
     }
 
     /// Replace variable references in a string. A string that is exactly "$name" takes the

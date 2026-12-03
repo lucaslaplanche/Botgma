@@ -582,6 +582,11 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     done.map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
+/// The file of page `id` in a maquette's `pages/` folder; an error for an id that would leave it.
+fn page_file(pages_dir: &Path, id: &str) -> Result<PathBuf, String> {
+    safe_name(id).map(|id| pages_dir.join(format!("{id}.json"))).ok_or_else(|| format!("bad page id '{id}'"))
+}
+
 /// The next free id with this prefix after the `used` ones: "a3", "r2"…
 pub(crate) fn next_id<'a>(prefix: char, used: impl Iterator<Item = &'a str>) -> String {
     let max = used.filter_map(|id| id.strip_prefix(prefix)?.parse::<u64>().ok()).max().unwrap_or(0);
@@ -695,13 +700,18 @@ impl Store {
 
     /// Machine settings (<root>/config.json): workspace, sync…
     pub fn config(&self) -> Map<String, Value> {
+        self.with_config(Map::clone)
+    }
+
+    /// `f` of config.json, read again only when it changed: path lookups read it many times.
+    fn with_config<T>(&self, f: impl FnOnce(&Map<String, Value>) -> T) -> T {
         let path = self.root.join("config.json");
         let m = mtime(&path);
         let mut cached = self.config.lock().unwrap();
         if m == 0 || cached.0 != m {
             *cached = (m, read_object(&path));
         }
-        cached.1.clone()
+        f(&cached.1)
     }
 
     pub fn set_config(&self, key: &str, value: Value) -> Result<(), String> {
@@ -778,11 +788,17 @@ impl Store {
 
     /// The project folders Botgma knows (id → folder), from <root>/config.json `projects`.
     fn registry(&self) -> BTreeMap<String, PathBuf> {
-        self.config()
-            .get("projects")
-            .and_then(Value::as_object)
-            .map(|o| o.iter().filter_map(|(id, path)| Some((id.clone(), PathBuf::from(path.as_str()?)))).collect())
-            .unwrap_or_default()
+        self.with_config(|c| {
+            c.get("projects")
+                .and_then(Value::as_object)
+                .map(|o| o.iter().filter_map(|(id, path)| Some((id.clone(), PathBuf::from(path.as_str()?)))).collect())
+                .unwrap_or_default()
+        })
+    }
+
+    /// The folder registered for project `id`, without copying the registry.
+    fn registered(&self, id: &str) -> Option<PathBuf> {
+        self.with_config(|c| c.get("projects")?.get(id)?.as_str().map(PathBuf::from))
     }
 
     fn set_registry(&self, reg: &BTreeMap<String, PathBuf>) -> Result<(), String> {
@@ -793,7 +809,7 @@ impl Store {
     /// The folder of a project (its code, its README…), holding the maquette in `botgma/`. None
     /// for a maquette of the older layout (a folder of its own among other maquettes).
     pub fn project_folder(&self, id: &str) -> Option<PathBuf> {
-        let folder = self.registry().remove(id)?;
+        let folder = self.registered(id)?;
         (!folder.join(META_FILE).exists() || folder.join(MAQUETTE_DIR).join(META_FILE).exists()).then_some(folder)
     }
 
@@ -804,8 +820,13 @@ impl Store {
     }
 
     /// The maquette's folder: `<project>/botgma/` (or, older layout, the maquette's own folder).
+    /// An id that would leave the folder of maquettes (`safe_name`) gets a folder that is never
+    /// made: nothing is read or written outside.
     pub fn project_dir(&self, id: &str) -> PathBuf {
-        match self.registry().remove(id) {
+        if safe_name(id).is_none() {
+            return self.root.join("invalid-maquette-id");
+        }
+        match self.registered(id) {
             Some(folder) if folder.join(META_FILE).exists() && !folder.join(MAQUETTE_DIR).join(META_FILE).exists() => folder,
             Some(folder) => folder.join(MAQUETTE_DIR),
             None => self.workspace().join(id),
@@ -938,13 +959,13 @@ impl Store {
     }
 
     pub fn exists(&self, id: &str) -> bool {
-        safe_name(id).is_some() && self.meta_path(id).exists()
+        self.meta_path(id).exists()
     }
 
     /// Read-only access without copying the project.
     pub fn load_shared(&self, id: &str) -> Result<Arc<Project>, String> {
         let meta_path = self.meta_path(id);
-        if !self.exists(id) {
+        if !meta_path.exists() {
             // Accept a maquette name as well as an id.
             let by_name = self.ids().into_iter().find_map(|(pid, _)| {
                 self.load_shared(&pid)
@@ -964,12 +985,9 @@ impl Store {
         let meta: Meta = serde_json::from_slice(&bytes)
             .map_err(|e| format!("corrupt {}: {e}", meta_path.display()))?;
         let mut pages = vec![];
-        let pages_dir = self.project_dir(id).join("pages");
+        let pages_dir = meta_path.with_file_name("pages");
         for pm in meta.pages {
-            let Some(page) = safe_name(&pm.id) else {
-                return Err(format!("corrupt {}: bad page id '{}'", meta_path.display(), pm.id));
-            };
-            let file = pages_dir.join(format!("{page}.json"));
+            let file = page_file(&pages_dir, &pm.id).map_err(|e| format!("corrupt {}: {e}", meta_path.display()))?;
             let content: PageFile = match fs::read(&file) {
                 Ok(b) => serde_json::from_slice(&b)
                     .map_err(|e| format!("corrupt {}: {e}", file.display()))?,
@@ -1065,6 +1083,9 @@ impl Store {
     /// Write without recording history. Only pages that changed are rewritten; the meta
     /// file is written last and acts as the version stamp.
     pub fn write(&self, p: &Project) -> Result<(), String> {
+        if safe_name(&p.id).is_none() {
+            return Err(format!("bad maquette id '{}'", p.id));
+        }
         let dir = self.project_dir(&p.id);
         let pages_dir = dir.join("pages");
         fs::create_dir_all(&pages_dir).map_err(|e| e.to_string())?;
@@ -1080,7 +1101,7 @@ impl Store {
                 .and_then(|prev| prev.pages.iter().find(|x| x.id == pg.id))
                 .map(|x| x.children == pg.children)
                 .unwrap_or(false);
-            let file = pages_dir.join(format!("{}.json", pg.id));
+            let file = page_file(&pages_dir, &pg.id)?;
             if !unchanged || !file.exists() {
                 write_atomic(
                     &file,
@@ -1241,7 +1262,7 @@ impl Store {
     pub fn set_state(&self, key: &str, value: Value) {
         let mut s = self.state();
         s.insert(key.into(), value);
-        if let Ok(data) = pretty(&Value::Object(s)) {
+        if let Ok(data) = pretty(&s) {
             let _ = write_atomic(&self.state_path(), &data);
         }
     }

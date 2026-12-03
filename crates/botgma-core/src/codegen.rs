@@ -598,7 +598,7 @@ impl Gen<'_> {
             let c = &rest[i..i + 1];
             if c == "{" && placeholders && self.in_component && let Some(end) = rest[i..].find('}') {
                 let name = &rest[i + 1..i + end];
-                if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                if is_ident(name, false) {
                     out += &format!("{{{name}}}");
                     rest = &rest[i + end + 1..];
                     continue;
@@ -1424,7 +1424,7 @@ impl Gen<'_> {
                 for src in ["variant", "props"] {
                     for (k, val) in o.get(src).and_then(Value::as_object).into_iter().flatten() {
                         if !is_ident(k, true) {
-                            self.notes.insert(format!("instance {id}: '{}' is not a prop name React accepts: left out", comment_text(k)));
+                            self.notes.insert(format!("instance {id}: '{}' is not a prop name React accepts: left out", k));
                             continue;
                         }
                         attrs.push((k.clone(), match val {
@@ -1445,13 +1445,19 @@ impl Gen<'_> {
                 };
                 return Some(Item::El(El { attrs, classes, ..El::new(key, label, pascal(&comp), display, Body::Void) }));
             }
-            let mut warn = |_: String| {};
-            let mut expanded = components::expand_all(v, self.lib, &mut warn);
+            // One level: the instances inside come back here, under the same `nesting`.
+            let mut warnings = vec![];
+            let entered = self.nesting.enter(&comp, &id, &mut |w| warnings.push(w));
+            let expanded = entered.then(|| components::expand(o, &id, self.lib, &mut |w| warnings.push(w))).flatten();
+            self.notes.extend(warnings);
+            let Some(mut expanded) = expanded else {
+                if entered {
+                    self.nesting.leave();
+                }
+                return Some(Item::Raw { key, label, lines: vec![self.comment(&comp)], classes: vec![] });
+            };
             if let (Some(link), Some(e)) = (o.get("link"), expanded.as_object_mut()) {
                 e.insert("link".into(), link.clone());
-            }
-            if expanded.get("of").is_some() || !self.nesting.enter(&comp, &id, &mut warn) {
-                return Some(Item::Raw { key, label, lines: vec![self.comment(&comp)], classes: vec![] });
             }
             let mut item = self.build(&expanded, parent, screen_root);
             self.nesting.leave();
@@ -1933,7 +1939,7 @@ impl Gen<'_> {
                 .iter()
                 .map(|m| format!("{} {}", m.get("id").and_then(Value::as_str).unwrap_or("?"), m.get("variant").map(Value::to_string).unwrap_or_default()))
                 .collect();
-            self.line(0, &format!("// Variants (call `code` on each id for its markup): {}", list.join(" · ")));
+            self.line(0, &format!("// {}", comment_text(&format!("Variants (call `code` on each id for its markup): {}", list.join(" · ")))));
         }
         self.line(0, &format!("export function {}({{ {} }}) {{", pascal(name), params.join(", ")));
         self.line(1, "return (");

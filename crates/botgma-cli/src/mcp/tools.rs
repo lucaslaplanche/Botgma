@@ -1154,12 +1154,12 @@ pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
         None => page_idx(store, &p, a)?,
     };
     let scale = a.get("scale").and_then(Value::as_f64).map_or(render::EXPORT_SCALE, |s| s as f32);
-    let (bytes, ext) = render::export(store, &p, id, idx, &format, scale)?;
+    let bytes = render::export(store, &p, id, idx, &format, scale)?;
     let path = match s(a, "path") {
         Some(path) => botgma_core::store::shellexpand(path),
         None => store
             .exports_dir(&p.id)
-            .join(format!("{}.{ext}", id.unwrap_or("page").replace('/', "_"))),
+            .join(format!("{}.{format}", id.unwrap_or("page").replace('/', "_"))),
     };
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);

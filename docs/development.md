@@ -60,7 +60,7 @@ there, which move and zoom the window.
 - Images load at the width they are drawn at: the viewer's SVG asks for 256 px
   (`/assets/<maquette>/<file>?w=256`), and the page asks for 512, 1024, 2048 px or the original
   as the view zooms in (`sizeImages`, ×2 on a Retina screen). `viewer::serve_resized` makes
-  each size once and caches it in `~/.botgma/thumbs/images/`, outside the projects.
+  each size once and caches it in `~/.botgma/thumbs/images/<project>/`, outside the projects.
 - Polling was kept over a file-watcher crate: it costs a few `stat` calls per maquette, needs
   no new dependency and behaves the same on every file system.
 

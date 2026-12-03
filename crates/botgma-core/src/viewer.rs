@@ -390,11 +390,11 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
             .map(|(_, m)| m)
             .ok_or("not found")?;
         let page = page.unwrap_or_default();
-        // "-s": thumbnails of the first screen; older ones (whole pages) are made again.
-        let cache = store.root.join("thumbs").join(format!(
-            "{id}-{}-{stamp}-s.png",
-            safe_name(&page).unwrap_or("")
-        ));
+        // A folder per maquette, as for resized images ("-s": thumbnails of the first screen;
+        // older ones, of whole pages, are made again).
+        let dir = store.root.join("thumbs").join(&id);
+        let prefix = format!("{}-", safe_name(&page).unwrap_or(""));
+        let cache = dir.join(format!("{prefix}{stamp}-s.png"));
         if let Ok(bytes) = std::fs::read(&cache) {
             return Ok(bytes);
         }
@@ -424,16 +424,13 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
                 render::png(&r.svg, (480.0 / r.bounds.2.max(r.bounds.3 * 1.6).max(1.0)).min(1.0))?
             }
         };
-        // Drop older thumbnails of this page ("kwitzy-p1-" is not a prefix of "kwitzy-v2-…").
-        let prefix = format!("{id}-{}-", safe_name(&page).unwrap_or(""));
-        if let Ok(rd) = std::fs::read_dir(store.root.join("thumbs")) {
-            for e in rd.flatten() {
-                if e.file_name().to_string_lossy().starts_with(&prefix) {
-                    let _ = std::fs::remove_file(e.path());
-                }
+        // Drop older thumbnails of this page ("p1-" is not a prefix of "p12-…").
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if e.file_name().to_string_lossy().starts_with(&prefix) {
+                let _ = std::fs::remove_file(e.path());
             }
         }
-        let _ = std::fs::write(&cache, &png);
+        let _ = std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|_| crate::store::write_atomic(&cache, &png));
         Ok(png)
     })();
     match res {
@@ -488,7 +485,7 @@ pub fn export_file(
         Some(_) => 0,
         None => p.page_index(page)?,
     };
-    let (bytes, ext) = render::export(store, &p, id, idx, format, render::EXPORT_SCALE)?;
+    let bytes = render::export(store, &p, id, idx, format, render::EXPORT_SCALE)?;
     let base = match id {
         Some(id) => node_name(&p, id).unwrap_or_else(|| id.to_string()),
         None => p.pages[idx].name.clone(),
@@ -498,7 +495,7 @@ pub fn export_file(
         let name: String = name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == ' ' { c } else { '-' }).collect();
         name.trim().to_string()
     };
-    Ok((format!("{} - {}.{ext}", safe(&p.name), safe(&base)), bytes))
+    Ok((format!("{} - {}.{format}", safe(&p.name), safe(&base)), bytes))
 }
 
 /// Name of a node (or of the instance layer "n12/n3"), for file names.

@@ -450,7 +450,7 @@ pub const EXPORT_SCALE: f32 = 3.0;
 /// An export of a node (or of a whole page): file content and extension.
 /// `format`: png | webp (lossless) rendered at `scale`; svg (text as outlines, images
 /// embedded: the same look without the fonts) | pdf (text kept as text, fonts embedded).
-pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize, format: &str, scale: f32) -> Result<(Vec<u8>, &'static str), String> {
+pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize, format: &str, scale: f32) -> Result<Vec<u8>, String> {
     if !FORMATS.contains(&format) {
         return Err(unknown_format(format));
     }
@@ -468,18 +468,19 @@ pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize
 const FORMATS: [&str; 4] = ["png", "webp", "svg", "pdf"];
 
 fn unknown_format(format: &str) -> String {
-    format!("unknown format '{format}': png, webp, svg or pdf")
+    let (last, others) = FORMATS.split_last().unwrap_or((&"", &[]));
+    format!("unknown format '{format}': {} or {last}", others.join(", "))
 }
 
-/// A drawing (`svg` in raster mode) in `format`, with its file extension.
-pub fn encode(svg: &str, format: &str, scale: f32) -> Result<(Vec<u8>, &'static str), String> {
-    Ok(match format {
-        "svg" => (parse(svg)?.to_string(&resvg::usvg::WriteOptions::default()).into_bytes(), "svg"),
-        "pdf" => (pdf(svg)?, "pdf"),
-        "webp" => (webp(&pixmap(svg, scale, None)?)?, "webp"),
-        "png" => (png(svg, scale)?, "png"),
-        other => return Err(unknown_format(other)),
-    })
+/// A drawing (`svg` in raster mode) in `format`, also its file extension.
+pub fn encode(svg: &str, format: &str, scale: f32) -> Result<Vec<u8>, String> {
+    match format {
+        "svg" => Ok(parse(svg)?.to_string(&resvg::usvg::WriteOptions::default()).into_bytes()),
+        "pdf" => pdf(svg),
+        "webp" => webp(&pixmap(svg, scale, None)?),
+        "png" => png(svg, scale),
+        other => Err(unknown_format(other)),
+    }
 }
 
 /// The export format a file path asks for: its extension, lowercase.
@@ -527,7 +528,12 @@ pub fn pdf(svg: &str) -> Result<Vec<u8>, String> {
 
 /// SVG tree with the fonts already loaded for the renderer (no new font scan per export).
 fn parse(svg: &str) -> Result<resvg::usvg::Tree, String> {
-    let opts = resvg::usvg::Options { font_family: text::DEFAULT_FONT.to_string(), fontdb: text::db(), ..Default::default() };
+    parse_with(svg, None)
+}
+
+/// `parse` with a CSS `style_sheet` applied over the markup's own styles.
+pub(crate) fn parse_with(svg: &str, style_sheet: Option<String>) -> Result<resvg::usvg::Tree, String> {
+    let opts = resvg::usvg::Options { font_family: text::DEFAULT_FONT.to_string(), fontdb: text::db(), style_sheet, ..Default::default() };
     resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))
 }
 

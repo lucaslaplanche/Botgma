@@ -242,7 +242,7 @@ fn cli_render(store: &Store, args: &[String]) -> Result<(), String> {
     // The format the file name asks for (a PNG without an extension).
     let format = render::format_of(&out).unwrap_or_else(|| "png".into());
     let scale = opt(args, "--scale").and_then(|s| s.parse().ok()).unwrap_or(2.0);
-    let (bytes, _) = render::encode(&r.svg, &format, scale)?;
+    let bytes = render::encode(&r.svg, &format, scale)?;
     std::fs::write(&out, bytes).map_err(|e| e.to_string())?;
     println!("{out}");
     Ok(())

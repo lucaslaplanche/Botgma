@@ -29,7 +29,8 @@ struct Bb<'a> {
     depth: u32,
 }
 
-/// Deepest nesting of kiwi definitions decoded (Figma's own files stay far below).
+/// Deepest nesting of kiwi definitions decoded, and of the node tree kept (Figma's own files
+/// stay far below both).
 const MAX_DEPTH: u32 = 256;
 
 impl<'a> Bb<'a> {
@@ -556,9 +557,8 @@ impl FigDoc {
                     .collect()
             })
             .unwrap_or_default();
-        // A node listed twice keeps its last state, in the order of the file.
+        // A node listed twice keeps its last state.
         let mut nodes: HashMap<String, Value> = HashMap::new();
-        let mut order = vec![];
         let changes = msg.get_mut("nodeChanges").map(Value::take);
         for n in changes.into_iter().flat_map(|c| match c {
             Value::Array(a) => a,
@@ -568,14 +568,12 @@ impl FigDoc {
             if n.get("phase").and_then(Value::as_str) == Some("REMOVED") {
                 continue;
             }
-            if nodes.insert(id.clone(), n).is_none() {
-                order.push(id);
-            }
+            nodes.insert(id, n);
         }
         let mut kids: HashMap<String, Vec<(String, String)>> = HashMap::new();
         let mut has_parent = std::collections::HashSet::new();
-        for id in order {
-            let Some(pi) = nodes[&id].get("parentIndex") else { continue };
+        for (id, n) in &nodes {
+            let Some(pi) = n.get("parentIndex") else { continue };
             let Some(p) = gid(pi) else { continue };
             let pos = pi.get("position").and_then(Value::as_str).unwrap_or("").to_string();
             kids.entry(p).or_default().push((pos, id.clone()));

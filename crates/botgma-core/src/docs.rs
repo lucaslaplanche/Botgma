@@ -6,7 +6,7 @@
 use crate::store::Project;
 use crate::tokens_export::category;
 use crate::vars::{Modes, Vars};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 const MUTED: &str = "#6b7280";
@@ -531,8 +531,7 @@ fn directions(ids: &Ids, list: &[crate::brief::Direction]) -> (Value, f32) {
 /// A copy of an agent's node tree with ids of the generated page.
 fn with_ids(ids: &Ids, v: &Value) -> Value {
     let Some(src) = v.as_object() else { return v.clone() };
-    // Copied once: the children are rebuilt below, not cloned with their parent.
-    let mut o: Map<String, Value> = src.iter().filter(|(k, _)| *k != "children").map(|(k, x)| (k.clone(), x.clone())).collect();
+    let mut o = crate::components::without_children(src);
     o.insert("id".into(), json!(ids.next()));
     if let Some(Value::Array(kids)) = src.get("children") {
         o.insert("children".into(), Value::Array(kids.iter().map(|k| with_ids(ids, k)).collect()));
