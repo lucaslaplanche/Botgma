@@ -175,7 +175,7 @@
   .label.small { display: none; }
 
   /* Blocks: one outline; their visible parts are segments split by the same ink line. */
-  .chip, .panel, .menu, .dialog, #picker, #toast { background: var(--ui); color: var(--ink); border: var(--edge); border-radius: var(--round); }
+  .chip, .panel, .menu, .dialog, #picker, #toast, #version-tip { background: var(--ui); color: var(--ink); border: var(--edge); border-radius: var(--round); }
   /* A block clips its segments to its rounded ends; its menus are fixed, outside the clip. */
   .chip { display: flex; align-items: stretch; height: var(--bar-h); overflow: hidden; }
   .chip[hidden], .chip [hidden] { display: none; }
@@ -237,8 +237,8 @@
   #update-notes li + li { margin-top: 3px; }
   #update-notes code { padding: 0 4px; border-radius: 4px; background: var(--subtle); }
   /* A box at the end of a line: checkbox of a setting, round for a choice among several (theme,
-     light / dark); state of an update line (a spinner while
-     checking or downloading, then the result: no toast). */
+     light / dark, background); state of an update line (a spinner while checking or
+     downloading, then the result: no toast). */
   #settings-menu > button { align-items: center; }
   .menu :is([role="menuitemcheckbox"], [role="menuitemradio"], [data-state])::after {
     content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px;
@@ -273,15 +273,15 @@
   #version-list { max-height: 50vh; overflow-y: auto; }
   /* A version: its tag (green on the version shown, no box) and its age; its description shows
      beside the menu while the pointer is on the version or its actions. */
-  #version-list .version-item { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 7px 10px; }
+  #version-list .version-item { justify-content: flex-start; padding: 7px 10px; }
   #version-list .version-item::after { content: none; }
   #version-list .version-item small { margin-left: auto; }
   #version-list .version-item[aria-checked="true"] .version-tag { background: var(--lime); color: var(--on-pastel); }
-  /* Under each version, its actions: bordered buttons on one line. */
-  #version-list .version-options { display: flex; align-items: center; gap: 8px; padding: 0 10px 8px; }
+  /* Under each version, its actions: bordered buttons on one line, no line above them. */
+  #version-list .version-options { display: flex; align-items: center; gap: 8px; padding: 0 10px 8px; border-top: none; }
   #version-list .version-action { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 28px; padding: 0 8px; border: var(--edge); border-radius: 8px; }
   #version-list .version-action.danger-icon { color: var(--bad); }
-  #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 10px; background: var(--ui); color: var(--ink); border: var(--edge); border-radius: 10px; font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
+  #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
   #version-title { display: flex; align-items: center; gap: 8px; }
   #version-new-hint { margin: 0; color: var(--muted); }
   #version-dialog label:not([hidden]) { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
@@ -2320,8 +2320,9 @@
 
   // --- versions of the mockup (the selector beside its name) -----------------------------------
   // The mockup's default version and alternatives of it (proposals to compare); the mockup is
-  // one of them: switch to another, start an alternative from any of them, and describe the one
-  // shown, make it the default or delete it (botgma_core::versions). Refreshed with each drawing of the page.
+  // one of them: switch to another, start an alternative from any of them, describe any of them,
+  // make an alternative the default or delete it (botgma_core::versions). Refreshed with each
+  // drawing of the page.
   async function loadVersions() {
     const project = current.project, seq = ++versionsSeq;
     let answer = null;
@@ -2352,6 +2353,8 @@
   // The default version first, then the alternatives, newest first.
   const versionsInOrder = () => [...versions.versions].sort((a, b) => (isDefault(a.id) ? -1 : isDefault(b.id) ? 1 : b.id - a.id));
   const currentVersion = () => versions.versions.find((v) => v.id === versions.current);
+  // The version under the pointer, its description shown beside the menu.
+  let hoveredVersion = null;
   function renderVersions() {
     $("version").hidden = !versions;
     if (!versions) return;
@@ -2359,6 +2362,8 @@
     versionTag(versions.current, $("version-name"));
     $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${now.description}` : ""}: versions of this mockup`);
     const list = $("version-list");
+    // A refresh rebuilds the list under the pointer: the description shown stays.
+    const hovered = hoveredVersion;
     hideVersionTip();
     list.replaceChildren();
     for (const v of versionsInOrder()) {
@@ -2373,11 +2378,13 @@
       // The version and its actions: its description shows beside the menu while the pointer
       // is anywhere on them.
       const section = document.createElement("div");
-      section.setAttribute("role", "none");
+      section.setAttribute("role", "group");
+      section.setAttribute("aria-label", versionWord(v.id));
       section.append(b, versionActions(v));
-      section.onpointerenter = () => showVersionTip(section, v.description);
+      section.onpointerenter = () => showVersionTip(section, v);
       section.onpointerleave = hideVersionTip;
       list.appendChild(section);
+      if (v.id === hovered) showVersionTip(section, v);
     }
     // The pins and the notes' tags follow the version shown.
     renderPins();
@@ -2394,11 +2401,12 @@
     b.onclick = action;
     return b;
   }
-  function hideVersionTip() { $("version-tip").hidden = true; }
-  function showVersionTip(b, description) {
+  function hideVersionTip() { hoveredVersion = null; $("version-tip").hidden = true; }
+  function showVersionTip(b, v) {
     const tip = $("version-tip");
-    if (!description) return;
-    tip.textContent = description;
+    hoveredVersion = v.id;
+    if (!v.description) return;
+    tip.textContent = v.description;
     tip.hidden = false;
     // Beside the menu, on the right unless the window ends there.
     const r = b.getBoundingClientRect(), m = $("version-menu").getBoundingClientRect();
@@ -2441,17 +2449,9 @@
     if (project === current.project) loadVersions();
   }
   // Nothing is lost: the version left keeps its state.
-  async function switchVersion(v) {
-    openMenu("version", false);
-    if (v.id === versions.current) return;
-    const project = current.project;
-    try {
-      await app.invoke("switch_version", { project, id: v.id });
-      toast(`The mockup is now ${versionWord(v.id)}${v.description ? `: ${v.description}` : ""}`, 3000);
-    } catch (err) {
-      return fail(`Could not switch to ${versionWord(v.id)}: ${err.message || err}`);
-    }
-    if (project === current.project) loadVersions();
+  function switchVersion(v) {
+    if (v.id === versions.current) return openMenu("version", false);
+    changeVersion(v, "switch_version", `The mockup is now ${versionWord(v.id)}${v.description ? `: ${v.description}` : ""}`);
   }
   // The dialog of a new alternative (`id` null: from which version; the agent describes it) or
   // of version `id`'s description.

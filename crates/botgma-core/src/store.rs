@@ -1171,6 +1171,11 @@ impl Store {
         Ok(())
     }
 
+    /// A new folder of Botgma's trash for `name`, named after it and the time.
+    pub fn trash_dir(&self, name: &str) -> PathBuf {
+        self.root.join("trash").join(format!("{name}-{}", now_ms()))
+    }
+
     /// Move a maquette (`<project>/botgma/`, never the project's other files) to
     /// ~/.botgma/trash, and forget the project.
     pub fn trash(&self, id: &str) -> Result<PathBuf, String> {
@@ -1178,7 +1183,7 @@ impl Store {
         if !self.exists(id) {
             return Err(format!("no maquette \"{id}\""));
         }
-        let dest = self.root.join("trash").join(format!("{id}-{}", now_ms()));
+        let dest = self.trash_dir(id);
         move_dir(&self.project_dir(id), &dest).map_err(|e| format!("cannot move the maquette to the trash: {e}"))?;
         let mut reg = self.registry();
         if reg.remove(id).is_some() {

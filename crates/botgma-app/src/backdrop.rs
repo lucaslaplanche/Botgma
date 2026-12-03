@@ -61,15 +61,17 @@ pub fn set(on: bool) -> bool {
     }) else {
         return false;
     };
+    // The blur first: when the window server refuses it, the window stays as it was (the page
+    // then keeps its canvas opaque).
+    if unsafe { set_blur(connection(), window.windowNumber(), if on { BLUR } else { 0 }) } != 0 {
+        return false;
+    }
+    SHOWN.set(true);
     window.setOpaque(!on);
     window.setBackgroundColor(Some(&*if on { NSColor::clearColor() } else { NSColor::windowBackgroundColor() }));
     // `drawsBackground`: WebKit's key for it (the macOS WKWebView has no public setter); the
     // web view clears its layer on its next drawing.
     let _: () = unsafe { msg_send![&*web, setValue: &*NSNumber::new_bool(!on), forKey: ns_string!("drawsBackground")] };
-    if unsafe { set_blur(connection(), window.windowNumber(), if on { BLUR } else { 0 }) } != 0 {
-        return false;
-    }
-    SHOWN.set(true);
     true
 }
 

@@ -45,7 +45,12 @@ fn commands(app: &str) -> BTreeSet<String> {
 /// where a classic script silently keeps the last one. The error's message, if any.
 fn compile_error(ctx: &rquickjs::Ctx, script: &str) -> Option<String> {
     let trimmed = script.trim();
-    let body = trimmed.strip_prefix("(() => {").and_then(|s| s.strip_suffix("})();")).unwrap_or(trimmed);
+    let body = match trimmed.strip_prefix("(() => {").and_then(|s| s.strip_suffix("})();")) {
+        Some(body) => body,
+        // Another wrapper would hide its functions from the check: say so rather than pass.
+        None if trimmed.starts_with('(') => return Some("a script is wrapped in something other than `(() => { … })();`".into()),
+        None => trimmed,
+    };
     let err = rquickjs::Module::declare(ctx.clone(), "viewer", body).err()?;
     let detail = ctx.catch().into_exception().map(|x| x.to_string()).unwrap_or_default();
     Some(format!("{err} {detail}"))

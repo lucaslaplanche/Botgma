@@ -158,8 +158,8 @@ with **Default** or the alternative's number. Its menu:
   others; the version left keeps its state.
 - The versions: the default one first, then the alternatives, newest first, each with its tag
   (green on the current one) and when it was made; its description shows beside the menu
-  while the pointer is on the version or its buttons. Click one to switch to it: the mockup becomes that version, and the version left keeps
-  its state, so nothing is lost.
+  while the pointer is on the version or its buttons. Click one to switch to it: the mockup
+  becomes that version, and the version left keeps its state, so nothing is lost.
 - Under each version, buttons on one line: **Describe** edits its description; on an
   alternative, **Set default** makes it the default version (the former default takes its
   number, as an alternative, with its notes) and **Delete**, after a confirmation, moves it to

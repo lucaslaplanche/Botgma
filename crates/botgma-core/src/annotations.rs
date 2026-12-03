@@ -96,14 +96,14 @@ pub fn list(store: &Store, project: &str) -> Vec<Annotation> {
 
 /// The notes to change: unlike `list`, a file that does not parse (written by a newer version)
 /// is an error, so that saving does not replace the notes it holds.
-fn load(store: &Store, project: &str) -> Result<Vec<Annotation>, String> {
+pub(crate) fn load(store: &Store, project: &str) -> Result<Vec<Annotation>, String> {
     match std::fs::read(path(store, project)) {
         Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("cannot read annotations.json ({e}): update Botgma; nothing changed")),
         Err(_) => Ok(vec![]),
     }
 }
 
-fn save(store: &Store, project: &str, list: &[Annotation]) -> Result<(), String> {
+pub(crate) fn save(store: &Store, project: &str, list: &[Annotation]) -> Result<(), String> {
     let file = path(store, project);
     if list.is_empty() {
         let _ = std::fs::remove_file(&file);
@@ -265,19 +265,17 @@ pub fn restore(store: &Store, project: &str, notes: &[Annotation]) -> Result<Vec
     Ok(back)
 }
 
-/// Notes about version `a` become about `b`, and the other way round (`versions::set_default`).
-pub fn swap_versions(store: &Store, project: &str, a: u32, b: u32) -> Result<(), String> {
-    let mut all = load(store, project)?;
+/// Notes about version `a` become about `b`, and the other way round (`versions::set_default`,
+/// which `load`s them before it changes anything).
+pub(crate) fn swap_versions(store: &Store, project: &str, mut all: Vec<Annotation>, a: u32, b: u32) -> Result<(), String> {
+    // Untouched notes keep their file, so the viewer does not reload them.
+    if !all.iter().any(|n| n.version == Some(a) || n.version == Some(b)) {
+        return Ok(());
+    }
     for n in &mut all {
         n.version = n.version.map(|v| if v == a { b } else if v == b { a } else { v });
     }
     save(store, project, &all)
-}
-
-/// Remove the notes about version `id` (`versions::delete`).
-pub fn drop_version(store: &Store, project: &str, id: u32) -> Result<(), String> {
-    let kept: Vec<_> = load(store, project)?.into_iter().filter(|a| a.version != Some(id)).collect();
-    save(store, project, &kept)
 }
 
 /// Last change of a maquette's annotations (0 when it has none), to refresh the viewer.
