@@ -39,8 +39,8 @@
   /* "Blocs + poignées": the interface is drawn like the logo. Bars are blocks of segments under
      one ink outline (rounded outside, square inside, like the B); the active segment takes a
      color of the logo; the selection and the annotation pins borrow its vector handle. No
-     shadows. Text colors checked for WCAG 2.2 AA (4.5:1) on their backgrounds; the focus ring
-     stays visible on every control. */
+     shadows. Text colors checked for WCAG 2.2 AA (4.5:1) on their backgrounds; a focused
+     control shows it by its border alone, in the text color. */
   :root {
     --ui: #fbfaf7;
     --ink: #181611;
@@ -111,7 +111,7 @@
   :root[data-theme="github"] { --ui: #ffffff; --ink: #1f2328; --muted: #59636e; --subtle: #f6f8fa; --void: #eff2f5; --focus: #0969da; --ok: #1a7f37; --bad: #d1242f; --orange: #fff1e5; --lavender: #fbefff; --lime: #dafbe1; --blue: #ddf4ff; --pink: #ffeff7; --handle: #fff8c5; --fixed-ink: #1f2328; }
   :root[data-theme="github"][data-scheme="dark"] { --ui: #0d1117; --ink: #f0f6fc; --muted: #9198a1; --subtle: #151b23; --void: #010409; --focus: #4493f8; --ok: #3fb950; --bad: #f85149; --orange: #db6d28; --lavender: #ab7df8; --lime: #3fb950; --blue: #4493f8; --pink: #db61a2; --handle: #d29922; --fixed-ink: #0d1117; }
   /* Settings (the logo's menu): thin, lighter borders (default), smaller buttons. */
-  body.thin { --edge-w: 1px; --line: var(--line-soft); }
+  body.thin { --edge-w: 1px; --line: var(--line-soft); --focus-w: var(--edge-w); }
   body.compact { --bar-h: 32px; --pad: 9px; --round: 11px; font-size: 11px; }
   body[data-view="moodboard"] { --view: var(--orange); }
   body[data-view="library"] { --view: var(--lavender); }
@@ -125,6 +125,7 @@
   body {
     /* Defined on body so the settings (classes on body) change them. */
     --edge: var(--edge-w) solid var(--line);
+    --focus-w: calc(var(--edge-w) + 1px);
     --inner: calc(var(--round) - var(--edge-w));
     font: 12px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-ligatures: contextual common-ligatures;
@@ -197,7 +198,10 @@
   select:hover, button:hover { background: var(--subtle); }
   button:disabled { cursor: default; opacity: 0.45; background: transparent; }
   select, button, .card, #stage { outline: none; }
-  select:focus-visible, button:focus-visible, .card:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
+  /* Focus: the control's border turns to the text color, drawn over it by an outline as wide;
+     a segment without a border of its own gets one inside. Thick borders already are the text
+     color: the focused one is 1px wider. */
+  :is(select, button, .card, textarea, input):focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(-1 * var(--focus-w)); }
   /* Active segments take a color of the logo, with ink text in every theme. */
   button[aria-pressed="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
   button[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
@@ -318,8 +322,7 @@
   .card .name { padding: 8px 10px; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .when { padding: 0 10px 8px; margin-top: -4px; text-align: center; color: var(--muted); font-size: 11px; }
   .card[aria-current="true"] :is(.name, .when, .folder) { background: var(--handle); color: var(--on-pastel); }
-  #picker-filter { flex: 1; min-width: 0; max-width: 260px; font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px; padding: 6px 10px; outline: none; user-select: text; -webkit-user-select: text; }
-  #picker-filter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  #picker-filter { flex: 1; min-width: 0; max-width: 260px; font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px; padding: 6px 10px; user-select: text; -webkit-user-select: text; }
   #picker-none { margin: 4px; color: var(--muted); }
   /* The folder button: [git icon] path [branch]. */
   #open-folder { display: inline-flex; align-items: center; gap: 6px; }
@@ -487,9 +490,8 @@
   .dialog h2 { font-size: 13px; margin: 0; }
   .dialog textarea, .dialog input, .dialog select {
     font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px;
-    padding: 9px 11px; resize: vertical; outline: none; user-select: text; -webkit-user-select: text;
+    padding: 9px 11px; resize: vertical; user-select: text; -webkit-user-select: text;
   }
-  .dialog :is(textarea, input, select):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; border: var(--edge); border-radius: 10px; }
   #search-list:empty { display: none; }
   #search-list li { padding: 8px 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
@@ -683,7 +685,7 @@
 <div id="toast"><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
 <div id="activity-wrap" class="float" hidden>
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
-    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="project" id="activity-project" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg><b id="activity-project-name"></b></span><span class="info"><svg class="agent-logo" aria-hidden="true" focusable="false"><use href="#icon-bot"/></svg><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
+    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="project" id="activity-project" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg><b id="activity-project-name"></b><span id="activity-version" hidden></span></span><span class="info"><svg class="agent-logo" aria-hidden="true" focusable="false"><use href="#icon-bot"/></svg><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
   </button>
   <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
 </div>
@@ -2781,6 +2783,9 @@
     const p = working && agent.project && projects.find((x) => x.id === agent.project);
     $("activity-project").hidden = !working || !agent.project;
     $("activity-project-name").textContent = p ? p.name : agent.project || "";
+    // And the version its edits go to, tagged as on the version selector.
+    $("activity-version").hidden = agent.version == null;
+    if (agent.version != null) versionTag(agent.version, $("activity-version"));
     // Pins of the note being fixed ring only while the agent works.
     if (!!working !== pinsWorking) { pinsWorking = !!working; renderPins(); }
     setCount($("activity-count"), unseen);

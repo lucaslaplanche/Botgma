@@ -224,6 +224,10 @@ fn focus(store: &Store, tool: &str, a: &Map<String, Value>) -> Map<String, Value
     }
     let Ok(p) = project_id(store, a).and_then(|id| store.load_shared(&id)) else { return out };
     out.insert("project".into(), p.id.clone().into());
+    // The version its edits go to: the maquette's current one.
+    if let Ok(v) = botgma_core::versions::list(store, &p.id) {
+        out.insert("version".into(), v.index.current.into());
+    }
     let first = |k: &str| a.get(k).and_then(Value::as_array).and_then(|v| v.first());
     let first_id = id_list(a).ok().and_then(|ids| ids.into_iter().next());
     // The layer the call targets: an annotations call names notes, and a note its layer.
@@ -1028,6 +1032,11 @@ mod tests {
         // A document of the project, by the name the tool gives it.
         assert!(!tool(&store, "brief", json!({"action": "write", "name": "project", "text": "# Demo"})).1);
         assert_eq!((focus()["doc"].as_str(), focus()["project"].as_str(), focus().get("screen")), (Some("project.md"), Some("demo"), None));
+        // The version its edits go to: the default one, then the alternative the maquette became.
+        assert_eq!(focus()["version"].as_u64(), Some(0));
+        assert!(!tool(&store, "versions", json!({"action": "create", "description": "Darker"})).1);
+        assert!(!tool(&store, "render", json!({"page": "Mobile"})).1);
+        assert_eq!(focus()["version"].as_u64(), Some(1));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

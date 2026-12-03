@@ -10,10 +10,12 @@ the Homebrew tap and in the update manifest.
 ### Changed
 
 - The activity button at the bottom left names the mockup the agent works on, even the one
-  open, and says what it does down to the screen or the note: "Claude Code · editing Expenses
+  open, with the tag of the version it edits, and says what it does down to the screen or the note: "Claude Code · editing Expenses
   in Mobile", "fixing note 2 on Expenses", "writing project.md".
 - Agents show as Botgma's robot followed by their name, in the activity button and in the
   notes, instead of their brand logos.
+- A focused button, field or menu shows it by its border, in the text color, instead of a blue
+  ring.
 
 ## [0.14.0] - 2026-12-03
 

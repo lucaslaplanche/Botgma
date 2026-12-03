@@ -138,7 +138,7 @@ for your agent: describe a style or a reference, or leave it as is to get its ow
 ## Agent activity
 
 While an agent works, a button at the bottom left shows the mockup it works on (always, even
-the one open: an agent can edit another), then a robot and the agent's name (Claude Code,
+the one open: an agent can edit another) and the tag of the version its edits go to, then a robot and the agent's name (Claude Code,
 Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed, or the name its MCP client gives) and
 what it is doing, down to the screen its last call targets: "Claude Code · editing Expenses in
 Mobile", "checking Profile in Mobile", "fixing note 2 on Expenses", "writing project.md",
