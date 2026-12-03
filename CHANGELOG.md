@@ -9,8 +9,10 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
-- In the versions menu, under the current alternative: **Set default** makes it the default
-  version, and **Delete** moves it to Botgma's trash (after a confirmation).
+- In the versions menu, under each alternative: **Set default** makes it the default version,
+  and **Delete** moves it to Botgma's trash (after a confirmation).
+- A **Background** slider in the logo's menu (macOS): from 100 % down to 30 %, the desktop
+  shows through the canvas, blurred.
 
 ### Changed
 
@@ -21,7 +23,7 @@ the Homebrew tap and in the update manifest.
 - In the Annotations panel, the replies and the Note on the whole mockup button take the
   panel's full width.
 - The versions menu is wider and lists each version by its tag (green on the current one) and
-  age, its description on hover; **Describe** is a button under the current version.
+  age, its description on hover; **Describe** is a button under each version.
 
 ### Fixed
 

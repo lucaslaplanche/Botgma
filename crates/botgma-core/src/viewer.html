@@ -126,7 +126,6 @@
     /* Defined on body so the settings (classes on body) change them. */
     --edge: var(--edge-w) solid var(--line);
     --inner: calc(var(--round) - var(--edge-w));
-    background: var(--ui);
     font: 12px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-ligatures: contextual common-ligatures;
     font-feature-settings: "calt" 1, "liga" 1;
@@ -137,8 +136,9 @@
   }
   #stage {
     position: fixed; inset: 0; cursor: grab; outline: none;
-    /* The page's own background once a mockup is open; the app's canvas color before. */
-    background-color: var(--canvas, var(--void));
+    /* The page's own background once a mockup is open; the app's canvas color before. Under
+       100 % (the Background setting), the desktop behind the window shows through, blurred. */
+    background-color: color-mix(in srgb, var(--canvas, var(--void)) var(--backdrop, 100%), transparent);
   }
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -240,6 +240,12 @@
      light / dark); state of an update line (a spinner while
      checking or downloading, then the result: no toast). */
   #settings-menu > button { align-items: center; }
+  /* The Background slider: its value beside its name, a hint under it. */
+  #backdrop-setting { display: flex; flex-direction: column; gap: 6px; padding: 9px 12px; }
+  #backdrop-setting[hidden] { display: none; }
+  #backdrop-setting label { display: flex; justify-content: space-between; }
+  #backdrop-setting output, #backdrop-setting small { color: var(--muted); font-size: 11px; }
+  #backdrop { width: 100%; margin: 0; accent-color: var(--ink); }
   .menu :is([role="menuitemcheckbox"], [role="menuitemradio"], [data-state])::after {
     content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px;
     font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
@@ -620,6 +626,11 @@
       <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
       <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
       <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
+      <div id="backdrop-setting" hidden>
+        <label for="backdrop"><span>Background</span><output id="backdrop-value" for="backdrop"></output></label>
+        <input type="range" id="backdrop" min="30" max="100" step="5" aria-describedby="backdrop-hint">
+        <small id="backdrop-hint">Under 100 %, the desktop shows through the canvas, blurred.</small>
+      </div>
       <div role="group" aria-labelledby="views-setting-title" id="views-setting">
         <div class="menu-title" id="views-setting-title">Views in the bar</div>
       </div>
@@ -1212,7 +1223,6 @@
     const first = !data || data.project !== current.project || data.page !== current.page;
     data = next;
     current.page = data.page;
-    document.body.style.background = data.background;
     stage.style.setProperty("--canvas", data.background);
     const dark = isDark(data.background);
     // Titles and backdrops of the canvas follow the page (CSS: body[data-page]).
@@ -1762,6 +1772,8 @@
     const on = typeof open === "boolean" ? open : !m.classList.contains("open");
     if (on === m.classList.contains("open")) return;
     if (on) placeMenu(name);
+    // A version's description goes with its menu (a click on a version closes it).
+    if (name === "version" && !on) hideVersionTip();
     m.classList.toggle("open", on);
     btn.setAttribute("aria-expanded", String(on));
     if (on) [...m.querySelectorAll("button")].find((b) => b.offsetParent && !b.disabled).focus();
@@ -1790,7 +1802,9 @@
   // Arrow keys move between the choices of a menu.
   for (const m of document.querySelectorAll(".menu")) {
     m.addEventListener("keydown", (e) => {
-      const items = [...m.querySelectorAll("button")].filter((b) => b.offsetParent && !b.disabled);
+      // A slider takes the arrow keys for its value.
+      if (e.target.type === "range") return;
+      const items = [...m.querySelectorAll("button, input[type=range]")].filter((b) => b.offsetParent && !b.disabled);
       const i = items.indexOf(document.activeElement);
       if (e.key === "ArrowDown") { items[(i + 1) % items.length].focus(); e.preventDefault(); }
       if (e.key === "ArrowUp") { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
@@ -1823,6 +1837,30 @@
     };
   }
   applySettings();
+  // Background: the canvas from 100 % down to 30 %, the desktop behind the window showing
+  // through, blurred (the app's window_backdrop). Kept on this Mac; hidden where the app cannot
+  // show it.
+  const backdrop = $("backdrop");
+  let backdropSeq = 0;
+  async function applyBackdrop() {
+    const seq = ++backdropSeq;
+    const saved = Number(store.get("ui:backdrop"));
+    const pct = saved >= 30 && saved <= 100 ? Math.round(saved) : 100;
+    backdrop.value = pct;
+    $("backdrop-value").textContent = `${pct} %`;
+    let shown = false;
+    try {
+      shown = await app.invoke("window_backdrop", { on: pct < 100 });
+    } catch (err) {
+      fail(`Could not change the background: ${err.message || err}`);
+    }
+    // Dragging the slider sends one change per step: only the last answer counts.
+    if (seq !== backdropSeq) return;
+    $("backdrop-setting").hidden = !shown;
+    document.documentElement.style.setProperty("--backdrop", `${shown ? pct : 100}%`);
+  }
+  backdrop.oninput = () => { store.set("ui:backdrop", Number(backdrop.value)); applyBackdrop(); };
+  applyBackdrop();
   // Views in the bar: each one can be hidden to unclutter it (kept on this Mac).
   for (const v of VIEWS) {
     const b = document.createElement("button");
@@ -2327,6 +2365,7 @@
     versionTag(versions.current, $("version-name"));
     $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${now.description}` : ""}: versions of this mockup`);
     const list = $("version-list");
+    hideVersionTip();
     list.replaceChildren();
     for (const v of versionsInOrder()) {
       const b = document.createElement("button"), when = document.createElement("small");
@@ -2337,11 +2376,11 @@
       b.setAttribute("aria-label", [versionWord(v.id), v.description || "no description", when.textContent].filter(Boolean).join(", "));
       b.append(versionTag(v.id), when);
       b.onclick = () => switchVersion(v);
-      // Its description, beside the menu.
-      b.onpointerenter = b.onfocus = () => showVersionTip(b, v.description);
-      b.onpointerleave = b.onblur = () => { $("version-tip").hidden = true; };
+      // Its description beside the menu, while the pointer is on it.
+      b.onpointerenter = () => showVersionTip(b, v.description);
+      b.onpointerleave = hideVersionTip;
       list.appendChild(b);
-      if (v.id === versions.current) list.appendChild(versionActions(v));
+      list.appendChild(versionActions(v));
     }
     // The pins and the notes' tags follow the version shown.
     renderPins();
@@ -2358,6 +2397,7 @@
     b.onclick = action;
     return b;
   }
+  function hideVersionTip() { $("version-tip").hidden = true; }
   function showVersionTip(b, description) {
     const tip = $("version-tip");
     if (!description) return;
@@ -2369,8 +2409,8 @@
     tip.style.left = `${left}px`;
     tip.style.top = `${Math.max(8, Math.min(r.top, innerHeight - tip.offsetHeight - 8))}px`;
   }
-  // Under the version shown, on one line: describe it and, on an alternative, make it the
-  // default or delete it.
+  // Under each version, on one line: describe it and, on an alternative, make it the default or
+  // delete it.
   function versionActions(v) {
     const row = document.createElement("div");
     row.className = "version-options";
@@ -2383,7 +2423,7 @@
       openMenu("version", false);
       const ok = await confirmAction({
         title: `Delete ${versionWord(v.id)}?`,
-        message: "It moves to Botgma's trash (~/.botgma/trash) with its notes; the mockup shows the default version.",
+        message: `It moves to Botgma's trash (~/.botgma/trash) with its notes${v.id === versions.current ? "; the mockup shows the default version" : ""}.`,
         action: "Delete",
       });
       if (ok) changeVersion(v, "delete_version", `Alternative ${v.id} moved to the trash`);

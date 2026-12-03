@@ -1751,6 +1751,88 @@
                   "w": "fill"
                 },
                 {
+                  "as": "li",
+                  "children": [
+                    {
+                      "align": "center",
+                      "children": [
+                        {
+                          "id": "n3945",
+                          "text": "Background",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "color": "$color.muted",
+                          "id": "n3946",
+                          "text": "100 %",
+                          "textStyle": "Small"
+                        }
+                      ],
+                      "id": "n3944",
+                      "layout": "row",
+                      "name": "Label row",
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "align": "center",
+                      "as": "input",
+                      "children": [
+                        {
+                          "fill": "$color.ink",
+                          "h": 4,
+                          "id": "n3948",
+                          "name": "Filled",
+                          "radius": 2,
+                          "type": "rect",
+                          "w": "fill"
+                        },
+                        {
+                          "fill": "$color.handle",
+                          "h": 16,
+                          "id": "n3949",
+                          "name": "Knob",
+                          "stroke": "1.5 $color.fixed-ink",
+                          "type": "ellipse",
+                          "w": 16
+                        }
+                      ],
+                      "h": 16,
+                      "id": "n3947",
+                      "layout": "row",
+                      "name": "Slider",
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n3950",
+                      "text": "Under 100 %, the desktop shows through the canvas, blurred.",
+                      "textStyle": "Small",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": 6,
+                  "id": "n3943",
+                  "layout": "column",
+                  "name": "Background",
+                  "note": "macOS: the opacity of the canvas behind every view, from 100 % (opaque) down to 30 %. Below 100 % the desktop behind the window shows through, blurred (NSVisualEffectView, FullScreenUI material); bars, panels and screens stay opaque. Kept on this Mac.",
+                  "padding": [
+                    9,
+                    12
+                  ],
+                  "stroke": {
+                    "color": "$color.line",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
                   "id": "n2019",
                   "name": "Views in the bar",
                   "note": "Each view can be hidden to unclutter the bar (kept on this Mac); the view shown stays in the bar, and one view at least stays.",
@@ -2363,6 +2445,54 @@
                   "as": "li",
                   "children": [
                     {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.ink",
+                          "icon": "pencil",
+                          "id": "n3953",
+                          "size": 14,
+                          "type": "icon"
+                        },
+                        {
+                          "id": "n3954",
+                          "text": "Describe",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "gap": 6,
+                      "h": 28,
+                      "id": "n3952",
+                      "layout": "row",
+                      "name": "Describe",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n3951",
+                  "layout": "row",
+                  "name": "Default actions",
+                  "padding": [
+                    0,
+                    10,
+                    8,
+                    10
+                  ],
+                  "type": "frame",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "as": "li",
+                  "children": [
+                    {
                       "fill": "$color.lime",
                       "id": "n3927",
                       "of": "Version tag",
@@ -2488,7 +2618,7 @@
                   "id": "n3929",
                   "layout": "row",
                   "name": "Version 2 actions",
-                  "note": "Under the version shown, on one line: Describe; on an alternative, Set default (the former default takes its number, with its notes) and Delete (after a confirmation, to Botgma's trash with its notes; the mockup shows the default).",
+                  "note": "Under each version, always shown, on one line: Describe; on an alternative, Set default (the former default takes its number, with its notes) and Delete (after a confirmation, to Botgma's trash with its notes).",
                   "padding": [
                     0,
                     10,
@@ -2533,6 +2663,107 @@
                   },
                   "type": "frame",
                   "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "as": "li",
+                  "children": [
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.ink",
+                          "icon": "pencil",
+                          "id": "n3957",
+                          "size": 14,
+                          "type": "icon"
+                        },
+                        {
+                          "id": "n3958",
+                          "text": "Describe",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "gap": 6,
+                      "h": 28,
+                      "id": "n3956",
+                      "layout": "row",
+                      "name": "Describe",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "id": "n3960",
+                          "text": "Set default",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "h": 28,
+                      "id": "n3959",
+                      "layout": "row",
+                      "name": "Set default",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    },
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.bad",
+                          "icon": "trash-2",
+                          "id": "n3962",
+                          "size": 14,
+                          "type": "icon"
+                        },
+                        {
+                          "color": "$color.bad",
+                          "id": "n3963",
+                          "text": "Delete",
+                          "textStyle": "Body"
+                        }
+                      ],
+                      "gap": 6,
+                      "h": 28,
+                      "id": "n3961",
+                      "layout": "row",
+                      "name": "Delete",
+                      "padding": [
+                        0,
+                        8
+                      ],
+                      "radius": 8,
+                      "stroke": "1.5 $color.line",
+                      "type": "frame"
+                    }
+                  ],
+                  "gap": 8,
+                  "id": "n3955",
+                  "layout": "row",
+                  "name": "Version 1 actions",
+                  "padding": [
+                    0,
+                    10,
+                    8,
+                    10
+                  ],
+                  "type": "frame",
+                  "w": "fill"
                 }
               ],
               "clip": true,
@@ -2575,7 +2806,7 @@
           "h": 900,
           "id": "n3835",
           "name": "Versions · manage",
-          "note": "Versions menu (annotation a2): each version is its tag (green on the version shown) and its age; its description shows beside the menu on hover. Under the version shown, buttons on one line: Describe, and on an alternative Set default and Delete.",
+          "note": "Versions menu (annotation a2): each version is its tag (green on the version shown) and its age; its description shows beside the menu only while the pointer is on it. Under each version, always shown: Describe, and on an alternative Set default and Delete.",
           "w": 1440.0,
           "x": 7600
         },
