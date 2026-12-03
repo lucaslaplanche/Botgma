@@ -1857,7 +1857,9 @@
     // Dragging the slider sends one change per step: only the last answer counts.
     if (seq !== backdropSeq) return;
     $("backdrop-setting").hidden = !shown;
-    document.documentElement.style.setProperty("--backdrop", `${shown ? pct : 100}%`);
+    // 2 % at least: macOS blurs only behind pixels that are not fully transparent, so the blur
+    // stays at 0 % while the canvas colour fades out.
+    document.documentElement.style.setProperty("--backdrop", `${shown ? Math.max(pct, 2) : 100}%`);
   }
   backdrop.oninput = () => { store.set("ui:backdrop", Number(backdrop.value)); applyBackdrop(); };
   applyBackdrop();

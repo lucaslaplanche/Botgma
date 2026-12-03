@@ -149,7 +149,9 @@ rien perdre, et sans demander de migration à la main.**
   100 %, le bureau se voit flouté derrière le canevas ; barres, panneaux et écrans restent
   opaques. Le flou est celui du serveur de fenêtres (CGSSetWindowBackgroundBlurRadius, comme
   iTerm2 et kitty) : un NSVisualEffectView, essayé d'abord, recouvrait le canevas d'un gris
-  presque opaque quand l'app est au premier plan (écran Settings ; botgma-app `backdrop.rs`).
+  presque opaque quand l'app est au premier plan. Le flou ne se coupe jamais, même à 0 % : seule
+  la couleur du canevas s'efface (macOS ne floute pas derrière un pixel totalement transparent,
+  d'où un plancher de 2 %) (écran Settings ; botgma-app `backdrop.rs`).
 - 2026-12-03 (annotations a1, a4–a13) : les jeux de composants n'ont plus de contour violet en
   pointillés ni de points sous les écrans, cadres et jeux : un fin bord pointillé les marque.
   Le Moodboard met ses cartes sur une ligne ; la Library met Design system, Icons et Components
