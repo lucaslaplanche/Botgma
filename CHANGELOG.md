@@ -7,6 +7,45 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- The MCP tool `pages` acts on the active page when `page` is left out (rename, set_device,
+  set_modes, set_background), like the other tools, instead of the first page.
+- `botgma render -o` writes the format of the file's extension: PNG, WebP, SVG or PDF.
+- In code mode, one `execute` calls at most 200 operations and attaches at most 8 images.
+
+### Fixed
+
+- A component holding an instance of itself, through its name or one of its variants, is drawn
+  once with a warning instead of freezing the app; components that multiply stop at 20,000
+  instances, and HTML code of such a component no longer crashes the MCP server.
+- Variables that refer to themselves, or to others many times over, no longer freeze a render.
+- Styled SVG icons keep the layer's color for `currentColor`.
+- Renaming a variable onto an existing name is refused instead of losing the other's value, and
+  the Moodboard's type screens follow the rename.
+- Figma branch links import the branch.
+- A note that fails to save keeps its text in its dialog; a double click no longer adds it twice.
+- The selection no longer jumps to a layer of the same id in another mockup.
+- Saving a mockup no longer deletes files other than stale pages in its `pages/` folder.
+- An undo step that cannot be read is dropped instead of blocking every undo behind it.
+- Deleting a mockup works when Botgma's trash is on another disk.
+- Images resized for the canvas no longer mix up between two projects with close names.
+- Very large grids, stars with absurd point counts and component variant reports stay fast.
+
+### Security
+
+- SVG markup written by agents is rebuilt with drawing elements only: no scripts, style sheets,
+  event handlers or outside links reach the app, whatever their letter case.
+- Code and token exports keep names, links and values from agents inside comments and values:
+  they cannot add code or CSS rules.
+- Crafted `.fig` files can no longer crash Botgma (deep trees, loops, huge archives), and every
+  download has a time limit.
+- Project, page and image names that would leave their folder are refused, and images are
+  imported only from image files under 30 MB.
+- An update archive must be the version the update announces: an older signed version is not
+  installed.
+- The Figma token file is readable by you only.
+
 ## [0.12.0] - 2026-12-02
 
 ### Added
