@@ -201,7 +201,8 @@ A click on the logo opens its menu, kept on this Mac:
 - The update line, checked at launch then every hour: **Check for updates** with ✓✓ (up to
   date) or ! (the check failed: the reason on hover), a spinner while checking or downloading,
   or **Install Botgma X.Y.Z and restart** (yellow) when a new version is ready (on Linux:
-  **Download Botgma X.Y.Z**, which opens the release page). A click checks again, or installs.
+  **Download Botgma X.Y.Z**, which opens the release page), with that version's notes under it
+  (**What's new in X.Y.Z**). A click checks again, or installs.
 - **Compact buttons**: smaller bars and buttons.
 - **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to

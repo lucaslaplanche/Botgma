@@ -3,7 +3,6 @@
 //! those values into typed structures at render time.
 
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
 
 pub type Props = Map<String, Value>;
 
@@ -31,12 +30,6 @@ impl Color {
             ..self
         }
     }
-}
-
-/// Everything needed to resolve design tokens while parsing values.
-#[derive(Default, Clone)]
-pub struct Tokens {
-    pub colors: BTreeMap<String, String>,
 }
 
 const NAMED_COLORS: &[(&str, &str)] = &[
@@ -94,13 +87,13 @@ const NAMED_COLORS: &[(&str, &str)] = &[
     ("chocolate", "#d2691e"),
 ];
 
-pub fn parse_color(s: &str, tokens: &Tokens) -> Result<Color, String> {
-    parse_color_depth(s.trim(), tokens, 0)
+pub fn parse_color(s: &str) -> Result<Color, String> {
+    parse_color_depth(s.trim(), 0)
 }
 
-fn parse_color_depth(s: &str, tokens: &Tokens, depth: u8) -> Result<Color, String> {
+fn parse_color_depth(s: &str, depth: u8) -> Result<Color, String> {
     if depth > 8 {
-        return Err(format!("color token loop at '{s}'"));
+        return Err(format!("too many opacities in '{s}'"));
     }
     let lower = s.to_ascii_lowercase();
     if lower == "transparent" || lower == "none" {
@@ -116,14 +109,10 @@ fn parse_color_depth(s: &str, tokens: &Tokens, depth: u8) -> Result<Color, Strin
         && let Some((base, pct)) = s.rsplit_once('/')
         && let Ok(p) = pct.trim_end_matches('%').parse::<f32>()
     {
-        return Ok(parse_color_depth(base, tokens, depth + 1)?.with_alpha(p / 100.0));
+        return Ok(parse_color_depth(base, depth + 1)?.with_alpha(p / 100.0));
     }
     if let Some(name) = s.strip_prefix('$') {
-        let v = tokens
-            .colors
-            .get(name)
-            .ok_or_else(|| format!("unknown color token '${name}'"))?;
-        return parse_color_depth(v, tokens, depth + 1);
+        return Err(format!("unknown variable '${name}'"));
     }
     if let Some(hex) = s.strip_prefix('#') {
         return parse_hex(hex).ok_or_else(|| format!("bad hex color '{s}'"));
@@ -277,17 +266,17 @@ pub fn parse_fit(s: Option<&str>) -> Fit {
     }
 }
 
-pub fn parse_paints(v: &Value, t: &Tokens) -> Result<Vec<Paint>, String> {
+pub fn parse_paints(v: &Value) -> Result<Vec<Paint>, String> {
     match v {
         Value::Null => Ok(vec![]),
-        Value::Array(items) => items.iter().map(|i| parse_paint(i, t)).collect(),
-        _ => Ok(vec![parse_paint(v, t)?]),
+        Value::Array(items) => items.iter().map(parse_paint).collect(),
+        _ => Ok(vec![parse_paint(v)?]),
     }
 }
 
-pub fn parse_paint(v: &Value, t: &Tokens) -> Result<Paint, String> {
+pub fn parse_paint(v: &Value) -> Result<Paint, String> {
     match v {
-        Value::String(s) => parse_paint_str(s, t),
+        Value::String(s) => parse_paint_str(s),
         Value::Object(o) => {
             let ty = o
                 .get("type")
@@ -306,11 +295,11 @@ pub fn parse_paint(v: &Value, t: &Tokens) -> Result<Paint, String> {
                         .get("color")
                         .and_then(Value::as_str)
                         .ok_or("solid paint needs 'color'")?;
-                    Ok(Paint::Solid(parse_color(c, t)?.with_alpha(opacity)))
+                    Ok(Paint::Solid(parse_color(c)?.with_alpha(opacity)))
                 }
                 "linear" | "radial" => {
                     let stops =
-                        parse_stops(o.get("stops").ok_or("gradient needs 'stops'")?, t, opacity)?;
+                        parse_stops(o.get("stops").ok_or("gradient needs 'stops'")?, opacity)?;
                     if ty == "linear" {
                         Ok(Paint::Linear {
                             angle: o.get("angle").and_then(as_num).unwrap_or(180.0),
@@ -341,7 +330,7 @@ pub fn parse_paint(v: &Value, t: &Tokens) -> Result<Paint, String> {
     }
 }
 
-fn parse_stops(v: &Value, t: &Tokens, opacity: f32) -> Result<Vec<Stop>, String> {
+fn parse_stops(v: &Value, opacity: f32) -> Result<Vec<Stop>, String> {
     let arr = v.as_array().ok_or("'stops' must be an array")?;
     let n = arr.len().max(2) as f32 - 1.0;
     arr.iter()
@@ -350,7 +339,7 @@ fn parse_stops(v: &Value, t: &Tokens, opacity: f32) -> Result<Vec<Stop>, String>
             let default_pos = i as f32 / n;
             let (c, pos) = match s {
                 Value::String(c) => {
-                    return parse_stop_str(c, default_pos, t).map(|s| fade(s, opacity));
+                    return parse_stop_str(c, default_pos).map(|s| fade(s, opacity));
                 }
                 Value::Array(a) => (
                     a.first()
@@ -371,7 +360,7 @@ fn parse_stops(v: &Value, t: &Tokens, opacity: f32) -> Result<Vec<Stop>, String>
             };
             let pos = if pos > 1.0 { pos / 100.0 } else { pos };
             Ok(Stop {
-                color: parse_color(c, t)?.with_alpha(opacity),
+                color: parse_color(c)?.with_alpha(opacity),
                 pos,
             })
         })
@@ -383,7 +372,7 @@ fn fade(mut s: Stop, opacity: f32) -> Stop {
     s
 }
 
-fn parse_stop_str(s: &str, default_pos: f32, t: &Tokens) -> Result<Stop, String> {
+fn parse_stop_str(s: &str, default_pos: f32) -> Result<Stop, String> {
     let words = split_ws(s);
     if words.len() >= 2
         && let Some(p) = words
@@ -394,21 +383,21 @@ fn parse_stop_str(s: &str, default_pos: f32, t: &Tokens) -> Result<Stop, String>
     {
         let color = words[..words.len() - 1].join(" ");
         return Ok(Stop {
-            color: parse_color(&color, t)?,
+            color: parse_color(&color)?,
             pos: p / 100.0,
         });
     }
     Ok(Stop {
-        color: parse_color(s, t)?,
+        color: parse_color(s)?,
         pos: default_pos,
     })
 }
 
-fn parse_paint_str(s: &str, t: &Tokens) -> Result<Paint, String> {
+fn parse_paint_str(s: &str) -> Result<Paint, String> {
     let lower = s.trim().to_ascii_lowercase();
     let is_linear = lower.starts_with("linear-gradient");
     if !is_linear && !lower.starts_with("radial-gradient") {
-        return Ok(Paint::Solid(parse_color(s, t)?));
+        return Ok(Paint::Solid(parse_color(s)?));
     }
     let open = s.find('(').ok_or("bad gradient")?;
     let close = s.rfind(')').ok_or("bad gradient")?;
@@ -464,7 +453,7 @@ fn parse_paint_str(s: &str, t: &Tokens) -> Result<Paint, String> {
     let stops = args
         .iter()
         .enumerate()
-        .map(|(i, a)| parse_stop_str(a.trim(), i as f32 / n, t))
+        .map(|(i, a)| parse_stop_str(a.trim(), i as f32 / n))
         .collect::<Result<Vec<_>, _>>()?;
     if is_linear {
         Ok(Paint::Linear { angle, stops })
@@ -532,15 +521,15 @@ pub struct Stroke {
     pub sides: Option<[bool; 4]>,
 }
 
-pub fn parse_strokes(v: &Value, t: &Tokens) -> Result<Vec<Stroke>, String> {
+pub fn parse_strokes(v: &Value) -> Result<Vec<Stroke>, String> {
     match v {
         Value::Null => Ok(vec![]),
-        Value::Array(a) => a.iter().map(|s| parse_stroke(s, t)).collect(),
-        _ => Ok(vec![parse_stroke(v, t)?]),
+        Value::Array(a) => a.iter().map(parse_stroke).collect(),
+        _ => Ok(vec![parse_stroke(v)?]),
     }
 }
 
-fn parse_stroke(v: &Value, t: &Tokens) -> Result<Stroke, String> {
+fn parse_stroke(v: &Value) -> Result<Stroke, String> {
     let mut s = Stroke {
         paint: Paint::Solid(Color::BLACK),
         width: 1.0,
@@ -562,14 +551,14 @@ fn parse_stroke(v: &Value, t: &Tokens) -> Result<Stroke, String> {
                 } else if ["inside", "outside", "center"].contains(&lw.as_str()) {
                     s.align = Some(parse_align(&lw));
                 } else {
-                    s.paint = parse_paint_str(&w, t)?;
+                    s.paint = parse_paint_str(&w)?;
                 }
             }
         }
         Value::Number(n) => s.width = n.as_f64().unwrap_or(1.0) as f32,
         Value::Object(o) => {
             if let Some(p) = o.get("color").or(o.get("paint")).or(o.get("fill")) {
-                s.paint = parse_paint(p, t)?;
+                s.paint = parse_paint(p)?;
             }
             if let Some(w) = o.get("width").and_then(as_num) {
                 s.width = w;
@@ -633,21 +622,21 @@ pub struct Shadow {
     pub inset: bool,
 }
 
-pub fn parse_shadows(v: &Value, t: &Tokens) -> Result<Vec<Shadow>, String> {
+pub fn parse_shadows(v: &Value) -> Result<Vec<Shadow>, String> {
     match v {
         Value::Null => Ok(vec![]),
-        Value::Array(a) => a.iter().map(|s| parse_shadow(s, t)).collect(),
+        Value::Array(a) => a.iter().map(parse_shadow).collect(),
         Value::String(s) => split_top(s, ',')
             .iter()
-            .map(|p| parse_shadow_str(p, t))
+            .map(|p| parse_shadow_str(p))
             .collect(),
-        _ => Ok(vec![parse_shadow(v, t)?]),
+        _ => Ok(vec![parse_shadow(v)?]),
     }
 }
 
-fn parse_shadow(v: &Value, t: &Tokens) -> Result<Shadow, String> {
+fn parse_shadow(v: &Value) -> Result<Shadow, String> {
     match v {
-        Value::String(s) => parse_shadow_str(s, t),
+        Value::String(s) => parse_shadow_str(s),
         Value::Object(o) => Ok(Shadow {
             x: o.get("x").and_then(as_num).unwrap_or(0.0),
             y: o.get("y").and_then(as_num).unwrap_or(4.0),
@@ -657,7 +646,6 @@ fn parse_shadow(v: &Value, t: &Tokens) -> Result<Shadow, String> {
                 o.get("color")
                     .and_then(Value::as_str)
                     .unwrap_or("#00000040"),
-                t,
             )?,
             inset: o.get("inset").and_then(Value::as_bool).unwrap_or(false),
         }),
@@ -665,7 +653,7 @@ fn parse_shadow(v: &Value, t: &Tokens) -> Result<Shadow, String> {
     }
 }
 
-fn parse_shadow_str(s: &str, t: &Tokens) -> Result<Shadow, String> {
+fn parse_shadow_str(s: &str) -> Result<Shadow, String> {
     let mut nums = vec![];
     let mut color = Color {
         r: 0,
@@ -680,7 +668,7 @@ fn parse_shadow_str(s: &str, t: &Tokens) -> Result<Shadow, String> {
         } else if let Some(n) = as_num_str(&w) {
             nums.push(n);
         } else {
-            color = parse_color(&w, t)?;
+            color = parse_color(&w)?;
         }
     }
     Ok(Shadow {
@@ -696,16 +684,22 @@ fn parse_shadow_str(s: &str, t: &Tokens) -> Result<Shadow, String> {
 // ---------------------------------------------------------------------------------------------
 // Numbers, sizes, boxes
 
+/// A number prop, or "12px". Never NaN or infinite ("inf", 1e300): sizes and counts made from
+/// those would loop or allocate without end.
 pub fn as_num(v: &Value) -> Option<f32> {
     match v {
-        Value::Number(n) => n.as_f64().map(|f| f as f32),
+        Value::Number(n) => n.as_f64().map(|f| f as f32).filter(|f| f.is_finite()),
         Value::String(s) => as_num_str(s),
         _ => None,
     }
 }
 
 pub fn as_num_str(s: &str) -> Option<f32> {
-    s.trim().trim_end_matches("px").parse::<f32>().ok()
+    finite(s.trim().trim_end_matches("px"))
+}
+
+fn finite(s: &str) -> Option<f32> {
+    s.parse::<f32>().ok().filter(|f| f.is_finite())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -720,7 +714,7 @@ pub enum Dim {
 
 pub fn parse_dim(v: Option<&Value>) -> Option<Dim> {
     match v? {
-        Value::Number(n) => Some(Dim::Fixed(n.as_f64()? as f32)),
+        Value::Number(_) => as_num(v?).map(Dim::Fixed),
         Value::String(s) => {
             let s = s.trim();
             match s {
@@ -728,9 +722,9 @@ pub fn parse_dim(v: Option<&Value>) -> Option<Dim> {
                 "fill" | "stretch" => Some(Dim::Fill(1.0)),
                 _ => {
                     if let Some(p) = s.strip_suffix('%') {
-                        p.parse::<f32>().ok().map(|p| Dim::Pct(p / 100.0))
+                        finite(p).map(|p| Dim::Pct(p / 100.0))
                     } else if let Some(g) = s.strip_prefix("fill:") {
-                        g.parse::<f32>().ok().map(Dim::Fill)
+                        finite(g).map(Dim::Fill)
                     } else {
                         as_num_str(s).map(Dim::Fixed)
                     }

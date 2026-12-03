@@ -152,7 +152,6 @@ dependencies = [
  "prismsdk-build",
  "serde_json",
  "tar",
- "ureq",
 ]
 
 [[package]]

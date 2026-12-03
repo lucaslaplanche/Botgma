@@ -137,7 +137,7 @@ pub fn after_edit(open: impl FnOnce() -> Store, cwd: &Path, file: &str) -> Optio
     let rel = path.strip_prefix(&folder).ok()?;
     // The maquette's own files, and what the project does not ship.
     let first = rel.components().next()?.as_os_str().to_string_lossy();
-    if matches!(first.as_ref(), crate::store::MAQUETTE_DIR | "node_modules" | ".git" | "dist" | "build" | "target") || (ui == Ui::Maybe && !holds_markup(&path)) {
+    if first.starts_with('.') || crate::project_docs::SKIPPED.contains(&first.as_ref()) || (ui == Ui::Maybe && !holds_markup(&path)) {
         return None;
     }
     let rel = normalize(&rel.to_string_lossy());

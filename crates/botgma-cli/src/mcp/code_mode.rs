@@ -23,6 +23,11 @@ const TIME_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 }
 const MEMORY_LIMIT: usize = 64 << 20;
 /// Text returned to the agent (result + console), in bytes: about 25k tokens.
 const MAX_OUTPUT: usize = 100_000;
+/// Operations one `execute` may call: tool time is not in TIME_LIMIT, so a loop of calls needs
+/// its own bound.
+const MAX_CALLS: usize = 200;
+/// Images attached to one result (each is a whole PNG).
+const MAX_IMAGES: usize = 8;
 
 pub(super) const INSTRUCTIONS: &str = r#"The user watches the Botgma desktop app: Figma-like mockups (maquettes) made of JSON nodes, with variables, text styles, components, auto-layout and device pages.
 
@@ -44,7 +49,12 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "execute",
-            "description": "Run JavaScript against the Botgma API in one round trip. `await botgma.<name>(args)` calls an operation found with `search` and returns its text result (a string); a failure throws. Images (render, render:true) are attached to the result and read \"[image N]\" in the text. Return only what you need; console.log output is returned too. Sandbox: no files, network or environment; 10 s of JavaScript (tool time not counted), 64 MB, 100 kB of output.",
+            "description": format!(
+                "Run JavaScript against the Botgma API in one round trip. `await botgma.<name>(args)` calls an operation found with `search` and returns its text result (a string); a failure throws. Images (render, render:true) are attached to the result and read \"[image N]\" in the text. Return only what you need; console.log output is returned too. Sandbox: the JavaScript has no files, network or environment of its own (the operations do what they always do); {} s of JavaScript (tool time not counted), {} MB, {} kB of output, {MAX_CALLS} operation calls, {MAX_IMAGES} images.",
+                TIME_LIMIT.as_secs(),
+                MEMORY_LIMIT >> 20,
+                MAX_OUTPUT / 1000
+            ),
             "inputSchema": code("Async arrow function, e.g. async () => { const out = await botgma.add({page: \"Mobile\", nodes: [{name: \"Home\", w: 390, h: 844}]}); return out; }")
         }
     ])
@@ -69,13 +79,14 @@ pub(super) fn search(a: &Map<String, Value>) -> ToolResult {
 pub(super) fn execute(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let code = code_arg(a)?;
     let images = Rc::new(RefCell::new(Vec::new()));
+    let calls = Rc::new(Cell::new(0));
     let text = run(code, |ctx, clock| {
         let botgma = Object::new(ctx.clone())?;
         for tool in schema::tools().as_array().into_iter().flatten() {
             let Some(name) = tool["name"].as_str() else {
                 continue;
             };
-            botgma.set(name, tool_function(ctx, store, name, clock, &images)?)?;
+            botgma.set(name, tool_function(ctx, store, name, clock, &images, &calls)?)?;
         }
         ctx.globals().set("botgma", botgma.clone())?;
         Ok(vec![botgma.into_value()])
@@ -97,14 +108,23 @@ fn tool_function<'js>(
     name: &str,
     clock: &Clock,
     images: &Rc<RefCell<Vec<Vec<u8>>>>,
+    calls: &Rc<Cell<usize>>,
 ) -> rquickjs::Result<Function<'js>> {
-    let (store, name, clock, images) = (
+    let (store, name, clock, images, calls) = (
         store.clone(),
         name.to_string(),
         clock.clone(),
         images.clone(),
+        calls.clone(),
     );
     Function::new(ctx.clone(), move |ctx: Ctx<'js>, args: Opt<Js<'js>>| {
+        calls.set(calls.get() + 1);
+        if calls.get() > MAX_CALLS {
+            return Err(Exception::throw_message(
+                &ctx,
+                &format!("more than {MAX_CALLS} operation calls in one execute: split the work into several"),
+            ));
+        }
         let args = match args.0.filter(|v| !v.is_undefined() && !v.is_null()) {
             None => Map::new(),
             Some(v) => {
@@ -131,6 +151,9 @@ fn tool_function<'js>(
             .into_iter()
             .map(|c| match c {
                 Content::Text(t) => t,
+                Content::Image(_) if images.len() >= MAX_IMAGES => {
+                    format!("[image not attached: {MAX_IMAGES} at most per execute]")
+                }
                 Content::Image(png) => {
                     images.push(png);
                     format!("[image {}]", images.len())
@@ -544,6 +567,9 @@ mod tests {
             "{}",
             out.len()
         );
+        // A loop of operation calls stops at the bound (tool time is not JavaScript time).
+        let (out, failed) = text(&store, "execute", "async () => { for (let i = 0; ; i++) await botgma.projects({action: \"list\"}); }");
+        assert!(failed && out.contains("more than 200 operation calls"), "{out}");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

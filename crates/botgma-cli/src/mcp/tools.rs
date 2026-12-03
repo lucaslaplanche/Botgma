@@ -374,7 +374,7 @@ pub(super) fn selection(store: &Store) -> ToolResult {
     let idx = p
         .page_of(id.split('/').next().unwrap_or(id))
         .or_else(|| sel.get("page").and_then(Value::as_str).and_then(|pg| p.page_index(Some(pg)).ok()))
-        .unwrap_or(0);
+        .map_or_else(|| p.page_index(None), Ok)?;
     let tree = render::outline(store, &p, idx, Some(id), 6, true).unwrap_or_default();
     Ok(vec![Content::Text(format!(
         "selected in the app: {name} ({id}) · project {project} · page {}\n{tree}",
@@ -615,7 +615,7 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             format!("created page {id} \"{name}\" (now active)")
         }
         "rename" => {
-            let i = p.page_index(s(a, "page"))?;
+            let i = page_idx(store, &p, a)?;
             p.pages[i].name = s(a, "name").ok_or("'name' is required")?.to_string();
             format!("renamed page {}", p.pages[i].id)
         }
@@ -651,7 +651,7 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             }
         }
         "set_device" => {
-            let i = p.page_index(s(a, "page"))?;
+            let i = page_idx(store, &p, a)?;
             let w = a
                 .get("w")
                 .and_then(Value::as_f64)
@@ -681,7 +681,7 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             format!("page {} screens are now {w}×{h}", p.pages[i].name)
         }
         "set_modes" => {
-            let i = p.page_index(s(a, "page"))?;
+            let i = page_idx(store, &p, a)?;
             p.pages[i].modes = a
                 .get("modes")
                 .and_then(Value::as_object)
@@ -694,7 +694,7 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
             format!("page {} modes: {:?}", p.pages[i].id, p.pages[i].modes)
         }
         "set_background" => {
-            let i = p.page_index(s(a, "page"))?;
+            let i = page_idx(store, &p, a)?;
             p.pages[i].background = s(a, "background").map(str::to_string);
             format!("page {} background set", p.pages[i].id)
         }
@@ -1147,23 +1147,19 @@ pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let id = s(a, "id");
     let format = s(a, "format")
         .map(str::to_string)
-        .or_else(|| {
-            s(a, "path")
-                .and_then(|p| p.rsplit('.').next())
-                .map(str::to_ascii_lowercase)
-        })
+        .or_else(|| s(a, "path").and_then(render::format_of))
         .unwrap_or_else(|| "png".into());
     let idx = match id {
         Some(_) => 0,
         None => page_idx(store, &p, a)?,
     };
     let scale = a.get("scale").and_then(Value::as_f64).map_or(render::EXPORT_SCALE, |s| s as f32);
-    let (bytes, ext) = render::export(store, &p, id, idx, &format, scale)?;
+    let bytes = render::export(store, &p, id, idx, &format, scale)?;
     let path = match s(a, "path") {
         Some(path) => botgma_core::store::shellexpand(path),
         None => store
             .exports_dir(&p.id)
-            .join(format!("{}.{ext}", id.unwrap_or("page").replace('/', "_"))),
+            .join(format!("{}.{format}", id.unwrap_or("page").replace('/', "_"))),
     };
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -1186,8 +1182,8 @@ pub(super) fn variables_summary(p: &Project) -> String {
                 .iter()
                 .map(|m| botgma_core::vars::Vars::raw(def, c, m).to_string())
                 .collect();
-            let shown = if values.windows(2).all(|w| w[0] == w[1]) {
-                values[0].clone()
+            let shown = if let Some(first) = values.first().filter(|_| values.windows(2).all(|w| w[0] == w[1])) {
+                first.clone()
             } else {
                 c.modes
                     .iter()
@@ -1342,6 +1338,10 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .ok_or("'to' is required")?
                 .trim_start_matches('$')
                 .to_string();
+            // Two variables of one name would become one: the other's value would be lost.
+            if new != old && p.variables.iter().any(|c| c.vars.contains_key(&new)) {
+                return Err(format!("variable '${new}' already exists: delete it or choose another name"));
+            }
             let mut found = false;
             for c in p.variables.iter_mut() {
                 if let Some(v) = c.vars.remove(&old) {
@@ -1365,6 +1365,10 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 for c in pg.children.iter_mut() {
                     n += rename_refs(c, &old, &new);
                 }
+            }
+            // The Moodboard's type screens use the variables too.
+            for screen in p.brief.directions.iter_mut().filter_map(|d| d.screen.as_mut()) {
+                n += rename_refs(screen, &old, &new);
             }
             store.save(&p)?;
             Ok(vec![Content::Text(format!(

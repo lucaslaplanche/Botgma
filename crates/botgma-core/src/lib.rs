@@ -28,6 +28,12 @@ pub mod viewer;
 
 use std::path::PathBuf;
 
+/// A GET request that gives up after `secs` seconds: without a deadline, a stalled server would
+/// leave an import, a font download or the app's update check waiting forever.
+pub fn http_get(url: &str, secs: u64) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
+    ureq::get(url).config().timeout_global(Some(std::time::Duration::from_secs(secs))).build()
+}
+
 /// Environment variable `BOTGMA_<name>`, or its pre-rename `MAQUETTE_<name>`.
 pub fn env_var(name: &str) -> Option<std::ffi::OsString> {
     std::env::var_os(format!("BOTGMA_{name}"))

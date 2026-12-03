@@ -369,13 +369,17 @@ impl Shell {
                 return self.later(cx, id, "opening the thread", move |_| agent_apps::open_link(&link), |_, _, _| Ok(Value::Null));
             }
             "cli_command" => Ok(json!(cli_command())),
-            // A direction ticked in the Moodboard: the agent builds the design system from it.
-            "choose_direction" => (|| {
-                let mut p = store.load(&need("project")?)?;
-                let name = p.brief.choose(&need("id")?)?;
-                store.save(&p)?;
-                Ok(json!(name))
-            })(),
+            // A direction ticked in the Moodboard: the agent builds the design system from it (off
+            // the main thread: saving a large maquette takes a moment).
+            "choose_direction" => {
+                let (project, direction) = (need("project"), need("id"));
+                return self.later(cx, id, "choosing the direction", move |store| {
+                    let mut p = store.load(&project?)?;
+                    let name = p.brief.choose(&direction?)?;
+                    store.save(&p)?;
+                    Ok(name)
+                }, |_, name, _| Ok(json!(name)));
+            }
             // The version selector: a new version from any other, switching, and describing one
             // (off the main thread: a large maquette takes a moment to copy).
             "create_version" | "switch_version" | "describe_version" => {
@@ -391,8 +395,12 @@ impl Shell {
                 return self.later(cx, id, "the version", move |store| work(store, &project?, version?, &description),
                     |_, v, _| serde_json::to_value(v).map_err(|e| e.to_string()));
             }
-            // To Botgma's trash, as the agent's `projects` delete.
-            "delete_project" => need("project").and_then(|p| store.trash(&p)).map(|_| Value::Null),
+            // To Botgma's trash, as the agent's `projects` delete (copied when the trash is on
+            // another volume: off the main thread).
+            "delete_project" => {
+                let project = need("project");
+                return self.later(cx, id, "the deletion", move |store| store.trash(&project?), |_, _, _| Ok(Value::Null));
+            }
             "check_update" => {
                 return self.later(cx, id, "the update check", |_| updater::check(), |shell, u, cx| {
                     // The Dock's badge while an update waits.

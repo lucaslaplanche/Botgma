@@ -25,11 +25,14 @@ const IDENTITY_KEYS: &[&str] = &[
     "props",
 ];
 
-fn variant_of(v: &Value) -> Map<String, Value> {
-    v.get("variant")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default()
+fn variant_of(v: &Value) -> Option<&Map<String, Value>> {
+    v.get("variant").and_then(Value::as_object)
+}
+
+/// A copy of a node without its children: cloning them with every ancestor that is copied
+/// would copy each layer once per level.
+pub fn without_children(o: &Map<String, Value>) -> Map<String, Value> {
+    o.iter().filter(|(k, _)| *k != "children").map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
 fn same(a: &Value, b: &Value) -> bool {
@@ -50,15 +53,8 @@ pub fn pick<'a>(
     variant: Option<&Map<String, Value>>,
 ) -> Option<&'a Value> {
     let direct = lib.get(of)?;
-    let mains: &Vec<Value> = match direct
-        .first()
-        .and_then(|m| m.get("component"))
-        .and_then(Value::as_str)
-    {
-        // `of` was an id: consider every variant of that component.
-        Some(name) if name != of => lib.get(name).unwrap_or(direct),
-        _ => direct,
-    };
+    // `of` was an id: consider every variant of that component.
+    let mains = lib.get(component_of(of, lib)).unwrap_or(direct);
     let wanted = match variant {
         Some(v) if !v.is_empty() => v,
         _ => {
@@ -70,28 +66,28 @@ pub fn pick<'a>(
         }
     };
     // Start from the variant of the main named by id (if any), then apply the wanted keys.
-    let mut target = if direct.len() == 1 {
-        variant_of(&direct[0])
-    } else {
-        Map::new()
+    let mut target = match direct.as_slice() {
+        [one] => variant_of(one).cloned().unwrap_or_default(),
+        _ => Map::new(),
     };
     target.extend(wanted.clone());
-    mains.iter().max_by_key(|m| {
-        let mv = variant_of(m);
-        let score: i32 = target
-            .iter()
-            .map(|(k, v)| match mv.get(k) {
-                Some(x) if same(x, v) => 10,
-                Some(_) => -10,
-                None => 0,
-            })
-            .sum();
-        // Prefer earlier mains on ties (max_by_key keeps the last max).
-        (
-            score,
-            -(mains.iter().position(|x| std::ptr::eq(x, *m)).unwrap_or(0) as i32),
-        )
-    })
+    mains
+        .iter()
+        .enumerate()
+        .max_by_key(|(i, m)| {
+            let mv = variant_of(m);
+            let score: i32 = target
+                .iter()
+                .map(|(k, v)| match mv.and_then(|mv| mv.get(k)) {
+                    Some(x) if same(x, v) => 10,
+                    Some(_) => -10,
+                    None => 0,
+                })
+                .sum();
+            // Prefer earlier mains on ties (max_by_key keeps the last max).
+            (score, -(*i as i64))
+        })
+        .map(|(_, m)| m)
 }
 
 /// Raw JSON of an instance: the main component tree with props, root overrides and
@@ -301,30 +297,92 @@ pub fn apply_override(root: &mut Value, path: &str, val: &Value) -> bool {
     true
 }
 
+/// Most components an instance can sit inside (a main holding an instance of another…).
+const MAX_NESTING: usize = 24;
+/// Most instances drawn in one page or one expanded tree: components that each hold several of
+/// the next would otherwise multiply at each level.
+const MAX_INSTANCES: usize = 20_000;
+
+/// The components being expanded around a layer (outermost first, by component name), and the
+/// instances expanded so far in the whole tree.
+#[derive(Default)]
+pub struct Nesting {
+    chain: Vec<String>,
+    expanded: usize,
+    capped: bool,
+}
+
+impl Nesting {
+    /// Enters component `name` for layer `id`; false, with a warning, when it is not drawn: a
+    /// component inside itself (it would expand without end), nested past MAX_NESTING, or past
+    /// MAX_INSTANCES in the tree. Each `true` is followed by `leave`.
+    pub fn enter(&mut self, name: &str, id: &str, warn: &mut dyn FnMut(String)) -> bool {
+        if self.chain.iter().any(|c| c == name) {
+            warn(format!("{id}: component '{name}' holds an instance of itself: not drawn inside it"));
+            false
+        } else if self.chain.len() >= MAX_NESTING {
+            warn(format!("{id}: components nested more than {MAX_NESTING} deep"));
+            false
+        } else if self.expanded >= MAX_INSTANCES {
+            // Once: every instance after it would say the same.
+            if !std::mem::replace(&mut self.capped, true) {
+                warn(format!("{id}: more than {MAX_INSTANCES} instances in one drawing: the rest is not drawn"));
+            }
+            false
+        } else {
+            self.chain.push(name.to_string());
+            self.expanded += 1;
+            true
+        }
+    }
+
+    pub fn leave(&mut self) {
+        self.chain.pop();
+    }
+}
+
+/// The component an instance's `of` (a component name or the id of one of its variants)
+/// stands for: its name, so a variant holding another variant of itself is a cycle too.
+pub fn component_of<'a>(of: &'a str, lib: &'a Library) -> &'a str {
+    lib.get(of).and_then(|m| m.first()).and_then(|m| m.get("component")).and_then(Value::as_str).unwrap_or(of)
+}
+
 /// Expand every instance of a tree into plain nodes (used to detach and to verify imports).
-pub fn expand_all(v: &Value, lib: &Library, depth: usize, warn: &mut dyn FnMut(String)) -> Value {
+pub fn expand_all(v: &Value, lib: &Library, warn: &mut dyn FnMut(String)) -> Value {
+    expand_within(v, lib, &mut Nesting::default(), warn)
+}
+
+fn expand_within(
+    v: &Value,
+    lib: &Library,
+    nesting: &mut Nesting,
+    warn: &mut dyn FnMut(String),
+) -> Value {
     let Some(o) = v.as_object() else {
         return v.clone();
     };
-    let mut node = if o.contains_key("of") && depth < 12 {
-        let id = o
-            .get("id")
-            .and_then(Value::as_str)
-            .unwrap_or("?")
-            .to_string();
-        match expand(o, &id, lib, warn) {
-            Some(e) => e,
-            None => return v.clone(),
+    let id = o.get("id").and_then(Value::as_str).unwrap_or("?");
+    let Some(of) = o.get("of").and_then(Value::as_str) else {
+        // Copied without its children, which come back expanded.
+        let mut node = without_children(o);
+        if let Some(Value::Array(kids)) = o.get("children") {
+            node.insert("children".into(), Value::Array(kids.iter().map(|k| expand_within(k, lib, nesting, warn)).collect()));
         }
-    } else {
-        v.clone()
+        return Value::Object(node);
     };
-    if let Some(Value::Array(kids)) = node.get_mut("children") {
-        for k in kids.iter_mut() {
-            *k = expand_all(k, lib, depth + 1, warn);
-        }
+    if !nesting.enter(component_of(of, lib), id, warn) {
+        return v.clone();
     }
-    node
+    let node = expand(o, id, lib, warn).map(|mut e| {
+        if let Some(Value::Array(kids)) = e.get_mut("children") {
+            for k in kids.iter_mut() {
+                *k = expand_within(k, lib, nesting, warn);
+            }
+        }
+        e
+    });
+    nesting.leave();
+    node.unwrap_or_else(|| v.clone())
 }
 
 #[cfg(test)]
@@ -372,13 +430,13 @@ mod tests {
 
         // Override reaching into the nested Button of a Card.
         let inst = json!({"id": "i3", "of": "Card", "overrides": {"Title": "Hello", "Action/Label": {"color": "#fff"}, "Action": {"props": {"label": "Open"}}}});
-        let e = expand_all(&inst, &lib, 0, &mut warn);
+        let e = expand_all(&inst, &lib, &mut warn);
         assert_eq!(e["children"][0]["text"], "Hello");
         let label = &e["children"][1]["children"][1];
         assert_eq!(label["text"], "Open");
         // Removing a prop on a nested instance removes it from its main.
         let inst = json!({"id": "i4", "of": "Card", "overrides": {"Action": {"fill": null}}});
-        let e = expand_all(&inst, &lib, 0, &mut warn);
+        let e = expand_all(&inst, &lib, &mut warn);
         assert!(e["children"][1].get("fill").is_none());
         assert_eq!(label["color"], "#fff");
         assert_eq!(label["id"], "i3/n8/n3");

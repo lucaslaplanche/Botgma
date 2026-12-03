@@ -22,7 +22,7 @@ use crate::model::{Dim, Ty, box_sides, node_type, parse_dim, parse_weight, split
 use crate::render;
 use crate::store::{Project, Store, media_label};
 use crate::svg::{Mode, esc};
-use crate::tokens_export::{TEXT_PROPS, slug, utility};
+use crate::tokens_export::{TEXT_PROPS, comment_text, slug, utility};
 use crate::vars::Vars;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -76,6 +76,7 @@ pub fn generate(store: &Store, p: &Project, id: &str, format: Format, responsive
         devices: vec![],
         device: p.pages[page].kind.clone(),
         render_ctx: None,
+        nesting: components::Nesting::default(),
     };
     let screen = screen_info(p, page, id);
     let main = node.get("component").and_then(Value::as_str);
@@ -168,6 +169,9 @@ struct Gen<'a> {
     device: Option<String>,
     /// Context of the vector renders, made at the first one.
     render_ctx: Option<Ctx>,
+    /// Components being written out around the current layer (HTML): an instance that
+    /// `expand_all` left as it is (it holds itself) is not expanded again.
+    nesting: components::Nesting,
 }
 
 /// Elements whose content must be phrasing content (no <p> or <div> inside).
@@ -576,7 +580,8 @@ impl Gen<'_> {
     }
 
     fn comment(&self, s: &str) -> String {
-        if self.format == Format::Jsx { format!("{{/* {} */}}", s.replace("*/", "* /")) } else { format!("<!-- {} -->", s.replace("--", "- -")) }
+        let s = comment_text(s);
+        if self.format == Format::Jsx { format!("{{/* {s} */}}") } else { format!("<!-- {s} -->") }
     }
 
     /// Text content: HTML-escaped, and braces kept literal in JSX. `{prop}` placeholders of a
@@ -593,7 +598,7 @@ impl Gen<'_> {
             let c = &rest[i..i + 1];
             if c == "{" && placeholders && self.in_component && let Some(end) = rest[i..].find('}') {
                 let name = &rest[i + 1..i + end];
-                if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                if is_ident(name, false) {
                     out += &format!("{{{name}}}");
                     rest = &rest[i + end + 1..];
                     continue;
@@ -1340,9 +1345,11 @@ impl Gen<'_> {
 
     // --- elements ------------------------------------------------------------------------------
 
-    /// `link`: another screen (id or name) → `#<screen-slug>`; a URL stays a URL.
+    /// `link`: another screen (id or name) → `#<screen-slug>`; a web, mail or phone link, a path
+    /// or an anchor stays as it is (never a `javascript:` link).
     fn href(&self, link: &str) -> String {
-        if link.contains("://") || link.starts_with("mailto:") || link.starts_with('/') || link.starts_with('#') {
+        let lower = link.trim_start().to_ascii_lowercase();
+        if ["http://", "https://", "mailto:", "tel:", "/", "#"].iter().any(|p| lower.starts_with(p)) {
             return link.to_string();
         }
         let name = self.p.find(link).and_then(|n| n.get("name")).and_then(Value::as_str).unwrap_or(link);
@@ -1416,6 +1423,10 @@ impl Gen<'_> {
                 let mut attrs = vec![];
                 for src in ["variant", "props"] {
                     for (k, val) in o.get(src).and_then(Value::as_object).into_iter().flatten() {
+                        if !is_ident(k, true) {
+                            self.notes.insert(format!("instance {id}: '{}' is not a prop name React accepts: left out", k));
+                            continue;
+                        }
                         attrs.push((k.clone(), match val {
                             Value::String(s) => Attr::Str(s.clone()),
                             other => Attr::Expr(other.to_string()),
@@ -1434,15 +1445,22 @@ impl Gen<'_> {
                 };
                 return Some(Item::El(El { attrs, classes, ..El::new(key, label, pascal(&comp), display, Body::Void) }));
             }
-            let mut warn = |_: String| {};
-            let mut expanded = components::expand_all(v, self.lib, 0, &mut warn);
+            // One level: the instances inside come back here, under the same `nesting`.
+            let mut warnings = vec![];
+            let entered = self.nesting.enter(&comp, &id, &mut |w| warnings.push(w));
+            let expanded = entered.then(|| components::expand(o, &id, self.lib, &mut |w| warnings.push(w))).flatten();
+            self.notes.extend(warnings);
+            let Some(mut expanded) = expanded else {
+                if entered {
+                    self.nesting.leave();
+                }
+                return Some(Item::Raw { key, label, lines: vec![self.comment(&comp)], classes: vec![] });
+            };
             if let (Some(link), Some(e)) = (o.get("link"), expanded.as_object_mut()) {
                 e.insert("link".into(), link.clone());
             }
-            if expanded.get("of").is_some() {
-                return Some(Item::Raw { key, label, lines: vec![self.comment(&comp)], classes: vec![] });
-            }
             let mut item = self.build(&expanded, parent, screen_root);
+            self.nesting.leave();
             if let Some(Item::El(e)) = &mut item {
                 e.key = key;
                 e.label = label;
@@ -1621,6 +1639,13 @@ impl Gen<'_> {
                     attrs.push(("type".into(), Attr::Str("button".into())));
                 }
                 let kids = o.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+                // An img holds nothing: `<img>…</img>` is invalid HTML and an error in React.
+                if tag == "img" {
+                    if !kids.is_empty() {
+                        self.notes.insert(format!("{id}: an img element has no children; its layers are left out"));
+                    }
+                    return el(tag, attrs, classes, resets, Body::Void);
+                }
                 if matches!(tag.as_str(), "input" | "textarea") {
                     if classes.get("position") == Some("relative") {
                         classes.remove("position");
@@ -1895,7 +1920,7 @@ impl Gen<'_> {
     /// properties) and its markup, where `{prop}` placeholders are expressions.
     fn component_definition(&mut self, main: &Value, name: &str, root: Option<&Item>) {
         let mut params: Vec<String> = vec![];
-        for (k, v) in main.get("props").and_then(Value::as_object).into_iter().flatten() {
+        for (k, v) in main.get("props").and_then(Value::as_object).into_iter().flatten().filter(|(k, _)| is_ident(k, false)) {
             params.push(format!("{k} = {v}"));
         }
         let variants = self.lib.get(name).cloned().unwrap_or_default();
@@ -1905,7 +1930,7 @@ impl Gen<'_> {
                 variant_keys.insert(k.clone());
             }
         }
-        for k in &variant_keys {
+        for k in variant_keys.iter().filter(|k| is_ident(k, false)) {
             let default = main.get("variant").and_then(|v| v.get(k)).cloned().unwrap_or(Value::Null);
             params.push(format!("{k} = {default}"));
         }
@@ -1914,7 +1939,7 @@ impl Gen<'_> {
                 .iter()
                 .map(|m| format!("{} {}", m.get("id").and_then(Value::as_str).unwrap_or("?"), m.get("variant").map(Value::to_string).unwrap_or_default()))
                 .collect();
-            self.line(0, &format!("// Variants (call `code` on each id for its markup): {}", list.join(" · ")));
+            self.line(0, &format!("// {}", comment_text(&format!("Variants (call `code` on each id for its markup): {}", list.join(" · ")))));
         }
         self.line(0, &format!("export function {}({{ {} }}) {{", pascal(name), params.join(", ")));
         self.line(1, "return (");
@@ -2001,12 +2026,20 @@ impl Gen<'_> {
             lines.push(format!("Layer note — {n}"));
         }
         if self.format == Format::Jsx {
-            let body: String = lines.iter().map(|l| format!("// {l}\n")).collect();
+            let body: String = lines.iter().map(|l| format!("// {}\n", comment_text(l))).collect();
             return body;
         }
-        let body: String = lines.iter().map(|l| format!("  {}\n", l.replace("--", "- -"))).collect();
+        let body: String = lines.iter().map(|l| format!("  {}\n", comment_text(l))).collect();
         format!("<!--\n{body}-->\n")
     }
+}
+
+/// A name JS accepts as a parameter, or JSX as an attribute (`hyphens`: `aria-label`). Anything
+/// else (spaces, `=`, braces) in a generated component would change its code.
+fn is_ident(k: &str, hyphens: bool) -> bool {
+    let mut chars = k.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$' || (hyphens && c == '-'))
 }
 
 /// The placement props of an instance (its own box in the parent), without the component's.
@@ -2142,6 +2175,43 @@ mod tests {
         assert!(html.contains(">Go</span>"), "{html}");
         assert!(generate(&store, &p, "nope", Format::Jsx, true).is_err());
         assert!(Format::parse(Some("vue")).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn names_links_and_props_from_agents_cannot_inject_code() {
+        let (dir, store, mut p) = maquette("inject");
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(json!({"id": "x1", "name": "Evil\nfetch('//x') --> <img src=x onerror=alert(1)>", "layout": "column", "children": [
+            {"id": "x2", "text": "Go", "link": "javascript:alert(1)"},
+            {"id": "x3", "of": "Button", "props": {"label": "Hi", "onClick={()=>fetch('//x')} x": "1", "aria-label": "ok"}},
+            {"id": "x4", "as": "img", "children": [{"id": "x5", "text": "inside"}]}]}));
+        store.save(&p).unwrap();
+        let jsx = generate(&store, &p, "x1", Format::Jsx, false).unwrap();
+        // The name stays inside its `//` comment line, the link is a screen anchor, the odd prop
+        // is left out (with a note), a hyphenated attribute stays.
+        assert!(!jsx.contains("\nfetch("), "{jsx}");
+        assert!(jsx.contains("<a href=\"#javascript-alert-1\">Go</a>"), "{jsx}");
+        assert!(jsx.contains("<Button aria-label=\"ok\" label=\"Hi\" />"), "{jsx}");
+        assert!(jsx.contains("<img") && !jsx.contains("</img>") && !jsx.contains("inside"), "{jsx}");
+        let html = generate(&store, &p, "x1", Format::Html, false).unwrap();
+        // The name stays inside the header comment: no `--` in a comment, and every one closed.
+        let comments: String = html.split("<!--").skip(1).map(|c| c.split("-->").next().unwrap_or("")).collect();
+        assert!(!comments.contains("--"), "{html}");
+        assert_eq!(html.matches("<!--").count(), html.matches("-->").count(), "{html}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_component_holding_itself_is_written_once() {
+        let (dir, store, mut p) = maquette("self");
+        let components = p.page_index(Some("Components")).unwrap();
+        p.pages[components].children.push(json!({"id": "t1", "name": "Tree", "component": "Tree", "layout": "row", "children": [{"id": "t2", "of": "Tree"}, {"id": "t3", "of": "Tree"}]}));
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(json!({"id": "s1", "name": "Screen", "layout": "column", "children": [{"id": "s2", "of": "Tree"}]}));
+        store.save(&p).unwrap();
+        let html = generate(&store, &p, "s1", Format::Html, false).unwrap();
+        assert!(html.len() < 20_000, "{} bytes", html.len());
         let _ = std::fs::remove_dir_all(dir);
     }
 

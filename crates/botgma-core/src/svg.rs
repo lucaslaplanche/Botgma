@@ -84,6 +84,9 @@ fn mat(m: M) -> String {
     )
 }
 
+/// Text for SVG content and attributes (quoted either way). Characters XML forbids (control
+/// characters from a paste or a .fig) are dropped: one would make the whole SVG unreadable to
+/// the renderer, and every PNG, PDF or SVG export of it fail.
 pub fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
@@ -92,6 +95,9 @@ pub fn esc(s: &str) -> String {
             '<' => o.push_str("&lt;"),
             '>' => o.push_str("&gt;"),
             '"' => o.push_str("&quot;"),
+            '\'' => o.push_str("&#39;"),
+            '\t' | '\n' | '\r' => o.push(c),
+            c if c < ' ' || c == '\u{FFFE}' || c == '\u{FFFF}' => {}
             _ => o.push(c),
         }
     }
@@ -354,7 +360,7 @@ pub fn shape_of(l: &Laid) -> Option<Shape> {
                 .num(if star { "points" } else { "sides" })
                 .or(n.num("sides"))
                 .unwrap_or(if star { 5.0 } else { 3.0 })
-                .max(3.0) as usize;
+                .clamp(3.0, 1000.0) as usize;
             let inner = n.num("innerRadius").unwrap_or(0.5);
             let steps = if star { count * 2 } else { count };
             let mut d = String::new();
@@ -494,7 +500,7 @@ impl<'c> Emitter<'c> {
 
     fn paints(&self, l: &Laid, key: &str) -> Vec<Paint> {
         match l.n.p.get(key) {
-            Some(v) => parse_paints(v, &self.ctx.tokens).unwrap_or_else(|e| {
+            Some(v) => parse_paints(v).unwrap_or_else(|e| {
                 self.warn(l, e);
                 vec![]
             }),
@@ -503,7 +509,7 @@ impl<'c> Emitter<'c> {
     }
 
     pub fn asset_href(&self, src: &str) -> Option<String> {
-        let file = src.strip_prefix("asset:")?;
+        let file = crate::store::asset_file(src)?;
         let path = self.ctx.assets_dir.join(file);
         if !path.exists() {
             return None;
@@ -690,16 +696,15 @@ impl<'c> Emitter<'c> {
             return;
         }
         self.turned += turned as u32;
-        let t = &self.ctx.tokens;
         let shadows = match n.p.get("shadow") {
-            Some(v) => parse_shadows(v, t).unwrap_or_else(|e| {
+            Some(v) => parse_shadows(v).unwrap_or_else(|e| {
                 self.warn(l, e);
                 vec![]
             }),
             None => vec![],
         };
         let strokes = match n.p.get("stroke") {
-            Some(v) => parse_strokes(v, t).unwrap_or_else(|e| {
+            Some(v) => parse_strokes(v).unwrap_or_else(|e| {
                 self.warn(l, e);
                 vec![]
             }),
@@ -1126,11 +1131,9 @@ impl<'c> Emitter<'c> {
     /// Whether a clipping frame at (nx, ny) is outside the area a backdrop blur reads: none of
     /// its content shows there (and a layer it hides entirely needs no backdrop).
     fn outside_cull(&self, l: &Laid, nx: f32, ny: f32) -> bool {
-        let clips = l.n.ty == crate::model::Ty::Frame
-            && l.n.p.get("clip").and_then(Value::as_bool).unwrap_or(true);
         match self.cull {
             Some((x0, y0, x1, y1))
-                if clips && self.turned == 0 && !self.keep.contains(&std::ptr::from_ref(l.n)) =>
+                if clips(l) && self.turned == 0 && !self.keep.contains(&std::ptr::from_ref(l.n)) =>
             {
                 nx > x1 || ny > y1 || nx + l.w < x0 || ny + l.h < y0
             }
@@ -1139,8 +1142,7 @@ impl<'c> Emitter<'c> {
     }
 
     fn children(&mut self, l: &Laid, root: &Laid, nx: f32, ny: f32, shape: Option<&Shape>) {
-        let clip = l.n.ty == crate::model::Ty::Frame
-            && l.n.p.get("clip").and_then(Value::as_bool).unwrap_or(true);
+        let clip = clips(l);
         if self.outside_cull(l, nx, ny) {
             return;
         }
@@ -1452,7 +1454,7 @@ impl<'c> Emitter<'c> {
                 .or(l.n.p.get("fill"))
                 .cloned()
                 .unwrap_or(Value::String("#000".into()));
-        let paint = parse_paint(&color_v, &self.ctx.tokens).unwrap_or_else(|e| {
+        let paint = parse_paint(&color_v).unwrap_or_else(|e| {
             self.warn(l, e);
             Paint::Solid(Color::BLACK)
         });
@@ -1469,6 +1471,15 @@ impl<'c> Emitter<'c> {
 
     fn raw_svg(&mut self, l: &Laid) {
         let src = l.n.str("svg").unwrap_or("");
+        let color = l.n.str("color").and_then(|c| parse_color(c).ok()).map(|c| c.hex());
+        // Style sheets would apply to the whole page around the drawing: their rules are made
+        // attributes first (usvg), then the sheet is dropped with the rest (`clean_svg`).
+        let styled = if src.as_bytes().windows(6).any(|w| w.eq_ignore_ascii_case(b"<style")) {
+            inline_styles(src, color.as_deref())
+        } else {
+            None
+        };
+        let src = styled.as_deref().unwrap_or(src);
         let Ok(doc) = resvg::usvg::roxmltree::Document::parse(src) else {
             self.warn(l, "invalid svg markup".into());
             self.placeholder(l.w, l.h, None);
@@ -1477,43 +1488,26 @@ impl<'c> Emitter<'c> {
         let root = doc.root_element();
         let prefix = self.uid("s");
         let mut attrs = String::new();
-        for a in root.attributes() {
-            if ["width", "height", "x", "y", "class", "style"].contains(&a.name())
-                || a.namespace().is_some()
-            {
-                continue;
+        // The box is the layer's; the layer's color replaces the drawing's.
+        let replaced = |name: &str| {
+            ["width", "height", "x", "y", "class"].iter().any(|n| name.eq_ignore_ascii_case(n))
+                || (color.is_some() && name.eq_ignore_ascii_case("color"))
+        };
+        for a in root.attributes().filter(|a| !replaced(a.name())) {
+            if let Some((name, value)) = clean_attr(&a, &prefix) {
+                let _ = write!(attrs, " {name}=\"{}\"", esc(&value));
             }
-            let _ = write!(attrs, " {}=\"{}\"", a.name(), esc(a.value()));
-        }
-        if let Some(style) = root.attribute("style") {
-            let _ = write!(attrs, " style=\"{}\"", esc(style));
         }
         if !attrs.contains("viewBox")
             && let Some((w, h)) = crate::layout::svg_size(src)
         {
             let _ = write!(attrs, " viewBox=\"0 0 {} {}\"", f(w), f(h));
         }
-        if let Some(c) = l.n.str("color")
-            && let Ok(col) = parse_color(c, &self.ctx.tokens)
-        {
-            let _ = write!(attrs, " color=\"{}\"", col.hex());
+        if let Some(c) = &color {
+            let _ = write!(attrs, " color=\"{c}\"");
         }
-        let inner = match (root.first_child(), root.last_child()) {
-            (Some(a), Some(b)) => &src[a.range().start..b.range().end],
-            _ => "",
-        };
-        let mut inner = inner.to_string();
-        for d in root.descendants() {
-            if let Some(id) = d.attribute("id") {
-                let new = format!("{prefix}_{id}");
-                inner = inner.replace(&format!("#{id})"), &format!("#{new})"));
-                for q in ['"', '\''] {
-                    inner = inner
-                        .replace(&format!("id={q}{id}{q}"), &format!("id={q}{new}{q}"))
-                        .replace(&format!("{q}#{id}{q}"), &format!("{q}#{new}{q}"));
-                }
-            }
-        }
+        let mut inner = String::new();
+        clean_svg(root, &prefix, &mut inner);
         let _ = write!(
             self.out,
             "<svg xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"{}\" height=\"{}\"{attrs}>{inner}</svg>",
@@ -1521,6 +1515,108 @@ impl<'c> Emitter<'c> {
             f(l.h)
         );
     }
+}
+
+/// SVG elements that only draw. Names compare exactly: the page's HTML parser reads `STYLE` as
+/// `style`, so any other spelling is dropped too. No script, style sheet, foreignObject, link or
+/// animation (which can rewrite attributes).
+const DRAWING_ELEMENTS: &[&str] = &[
+    "svg", "g", "defs", "symbol", "use", "switch", "title", "desc", "path", "rect", "circle", "ellipse", "line",
+    "polyline", "polygon", "text", "tspan", "textPath", "image", "linearGradient", "radialGradient", "stop",
+    "pattern", "clipPath", "mask", "marker", "filter", "feBlend", "feColorMatrix", "feComponentTransfer",
+    "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow",
+    "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode",
+    "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence",
+];
+
+/// The children of `node`, written back as plain SVG: only drawing elements of SVG (a link keeps
+/// its content), no event handler, links only to the drawing's own ids or embedded images, and
+/// ids prefixed so two drawings on a page never share one. Markup an agent wrote, or a cloned
+/// repository holds, sits in the viewer's page: copied as it is, it could break out of the SVG
+/// or restyle the app.
+fn clean_svg(node: resvg::usvg::roxmltree::Node, prefix: &str, out: &mut String) {
+    const SVG: &str = "http://www.w3.org/2000/svg";
+    for c in node.children() {
+        if c.is_text() {
+            out.push_str(&esc(c.text().unwrap_or("")));
+            continue;
+        }
+        let tag = c.tag_name();
+        if !c.is_element() || !matches!(tag.namespace(), None | Some(SVG)) {
+            continue;
+        }
+        if tag.name().eq_ignore_ascii_case("a") {
+            clean_svg(c, prefix, out);
+            continue;
+        }
+        if !DRAWING_ELEMENTS.contains(&tag.name()) {
+            continue;
+        }
+        let _ = write!(out, "<{}", tag.name());
+        for a in c.attributes() {
+            if let Some((name, value)) = clean_attr(&a, prefix) {
+                let _ = write!(out, " {name}=\"{}\"", esc(&value));
+            }
+        }
+        out.push('>');
+        clean_svg(c, prefix, out);
+        let _ = write!(out, "</{}>", tag.name());
+    }
+}
+
+/// An attribute of agent markup as it may reach the page, None when it may not: no event
+/// handler or other namespace, links only to the drawing's own ids (prefixed) or embedded
+/// images, ids and `url(#…)` references prefixed. Names reach the page lowercased: `HREF` is a
+/// link, `ONLOAD` a handler.
+fn clean_attr<'a>(a: &resvg::usvg::roxmltree::Attribute<'a, 'a>, prefix: &str) -> Option<(&'a str, std::borrow::Cow<'a, str>)> {
+    use std::borrow::Cow;
+    const XLINK: &str = "http://www.w3.org/1999/xlink";
+    let (name, value) = (a.name(), a.value());
+    let link = name.eq_ignore_ascii_case("href") && matches!(a.namespace(), None | Some(XLINK));
+    if name.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("on")) || (a.namespace().is_some() && !link) {
+        return None;
+    }
+    if link {
+        let name = if a.namespace().is_some() { "xlink:href" } else { "href" };
+        return match value.strip_prefix('#') {
+            Some(id) => Some((name, Cow::Owned(format!("#{prefix}_{id}")))),
+            None if value.starts_with("data:image/") => Some((name, Cow::Borrowed(value))),
+            None => None,
+        };
+    }
+    if name.eq_ignore_ascii_case("id") {
+        return Some((name, Cow::Owned(format!("{prefix}_{value}"))));
+    }
+    if !value.contains("url(") {
+        return Some((name, Cow::Borrowed(value)));
+    }
+    let value = ["url(#", "url('#", "url(\"#"].iter().fold(value.to_string(), |v, u| v.replace(u, &format!("{u}{prefix}_")));
+    Some((name, Cow::Owned(value)))
+}
+
+/// SVG markup with its style sheets turned into attributes (usvg also draws texts as paths).
+/// usvg resolves `currentColor` while it reads: to the layer's `color`, given as the drawing's.
+/// Kept per markup and color: the same icon is drawn many times.
+fn inline_styles(src: &str, color: Option<&str>) -> Option<String> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    // By hash: the markup is not copied for every drawing that finds it here.
+    type Done = HashMap<(u64, Option<String>), Option<String>>;
+    static DONE: OnceLock<Mutex<Done>> = OnceLock::new();
+    let done = DONE.get_or_init(Default::default);
+    let key = (crate::store::fnv1a(src.as_bytes()), color.map(str::to_string));
+    if let Some(hit) = done.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+        return hit.clone();
+    }
+    let out = crate::render::parse_with(src, color.map(|c| format!("svg {{ color: {c} }}")))
+        .ok()
+        .map(|t| t.to_string(&resvg::usvg::WriteOptions::default()));
+    let mut done = done.lock().unwrap_or_else(|e| e.into_inner());
+    if done.len() > 256 {
+        done.clear();
+    }
+    done.insert(key, out.clone());
+    out
 }
 
 fn aspect(fit: Fit) -> &'static str {
@@ -1598,3 +1694,8 @@ pub fn document(
         e.out
     )
 }
+/// Whether a layer clips its content: frames do unless `clip` is false.
+fn clips(l: &Laid) -> bool {
+    l.n.ty == crate::model::Ty::Frame && l.n.p.get("clip").and_then(Value::as_bool).unwrap_or(true)
+}
+

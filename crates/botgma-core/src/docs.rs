@@ -401,7 +401,7 @@ pub fn moodboard(p: &Project) -> Vec<Value> {
             .colors
             .iter()
             .map(|c| {
-                let valid = crate::model::parse_color(&c.color, &crate::model::Tokens::default()).is_ok();
+                let valid = crate::model::parse_color(&c.color).is_ok();
                 let swatch = if valid {
                     json!({"id": ids.next(), "type": "rect", "w": 112, "h": 88, "radius": 12, "fill": literal(&c.color), "stroke": "1 #0000001a"})
                 } else {
@@ -530,14 +530,13 @@ fn directions(ids: &Ids, list: &[crate::brief::Direction]) -> (Value, f32) {
 
 /// A copy of an agent's node tree with ids of the generated page.
 fn with_ids(ids: &Ids, v: &Value) -> Value {
-    let mut v = v.clone();
-    if let Some(o) = v.as_object_mut() {
-        o.insert("id".into(), json!(ids.next()));
-        if let Some(Value::Array(kids)) = o.get("children").cloned() {
-            o.insert("children".into(), Value::Array(kids.iter().map(|k| with_ids(ids, k)).collect()));
-        }
+    let Some(src) = v.as_object() else { return v.clone() };
+    let mut o = crate::components::without_children(src);
+    o.insert("id".into(), json!(ids.next()));
+    if let Some(Value::Array(kids)) = src.get("children") {
+        o.insert("children".into(), Value::Array(kids.iter().map(|k| with_ids(ids, k)).collect()));
     }
-    v
+    Value::Object(o)
 }
 
 #[cfg(test)]

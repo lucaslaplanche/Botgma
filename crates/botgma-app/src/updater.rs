@@ -48,7 +48,7 @@ fn platform() -> &'static str {
 
 /// The newer version published, if any.
 pub fn check() -> Result<Option<Update>, String> {
-    let body = ureq::get(MANIFEST)
+    let body = botgma_core::http_get(MANIFEST, 30)
         .call()
         .map_err(|e| format!("cannot reach the update server: {e}"))?
         .body_mut()
@@ -88,7 +88,7 @@ pub fn install(update: &Update) -> Result<PathBuf, String> {
     let (url, signature) = update.archive.as_ref().ok_or("this release has no update for this platform")?;
     let bundle = current_bundle()?;
     let mut bytes = vec![];
-    ureq::get(url)
+    botgma_core::http_get(url, 600)
         .call()
         .map_err(|e| format!("cannot download the update: {e}"))?
         .body_mut()
@@ -98,7 +98,7 @@ pub fn install(update: &Update) -> Result<PathBuf, String> {
         .read_to_end(&mut bytes)
         .map_err(|e| format!("cannot download the update: {e}"))?;
     verify(&bytes, signature, PUBLIC_KEY)?;
-    replace_bundle(&bundle, &bytes)?;
+    replace_bundle(&bundle, &bytes, &update.version)?;
     Ok(bundle)
 }
 
@@ -132,9 +132,18 @@ fn bundle_of(exe: &Path) -> Option<PathBuf> {
     contents.join("Info.plist").is_file().then(|| bundle.to_path_buf())
 }
 
+/// The version in a bundle's Info.plist (`CFBundleShortVersionString`).
+fn bundle_version(app: &Path) -> Option<String> {
+    let plist = std::fs::read_to_string(app.join("Contents/Info.plist")).ok()?;
+    let rest = plist.split_once("<key>CFBundleShortVersionString</key>")?.1.trim_start();
+    let value = rest.strip_prefix("<string>")?.split_once("</string>")?.0;
+    Some(value.trim().to_string())
+}
+
 /// Unpacks the archive (a `.app.tar.gz`) next to `bundle`, then swaps the bundles. The old one is
-/// kept until the new one is in place, and put back if the swap fails.
-fn replace_bundle(bundle: &Path, archive: &[u8]) -> Result<(), String> {
+/// kept until the new one is in place, and put back if the swap fails. The archive's app must be
+/// `version`: an older signed archive offered as a newer version is not installed.
+fn replace_bundle(bundle: &Path, archive: &[u8], version: &str) -> Result<(), String> {
     let parent = bundle.parent().ok_or("the app has no folder")?;
     let id = std::process::id();
     let work = parent.join(format!(".botgma-update-{id}"));
@@ -159,6 +168,9 @@ fn replace_bundle(bundle: &Path, archive: &[u8]) -> Result<(), String> {
             .map(|e| e.path())
             .find(|p| p.extension().is_some_and(|e| e == "app") && p.join("Contents/MacOS").is_dir())
             .ok_or("the update archive has no app")?;
+        if bundle_version(&new).as_deref() != Some(version) {
+            return Err(format!("the update archive is not version {version}: not installed"));
+        }
         std::fs::rename(bundle, &old).map_err(|e| format!("cannot replace the app: {e}"))?;
         if let Err(e) = std::fs::rename(&new, bundle) {
             let _ = std::fs::rename(&old, bundle);
@@ -234,15 +246,19 @@ mod tests {
         assert!(newer_in("{}", "0.5.0", "darwin-aarch64").is_err());
     }
 
-    /// A .app.tar.gz holding `name`.app with `Contents/MacOS/botgma-app` = `exe`.
-    fn archive(name: &str, exe: &[u8]) -> Vec<u8> {
+    /// A .app.tar.gz holding `name`.app of `version` (its Info.plist, as scripts/bundle-macos.sh
+    /// writes it) with `Contents/MacOS/botgma-app` = `exe`.
+    fn archive(name: &str, version: &str, exe: &[u8]) -> Vec<u8> {
         let gz = flate2::write::GzEncoder::new(vec![], flate2::Compression::fast());
         let mut tar = tar::Builder::new(gz);
-        let mut header = tar::Header::new_gnu();
-        header.set_size(exe.len() as u64);
-        header.set_mode(0o755);
-        header.set_cksum();
-        tar.append_data(&mut header, format!("{name}.app/Contents/MacOS/botgma-app"), exe).unwrap();
+        let plist = format!("<plist version=\"1.0\">\n<dict>\n  <key>CFBundleShortVersionString</key><string>{version}</string>\n</dict>\n</plist>\n");
+        for (path, data, mode) in [("Contents/Info.plist", plist.as_bytes(), 0o644), ("Contents/MacOS/botgma-app", exe, 0o755)] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(mode);
+            header.set_cksum();
+            tar.append_data(&mut header, format!("{name}.app/{path}"), data).unwrap();
+        }
         tar.into_inner().unwrap().finish().unwrap()
     }
 
@@ -254,14 +270,17 @@ mod tests {
         std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
         std::fs::write(bundle.join("Contents/MacOS/botgma-app"), b"old").unwrap();
 
-        replace_bundle(&bundle, &archive("Botgma", b"new")).unwrap();
+        replace_bundle(&bundle, &archive("Botgma", "0.5.0", b"new"), "0.5.0").unwrap();
         assert_eq!(std::fs::read(bundle.join("Contents/MacOS/botgma-app")).unwrap(), b"new");
         // Nothing left next to the app.
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
 
         // A broken archive leaves the app as it was.
-        assert!(replace_bundle(&bundle, b"not an archive").is_err());
-        assert!(replace_bundle(&bundle, &archive_without_app()).is_err());
+        assert!(replace_bundle(&bundle, b"not an archive", "0.5.0").is_err());
+        assert!(replace_bundle(&bundle, &archive_without_app(), "0.5.0").is_err());
+        // An older app offered as a newer version.
+        let older = replace_bundle(&bundle, &archive("Botgma", "0.4.0", b"older"), "0.6.0");
+        assert!(older.is_err_and(|e| e.contains("not version 0.6.0")));
         assert_eq!(std::fs::read(bundle.join("Contents/MacOS/botgma-app")).unwrap(), b"new");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(dir);

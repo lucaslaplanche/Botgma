@@ -24,9 +24,19 @@ pub struct FigFile {
 struct Bb<'a> {
     data: &'a [u8],
     pos: usize,
+    /// Nesting of the definition being decoded: a crafted schema can nest (or refer to itself)
+    /// without end, and a stack overflow would abort the whole app.
+    depth: u32,
 }
 
-impl Bb<'_> {
+/// Deepest nesting of kiwi definitions decoded, and of the node tree kept (Figma's own files
+/// stay far below both).
+const MAX_DEPTH: u32 = 256;
+
+impl<'a> Bb<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Bb { data, pos: 0, depth: 0 }
+    }
     fn byte(&mut self) -> Result<u8, String> {
         let b = *self
             .data
@@ -151,7 +161,7 @@ pub struct Schema {
 
 impl Schema {
     fn decode(data: &[u8]) -> Result<Schema, String> {
-        let mut bb = Bb { data, pos: 0 };
+        let mut bb = Bb::new(data);
         let count = bb.var_uint()? as usize;
         // Counts come from the file: cap the preallocation so a corrupt file fails on its data
         // (an error) rather than on a huge allocation (an abort).
@@ -266,7 +276,12 @@ impl Schema {
                 ));
             }
             let n = bb.var_uint()? as usize;
-            let mut items = Vec::with_capacity(n.min(1 << 20));
+            // Every item but an empty struct takes at least a byte: a count past the data left
+            // is corrupt (and would loop billions of times on empty structs).
+            if n > bb.data.len() - bb.pos {
+                return Err("kiwi array longer than its data".into());
+            }
+            let mut items = Vec::with_capacity(n);
             for _ in 0..n {
                 items.push(self.value(bb, ty)?);
             }
@@ -277,6 +292,16 @@ impl Schema {
     }
 
     fn decode_def(&self, bb: &mut Bb, i: usize) -> Result<Value, String> {
+        if bb.depth >= MAX_DEPTH {
+            return Err("kiwi data nested too deep".into());
+        }
+        bb.depth += 1;
+        let v = self.decode_def_at(bb, i);
+        bb.depth -= 1;
+        v
+    }
+
+    fn decode_def_at(&self, bb: &mut Bb, i: usize) -> Result<Value, String> {
         let d = &self.defs[i];
         match d.kind {
             Kind::Enum => {
@@ -316,24 +341,37 @@ impl Schema {
 
 // --- container -------------------------------------------------------------------------------
 
-fn decompress(chunk: &[u8]) -> Result<Vec<u8>, String> {
+/// Most bytes one stream of a .fig file may unpack to: a small crafted file can otherwise unpack
+/// to tens of gigabytes and take the app down.
+const MAX_UNPACKED: u64 = 1 << 30;
+
+/// Read `r` to its end, refusing more than `limit` bytes.
+fn read_capped(r: impl Read, limit: u64, what: &str) -> Result<Vec<u8>, String> {
     let mut out = vec![];
-    if chunk.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
-        let mut dec =
-            ruzstd::decoding::StreamingDecoder::new(chunk).map_err(|e| format!("zstd: {e}"))?;
-        dec.read_to_end(&mut out)
-            .map_err(|e| format!("zstd: {e}"))?;
-    } else {
-        flate2::read::DeflateDecoder::new(chunk)
-            .read_to_end(&mut out)
-            .map_err(|e| format!("deflate: {e}"))?;
+    r.take(limit + 1).read_to_end(&mut out).map_err(|e| format!("{what}: {e}"))?;
+    if out.len() as u64 > limit {
+        return Err(format!("{what}: more than {} MB once unpacked", limit >> 20));
     }
     Ok(out)
 }
 
+fn decompress(chunk: &[u8]) -> Result<Vec<u8>, String> {
+    if chunk.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) {
+        let dec = ruzstd::decoding::StreamingDecoder::new(chunk).map_err(|e| format!("zstd: {e}"))?;
+        read_capped(dec, MAX_UNPACKED, "zstd")
+    } else {
+        read_capped(flate2::read::DeflateDecoder::new(chunk), MAX_UNPACKED, "deflate")
+    }
+}
+
+/// Whether `head` starts a raw Figma canvas (a design file or a FigJam board).
+pub(crate) fn is_canvas(head: &[u8]) -> bool {
+    head.starts_with(b"fig-kiwi") || head.starts_with(b"fig-jam.")
+}
+
 /// Decode a "fig-kiwi" canvas: returns (version, schema, message).
 fn decode_canvas(data: &[u8]) -> Result<(u32, Schema, Value), String> {
-    if data.len() < 12 || !data.starts_with(b"fig-kiwi") && !data.starts_with(b"fig-jam.") {
+    if data.len() < 12 || !is_canvas(data) {
         return Err("not a Figma canvas (missing fig-kiwi header)".into());
     }
     let version = u32::from_le_bytes(data[8..12].try_into().unwrap());
@@ -353,10 +391,7 @@ fn decode_canvas(data: &[u8]) -> Result<(u32, Schema, Value), String> {
     let root = schema
         .def_index("Message")
         .ok_or("kiwi schema has no Message type")?;
-    let mut bb = Bb {
-        data: &payload,
-        pos: 0,
-    };
+    let mut bb = Bb::new(&payload);
     let message = schema.decode_def(&mut bb, root)?;
     Ok((version, schema, message))
 }
@@ -373,14 +408,16 @@ fn read_bytes(bytes: &[u8]) -> Result<(FigFile, Schema), String> {
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))
             .map_err(|e| format!("bad .fig archive: {e}"))?;
         let mut canvas = None;
+        // The whole archive unpacks to at most MAX_UNPACKED bytes.
+        let mut left = MAX_UNPACKED;
         for i in 0..zip.len() {
-            let mut f = zip.by_index(i).map_err(|e| e.to_string())?;
+            let f = zip.by_index(i).map_err(|e| e.to_string())?;
             let name = f.name().map(|n| n.to_string()).unwrap_or_default();
-            let mut data = vec![];
             if f.is_dir() {
                 continue;
             }
-            f.read_to_end(&mut data).map_err(|e| e.to_string())?;
+            let data = read_capped(f, left, ".fig archive")?;
+            left -= data.len() as u64;
             if name == "canvas.fig" {
                 canvas = Some(data);
             } else if let Some(hash) = name.strip_prefix("images/") {
@@ -491,21 +528,6 @@ fn f(v: Option<&Value>) -> f64 {
     v.and_then(Value::as_f64).unwrap_or(0.0)
 }
 
-fn color_hex(c: &Value) -> String {
-    let ch = |k: &str| (f(c.get(k)).clamp(0.0, 1.0) * 255.0).round() as u8;
-    let a = f(c.get("a")).clamp(0.0, 1.0);
-    if a >= 0.999 {
-        format!("#{:02x}{:02x}{:02x}", ch("r"), ch("g"), ch("b"))
-    } else {
-        format!(
-            "#{:02x}{:02x}{:02x}{:02x}",
-            ch("r"),
-            ch("g"),
-            ch("b"),
-            (a * 255.0).round() as u8
-        )
-    }
-}
 
 /// "Semi Bold Italic" -> (600, true)
 fn font_style(style: &str) -> (u16, bool) {
@@ -515,23 +537,12 @@ fn font_style(style: &str) -> (u16, bool) {
         .replace("italic", "")
         .replace("oblique", "")
         .replace(' ', "");
-    let w = match compact.as_str() {
-        "thin" | "hairline" => 100,
-        "extralight" | "ultralight" => 200,
-        "light" => 300,
-        "medium" => 500,
-        "semibold" | "demibold" => 600,
-        "bold" => 700,
-        "extrabold" | "ultrabold" => 800,
-        "black" | "heavy" => 900,
-        _ => 400,
-    };
-    (w, italic)
+    (crate::model::parse_weight(Some(&Value::String(compact))), italic)
 }
 
 impl FigDoc {
     pub fn new(fig: FigFile, file_name: &str) -> Result<FigDoc, String> {
-        let msg = fig.message;
+        let mut msg = fig.message;
         let blobs: Vec<Vec<u8>> = msg
             .get("blobs")
             .and_then(Value::as_array)
@@ -546,39 +557,43 @@ impl FigDoc {
                     .collect()
             })
             .unwrap_or_default();
+        // A node listed twice keeps its last state.
         let mut nodes: HashMap<String, Value> = HashMap::new();
-        let mut kids: HashMap<String, Vec<(String, String)>> = HashMap::new();
-        let mut parent = HashMap::new();
-        for n in msg
-            .get("nodeChanges")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            let Some(id) = gid(n) else { continue };
+        let changes = msg.get_mut("nodeChanges").map(Value::take);
+        for n in changes.into_iter().flat_map(|c| match c {
+            Value::Array(a) => a,
+            _ => vec![],
+        }) {
+            let Some(id) = gid(&n) else { continue };
             if n.get("phase").and_then(Value::as_str) == Some("REMOVED") {
                 continue;
             }
-            if let Some(pi) = n.get("parentIndex")
-                && let Some(p) = gid(pi)
-            {
-                let pos = pi
-                    .get("position")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string();
-                kids.entry(p.clone()).or_default().push((pos, id.clone()));
-                parent.insert(id.clone(), p);
-            }
-            nodes.insert(id, n.clone());
+            nodes.insert(id, n);
         }
-        let children: HashMap<String, Vec<String>> = kids
-            .into_iter()
-            .map(|(k, mut v)| {
-                v.sort();
-                (k, v.into_iter().map(|(_, id)| id).collect())
-            })
-            .collect();
+        let mut kids: HashMap<String, Vec<(String, String)>> = HashMap::new();
+        let mut has_parent = std::collections::HashSet::new();
+        for (id, n) in &nodes {
+            let Some(pi) = n.get("parentIndex") else { continue };
+            let Some(p) = gid(pi) else { continue };
+            let pos = pi.get("position").and_then(Value::as_str).unwrap_or("").to_string();
+            kids.entry(p).or_default().push((pos, id.clone()));
+            has_parent.insert(id);
+        }
+        // The tree is drawn recursively: it keeps what hangs from a root, at most MAX_DEPTH
+        // deep, whatever the order of the file. Nodes in a cycle (each other's parent, only in a
+        // crafted file) hang from no root and are left out.
+        let mut children: HashMap<String, Vec<String>> = HashMap::new();
+        let mut parent: HashMap<String, String> = HashMap::new();
+        let mut todo: Vec<(String, u32)> = kids.keys().filter(|p| !has_parent.contains(*p)).map(|p| (p.clone(), 0)).collect();
+        while let Some((p, depth)) = todo.pop() {
+            let Some(mut v) = kids.remove(&p).filter(|_| depth < MAX_DEPTH) else { continue };
+            v.sort();
+            for (_, k) in &v {
+                parent.insert(k.clone(), p.clone());
+                todo.push((k.clone(), depth + 1));
+            }
+            children.insert(p, v.into_iter().map(|(_, id)| id).collect());
+        }
 
         // Variables (names are local in .fig files, unlike the REST API).
         let mut var_names = HashMap::new();
@@ -645,7 +660,7 @@ impl FigDoc {
                     .cloned()
                     .unwrap_or(Value::Null);
                 let value = if let Some(c) = v.get("colorValue") {
-                    Value::String(color_hex(c))
+                    Value::String(crate::figma::hex(c, 1.0))
                 } else if let Some(x) = v.get("floatValue") {
                     x.clone()
                 } else if let Some(b) = v.get("boolValue") {
@@ -993,7 +1008,10 @@ impl RestCtx<'_> {
 
     /// A raw .fig node as a REST API node.
     pub fn node(&self, id: &str, with_children: bool) -> Value {
-        self.node_from(id, &self.doc.nodes[id], with_children)
+        match self.doc.nodes.get(id) {
+            Some(n) => self.node_from(id, n, with_children),
+            None => Value::Null,
+        }
     }
 
     /// Same as `node`, for a raw node that may carry instance overrides.
@@ -1541,19 +1559,13 @@ mod tests {
     fn kiwi_numbers() {
         // var uint 300 = 0xAC 0x02; var int -3 = zigzag 5.
         let data = [0xAC, 0x02, 5, 0];
-        let mut bb = Bb {
-            data: &data,
-            pos: 0,
-        };
+        let mut bb = Bb::new(&data);
         assert_eq!(bb.var_uint().unwrap(), 300);
         assert_eq!(bb.var_int().unwrap(), -3);
         assert_eq!(bb.var_float().unwrap(), 0.0);
         // 1.5f32 = 0x3FC00000, stored with the exponent rotated to the low byte.
         let bits = 1.5f32.to_bits().rotate_right(23).to_le_bytes();
-        let mut bb = Bb {
-            data: &bits,
-            pos: 0,
-        };
+        let mut bb = Bb::new(&bits);
         assert_eq!(bb.var_float().unwrap(), 1.5);
     }
 
@@ -1592,12 +1604,75 @@ mod tests {
         m.push(2);
         m.extend(b"a\0b\0");
         m.push(0);
-        let mut bb = Bb { data: &m, pos: 0 };
+        let mut bb = Bb::new(&m);
         let v = schema.decode_def(&mut bb, 1).unwrap();
         assert_eq!(
             v,
             serde_json::json!({"name": "Hi", "v": {"x": 0.0}, "tags": ["a", "b"]})
         );
+    }
+
+    #[test]
+    fn crafted_schemas_fail_instead_of_crashing() {
+        // struct S { s S }   struct E {}   message M { e E[] = 1 }
+        let mut s = vec![3u8];
+        s.extend(b"S\0");
+        s.extend([1, 1]); // struct, one field
+        s.extend(b"s\0");
+        s.extend([0, 0, 1]); // type: definition 0 (itself), not an array, value 1
+        s.extend(b"E\0");
+        s.extend([1, 0]); // struct, no field
+        s.extend(b"M\0");
+        s.extend([2, 1]); // message, one field
+        s.extend(b"e\0");
+        s.extend([2, 1, 1]); // type: definition 1, array, value 1
+        let schema = Schema::decode(&s).unwrap();
+        // A struct holding itself reads no byte: without a limit it would recurse forever.
+        assert_eq!(schema.decode_def(&mut Bb::new(&[]), 0).unwrap_err(), "kiwi data nested too deep");
+        // 4 billion empty structs announced by 5 bytes.
+        let m = [1, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 0];
+        assert_eq!(schema.decode_def(&mut Bb::new(&m), 2).unwrap_err(), "kiwi array longer than its data");
+    }
+
+    #[test]
+    fn a_parent_loop_is_cut_and_a_repeated_node_kept_once() {
+        let g = |l: u64| serde_json::json!({"sessionID": 1, "localID": l});
+        let node = |l: u64, ty: &str, parent: Option<u64>| {
+            let mut n = serde_json::json!({"guid": g(l), "type": ty, "name": format!("n{l}")});
+            if let Some(p) = parent {
+                n["parentIndex"] = serde_json::json!({"guid": g(p), "position": "a"});
+            }
+            n
+        };
+        let changes = vec![
+            node(0, "DOCUMENT", None),
+            node(1, "CANVAS", Some(0)),
+            node(2, "FRAME", Some(1)),
+            node(2, "FRAME", Some(1)),
+            // 3 and 4 are each other's parent.
+            node(3, "FRAME", Some(4)),
+            node(4, "FRAME", Some(3)),
+        ];
+        let file = FigFile { version: 1, message: serde_json::json!({"nodeChanges": changes}), images: HashMap::new(), meta: Value::Null };
+        let doc = FigDoc::new(file, "t").unwrap();
+        assert_eq!(doc.children["1:1"], ["1:2"]);
+        assert!(!doc.parent.contains_key("1:3") && !doc.parent.contains_key("1:4"));
+
+        // A chain deeper than MAX_DEPTH, listed from its deepest node up: cut at MAX_DEPTH.
+        let n = MAX_DEPTH as u64 + 50;
+        let changes: Vec<Value> = (1..=n).rev().map(|l| node(l, "FRAME", Some(l - 1))).chain([node(0, "DOCUMENT", None)]).collect();
+        let file = FigFile { version: 1, message: serde_json::json!({"nodeChanges": changes}), images: HashMap::new(), meta: Value::Null };
+        let doc = FigDoc::new(file, "t").unwrap();
+        let depth = |id: &str| std::iter::successors(Some(id), |c| doc.parent.get(*c).map(String::as_str)).count() - 1;
+        let deepest = doc.parent.keys().map(|id| depth(id)).max().unwrap();
+        assert_eq!(deepest, MAX_DEPTH as usize);
+    }
+
+    #[test]
+    fn unpacking_stops_at_the_limit() {
+        let zeros = vec![0u8; 4096];
+        assert_eq!(read_capped(&zeros[..], 4096, "t").unwrap().len(), 4096);
+        assert_eq!(read_capped(&zeros[..], 4095, "t").unwrap_err(), "t: more than 0 MB once unpacked");
     }
 
     #[test]

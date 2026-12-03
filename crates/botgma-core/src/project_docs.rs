@@ -335,8 +335,8 @@ pub fn folders(store: &Store, project: &str) -> Result<Vec<String>, String> {
     folders.sort();
     Ok(folders)
 }
-/// Folders of a project never read for its Markdown files: dependencies, builds, version control.
-const SKIPPED: &[&str] = &["node_modules", "target", "dist", "build", "vendor", "Pods", "DerivedData", "venv", "__pycache__", crate::store::MAQUETTE_DIR];
+/// Folders of a project that are not its own work: dependencies, builds, the maquette.
+pub(crate) const SKIPPED: &[&str] = &["node_modules", "target", "dist", "build", "vendor", "Pods", "DerivedData", "venv", "__pycache__", crate::store::MAQUETTE_DIR];
 
 /// The project's own Markdown files (README.md, docs/…), for the agent to read: Botgma never
 /// changes them. At most 300 files of 1 MB each, outside hidden folders

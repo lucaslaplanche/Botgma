@@ -3,7 +3,7 @@
 //! the generated Moodboard page shows it, and agents read and write it with the `brief` MCP
 //! tool, so the intent behind the screens travels with the maquette.
 
-use crate::model::{Tokens, parse_color};
+use crate::model::parse_color;
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -151,7 +151,7 @@ impl Brief {
                         self.directions.clear();
                     }
                     for d in list(v, k, direction)? {
-                        let id = self.next_id('d', self.directions.iter().map(|d| d.id.as_str()));
+                        let id = crate::store::next_id('d', self.directions.iter().map(|d| d.id.as_str()));
                         self.directions.push(Direction { id, ..d });
                     }
                 }
@@ -167,7 +167,7 @@ impl Brief {
         let mut ids = vec![];
         for mut r in refs {
             if r.id.is_empty() || self.references.iter().any(|x| x.id == r.id) {
-                r.id = self.next_id('r', self.references.iter().map(|r| r.id.as_str()));
+                r.id = crate::store::next_id('r', self.references.iter().map(|r| r.id.as_str()));
             }
             ids.push(r.id.clone());
             self.references.push(r);
@@ -191,12 +191,6 @@ impl Brief {
             d.chosen = d.id == id;
         }
         Ok(name)
-    }
-
-    /// The next free id with this prefix: "r3", "d2"…
-    fn next_id<'a>(&self, prefix: char, used: impl Iterator<Item = &'a str>) -> String {
-        let max = used.filter_map(|id| id.strip_prefix(prefix).and_then(|n| n.parse::<u32>().ok())).max().unwrap_or(0);
-        format!("{prefix}{}", max + 1)
     }
 
     /// Compact text for agents: one line per field, lists inline when short.
@@ -350,7 +344,7 @@ fn swatch(v: &Value, warnings: &mut Vec<String>) -> Result<Swatch, String> {
         Value::String(s) => {
             let s = s.trim();
             match s.rsplit_once(char::is_whitespace) {
-                Some((name, color)) if parse_color(color, &Tokens::default()).is_ok() => {
+                Some((name, color)) if parse_color(color).is_ok() => {
                     Swatch { color: color.to_string(), name: Some(name.trim().to_string()) }
                 }
                 _ => Swatch { color: s.to_string(), name: None },
@@ -362,7 +356,7 @@ fn swatch(v: &Value, warnings: &mut Vec<String>) -> Result<Swatch, String> {
         },
         other => return Err(format!("bad color {other}: use \"#c2410c\", \"Terracotta #c2410c\" or {{\"color\",\"name\"}}")),
     };
-    if parse_color(&s.color, &Tokens::default()).is_err() {
+    if parse_color(&s.color).is_err() {
         warnings.push(format!("'{}' is not a color (#rgb, #rrggbb, rgb(), hsl() or a CSS name)", s.color));
     }
     Ok(s)

@@ -75,7 +75,8 @@ How it works (`crates/botgma-app/src/updater.rs`):
 - Each release ships a signed update archive for macOS (`Botgma_darwin-aarch64.app.tar.gz` +
   `.sig`, minisign); `latest.json` lists it (made by `cargo xtask manifest`).
 - The app only installs archives signed with the private key whose public half is in
-  `updater.rs`. Apps of 0.3.x read the same file, check the same key and install the same
+  `updater.rs`, and whose app (its `Info.plist`) is the version `latest.json` announces: an
+  older signed archive is never installed as a newer one. Apps of 0.3.x read the same file, check the same key and install the same
   archive. The app needs macOS 14: on an older macOS, stay on 0.3.0 (its `.dmg` is in the
   [releases](https://github.com/lucaslaplanche/homebrew-tap/releases)).
 

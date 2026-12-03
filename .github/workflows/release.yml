@@ -73,7 +73,6 @@ jobs:
       contents: write
     env:
       LEVEL: ${{ needs.version.outputs.level }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -109,12 +108,15 @@ jobs:
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
-          printf '%s' "$KEY" > "$RUNNER_TEMP/updater.key"
+          # Removed even when the build fails, readable by this user only.
+          trap 'rm -f "$RUNNER_TEMP/updater.key"' EXIT
+          (umask 077 && printf '%s' "$KEY" > "$RUNNER_TEMP/updater.key")
           debs=("$RUNNER_TEMP"/deb/*.deb)
           BOTGMA_SIGNING_KEY="$RUNNER_TEMP/updater.key" BOTGMA_DEB="${debs[0]}" mise run release -- "$LEVEL"
-          rm "$RUNNER_TEMP/updater.key"
+      # Only this step reaches GitHub's API (gh release create).
       - name: Publish
         env:
+          GH_TOKEN: ${{ github.token }}
           TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
         run: |
           if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then

@@ -3,7 +3,7 @@
 //! updates (the app's events) come from [`Changes`].
 
 use crate::render;
-use crate::store::Store;
+use crate::store::{Store, safe_name};
 use crate::svg::Mode;
 use crate::text;
 use serde_json::{Value, json};
@@ -92,7 +92,7 @@ fn app_page(html: &str) -> Response {
     let csp = format!(
         "default-src 'self'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; \
          img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; \
-         object-src 'none'; base-uri 'none'; form-action 'none'"
+         object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'"
     );
     // Every script of the page gets the nonce (the theme's in <head>, the page's at the end); the
     // bridge comes first, in the first one.
@@ -118,39 +118,30 @@ pub fn handle(store: &Store, req: &Request) -> Response {
     match segments.as_slice() {
         [""] => app_page(VIEWER_HTML),
         ["api", "projects"] => projects(store),
-        ["api", "page"] => match q("project") {
-            Some(project) => page(store, &project, q("page").as_deref(), q("mode").as_deref(), &q("have").unwrap_or_default()),
-            None => Response::error(400, "missing field `project`"),
-        },
-        ["api", "search"] => match q("project") {
-            Some(project) => search(store, &project),
-            None => Response::error(400, "missing field `project`"),
-        },
-        ["api", "thumb"] => match q("project") {
-            Some(project) => thumb(store, &project, q("page")),
-            None => Response::error(400, "missing field `project`"),
-        },
-        // The start card: whether project.md says anything yet.
-        ["api", "start"] => match q("project") {
-            Some(project) => match crate::project_docs::untouched(store, &project) {
-                Ok(untouched) => Response::json(&json!({"untouched": untouched})),
-                Err(e) => Response::error(404, &e),
-            },
-            None => Response::error(400, "missing field `project`"),
-        },
-        // The version selector: the versions kept, the one the maquette is at, and whether it
-        // changed since.
-        ["api", "versions"] => match q("project") {
-            Some(project) => match crate::versions::list(store, &project) {
-                Ok(versions) => Response::json(&json!(versions)),
-                Err(e) => Response::error(404, &e),
-            },
-            None => Response::error(400, "missing field `project`"),
-        },
-        ["api", "annotations"] => match q("project") {
-            Some(project) => Response::json(&json!({"annotations": crate::annotations::list(store, &project)})),
-            None => Response::error(400, "missing field `project`"),
-        },
+        // The routes of one maquette (`?project=`).
+        ["api", route @ ("page" | "search" | "thumb" | "start" | "versions" | "annotations")] => {
+            let Some(project) = q("project") else {
+                return Response::error(400, "missing field `project`");
+            };
+            match *route {
+                "page" => page(store, &project, q("page").as_deref(), q("mode").as_deref(), &q("have").unwrap_or_default()),
+                "search" => search(store, &project),
+                "thumb" => thumb(store, &project, q("page")),
+                // The start card: whether project.md says anything yet.
+                "start" => match crate::project_docs::untouched(store, &project) {
+                    Ok(untouched) => Response::json(&json!({"untouched": untouched})),
+                    Err(e) => Response::error(404, &e),
+                },
+                // The version selector: the versions kept, the one the maquette is at, and
+                // whether it changed since.
+                "versions" => match crate::versions::list(store, &project) {
+                    Ok(versions) => Response::json(&json!(versions)),
+                    Err(e) => Response::error(404, &e),
+                },
+                // "annotations"
+                _ => Response::json(&json!({"annotations": crate::annotations::list(store, &project)})),
+            }
+        }
         ["assets", project, file] => match (safe_name(project), q("w")) {
             (Some(p), Some(w)) => serve_resized(store, p, file, &w),
             (Some(p), None) => serve_file(&store.project_assets(p), file),
@@ -399,11 +390,11 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
             .map(|(_, m)| m)
             .ok_or("not found")?;
         let page = page.unwrap_or_default();
-        // "-s": thumbnails of the first screen; older ones (whole pages) are made again.
-        let cache = store.root.join("thumbs").join(format!(
-            "{id}-{}-{stamp}-s.png",
-            safe_name(&page).unwrap_or("")
-        ));
+        // A folder per maquette, as for resized images ("-s": thumbnails of the first screen;
+        // older ones, of whole pages, are made again).
+        let dir = store.root.join("thumbs").join(&id);
+        let prefix = format!("{}-", safe_name(&page).unwrap_or(""));
+        let cache = dir.join(format!("{prefix}{stamp}-s.png"));
         if let Ok(bytes) = std::fs::read(&cache) {
             return Ok(bytes);
         }
@@ -433,16 +424,13 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
                 render::png(&r.svg, (480.0 / r.bounds.2.max(r.bounds.3 * 1.6).max(1.0)).min(1.0))?
             }
         };
-        // Drop older thumbnails of this page ("kwitzy-p1-" is not a prefix of "kwitzy-v2-…").
-        let prefix = format!("{id}-{}-", safe_name(&page).unwrap_or(""));
-        if let Ok(rd) = std::fs::read_dir(store.root.join("thumbs")) {
-            for e in rd.flatten() {
-                if e.file_name().to_string_lossy().starts_with(&prefix) {
-                    let _ = std::fs::remove_file(e.path());
-                }
+        // Drop older thumbnails of this page ("p1-" is not a prefix of "p12-…").
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if e.file_name().to_string_lossy().starts_with(&prefix) {
+                let _ = std::fs::remove_file(e.path());
             }
         }
-        let _ = std::fs::write(&cache, &png);
+        let _ = std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|_| crate::store::write_atomic(&cache, &png));
         Ok(png)
     })();
     match res {
@@ -497,7 +485,7 @@ pub fn export_file(
         Some(_) => 0,
         None => p.page_index(page)?,
     };
-    let (bytes, ext) = render::export(store, &p, id, idx, format, render::EXPORT_SCALE)?;
+    let bytes = render::export(store, &p, id, idx, format, render::EXPORT_SCALE)?;
     let base = match id {
         Some(id) => node_name(&p, id).unwrap_or_else(|| id.to_string()),
         None => p.pages[idx].name.clone(),
@@ -507,7 +495,7 @@ pub fn export_file(
         let name: String = name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == ' ' { c } else { '-' }).collect();
         name.trim().to_string()
     };
-    Ok((format!("{} - {}.{ext}", safe(&p.name), safe(&base)), bytes))
+    Ok((format!("{} - {}.{format}", safe(&p.name), safe(&base)), bytes))
 }
 
 /// Name of a node (or of the instance layer "n12/n3"), for file names.
@@ -635,8 +623,9 @@ fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Respo
         Ok(size) if size.width as u32 > width && !name.ends_with(".svg") && !name.ends_with(".gif") => {}
         _ => return serve_file(&dir, file),
     }
-    let cache_dir = store.root.join("thumbs").join("images");
-    let prefix = format!("{project}-{name}-{width}-");
+    // A folder per project: "a" + "b-c.png" and "a-b" + "c.png" never share a name.
+    let cache_dir = store.root.join("thumbs").join("images").join(project);
+    let prefix = format!("{name}-{width}-");
     let cache = cache_dir.join(format!("{prefix}{}.png", crate::store::mtime(&path)));
     let png = match std::fs::read(&cache) {
         Ok(bytes) => bytes,
@@ -652,7 +641,7 @@ fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Respo
                             let _ = std::fs::remove_file(e.path());
                         }
                     }
-                    let _ = std::fs::create_dir_all(&cache_dir).and_then(|_| std::fs::write(&cache, &png));
+                    let _ = std::fs::create_dir_all(&cache_dir).map_err(|e| e.to_string()).and_then(|_| crate::store::write_atomic(&cache, &png));
                     png
                 }
                 Err(e) => return Response::error(500, e),
@@ -660,10 +649,6 @@ fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Respo
         }
     };
     Response::new(200, "image/png", png).header("cache-control", "max-age=31536000")
-}
-
-fn safe_name(f: &str) -> Option<&str> {
-    (!f.contains('/') && !f.contains("..") && !f.starts_with('.')).then_some(f)
 }
 
 /// Reload the font database when fonts were installed by another process.
@@ -718,8 +703,8 @@ impl Changes {
             notes: snapshot.keys().map(|id| (id.clone(), crate::annotations::stamp(store, id))).collect(),
             project_docs: snapshot.keys().map(|id| (id.clone(), crate::project_docs::stamp(store, id))).collect(),
             snapshot,
-            shown: show_t(&state),
-            agent: agent_t(&state),
+            shown: stamp_of(&state, "show"),
+            agent: stamp_of(&state, "agent"),
         }
     }
 
@@ -757,34 +742,22 @@ impl Changes {
                 }
             }
         }
-        let t = show_t(&state);
-        if t != self.shown {
-            self.shown = t;
-            if let Some(show) = state.get("show") {
-                events.push(Event { name: "show", data: show.clone() });
-            }
-        }
-        let t = agent_t(&state);
-        if t != self.agent {
-            self.agent = t;
-            if let Some(agent) = state.get("agent") {
-                events.push(Event { name: "agent", data: agent.clone() });
+        for (name, last) in [("show", &mut self.shown), ("agent", &mut self.agent)] {
+            let t = stamp_of(&state, name);
+            if t != *last {
+                *last = t;
+                if let Some(data) = state.get(name) {
+                    events.push(Event { name, data: data.clone() });
+                }
             }
         }
         events
     }
 }
 
-fn agent_t(state: &serde_json::Map<String, Value>) -> u64 {
-    state.get("agent").and_then(|a| a.get("t")).and_then(Value::as_u64).unwrap_or(0)
-}
-
-fn show_t(state: &serde_json::Map<String, Value>) -> u64 {
-    state
-        .get("show")
-        .and_then(|s| s.get("t"))
-        .and_then(Value::as_u64)
-        .unwrap_or(0)
+/// When the request in shared state `key` ("show", "agent") was made: its `t`.
+fn stamp_of(state: &serde_json::Map<String, Value>, key: &str) -> u64 {
+    state.get(key).and_then(|v| v.get("t")).and_then(Value::as_u64).unwrap_or(0)
 }
 
 /// Value of a query string parameter (`a=1&b=x%20y`), percent-decoded.
@@ -844,14 +817,15 @@ mod tests {
         let p = store.create("Demo").unwrap();
         let assets = store.project_assets(&p.id);
         std::fs::create_dir_all(&assets).unwrap();
-        // A 1200×600 picture.
-        let png = {
-            let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="1200" height="600" fill="#f00"/></svg>"##;
-            let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).unwrap();
+        // A 1200×600 picture of one color.
+        let picture = |color: &str| {
+            let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="1200" height="600" fill="{color}"/></svg>"#);
+            let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
             let mut pix = resvg::tiny_skia::Pixmap::new(1200, 600).unwrap();
             resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pix.as_mut());
             pix.encode_png().unwrap()
         };
+        let png = picture("#f00");
         std::fs::write(assets.join("photo.png"), &png).unwrap();
         let get = |query: &str| handle(&store, &Request { method: "GET", path: &format!("/assets/{}/photo.png", p.id), query });
         let small = get("w=256");
@@ -866,6 +840,19 @@ mod tests {
         // Only the widths the app uses.
         assert_eq!(get("w=300").status, 400);
         assert_eq!(get("w=x").status, 400);
+
+        // "demo" + "photo-x.png" and "demo-photo" + "x.png" keep their own small copies.
+        let other = store.create("Demo photo").unwrap();
+        assert_eq!(other.id, "demo-photo");
+        std::fs::write(assets.join("photo-x.png"), picture("#00f")).unwrap();
+        std::fs::create_dir_all(store.project_assets(&other.id)).unwrap();
+        std::fs::write(store.project_assets(&other.id).join("x.png"), picture("#0f0")).unwrap();
+        let small = |project: &str, file: &str| handle(&store, &Request { method: "GET", path: &format!("/assets/{project}/{file}"), query: "w=256" }).body;
+        let (blue, green) = (small("demo", "photo-x.png"), small("demo-photo", "x.png"));
+        assert_ne!(blue, green);
+        assert_eq!(small("demo", "photo-x.png"), blue);
+        let cached: usize = ["demo", "demo-photo"].iter().map(|id| std::fs::read_dir(store.root.join("thumbs/images").join(id)).unwrap().count()).sum();
+        assert_eq!(cached, 3, "photo.png, photo-x.png and x.png at 256");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -895,6 +882,10 @@ mod tests {
         assert!(html.contains(&format!("<script nonce=\"{nonce}\">\n{BRIDGE}")), "the bridge comes first in the page's first script");
         assert_eq!(html.matches(&format!("<script nonce=\"{nonce}\">")).count(), VIEWER_HTML.matches("<script>").count(), "every script has the nonce");
         assert!(VIEWER_HTML.matches("<script>").count() > 1 && !html.contains("<script>"));
+        // No frames, workers or plugins: the page embeds nothing that could run on its own.
+        for directive in ["frame-src 'none'", "worker-src 'none'", "object-src 'none'"] {
+            assert!(csp.contains(directive), "{directive}");
+        }
         let script_src = csp.split(';').find(|d| d.trim().starts_with("script-src")).unwrap();
         assert_eq!(script_src.trim(), format!("script-src 'nonce-{nonce}'"));
         assert!(csp.contains("img-src 'self' data: blob:;"));

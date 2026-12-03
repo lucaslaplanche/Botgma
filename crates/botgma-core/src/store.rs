@@ -9,10 +9,13 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_HISTORY: usize = 100;
+/// Largest image imported from a file or a URL.
+const MAX_IMAGE: u64 = 30 * 1024 * 1024;
 
 /// Legacy (v1) token format, migrated to variables + text styles on load.
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -299,27 +302,25 @@ impl Project {
     }
 
     pub fn page(&self, id_or_name: Option<&str>) -> Result<&Page, String> {
+        Ok(&self.pages[self.page_index(id_or_name)?])
+    }
+
+    /// The page by id, name or standard role; the first page without one.
+    pub fn page_index(&self, id_or_name: Option<&str>) -> Result<usize, String> {
         match id_or_name {
-            None => self
-                .pages
-                .first()
-                .ok_or_else(|| "project has no page".into()),
+            None if self.pages.is_empty() => Err("project has no page".into()),
+            None => Ok(0),
             Some(k) => self
                 .pages
                 .iter()
-                .find(|p| p.id == k || p.name.eq_ignore_ascii_case(k))
+                .position(|p| p.id == k || p.name.eq_ignore_ascii_case(k))
                 // A standard page by its role, in English or French ("Composants", "Icônes").
                 .or_else(|| {
                     let kind = plain_role_name(k, &self.name)?;
-                    self.pages.iter().find(|p| p.kind.as_deref() == Some(kind))
+                    self.pages.iter().position(|p| p.kind.as_deref() == Some(kind))
                 })
                 .ok_or_else(|| format!("page '{k}' not found")),
         }
-    }
-
-    pub fn page_index(&self, id_or_name: Option<&str>) -> Result<usize, String> {
-        let id = self.page(id_or_name)?.id.clone();
-        Ok(self.pages.iter().position(|p| p.id == id).unwrap())
     }
 
     /// Page index containing the node.
@@ -507,6 +508,8 @@ pub struct Store {
     /// older layout (one folder of maquettes) are still found.
     workspace: Arc<RwLock<PathBuf>>,
     cache: Arc<Mutex<HashMap<String, (u128, Arc<Project>)>>>,
+    /// config.json with its mtime: every path lookup reads the registry in it.
+    config: Arc<Mutex<(u128, Map<String, Value>)>>,
     /// The project this process last made active (an agent's session): it wins over the
     /// project of the folder the agent was started in.
     chosen: Arc<Mutex<Option<String>>>,
@@ -565,11 +568,70 @@ pub fn slug(name: &str) -> String {
     if s.is_empty() { "project".into() } else { s }
 }
 
-/// Writes a file whole, then renames it into place: a reader never sees half of it.
+/// Writes a file whole, then renames it into place: a reader never sees half of it. The
+/// temporary name is unique to this write, so two threads or processes never share one.
 pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
-    fs::write(&tmp, data).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, path).map_err(|e| e.to_string())
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_file_name(format!(".{name}.{}-{n}.tmp", std::process::id()));
+    let done = fs::write(&tmp, data).and_then(|()| fs::rename(&tmp, path));
+    if done.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    done.map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
+/// The file of page `id` in a maquette's `pages/` folder; an error for an id that would leave it.
+fn page_file(pages_dir: &Path, id: &str) -> Result<PathBuf, String> {
+    safe_name(id).map(|id| pages_dir.join(format!("{id}.json"))).ok_or_else(|| format!("bad page id '{id}'"))
+}
+
+/// The next free id with this prefix after the `used` ones: "a3", "r2"…
+pub(crate) fn next_id<'a>(prefix: char, used: impl Iterator<Item = &'a str>) -> String {
+    let max = used.filter_map(|id| id.strip_prefix(prefix)?.parse::<u64>().ok()).max().unwrap_or(0);
+    format!("{prefix}{}", max + 1)
+}
+
+/// A file or folder name that stays inside its folder (ids of projects and pages, asset files).
+pub(crate) fn safe_name(f: &str) -> Option<&str> {
+    (!f.is_empty() && !f.contains(['/', '\\']) && !f.contains("..") && !f.starts_with('.')).then_some(f)
+}
+
+/// The file name of an image reference "asset:<file>", None when it would leave the assets folder.
+pub(crate) fn asset_file(src: &str) -> Option<&str> {
+    src.strip_prefix("asset:").and_then(safe_name)
+}
+
+/// Moves a folder, copying it when `to` is on another volume (a rename cannot cross one). The
+/// original is removed only once the whole copy is made.
+fn move_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    match fs::rename(from, to) {
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {}
+        done => return done,
+    }
+    if let Err(e) = copy_dir(from, to) {
+        let _ = fs::remove_dir_all(to);
+        return Err(e);
+    }
+    fs::remove_dir_all(from)
+}
+
+/// Copies files and folders; a link or anything else stops the copy rather than be lost.
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for e in fs::read_dir(from)? {
+        let e = e?;
+        let ty = e.file_type()?;
+        if ty.is_dir() {
+            copy_dir(&e.path(), &to.join(e.file_name()))?;
+        } else if ty.is_file() {
+            fs::copy(e.path(), to.join(e.file_name()))?;
+        } else {
+            return Err(std::io::Error::other(format!("{} is not a file or a folder", e.path().display())));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn mtime(path: &Path) -> u128 {
@@ -581,7 +643,7 @@ pub(crate) fn mtime(path: &Path) -> u128 {
         .unwrap_or(0)
 }
 
-pub(crate) fn pretty(v: &impl Serialize) -> Result<Vec<u8>, String> {
+pub(crate) fn pretty<T: Serialize + ?Sized>(v: &T) -> Result<Vec<u8>, String> {
     let mut out = serde_json::to_vec_pretty(v).map_err(|e| e.to_string())?;
     out.push(b'\n');
     Ok(out)
@@ -625,6 +687,7 @@ impl Store {
             root,
             workspace: Arc::new(RwLock::new(workspace)),
             cache: Arc::new(Mutex::new(HashMap::new())),
+            config: Arc::new(Mutex::new((0, Map::new()))),
             chosen: Arc::new(Mutex::new(None)),
         };
         store.prepare_workspace();
@@ -637,13 +700,27 @@ impl Store {
 
     /// Machine settings (<root>/config.json): workspace, sync…
     pub fn config(&self) -> Map<String, Value> {
-        read_object(&self.root.join("config.json"))
+        self.with_config(Map::clone)
+    }
+
+    /// `f` of config.json, read again only when it changed: path lookups read it many times.
+    fn with_config<T>(&self, f: impl FnOnce(&Map<String, Value>) -> T) -> T {
+        let path = self.root.join("config.json");
+        let m = mtime(&path);
+        let mut cached = self.config.lock().unwrap();
+        if m == 0 || cached.0 != m {
+            *cached = (m, read_object(&path));
+        }
+        f(&cached.1)
     }
 
     pub fn set_config(&self, key: &str, value: Value) -> Result<(), String> {
+        let path = self.root.join("config.json");
         let mut cfg = self.config();
         cfg.insert(key.into(), value);
-        write_atomic(&self.root.join("config.json"), &pretty(&Value::Object(cfg))?)
+        write_atomic(&path, &pretty(&cfg)?)?;
+        *self.config.lock().unwrap() = (mtime(&path), cfg);
+        Ok(())
     }
 
     /// Change the folder where new projects are made (created if needed) and remember it.
@@ -711,11 +788,17 @@ impl Store {
 
     /// The project folders Botgma knows (id → folder), from <root>/config.json `projects`.
     fn registry(&self) -> BTreeMap<String, PathBuf> {
-        self.config()
-            .get("projects")
-            .and_then(Value::as_object)
-            .map(|o| o.iter().filter_map(|(id, path)| Some((id.clone(), PathBuf::from(path.as_str()?)))).collect())
-            .unwrap_or_default()
+        self.with_config(|c| {
+            c.get("projects")
+                .and_then(Value::as_object)
+                .map(|o| o.iter().filter_map(|(id, path)| Some((id.clone(), PathBuf::from(path.as_str()?)))).collect())
+                .unwrap_or_default()
+        })
+    }
+
+    /// The folder registered for project `id`, without copying the registry.
+    fn registered(&self, id: &str) -> Option<PathBuf> {
+        self.with_config(|c| c.get("projects")?.get(id)?.as_str().map(PathBuf::from))
     }
 
     fn set_registry(&self, reg: &BTreeMap<String, PathBuf>) -> Result<(), String> {
@@ -726,7 +809,7 @@ impl Store {
     /// The folder of a project (its code, its README…), holding the maquette in `botgma/`. None
     /// for a maquette of the older layout (a folder of its own among other maquettes).
     pub fn project_folder(&self, id: &str) -> Option<PathBuf> {
-        let folder = self.registry().remove(id)?;
+        let folder = self.registered(id)?;
         (!folder.join(META_FILE).exists() || folder.join(MAQUETTE_DIR).join(META_FILE).exists()).then_some(folder)
     }
 
@@ -737,8 +820,13 @@ impl Store {
     }
 
     /// The maquette's folder: `<project>/botgma/` (or, older layout, the maquette's own folder).
+    /// An id that would leave the folder of maquettes (`safe_name`) gets a folder that is never
+    /// made: nothing is read or written outside.
     pub fn project_dir(&self, id: &str) -> PathBuf {
-        match self.registry().remove(id) {
+        if safe_name(id).is_none() {
+            return self.root.join("invalid-maquette-id");
+        }
+        match self.registered(id) {
             Some(folder) if folder.join(META_FILE).exists() && !folder.join(MAQUETTE_DIR).join(META_FILE).exists() => folder,
             Some(folder) => folder.join(MAQUETTE_DIR),
             None => self.workspace().join(id),
@@ -897,9 +985,9 @@ impl Store {
         let meta: Meta = serde_json::from_slice(&bytes)
             .map_err(|e| format!("corrupt {}: {e}", meta_path.display()))?;
         let mut pages = vec![];
-        let pages_dir = self.project_dir(id).join("pages");
+        let pages_dir = meta_path.with_file_name("pages");
         for pm in meta.pages {
-            let file = pages_dir.join(format!("{}.json", pm.id));
+            let file = page_file(&pages_dir, &pm.id).map_err(|e| format!("corrupt {}: {e}", meta_path.display()))?;
             let content: PageFile = match fs::read(&file) {
                 Ok(b) => serde_json::from_slice(&b)
                     .map_err(|e| format!("corrupt {}: {e}", file.display()))?,
@@ -995,6 +1083,9 @@ impl Store {
     /// Write without recording history. Only pages that changed are rewritten; the meta
     /// file is written last and acts as the version stamp.
     pub fn write(&self, p: &Project) -> Result<(), String> {
+        if safe_name(&p.id).is_none() {
+            return Err(format!("bad maquette id '{}'", p.id));
+        }
         let dir = self.project_dir(&p.id);
         let pages_dir = dir.join("pages");
         fs::create_dir_all(&pages_dir).map_err(|e| e.to_string())?;
@@ -1010,7 +1101,7 @@ impl Store {
                 .and_then(|prev| prev.pages.iter().find(|x| x.id == pg.id))
                 .map(|x| x.children == pg.children)
                 .unwrap_or(false);
-            let file = pages_dir.join(format!("{}.json", pg.id));
+            let file = page_file(&pages_dir, &pg.id)?;
             if !unchanged || !file.exists() {
                 write_atomic(
                     &file,
@@ -1023,12 +1114,10 @@ impl Store {
         // Remove files of deleted pages.
         if let Ok(rd) = fs::read_dir(&pages_dir) {
             for e in rd.flatten() {
-                let name = e
-                    .file_name()
-                    .to_string_lossy()
-                    .trim_end_matches(".json")
-                    .to_string();
-                if !p.pages.iter().any(|pg| pg.id == name) {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if let Some(page) = name.strip_suffix(".json")
+                    && !p.pages.iter().any(|pg| pg.id == page)
+                {
                     let _ = fs::remove_file(e.path());
                 }
             }
@@ -1065,12 +1154,12 @@ impl Store {
     /// Move a maquette (`<project>/botgma/`, never the project's other files) to
     /// ~/.botgma/trash, and forget the project.
     pub fn trash(&self, id: &str) -> Result<PathBuf, String> {
-        // Only a maquette: never a folder of maquettes, nor anything above it.
-        if id.contains(['/', '\\']) || !self.exists(id) {
+        // Only a maquette: never a folder of maquettes, nor anything above it (`exists`).
+        if !self.exists(id) {
             return Err(format!("no maquette \"{id}\""));
         }
         let dest = self.root.join("trash").join(format!("{id}-{}", now_ms()));
-        fs::rename(self.project_dir(id), &dest).map_err(|e| e.to_string())?;
+        move_dir(&self.project_dir(id), &dest).map_err(|e| format!("cannot move the maquette to the trash: {e}"))?;
         let mut reg = self.registry();
         if reg.remove(id).is_some() {
             self.set_registry(&reg)?;
@@ -1102,7 +1191,7 @@ impl Store {
             .map(|n| n + 1)
             .unwrap_or(1);
         let data = serde_json::to_vec(patch).map_err(|e| e.to_string())?;
-        fs::write(dir.join(format!("{next:08}.json")), data).map_err(|e| e.to_string())?;
+        write_atomic(&dir.join(format!("{next:08}.json")), &data)?;
         if stack.len() + 1 > MAX_HISTORY {
             for old in &stack[..stack.len() + 1 - MAX_HISTORY] {
                 let _ = fs::remove_file(old);
@@ -1133,8 +1222,15 @@ impl Store {
         let Some(file) = self.stack(id, from).pop() else {
             return Ok(false);
         };
-        let patch: Value = serde_json::from_slice(&fs::read(&file).map_err(|e| e.to_string())?)
-            .map_err(|e| format!("corrupt history step: {e}"))?;
+        let bytes = fs::read(&file).map_err(|e| format!("cannot read the history step: {e}"))?;
+        let patch: Value = match serde_json::from_slice(&bytes) {
+            Ok(v) => v,
+            Err(e) => {
+                // A corrupt step would block every step behind it.
+                let _ = fs::remove_file(&file);
+                return Err(format!("history step dropped, it is corrupt: {e}"));
+            }
+        };
         let current = self.load_shared(id)?;
         // v1 history files are full project snapshots.
         let restored = if patch.get("pages").map(Value::is_array).unwrap_or(false) {
@@ -1166,10 +1262,9 @@ impl Store {
     pub fn set_state(&self, key: &str, value: Value) {
         let mut s = self.state();
         s.insert(key.into(), value);
-        let _ = write_atomic(
-            &self.state_path(),
-            &serde_json::to_vec_pretty(&Value::Object(s)).unwrap_or_default(),
-        );
+        if let Ok(data) = pretty(&s) {
+            let _ = write_atomic(&self.state_path(), &data);
+        }
     }
 
     /// The project this process made active, if it still exists (see `chosen`).
@@ -1202,16 +1297,19 @@ impl Store {
     /// Import an image (local path, http(s) URL or data URI) into the assets dir.
     /// Returns the stored reference "asset:<file>". Already imported refs are returned as is.
     pub fn import_asset(&self, project: &str, src: &str) -> Result<String, String> {
-        if src.starts_with("asset:") || src == "placeholder" {
+        if src == "placeholder" {
             return Ok(src.to_string());
         }
+        if src.starts_with("asset:") {
+            return asset_file(src).map(|_| src.to_string()).ok_or_else(|| format!("bad image reference '{src}'"));
+        }
         let bytes: Vec<u8> = if src.starts_with("http://") || src.starts_with("https://") {
-            let resp = ureq::get(src)
+            let resp = crate::http_get(src, 60)
                 .call()
                 .map_err(|e| format!("download failed: {e}"))?;
             resp.into_body()
                 .with_config()
-                .limit(30 * 1024 * 1024)
+                .limit(MAX_IMAGE)
                 .read_to_vec()
                 .map_err(|e| format!("download failed: {e}"))?
         } else if let Some(rest) = src.strip_prefix("data:") {
@@ -1224,6 +1322,11 @@ impl Store {
                 .map_err(|e| e.to_string())?
         } else {
             let path = shellexpand(src);
+            // Only a regular file of image size: never a device, a pipe or a folder.
+            let meta = fs::metadata(&path).map_err(|e| format!("cannot read image '{src}': {e}"))?;
+            if !meta.is_file() || meta.len() > MAX_IMAGE {
+                return Err(format!("'{src}' is not an image file under {} MB", MAX_IMAGE >> 20));
+            }
             fs::read(&path).map_err(|e| format!("cannot read image '{src}': {e}"))?
         };
         self.store_asset(project, bytes, src)
@@ -1247,7 +1350,7 @@ impl Store {
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let dest = dir.join(&name);
         if !dest.exists() {
-            fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+            write_atomic(&dest, &bytes)?;
         }
         Ok(format!("asset:{name}"))
     }
@@ -1275,6 +1378,84 @@ pub(crate) fn fnv1a(data: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_from_files_and_agents_stay_in_their_folders() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-names-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let p = store.create("Demo").unwrap();
+
+        // Ids that would leave the folder of maquettes are no maquette.
+        fs::write(store.workspace().join(META_FILE), b"{}").unwrap();
+        for id in ["..", "../demo", "demo/..", ".hidden", ""] {
+            assert!(!store.exists(id), "{id}");
+            assert!(store.load_shared(id).is_err(), "{id}");
+            assert!(store.trash(id).is_err(), "{id}");
+        }
+        // Image references and paths that are not image files are refused.
+        for src in ["asset:../maquette.json", "asset:sub/x.png", "asset:.x"] {
+            assert!(store.import_asset(&p.id, src).is_err(), "{src}");
+        }
+        assert_eq!(store.import_asset(&p.id, "asset:0123.png").unwrap(), "asset:0123.png");
+        assert!(store.import_asset(&p.id, dir.to_str().unwrap()).is_err());
+
+        // Saving leaves no temporary file and keeps files other than stale pages.
+        let pages = store.project_dir(&p.id).join("pages");
+        fs::write(pages.join("notes.txt"), "keep").unwrap();
+        fs::write(pages.join("gone.json"), "[]").unwrap();
+        store.save(&store.load(&p.id).unwrap()).unwrap();
+        let mut left: Vec<String> = fs::read_dir(&pages).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        let mut expected: Vec<String> = p.pages.iter().map(|pg| format!("{}.json", pg.id)).collect();
+        expected.push("notes.txt".into());
+        expected.sort();
+        assert_eq!(left, expected);
+
+        // A page id in the meta file that would leave pages/ makes the maquette corrupt.
+        let meta = store.meta_path(&p.id);
+        let text = fs::read_to_string(&meta).unwrap().replacen(&format!("\"{}\"", p.pages[0].id), "\"../../x\"", 1);
+        fs::write(&meta, text).unwrap();
+        store.cache.lock().unwrap().clear();
+        assert!(store.load_shared(&p.id).err().is_some_and(|e| e.contains("bad page id")));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_copied_folder_is_whole_or_not_made() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-copy-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let from = dir.join("from");
+        fs::create_dir_all(from.join("pages")).unwrap();
+        fs::write(from.join("pages/p1.json"), "[]").unwrap();
+        copy_dir(&from, &dir.join("copy")).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("copy/pages/p1.json")).unwrap(), "[]");
+        // A link is not silently left out of the copy.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("pages", from.join("link")).unwrap();
+            assert!(copy_dir(&from, &dir.join("other")).is_err());
+        }
+        // On one volume, a move is a rename.
+        move_dir(&from, &dir.join("moved")).unwrap();
+        assert!(!from.exists() && dir.join("moved/pages/p1.json").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unreadable_history_step_is_dropped() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-step-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let mut p = store.create("Demo").unwrap();
+        p.name = "Renamed".into();
+        store.save(&p).unwrap();
+        let undo = store.stack(&p.id, "undo");
+        fs::write(undo.last().unwrap(), "not json").unwrap();
+        assert!(store.step(&p.id, true).unwrap_err().contains("dropped"));
+        assert!(store.stack(&p.id, "undo").len() < undo.len());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_maquette_in_each_project_folder() {

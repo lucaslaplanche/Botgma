@@ -724,7 +724,7 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
     // Media sections in the standard order (Mobile, Tablet, Desktop), others after.
     let order = |s: &Value| {
         let name = s.get("name").and_then(Value::as_str).unwrap_or("");
-        ["Mobile", "Tablet", "Desktop"].iter().position(|m| *m == name).unwrap_or(usize::MAX)
+        MEDIA.iter().position(|m| *m == name).unwrap_or(usize::MAX)
     };
     sections.sort_by_key(order);
     let (sets, others) = group_sets(loose, &mut next_id);
@@ -818,22 +818,31 @@ pub fn states_report(p: &Project) -> String {
             combos.push(c);
         }
         let mut lines = vec![];
-        // Cartesian product of the variant values.
-        let mut all: Vec<BTreeMap<String, String>> = vec![BTreeMap::new()];
-        for (k, vals) in &props {
-            all = all.into_iter().flat_map(|c| vals.iter().map(move |v| {
-                let mut c = c.clone();
-                c.insert(k.clone(), v.clone());
-                c
-            })).collect();
-        }
-        let missing: Vec<String> = all
-            .iter()
-            .filter(|c| !combos.contains(c))
-            .map(|c| c.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", "))
-            .collect();
-        if !missing.is_empty() && all.len() <= 64 {
-            lines.push(format!("  missing variants: {}", missing.join(" | ")));
+        // Cartesian product of the variant values, listed only when it stays short (counted
+        // first: a few props with many values would make millions of combinations).
+        let total = props.values().try_fold(1usize, |n, vals| n.checked_mul(vals.len()));
+        if total.is_some_and(|n| n <= 64) {
+            let mut all: Vec<BTreeMap<String, String>> = vec![BTreeMap::new()];
+            for (k, vals) in &props {
+                all = all
+                    .into_iter()
+                    .flat_map(|c| {
+                        vals.iter().map(move |v| {
+                            let mut c = c.clone();
+                            c.insert(k.clone(), v.clone());
+                            c
+                        })
+                    })
+                    .collect();
+            }
+            let missing: Vec<String> = all
+                .iter()
+                .filter(|c| !combos.contains(c))
+                .map(|c| c.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", "))
+                .collect();
+            if !missing.is_empty() {
+                lines.push(format!("  missing variants: {}", missing.join(" | ")));
+            }
         }
         let expected = expected_states(name);
         if !expected.is_empty() {
@@ -1024,6 +1033,19 @@ pub fn audit(p: &Project) -> String {
 mod tests {
     use super::*;
     use crate::store::Page;
+
+    #[test]
+    fn states_report_lists_missing_variants_only_when_few() {
+        let mut p = Project::new("demo", "Demo");
+        // Two of the four size × tone combinations exist.
+        let chip = |size: &str, tone: &str| json!({"component": "Chip", "variant": {"size": size, "tone": tone}});
+        // 20 mains, each with its own value of 6 props: 20^6 combinations, never listed.
+        let wide: Vec<Value> = (0..20).map(|i| json!({"component": "Wide", "variant": (0..6).map(|k| (format!("p{k}"), json!(format!("v{i}")))).collect::<serde_json::Map<String, Value>>()})).collect();
+        p.pages[0].children = [vec![chip("s", "a"), chip("l", "b")], wide].concat();
+        let report = states_report(&p);
+        assert!(report.contains("Chip\n  missing variants: size=s, tone=b | size=l, tone=a"), "{report}");
+        assert!(!report.contains("Wide"), "{report}");
+    }
 
     #[test]
     fn audit_flags_symbols_written_as_text() {

@@ -450,20 +450,42 @@ pub const EXPORT_SCALE: f32 = 3.0;
 /// An export of a node (or of a whole page): file content and extension.
 /// `format`: png | webp (lossless) rendered at `scale`; svg (text as outlines, images
 /// embedded: the same look without the fonts) | pdf (text kept as text, fonts embedded).
-pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize, format: &str, scale: f32) -> Result<(Vec<u8>, &'static str), String> {
-    if !["png", "webp", "svg", "pdf"].contains(&format) {
-        return Err(format!("unknown format '{format}': png, webp, svg or pdf"));
+pub fn export(store: &Store, p: &Project, node_id: Option<&str>, page_idx: usize, format: &str, scale: f32) -> Result<Vec<u8>, String> {
+    if !FORMATS.contains(&format) {
+        return Err(unknown_format(format));
     }
     let r = match node_id {
         Some(id) => node(store, p, id, Mode::Raster, None)?,
-        None => page(store, p, page_idx, Mode::Raster, 0.0, p.pages[page_idx].background.is_some()),
+        None => {
+            let pg = p.pages.get(page_idx).ok_or("page not found")?;
+            page(store, p, page_idx, Mode::Raster, 0.0, pg.background.is_some())
+        }
     };
-    Ok(match format {
-        "svg" => (parse(&r.svg)?.to_string(&resvg::usvg::WriteOptions::default()).into_bytes(), "svg"),
-        "pdf" => (pdf(&r.svg)?, "pdf"),
-        "webp" => (webp(&pixmap(&r.svg, scale, None)?)?, "webp"),
-        _ => (png(&r.svg, scale)?, "png"),
-    })
+    encode(&r.svg, format, scale)
+}
+
+/// The export formats, also the file extensions.
+const FORMATS: [&str; 4] = ["png", "webp", "svg", "pdf"];
+
+fn unknown_format(format: &str) -> String {
+    let (last, others) = FORMATS.split_last().unwrap_or((&"", &[]));
+    format!("unknown format '{format}': {} or {last}", others.join(", "))
+}
+
+/// A drawing (`svg` in raster mode) in `format`, also its file extension.
+pub fn encode(svg: &str, format: &str, scale: f32) -> Result<Vec<u8>, String> {
+    match format {
+        "svg" => Ok(parse(svg)?.to_string(&resvg::usvg::WriteOptions::default()).into_bytes()),
+        "pdf" => pdf(svg),
+        "webp" => webp(&pixmap(svg, scale, None)?),
+        "png" => png(svg, scale),
+        other => Err(unknown_format(other)),
+    }
+}
+
+/// The export format a file path asks for: its extension, lowercase.
+pub fn format_of(path: &str) -> Option<String> {
+    std::path::Path::new(path).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase)
 }
 
 /// Lossless WebP of a rendered image (tiny-skia keeps its colors premultiplied by alpha).
@@ -506,7 +528,12 @@ pub fn pdf(svg: &str) -> Result<Vec<u8>, String> {
 
 /// SVG tree with the fonts already loaded for the renderer (no new font scan per export).
 fn parse(svg: &str) -> Result<resvg::usvg::Tree, String> {
-    let opts = resvg::usvg::Options { font_family: text::DEFAULT_FONT.to_string(), fontdb: text::db(), ..Default::default() };
+    parse_with(svg, None)
+}
+
+/// `parse` with a CSS `style_sheet` applied over the markup's own styles.
+pub(crate) fn parse_with(svg: &str, style_sheet: Option<String>) -> Result<resvg::usvg::Tree, String> {
+    let opts = resvg::usvg::Options { font_family: text::DEFAULT_FONT.to_string(), fontdb: text::db(), style_sheet, ..Default::default() };
     resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))
 }
 
@@ -755,6 +782,121 @@ mod tests {
         let id = |i: usize| p.pages[idx].children[i]["id"].as_str().unwrap().to_string();
         assert_eq!(laid_size(&p, idx, &id(0)), (1.0, 1.0, 49.0, 49.0));
         assert_eq!(laid_size(&p, idx, &id(1)).2, 10.0);
+    }
+
+    /// The SVG of a Mobile page holding `layers` (texts of the page warnings appended).
+    fn page_svg(layers: Vec<Value>, components: Vec<Value>) -> (String, Vec<String>) {
+        crate::text::init(&[]);
+        let (mut p, idx) = project(layers);
+        let comp = p.page_index(Some("Components")).unwrap();
+        p.pages[comp].children.extend(components);
+        let ctx = Ctx::new(&p, std::env::temp_dir());
+        let root = layout::page_root(&p, idx, &ctx);
+        let laid = layout::layout_page(&root, &ctx);
+        let mut e = Emitter::new(&ctx, Mode::Web);
+        e.emit(&laid, &laid, 0.0, 0.0);
+        (e.out, ctx.warnings.borrow().clone())
+    }
+
+    #[test]
+    fn a_component_holding_itself_is_drawn_once() {
+        // Two instances of itself: without a guard, 2^24 copies.
+        let tree = json!({"id": "t1", "name": "Tree", "component": "Tree", "layout": "row", "children": [{"of": "Tree"}, {"of": "Tree"}]});
+        let (svg, warnings) = page_svg(vec![json!({"of": "Tree"})], vec![tree]);
+        assert!(svg.len() < 20_000, "{} bytes", svg.len());
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("holds an instance of itself")),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
+    fn components_that_multiply_stay_bounded() {
+        // Variants by id, each holding two of the next: no name repeats, 2^20 copies unbounded.
+        let mains: Vec<Value> = (1..=20)
+            .map(|i| {
+                let next = if i < 20 { vec![json!({"of": format!("t{}", i + 1)}), json!({"of": format!("t{}", i + 1)})] } else { vec![] };
+                json!({"id": format!("t{i}"), "component": format!("Level{i}"), "layout": "row", "w": 2, "h": 2, "children": next})
+            })
+            .collect();
+        let (svg, warnings) = page_svg(vec![json!({"of": "t1"})], mains);
+        assert!(warnings.iter().any(|w| w.contains("more than 20000 instances")), "{warnings:?}");
+        assert_eq!(warnings.iter().filter(|w| w.contains("instances in one drawing")).count(), 1);
+        assert!(svg.len() < 50_000_000, "{} bytes", svg.len());
+        // A variant holding another variant of its own component is a cycle.
+        let a = json!({"id": "v1", "component": "Card", "variant": {"size": "s"}, "layout": "row", "children": [{"of": "v2"}]});
+        let b = json!({"id": "v2", "component": "Card", "variant": {"size": "l"}, "layout": "row", "children": [{"of": "v1"}]});
+        let (_, warnings) = page_svg(vec![json!({"of": "v1"})], vec![a, b]);
+        assert!(warnings.iter().any(|w| w.contains("'Card' holds an instance of itself")), "{warnings:?}");
+    }
+
+    #[test]
+    fn extreme_values_from_an_agent_stay_bounded() {
+        let (svg, _) = page_svg(
+            vec![
+                json!({"type": "star", "w": 20, "h": 20, "points": 1e300}),
+                json!({"type": "star", "w": 20, "h": 20, "points": "inf"}),
+                json!({"type": "frame", "columns": 1e9, "w": 100, "children": [{"type": "rect", "w": 10, "h": 10}]}),
+                json!({"type": "text", "text": "bell\u{0007} and 'quotes'"}),
+            ],
+            vec![],
+        );
+        assert!(svg.len() < 200_000, "{} bytes", svg.len());
+        assert!(!svg.contains('\u{0007}'));
+    }
+
+    #[test]
+    fn agent_svg_markup_is_rebuilt_clean() {
+        let markup = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(1)"><style>.a{fill:red} #nav{display:none}</style><script>alert(2)</script><foreignObject><div>x</div></foreignObject><defs><linearGradient id="g"/></defs><a href="https://evil"><rect class="a" id="r" width="10" height="10" fill="url(#g)" onclick="alert(3)"/></a><use href="#r"/><image href="https://evil/x.png"/></svg>"##;
+        let (svg, _) = page_svg(
+            vec![json!({"type": "svg", "w": 10, "h": 10, "svg": markup})],
+            vec![],
+        );
+        for bad in [
+            "alert",
+            "<style",
+            "<script",
+            "foreignObject",
+            "#nav",
+            "https://evil",
+        ] {
+            assert!(!svg.contains(bad), "{bad} in {svg}");
+        }
+        // The class rule became an attribute.
+        assert!(svg.contains("fill=\"#ff0000\""), "{svg}");
+        // Without a style sheet the markup is kept, ids and references with the drawing's prefix.
+        let markup = r##"<svg viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient></defs><rect id="r" width="10" height="10" fill="url(#g)"/><use href="#r"/></svg>"##;
+        let (svg, _) = page_svg(
+            vec![json!({"type": "svg", "w": 10, "h": 10, "svg": markup})],
+            vec![],
+        );
+        let prefix = svg
+            .split("<linearGradient id=\"")
+            .nth(1)
+            .and_then(|s| s.split("_g\"").next())
+            .unwrap_or("?")
+            .to_string();
+        assert!(
+            svg.contains(&format!("fill=\"url(#{prefix}_g)\""))
+                && svg.contains(&format!("href=\"#{prefix}_r\"")),
+            "{svg}"
+        );
+        // The page's HTML parser lowercases names: other spellings are no way around.
+        let markup = r##"<svg xmlns="http://www.w3.org/2000/svg"><STYLE>body{display:none}</STYLE><A HREF="https://evil"><rect width="4" height="4"/></A><Script>alert(1)</Script><set attributeName="fill" to="red"/><image HREF="https://evil/x.png"/></svg>"##;
+        let (svg, _) = page_svg(vec![json!({"type": "svg", "w": 10, "h": 10, "svg": markup})], vec![]);
+        for bad in ["body{", "evil", "alert", "<set", "STYLE", "Script"] {
+            assert!(!svg.to_lowercase().contains(&bad.to_lowercase()), "{bad} in {svg}");
+        }
+        // Without a style sheet, a link in capitals still keeps only its content.
+        let markup = r##"<svg xmlns="http://www.w3.org/2000/svg"><A HREF="https://evil"><rect width="4" height="4"/></A></svg>"##;
+        let (svg, _) = page_svg(vec![json!({"type": "svg", "w": 10, "h": 10, "svg": markup})], vec![]);
+        assert!(svg.contains("<rect width=\"4\" height=\"4\">") && !svg.contains("evil"), "{svg}");
+        // A styled icon keeps the layer's color for currentColor.
+        let markup = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><style>.a{fill:currentColor}</style><rect class="a" width="4" height="4"/></svg>"##;
+        let (svg, _) = page_svg(vec![json!({"type": "svg", "w": 4, "h": 4, "color": "#3366ff", "svg": markup})], vec![]);
+        assert!(svg.contains("fill=\"#3366ff\""), "{svg}");
     }
 
     #[test]

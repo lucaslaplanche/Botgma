@@ -15,7 +15,6 @@ use std::rc::Rc;
 pub struct Ctx {
     /// Maquette id (images are served from its folder).
     pub project: String,
-    pub tokens: Tokens,
     pub variables: Vec<Collection>,
     pub text_styles: BTreeMap<String, Value>,
     pub components: Library,
@@ -29,7 +28,6 @@ impl Ctx {
     pub fn new(p: &Project, assets_dir: PathBuf) -> Ctx {
         Ctx {
             project: p.id.clone(),
-            tokens: Tokens::default(),
             variables: p.variables.clone(),
             text_styles: p.styles.text.clone(),
             components: p.components(),
@@ -139,8 +137,16 @@ const NO_VARS: &[&str] = &[
     "modes",
 ];
 
-/// `styles`: the text styles as they apply on the page (its device's overrides).
-fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, styles: &PageStyles, depth: usize) -> Option<N> {
+/// `styles`: the text styles as they apply on the page (its device's overrides); `nesting`: the
+/// components being expanded around this node (`components::Nesting`).
+fn build_node(
+    v: &Value,
+    ctx: &Ctx,
+    vars: &Vars,
+    modes: &Modes,
+    styles: &PageStyles,
+    nesting: &mut components::Nesting,
+) -> Option<N> {
     let obj = v.as_object()?;
     let id = obj
         .get("id")
@@ -149,19 +155,16 @@ fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, styles: &PageSt
         .to_string();
     let ty_name = node_type(obj);
     if ty_name == "instance" {
-        if depth >= 24 {
-            ctx.warn(format!("{id}: components nested too deeply (cycle?)"));
+        let of = obj.get("of").and_then(Value::as_str).unwrap_or("");
+        if !nesting.enter(components::component_of(of, &ctx.components), &id, &mut |w| ctx.warn(w)) {
             return None;
         }
-        let mut warns = vec![];
-        let expanded = components::expand(obj, &id, &ctx.components, &mut |w| warns.push(w));
-        for w in warns {
-            ctx.warn(w);
-        }
-        return match expanded {
-            Some(root) => build_depth(&root, ctx, vars, modes, styles, depth + 1),
+        let expanded = components::expand(obj, &id, &ctx.components, &mut |w| ctx.warn(w));
+        let n = expanded.as_ref().map(|root| build_node(root, ctx, vars, modes, styles, nesting));
+        nesting.leave();
+        return match n {
+            Some(n) => n,
             None => {
-                let of = obj.get("of").and_then(Value::as_str).unwrap_or("");
                 ctx.warn(format!("{id}: component '{of}' not found"));
                 let mut p = Map::new();
                 for k in ["x", "y", "w", "h", "name"] {
@@ -181,23 +184,25 @@ fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, styles: &PageSt
         };
     }
     // A main component shows its props' default values (its layers hold "{prop}" placeholders).
-    if obj.contains_key("component")
-        && obj.get("props").map(|p| p.is_object()).unwrap_or(false)
-        && depth < 24
+    if let Some(name) = obj.get("component").and_then(Value::as_str)
+        && let Some(defaults) = obj.get("props").and_then(Value::as_object)
     {
-        let mut filled = v.clone();
-        let defaults = obj["props"].as_object().cloned().unwrap_or_default();
-        if let Some(Value::Array(kids)) = filled.get_mut("children") {
-            for k in kids.iter_mut() {
-                components::fill_placeholders(k, &defaults);
-            }
+        // Its own instances inside it are a cycle too.
+        if !nesting.enter(name, &id, &mut |w| ctx.warn(w)) {
+            return None;
         }
+        let mut filled = v.clone();
+        // Its own props too ("fill": "{bg}"), as an instance's (components::expand).
         if let Some(o) = filled.as_object_mut() {
             o.remove("props");
         }
-        return build_depth(&filled, ctx, vars, modes, styles, depth + 1);
+        components::fill_placeholders(&mut filled, defaults);
+        let n = build_node(&filled, ctx, vars, modes, styles, nesting);
+        nesting.leave();
+        return n;
     }
-    let mut p = obj.clone();
+    // Copied without its children, built below.
+    let mut p = components::without_children(obj);
     let ty = Ty::parse(&ty_name).unwrap_or_else(|| {
         ctx.warn(format!("{id}: unknown type '{ty_name}', drawn as rect"));
         Ty::Rect
@@ -237,7 +242,6 @@ fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, styles: &PageSt
     if ty == Ty::Text {
         apply_text_style(&mut p, ctx, &id, styles);
     }
-    let children = p.remove("children");
     for (k, v) in p.iter_mut() {
         if !NO_VARS.contains(&k.as_str()) {
             let mut unknown = vec![];
@@ -250,10 +254,10 @@ fn build_depth(v: &Value, ctx: &Ctx, vars: &Vars, modes: &Modes, styles: &PageSt
             vars.apply(v, modes);
         }
     }
-    let children = match children {
+    let children = match obj.get("children") {
         Some(Value::Array(kids)) => kids
             .iter()
-            .filter_map(|k| build_depth(k, ctx, vars, modes, styles, depth))
+            .filter_map(|k| build_node(k, ctx, vars, modes, styles, nesting))
             .collect(),
         _ => vec![],
     };
@@ -469,7 +473,7 @@ fn compute_new<'a>(n: &'a N, iw: Option<f32>, ih: Option<f32>, pass: &Pass<'a, '
             let grid = n.layout_kind() == Some("grid");
             let run = |w: Option<f32>, h: Option<f32>| {
                 if grid {
-                    grid_layout(n, w, h, pass)
+                    grid_layout(n, w, pass)
                 } else {
                     flex_layout(n, w, h, pass)
                 }
@@ -573,7 +577,7 @@ fn natural_size(n: &N, ctx: &Ctx) -> (f32, f32) {
 }
 
 pub fn image_size(src: &str, ctx: &Ctx) -> Option<(f32, f32)> {
-    let file = src.strip_prefix("asset:")?;
+    let file = crate::store::asset_file(src)?;
     let path = ctx.assets_dir.join(file);
     if file.ends_with(".svg") {
         return std::fs::read_to_string(path)
@@ -774,10 +778,6 @@ pub fn justify_of(s: &str) -> Option<Justify> {
     })
 }
 
-fn gap_value(n: &N, key: &str) -> Option<f32> {
-    n.num(key)
-}
-
 fn flex_layout<'a>(
     n: &'a N,
     w0: Option<f32>,
@@ -796,11 +796,13 @@ fn flex_layout<'a>(
     let inner_main = main0.map(|m| (m - ps - pe).max(0.0));
     let inner_cross = cross0.map(|c| (c - cs - ce).max(0.0));
     let auto_gap = n.str("gap") == Some("auto");
-    let gap = gap_value(n, if row { "colGap" } else { "rowGap" })
-        .or(gap_value(n, "gap"))
+    let gap = n
+        .num(if row { "colGap" } else { "rowGap" })
+        .or(n.num("gap"))
         .unwrap_or(0.0);
-    let cross_gap = gap_value(n, if row { "rowGap" } else { "colGap" })
-        .or(gap_value(n, "gap"))
+    let cross_gap = n
+        .num(if row { "rowGap" } else { "colGap" })
+        .or(n.num("gap"))
         .unwrap_or(0.0);
     let wrap = n.bool("wrap") && inner_main.is_some();
     let align = parse_align_items(n.str("align"));
@@ -948,12 +950,7 @@ enum Track {
     Auto,
 }
 
-fn grid_layout<'a>(
-    n: &'a N,
-    w0: Option<f32>,
-    h0: Option<f32>,
-    pass: &Pass<'a, '_>,
-) -> (Vec<Laid<'a>>, f32, f32) {
+fn grid_layout<'a>(n: &'a N, w0: Option<f32>, pass: &Pass<'a, '_>) -> (Vec<Laid<'a>>, f32, f32) {
     let pad = parse_box(n.p.get("padding"));
     let col_gap = n.num("colGap").or(n.num("gap")).unwrap_or(0.0);
     let row_gap = n.num("rowGap").or(n.num("gap")).unwrap_or(0.0);
@@ -969,7 +966,7 @@ fn grid_layout<'a>(
                 other => as_num(other).map(Track::Px).unwrap_or(Track::Fr(1.0)),
             })
             .collect(),
-        Some(v) => (0..as_num(v).unwrap_or(2.0).max(1.0) as usize)
+        Some(v) => (0..as_num(v).unwrap_or(2.0).clamp(1.0, 1000.0) as usize)
             .map(|_| Track::Fr(1.0))
             .collect(),
         None => vec![Track::Fr(1.0), Track::Fr(1.0)],
@@ -1038,9 +1035,7 @@ fn grid_layout<'a>(
             }
         }
     }
-    let col_x: Vec<f32> = (0..ncols)
-        .map(|ci| widths[..ci].iter().sum::<f32>() + col_gap * ci as f32)
-        .collect();
+    let col_x = starts(&widths, col_gap);
 
     let mut laid: Vec<Option<Laid<'a>>> = items.iter().map(|_| None).collect();
     let mut row_h = vec![0.0f32; nrows];
@@ -1058,9 +1053,7 @@ fn grid_layout<'a>(
         row_h[r] = row_h[r].max(l.h);
         laid[i] = Some(l);
     }
-    let row_y: Vec<f32> = (0..nrows)
-        .map(|ri| row_h[..ri].iter().sum::<f32>() + row_gap * ri as f32)
-        .collect();
+    let row_y = starts(&row_h, row_gap);
     let mut out = vec![];
     for &(i, r, c, _) in &cells {
         let mut l = laid[i].take().unwrap();
@@ -1073,7 +1066,6 @@ fn grid_layout<'a>(
     }
     let cw = widths.iter().sum::<f32>() + col_gap * (ncols - 1) as f32 + pad[1] + pad[3];
     let ch = row_h.iter().sum::<f32>() + row_gap * nrows.saturating_sub(1) as f32 + pad[0] + pad[2];
-    let _ = h0;
     (out, cw, ch)
 }
 
@@ -1086,7 +1078,7 @@ pub fn run_style(p: &Props, base: Option<&RunStyle>, ctx: &Ctx, id: &str) -> Run
         .or(base.map(|b| b.size))
         .unwrap_or(16.0);
     let fill = match p.get("fill").or(p.get("color")) {
-        Some(v) => parse_paints(v, &ctx.tokens).unwrap_or_else(|e| {
+        Some(v) => parse_paints(v).unwrap_or_else(|e| {
             ctx.warn(format!("{id}: {e}"));
             vec![Paint::Solid(Color::BLACK)]
         }),
@@ -1205,6 +1197,19 @@ fn list_prefix(text: &str, list: Option<&str>) -> String {
 
 // ---------------------------------------------------------------------------------------------
 
+/// Where each track starts: the sizes before it and their gaps (one pass, for long grids).
+fn starts(sizes: &[f32], gap: f32) -> Vec<f32> {
+    let mut at = 0.0;
+    sizes
+        .iter()
+        .map(|s| {
+            let start = at;
+            at += s + gap;
+            start
+        })
+        .collect()
+}
+
 /// Layers of a generated page (Design system, Icons), built from the maquette's data at
 /// render time; None for a page with its own layers.
 pub fn generated_nodes(p: &Project, page_idx: usize) -> Option<Vec<Value>> {
@@ -1227,10 +1232,9 @@ pub fn page_root_from(p: &Project, page_idx: usize, ctx: &Ctx, nodes: &[Value]) 
     let vars = Vars::new(&ctx.variables);
     let modes = crate::vars::page_modes(&ctx.variables, page);
     let styles = PageStyles::new(&ctx.text_styles, page.kind.as_deref());
-    let children = nodes
-        .iter()
-        .filter_map(|c| build_depth(c, ctx, &vars, &modes, &styles, 0))
-        .collect();
+    // One count of instances for the whole page (`components::MAX_INSTANCES`).
+    let mut nesting = components::Nesting::default();
+    let children = nodes.iter().filter_map(|c| build_node(c, ctx, &vars, &modes, &styles, &mut nesting)).collect();
     let mut props = Map::new();
     props.insert("name".into(), Value::String(page.name.clone()));
     N {

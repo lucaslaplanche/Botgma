@@ -12,7 +12,7 @@ const HELP: &str = "Botgma — lightweight local Figma-like mockup tool for AI a
 Usage:
   botgma mcp [--code-mode]   MCP server on stdio (the Botgma app shows the maquettes);
                              --code-mode: two tools, search and execute, that run JavaScript
-  botgma render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.svg>]
+  botgma render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.webp|file.svg|file.pdf>]
   botgma open <folder>       Open a project folder (new or existing): its maquette is <folder>/botgma/
   botgma workspace [path]    Show or set the folder where new projects go
   botgma import <file.fig>   Import a Figma .fig file (Figma > File > Save local copy) or a Figma JSON
@@ -239,12 +239,11 @@ fn cli_render(store: &Store, args: &[String]) -> Result<(), String> {
         eprintln!("warning: {w}");
     }
     let out = opt(args, "-o").cloned().unwrap_or_else(|| format!("{}.png", p.id));
-    if out.ends_with(".svg") {
-        std::fs::write(&out, &r.svg).map_err(|e| e.to_string())?;
-    } else {
-        let scale = opt(args, "--scale").and_then(|s| s.parse().ok()).unwrap_or(2.0);
-        std::fs::write(&out, render::png(&r.svg, scale)?).map_err(|e| e.to_string())?;
-    }
+    // The format the file name asks for (a PNG without an extension).
+    let format = render::format_of(&out).unwrap_or_else(|| "png".into());
+    let scale = opt(args, "--scale").and_then(|s| s.parse().ok()).unwrap_or(2.0);
+    let bytes = render::encode(&r.svg, &format, scale)?;
+    std::fs::write(&out, bytes).map_err(|e| e.to_string())?;
     println!("{out}");
     Ok(())
 }
