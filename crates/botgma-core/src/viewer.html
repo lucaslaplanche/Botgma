@@ -156,8 +156,7 @@
   button:disabled { cursor: default; opacity: 0.45; background: transparent; }
   select, button, .card, #stage { outline: none; }
   /* Focus: the control's border turns to the text color, drawn over it by an outline as wide;
-     a segment without a border of its own gets one inside. Thick borders already are the text
-     color: the focused one is 1px wider. */
+     a segment without a border of its own gets one inside. */
   :is(select, button, .card, md-field, input):focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(-1 * var(--focus-w)); }
   /* Active segments take a color of the logo, with ink text in light and dark. */
   button[aria-pressed="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
@@ -809,7 +808,7 @@
   const LIBRARY = ["inspiration", "design-system", "icons", "components"];
   const viewOf = (pg) => (LIBRARY.includes(pg.kind) ? "library" : "screens");
   // Where a page sits on the canvas shown ([dx, dy]); null when it is not shown. The Library
-  // moves the Design system and the Icons beside the Components, which keep their place.
+  // moves its other pages beside the Components, which keep their place.
   const offsetOf = (pageId) => (data && data.offsets && data.offsets[pageId]) || null;
   // The page drawn at a spot of the canvas: in the Library, the block holding it (each block is
   // a section frame with its page's id).

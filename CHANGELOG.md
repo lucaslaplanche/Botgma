@@ -48,7 +48,8 @@ the Homebrew tap and in the update manifest.
 - The Moodboard view and the brief fields it showed (goal, audience, flows, rules, mood,
   keywords, avoid, palette and fonts): `project.md` holds them. An older mockup's Moodboard
   becomes its Inspiration page, and the text of its brief is added once at the end of its
-  `project.md` (**Brief (former Moodboard)**) for the agent to move into its sections.
+  `project.md` (**Brief (former Moodboard: …)**, naming the versions that held it) for the
+  agent to move into its sections.
 
 ### Fixed
 

@@ -382,11 +382,11 @@ fn s<'a>(a: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
     a.get(k).and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
-/// The strings of array argument `k` (non-strings skipped); none when it is not an array.
-/// A list of strings; one string alone is a list of one (agents often send `"names": "a"`).
+/// The strings of argument `k`: an array (non-strings skipped), or one string read as a
+/// comma-separated list (agents often send `"names": "a"` or `"modes": "light, dark"`).
 fn strings(a: &Map<String, Value>, k: &str) -> Option<Vec<String>> {
     match a.get(k)? {
-        Value::String(one) => Some(vec![one.clone()]),
+        Value::String(text) => Some(text.split(',').map(str::trim).filter(|x| !x.is_empty()).map(str::to_string).collect()),
         v => v.as_array().map(|v| v.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
     }
 }
@@ -459,6 +459,10 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
             if s(a, "format") == Some("json") {
                 let text = match id.and_then(|id| p.find(id)) {
                     Some(node) => node.to_string(),
+                    // Drawn from the brief, variables and icons: no layers of its own to filter.
+                    None if p.pages[idx].generated() => {
+                        return Err(format!("page \"{}\" is generated: it has no authored layers (get_tree without format lists what it shows)", p.pages[idx].name));
+                    }
                     None => serde_json::to_string(&p.pages[idx].children).map_err(|e| e.to_string())?,
                 };
                 return Ok(vec![Content::Text(text)]);
@@ -711,6 +715,11 @@ mod tests {
         // One name as a string is that variable, never its whole collection.
         assert!(!tool(&store, "variables", json!({"action": "delete", "collection": "Colors", "names": "color.b"})).1);
         assert_eq!(store.load("demo").unwrap().variables.len(), 2);
+        // Modes as text: a comma-separated list; one left out is said, not dropped in silence.
+        assert!(!tool(&store, "variables", json!({"action": "set", "collection": "Colors", "modes": "light, dark"})).1);
+        assert_eq!(store.load("demo").unwrap().variables[0].modes, ["light", "dark"]);
+        let (dropped, _) = tool(&store, "variables", json!({"action": "set", "collection": "Colors", "modes": "light"}));
+        assert!(dropped.contains("modes removed from Colors: dark"), "{dropped}");
         // A version described without its id: the current one.
         tool(&store, "versions", json!({"action": "create", "description": "Tabs"}));
         assert_eq!(tool(&store, "versions", json!({"action": "describe", "description": "Tabs on top"})).0, "described alternative 1");
@@ -992,6 +1001,8 @@ mod tests {
         assert_eq!((parsed["gap"].as_f64(), parsed["children"][1]["children"][1]["text"].as_str()), (Some(12.0), Some("Label")));
         let (raw, _) = tool(&store, "get_tree", json!({"page": "Mobile", "format": "json"}));
         assert_eq!(serde_json::from_str::<Value>(&raw).unwrap().as_array().map(Vec::len), Some(2));
+        let (generated, failed) = tool(&store, "get_tree", json!({"page": "Icons", "format": "json"}));
+        assert!(failed && generated.contains("is generated"), "{generated}");
         // A name that repeats the text is not shown twice.
         assert!(node.contains("text \"Title\""), "{node}");
         assert!(node.lines().any(|l| l.contains(" text ") && l.matches("\"Label\"").count() == 1), "{node}");

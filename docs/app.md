@@ -132,7 +132,8 @@ it into its sections) and moves the other documents of `brief/` to `docs/`. A fi
 merge or move (not readable as text, or already in `docs/`) stays in `brief/`, and your agent
 is told to look at it: nothing is lost. The goal, audience, flows, rules, mood, palette and
 fonts that an earlier Botgma kept in its Moodboard are added once at the end of `project.md`
-(**Brief (former Moodboard)**), for your agent to move into its sections; the Moodboard's
+(**Brief (former Moodboard: …)**, one per brief, naming the versions of the mockup that held
+it), for your agent to move into its sections; the Moodboard's
 directions and images move to the Library.
 
 ## Graphic directions

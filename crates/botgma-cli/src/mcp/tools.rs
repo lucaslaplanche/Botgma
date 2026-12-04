@@ -1304,10 +1304,14 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 });
             }
             let c = p.collection_mut(&name).unwrap();
+            let mut warnings = vec![];
             if let Some(m) = modes.filter(|m| !m.is_empty()) {
+                let dropped: Vec<&str> = c.modes.iter().filter(|old| !m.contains(old)).map(String::as_str).collect();
+                if !dropped.is_empty() {
+                    warnings.push(format!("modes removed from {name}: {} (`modes` lists all of them)", dropped.join(", ")));
+                }
                 c.modes = m;
             }
-            let mut warnings = vec![];
             if let Some(Value::Object(vars)) = a.get("vars") {
                 for (k, v) in vars {
                     if k.starts_with('$') || k.contains(char::is_whitespace) {

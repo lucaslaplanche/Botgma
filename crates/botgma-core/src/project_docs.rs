@@ -453,15 +453,18 @@ fn with_section(doc: &str, heading: &str, body: &str) -> Result<String, String> 
     // (line, level, title) of each heading.
     let mut headings = vec![];
     for (i, line) in lines.iter().enumerate() {
-        if line.trim_start().starts_with("```") {
+        if ["```", "~~~"].iter().any(|fence| line.trim_start().starts_with(fence)) {
             fenced = !fenced;
         }
         let level = line.chars().take_while(|c| *c == '#').count();
         if !fenced && (1..=6).contains(&level) && line[level..].starts_with(' ') {
-            headings.push((i, level, line[level..].trim()));
+            // `## Decisions ##` is `## Decisions`.
+            headings.push((i, level, line[level..].trim().trim_end_matches('#').trim_end()));
         }
     }
-    let Some(at) = headings.iter().position(|(_, _, t)| t.eq_ignore_ascii_case(title)) else {
+    // The shallowest heading of that name: `## Decisions` rather than a `### Decisions` above it.
+    let same_name = headings.iter().enumerate().filter(|(_, (_, _, t))| t.eq_ignore_ascii_case(title));
+    let Some(at) = same_name.min_by_key(|(_, (_, level, _))| *level).map(|(at, _)| at) else {
         let before = if doc.trim().is_empty() { String::new() } else { format!("{}\n\n", doc.trim_end()) };
         return Ok(format!("{before}## {title}\n\n{body}\n"));
     };
@@ -587,6 +590,9 @@ mod tests {
         assert_eq!(with_section(doc, "A", "new"), Ok("## A\n\nnew\n\n## B\n".into()));
         // The heading repeated in the text is kept once.
         assert_eq!(with_section(doc, "A", "## A\n\nnew"), Ok("## A\n\nnew\n\n## B\n".into()));
+        // The section of that name at the shallowest level, closing #s and ~~~ fences read.
+        let doc = "## Code\n\n### Decisions\n\nbuild\n\n~~~\n## Decisions\n~~~\n\n## Decisions ##\n\nold\n";
+        assert_eq!(with_section(doc, "Decisions", "new"), Ok("## Code\n\n### Decisions\n\nbuild\n\n~~~\n## Decisions\n~~~\n\n## Decisions ##\n\nnew\n".into()));
         // A document that is empty starts with the section.
         assert_eq!(with_section("", "A", "new"), Ok("## A\n\nnew\n".into()));
         // The title's section is the whole document: refused, nothing written.

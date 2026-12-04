@@ -80,7 +80,7 @@ act as in plain mode (`export` still writes its file).
 | Import a `.fig` file | `import_figma` file=… (or a file in `~/.botgma/inbox`) |
 | Export PNG / WebP / PDF / SVG | `export` (format, path, scale (default 3), mode) |
 | See a screen | `render` (returns a PNG) |
-| Inspect a layer | `get_tree` (ids, computed sizes, props) |
+| Inspect a layer | `get_tree` (ids, names, texts, sizes; props with `props: true`) |
 | Search | `projects` action=list, `pages`, `get_tree` |
 | Select a layer | `selection` reads what the user selected |
 | Annotations (yours, and the agent's notes you answer) | `annotations` list / start (the note being fixed: its pin rings) / resolve / add / update / reply; the `botgma-annotations` skill does them all |

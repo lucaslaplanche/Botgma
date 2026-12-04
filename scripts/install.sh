@@ -44,14 +44,13 @@ for old in maquette maquette-design-system maquette-figma maquette-handoff; do
 done
 
 echo "→ MCP server"
-registered="$(claude mcp get botgma 2>/dev/null || true)"
-if printf '%s' "$registered" | grep -q -- '--code-mode'; then
+if ! registered="$(claude mcp get botgma 2>/dev/null)"; then
+  claude mcp add --scope user botgma -- "$bin" mcp --code-mode
+elif printf '%s' "$registered" | grep -q -- '--code-mode'; then
   echo "  already registered"
-elif [ -n "$registered" ]; then
+else
   echo "  already registered, without code mode; to spend fewer tokens:"
   echo "  claude mcp remove botgma -s user && claude mcp add --scope user botgma -- \"$bin\" mcp --code-mode"
-else
-  claude mcp add --scope user botgma -- "$bin" mcp --code-mode
 fi
 
 echo "→ skills ($mode)"
