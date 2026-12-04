@@ -140,6 +140,11 @@ rien perdre, et sans demander de migration à la main.**
 
 ## Decisions
 
+- 2026-12-04 (note a1, réponse « A ») : la barre du haut des écrans à sélecteur d'appareil
+  est une ligne en `space-between` : groupe de gauche, Mobile · Tablet · Desktop, groupe de
+  droite ; le sélecteur se place au milieu de l'espace libre entre les deux groupes, plus au
+  centre de la fenêtre. Calque Header des 16 écrans de la page Desktop qui l'ont ; code :
+  `placeTopBars` dans `viewer.html`.
 - 2026-12-04 : le logo n'ouvre plus de menu : un clic cherche une mise à jour, ou installe
   celle qui attend, et l'état s'affiche à côté du logo (Checking…, Up to date quelques
   secondes, Update failed avec la raison au survol, Install X.Y.Z en jaune avec ses notes au

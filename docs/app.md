@@ -44,7 +44,7 @@ In the order a design is built:
 | View | Shows |
 | --- | --- |
 | **Library** | one canvas, its blocks side by side: the **Inspiration** (the graphic directions to choose from, then the inspiration images, generated), the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side |
-| **Screens** | the Mobile, Tablet or Desktop page (bar at the top, between the other bars; under them when the window is too narrow) |
+| **Screens** | the Mobile, Tablet or Desktop page (bar at the top, in the middle of the room between the other bars; under them, at the center, when the window is too narrow) |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
 

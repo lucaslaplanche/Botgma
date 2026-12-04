@@ -358,33 +358,41 @@
               "right": 12
             },
             {
-              "id": "n2056",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
-            },
-            {
-              "id": "n1321",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n1321",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n2056",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n1322",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4014",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n1322",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             },
             {
@@ -423,33 +431,41 @@
               "right": 12
             },
             {
-              "id": "n2059",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
-            },
-            {
-              "id": "n1343",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n1343",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n2059",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n1344",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4015",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n1344",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             },
             {
@@ -558,22 +574,40 @@
               "y": 90
             },
             {
-              "id": "n2362",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n2362",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n2365",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n2363",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4016",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n2363",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             },
             {
@@ -581,16 +615,6 @@
               "id": "n2364",
               "of": "Corner",
               "right": 12
-            },
-            {
-              "id": "n2365",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
             },
             {
               "align": "center",
@@ -783,23 +807,41 @@
               "y": 90
             },
             {
-              "id": "n1383",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n1383",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n1387",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n1384",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4013",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n1384",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             },
             {
@@ -808,16 +850,6 @@
               "name": "Corner",
               "of": "Corner",
               "right": 12
-            },
-            {
-              "id": "n1387",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
             }
           ],
           "clip": true,
@@ -873,26 +905,44 @@
               "y": 508
             },
             {
-              "id": "n1393",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n1393",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n1397",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n1394",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "overrides": {
+                    "n218": "4"
+                  },
+                  "variant": {
+                    "Mode": "Annotating"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4017",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n1394",
-              "name": "Actions",
-              "of": "Actions bar",
-              "overrides": {
-                "n218": "4"
-              },
-              "right": 12,
-              "variant": {
-                "Mode": "Annotating"
-              },
               "y": 12
             },
             {
@@ -901,16 +951,6 @@
               "name": "Corner",
               "of": "Corner",
               "right": 12
-            },
-            {
-              "id": "n1397",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
             },
             {
               "align": "stretch",
@@ -1219,23 +1259,41 @@
               "y": 250
             },
             {
-              "id": "n1413",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n1413",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n1417",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n1414",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Annotating"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4018",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n1414",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Annotating"
-              },
               "y": 12
             },
             {
@@ -1244,16 +1302,6 @@
               "name": "Corner",
               "of": "Corner",
               "right": 12
-            },
-            {
-              "id": "n1417",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
             },
             {
               "fill": "$color.fixed-ink/32",
@@ -1403,22 +1451,40 @@
               "y": 110
             },
             {
-              "id": "n2312",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n2312",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n2315",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n2313",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4019",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n2313",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             },
             {
@@ -1426,16 +1492,6 @@
               "id": "n2314",
               "of": "Corner",
               "right": 12
-            },
-            {
-              "id": "n2315",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
             },
             {
               "as": "section",
@@ -1618,40 +1674,48 @@
               "right": 12
             },
             {
-              "id": "n2062",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
-            },
-            {
-              "id": "n1427",
-              "name": "Top bar",
-              "of": "Top bar",
-              "overrides": {
-                "Logo": {
+              "align": "center",
+              "children": [
+                {
+                  "id": "n1427",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "overrides": {
+                    "Logo": {
+                      "variant": {
+                        "State": "Available"
+                      }
+                    }
+                  },
                   "variant": {
-                    "State": "Available"
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n2062",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n1428",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
                   }
                 }
-              },
-              "variant": {
-                "View": "Screens"
-              },
+              ],
+              "clip": false,
+              "id": "n4020",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n1428",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             }
           ],
@@ -1685,43 +1749,51 @@
               "right": 12
             },
             {
-              "id": "n3718",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
-            },
-            {
-              "id": "n3719",
-              "name": "Top bar",
-              "of": "Top bar",
-              "overrides": {
-                "Version": {
-                  "props": {
-                    "number": "2"
+              "align": "center",
+              "children": [
+                {
+                  "id": "n3719",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "overrides": {
+                    "Version": {
+                      "props": {
+                        "number": "2"
+                      },
+                      "variant": {
+                        "State": "Open"
+                      }
+                    }
                   },
                   "variant": {
-                    "State": "Open"
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n3718",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n3720",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
                   }
                 }
-              },
-              "variant": {
-                "View": "Screens"
-              },
+              ],
+              "clip": false,
+              "id": "n4021",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n3720",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             },
             {
@@ -1878,43 +1950,51 @@
               "right": 12
             },
             {
-              "id": "n3838",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
-            },
-            {
-              "id": "n3839",
-              "name": "Top bar",
-              "of": "Top bar",
-              "overrides": {
-                "Version": {
-                  "props": {
-                    "number": "2"
+              "align": "center",
+              "children": [
+                {
+                  "id": "n3839",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "overrides": {
+                    "Version": {
+                      "props": {
+                        "number": "2"
+                      },
+                      "variant": {
+                        "State": "Open"
+                      }
+                    }
                   },
                   "variant": {
-                    "State": "Open"
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n3838",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n3840",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
                   }
                 }
-              },
-              "variant": {
-                "View": "Screens"
-              },
+              ],
+              "clip": false,
+              "id": "n4022",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n3840",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             },
             {
@@ -2355,33 +2435,41 @@
               "right": 12
             },
             {
-              "id": "n3784",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
-            },
-            {
-              "id": "n3785",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n3785",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n3784",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n3786",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4023",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n3786",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             },
             {
@@ -2617,30 +2705,48 @@
               "y": 90
             },
             {
-              "id": "n1447",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
-              "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n1448",
-              "name": "Actions",
-              "of": "Actions bar",
-              "overrides": {
-                "Export": {
+              "align": "center",
+              "children": [
+                {
+                  "id": "n1447",
+                  "name": "Top bar",
+                  "of": "Top bar",
                   "variant": {
-                    "State": "Open"
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n1451",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n1448",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "overrides": {
+                    "Export": {
+                      "variant": {
+                        "State": "Open"
+                      }
+                    }
+                  },
+                  "variant": {
+                    "Mode": "Canvas"
                   }
                 }
-              },
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
+              ],
+              "clip": false,
+              "id": "n4024",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
+              "x": 12,
               "y": 12
             },
             {
@@ -2649,16 +2755,6 @@
               "name": "Corner",
               "of": "Corner",
               "right": 12
-            },
-            {
-              "id": "n1451",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
             },
             {
               "align": "stretch",
@@ -2868,23 +2964,41 @@
               "y": 90
             },
             {
-              "id": "n1464",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n1464",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n1468",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n1465",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4025",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n1465",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             },
             {
@@ -2909,16 +3023,6 @@
               "name": "Corner",
               "of": "Corner",
               "right": 12
-            },
-            {
-              "id": "n1468",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
             },
             {
               "align": "stretch",
@@ -2998,23 +3102,41 @@
               "y": 90
             },
             {
-              "id": "n1475",
-              "name": "Top bar",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n1475",
+                  "name": "Top bar",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n1479",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n1476",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4026",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n1476",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             },
             {
@@ -3023,16 +3145,6 @@
               "name": "Corner",
               "of": "Corner",
               "right": 12
-            },
-            {
-              "id": "n1479",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
             },
             {
               "fill": "$color.fixed-ink/32",
@@ -3738,22 +3850,40 @@
               "y": 508
             },
             {
-              "id": "n2148",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n2148",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n2164",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n2149",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Annotating"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4027",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n2149",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Annotating"
-              },
               "y": 12
             },
             {
@@ -3871,16 +4001,6 @@
               "name": "Corner",
               "of": "Corner",
               "right": 12
-            },
-            {
-              "id": "n2164",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
             }
           ],
           "clip": true,
@@ -3907,22 +4027,40 @@
               "y": 90
             },
             {
-              "id": "n2167",
-              "of": "Top bar",
-              "variant": {
-                "View": "Screens"
-              },
+              "align": "center",
+              "children": [
+                {
+                  "id": "n2167",
+                  "of": "Top bar",
+                  "variant": {
+                    "View": "Screens"
+                  }
+                },
+                {
+                  "id": "n2170",
+                  "name": "Media",
+                  "of": "Media bar",
+                  "variant": {
+                    "Group": "Screens"
+                  }
+                },
+                {
+                  "id": "n2168",
+                  "name": "Actions",
+                  "of": "Actions bar",
+                  "variant": {
+                    "Mode": "Canvas"
+                  }
+                }
+              ],
+              "clip": false,
+              "id": "n4028",
+              "justify": "between",
+              "layout": "row",
+              "name": "Header",
+              "type": "frame",
+              "w": 1416,
               "x": 12,
-              "y": 12
-            },
-            {
-              "id": "n2168",
-              "name": "Actions",
-              "of": "Actions bar",
-              "right": 12,
-              "variant": {
-                "Mode": "Canvas"
-              },
               "y": 12
             },
             {
@@ -3931,16 +4069,6 @@
               "name": "Corner",
               "of": "Corner",
               "right": 12
-            },
-            {
-              "id": "n2170",
-              "name": "Media",
-              "of": "Media bar",
-              "variant": {
-                "Group": "Screens"
-              },
-              "x": "center",
-              "y": 12
             },
             {
               "fill": "$color.fixed-ink/32",
