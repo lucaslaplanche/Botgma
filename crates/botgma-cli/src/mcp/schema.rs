@@ -213,7 +213,7 @@ pub(super) fn tools() -> Value {
                 "action": {"type": "string", "enum": ["list", "create", "switch", "describe"]},
                 "from": {"type": "integer", "description": "create: the version it starts from (0 = default)"},
                 "id": {"type": "integer", "description": "switch, describe: the version (0 = default)"},
-                "description": {"type": "string", "description": "create, describe: what the version tries or holds, in a short sentence"}
+                "description": {"type": "string", "description": "create, describe: what the version tries or holds, in a short sentence (Markdown, rendered in the app)"}
             }}
         },
         {
@@ -248,7 +248,7 @@ pub(super) fn tools() -> Value {
                 "project": project, "page": page,
                 "action": {"type": "string", "enum": ["list", "start", "resolve", "add", "update", "reply"]},
                 "ids": ids,
-                "text": {"type": "string"},
+                "text": {"type": "string", "description": "Markdown, rendered in the app: **bold**, *italic*, `code`, [links](url), \"- \" items"},
                 "id": {"type": "string"},
                 "x": {"type": "number"}, "y": {"type": "number"}
             }}

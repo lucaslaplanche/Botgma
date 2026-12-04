@@ -120,7 +120,7 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             let args = args.as_object().cloned().unwrap_or_default();
             let res = if code_mode {
-                set_agent(store, name);
+                set_agent(store, name, &args);
                 catch_panic(|| match name {
                     "search" => code_mode::search(&args),
                     "execute" => code_mode::execute(store, &args),
@@ -181,27 +181,115 @@ fn prompt(params: &Value, code_mode: bool) -> Result<Value, String> {
     }))
 }
 
-/// Runs one tool for the agent; the app shows it as working.
+/// Runs one tool for the agent; the app shows it as working, on what the call targets.
+/// Its target is read on the agent's arguments, so inside the panic guard too.
 fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult {
-    set_agent(store, name);
-    catch_panic(|| call(store, name, args))
+    catch_panic(|| {
+        set_agent(store, name, args);
+        let res = call(store, name, args);
+        // A version created or switched to is the one its next edits go to: say it now.
+        if name == "versions" {
+            set_agent(store, name, args);
+        }
+        res
+    })
 }
 
 /// The agent's name, as the app shows it.
 pub(super) fn agent_name() -> String {
-    AGENT.get().map_or("Agent", |a| a.0.as_str()).to_string()
+    AGENT.get().map_or("Agent", String::as_str).to_string()
 }
 
-fn set_agent(store: &Store, tool: &str) {
-    store.set_state(
-        "agent",
-        json!({
-            "name": agent_name(),
-            "logo": AGENT.get().map_or("agent", |a| a.1),
-            "tool": tool,
-            "t": now_ms()
+/// The agent working now, for the activity button of the app: its name, the tool it calls and
+/// what the call works on ([`focus`]).
+fn set_agent(store: &Store, tool: &str, args: &Map<String, Value>) {
+    let mut agent = focus(store, tool, args);
+    agent.insert("name".into(), agent_name().into());
+    agent.insert("tool".into(), tool.into());
+    agent.insert("t".into(), now_ms().into());
+    store.set_state("agent", agent.into());
+}
+
+/// Tools that work on no maquette, create one, or run other tools (code mode): the activity
+/// names no maquette for them.
+const NO_PROJECT: &[&str] = &["workspace", "projects", "icons", "fonts", "skills", "reference", "import_figma", "search", "execute"];
+
+/// What a tool call works on: the maquette (`project`), its `page` and `screen` when the
+/// arguments name a layer or a page, the `note` an `annotations` call is about, the `doc` a
+/// `brief` call reads or writes, and the call's `action`. Read before the call, so a layer it
+/// deletes is still named.
+fn focus(store: &Store, tool: &str, a: &Map<String, Value>) -> Map<String, Value> {
+    let mut out = Map::new();
+    if let Some(action) = s(a, "action") {
+        out.insert("action".into(), action.into());
+    }
+    // The document as the brief tool names it ("project" is project.md).
+    if let Some(doc) = s(a, "name").filter(|_| tool == "brief").and_then(|n| botgma_core::project_docs::file_name(n).ok()) {
+        out.insert("doc".into(), doc.into());
+    }
+    if NO_PROJECT.contains(&tool) {
+        return out;
+    }
+    let Ok(p) = project_id(store, a).and_then(|id| store.load_shared(&id)) else { return out };
+    out.insert("project".into(), p.id.clone().into());
+    // The version its edits go to: the maquette's current one.
+    if let Ok(v) = botgma_core::versions::list(store, &p.id) {
+        out.insert("version".into(), v.index.current.into());
+    }
+    let first = |k: &str| a.get(k).and_then(Value::as_array).and_then(|v| v.first());
+    let first_id = id_list(a).ok().and_then(|ids| ids.into_iter().next());
+    // The layer the call targets: an annotations call names notes, and a note its layer.
+    let (node, page) = if tool == "annotations" {
+        let note = first_id;
+        let found = note.as_ref().and_then(|id| {
+            botgma_core::annotations::find(store, &p.id, std::slice::from_ref(id)).ok()?.into_iter().next()
+        });
+        match (note, found) {
+            (Some(id), Some(n)) => {
+                out.insert("note".into(), id.into());
+                (n.node, n.page)
+            }
+            // A note added on a layer or at a spot of a page; without either it is on the whole
+            // maquette, whatever the page.
+            _ => {
+                let placed = s(a, "id").is_some() || a.contains_key("x");
+                (s(a, "id").map(str::to_string), s(a, "page").filter(|_| placed).map(str::to_string))
+            }
+        }
+    } else {
+        // What `move` moves, not where to; where `add` adds.
+        let parent = s(a, "parent").filter(|_| tool != "move").map(str::to_string);
+        let node = s(a, "id")
+            .map(str::to_string)
+            .or(parent)
+            .or(first_id)
+            .or_else(|| first("updates").and_then(|u| u.get("id")).and_then(Value::as_str).map(str::to_string));
+        (node, s(a, "page").map(str::to_string))
+    };
+    // A layer inside an instance is `instance/layer`: the instance is the one on the page.
+    let node = node.as_deref().and_then(|n| n.split('/').next()).map(str::to_string);
+    let idx = node
+        .as_deref()
+        .and_then(|n| p.page_of(n))
+        .or_else(|| page.as_deref().and_then(|pg| p.page_index(Some(pg)).ok()))
+        // These default to the page open in the app.
+        .or_else(|| ["add", "render", "get_tree"].contains(&tool).then(|| page_idx(store, &p, a).ok()).flatten());
+    let Some(pg) = idx.map(|i| &p.pages[i]) else { return out };
+    out.insert("page".into(), pg.id.clone().into());
+    let screen = match node.as_deref() {
+        // The screen holding the layer, or the layer itself when it is one.
+        Some(id) => pg.screens().find(|sc| {
+            sc.get("id").and_then(Value::as_str) == Some(id)
+                || sc.get("children").and_then(Value::as_array).is_some_and(|c| botgma_core::store::find_in(c, id).is_some())
         }),
-    );
+        // A screen added on the page.
+        None if tool == "add" => first("nodes"),
+        None => None,
+    };
+    if let Some(name) = screen.and_then(|sc| sc.get("name")).and_then(Value::as_str).filter(|n| !n.is_empty()) {
+        out.insert("screen".into(), name.into());
+    }
+    out
 }
 
 /// A bug in a tool fails that call instead of killing the server.
@@ -210,48 +298,44 @@ fn catch_panic(f: impl FnOnce() -> ToolResult) -> ToolResult {
         .unwrap_or_else(|_| Err("internal error (panic) — please report".into()))
 }
 
-/// The agent using this server, from the MCP client name: its name and its logo in the app.
-static AGENT: std::sync::OnceLock<(String, &'static str)> = std::sync::OnceLock::new();
+/// The agent using this server: its name in the app, from the MCP client name.
+static AGENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Agents the app knows by a word of their MCP client name: their name, and their logo in the
-/// app (`logo-<key>` in the viewer page). The first match wins (Cursor's client name may also
-/// say VS Code).
-const AGENTS: &[(&[&str], &str, &str)] = &[
-    (&["codex"], "Codex", "codex"),
-    (&["cursor"], "Cursor", "cursor"),
-    (&["gemini"], "Gemini", "gemini"),
-    (&["windsurf"], "Windsurf", "windsurf"),
+/// Agents the app names by a word of their MCP client name. The first match wins (Cursor's
+/// client name may also say VS Code).
+const AGENTS: &[(&[&str], &str)] = &[
+    (&["codex"], "Codex"),
+    (&["cursor"], "Cursor"),
+    (&["gemini"], "Gemini"),
+    (&["windsurf"], "Windsurf"),
     // VS Code's own client: its agent is Copilot (an extension's client name says its own).
-    (&["copilot", "visual studio code"], "GitHub Copilot", "copilot"),
-    (&["zed"], "Zed", "zed"),
+    (&["copilot", "visual studio code"], "GitHub Copilot"),
+    (&["zed"], "Zed"),
 ];
 
 /// The known agent a client name is, if any: a word of the name starts with one of its keys.
-fn known_agent(client: &str) -> Option<(&'static str, &'static str)> {
+fn known_agent(client: &str) -> Option<&'static str> {
     let c = client.to_lowercase();
     let words: Vec<&str> = c.split(|ch: char| !ch.is_alphanumeric()).collect();
     AGENTS
         .iter()
-        .find(|(keys, ..)| keys.iter().any(|k| if k.contains(' ') { c.contains(k) } else { words.iter().any(|w| w.starts_with(k)) }))
-        .map(|(_, label, logo)| (*label, *logo))
+        .find(|(keys, _)| keys.iter().any(|k| if k.contains(' ') { c.contains(k) } else { words.iter().any(|w| w.starts_with(k)) }))
+        .map(|(_, label)| *label)
 }
 
-/// The agent's name and its logo in the app (`logo-<key>`; a generic bot for an unknown agent). A Claude client keeps Claude's logo and is never named after another
-/// agent.
-fn agent(client: &str) -> (String, &'static str) {
+/// The agent's name in the app. A Claude client is never named after another agent.
+fn agent(client: &str) -> String {
     let lower = client.to_ascii_lowercase();
     match lower.as_str() {
-        "claude-code" | "claude" => return ("Claude Code".into(), "claude"),
-        "claude-ai" => return ("Claude".into(), "claude"),
+        "claude-code" | "claude" => return "Claude Code".into(),
+        "claude-ai" => return "Claude".into(),
         _ => {}
     }
-    let claude = lower.starts_with("claude");
-    if let Some((label, logo)) = known_agent(client).filter(|_| !claude) {
-        return (label.into(), logo);
+    if let Some(label) = known_agent(client).filter(|_| !lower.starts_with("claude")) {
+        return label.into();
     }
     let words: Vec<&str> = client.split(['-', '_', ' ']).filter(|w| !w.is_empty()).collect();
-    let label = if words.is_empty() { "Agent".into() } else { botgma_core::text::apply_transform(&words.join(" "), Some("capitalize")) };
-    (label, if claude { "claude" } else { "agent" })
+    if words.is_empty() { "Agent".into() } else { botgma_core::text::apply_transform(&words.join(" "), Some("capitalize")) }
 }
 
 fn content_json(c: Content) -> Value {
@@ -294,18 +378,21 @@ fn strings(a: &Map<String, Value>, k: &str) -> Option<Vec<String>> {
 }
 
 fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
-    let id = match s(a, "project") {
-        Some(p) => p.to_string(),
-        // The project this session opened or worked on, else the maquette of the folder the
-        // agent works in, else the last used.
+    store.load(&project_id(store, a)?)
+}
+
+/// The maquette a call works on: its `project`, else the one this session opened or worked on,
+/// else the maquette of the folder the agent works in, else the last used.
+fn project_id(store: &Store, a: &Map<String, Value>) -> Result<String, String> {
+    match s(a, "project") {
+        Some(p) => Ok(p.to_string()),
         None => store
             .chosen_project()
             .or_else(|| std::env::current_dir().ok().and_then(|dir| store.project_at(&dir)))
             .or_else(|| store.active_project().filter(|p| store.exists(p)))
             .or_else(|| store.list().first().map(|(p, _)| p.id.clone()))
-            .ok_or("no project yet: create one with projects action=create")?,
-    };
-    store.load(&id)
+            .ok_or_else(|| "no project yet: create one with projects action=create".into()),
+    }
 }
 
 /// Page index: explicit param, else the active page of this project, else the first page.
@@ -513,29 +600,29 @@ mod tests {
 
     #[test]
     fn agent_names() {
-        for (client, label, logo) in [
-            ("claude-code", "Claude Code", "claude"),
-            ("claude-ai", "Claude", "claude"),
-            ("codex-mcp-client", "Codex", "codex"),
-            ("Cursor-VSCode", "Cursor", "cursor"),
-            ("my_agent", "My Agent", "agent"),
-            ("", "Agent", "agent"),
+        for (client, label) in [
+            ("claude-code", "Claude Code"),
+            ("claude-ai", "Claude"),
+            ("codex-mcp-client", "Codex"),
+            ("Cursor-VSCode", "Cursor"),
+            ("my_agent", "My Agent"),
+            ("", "Agent"),
             // By character, not byte: a name may start with "é".
-            ("éclair-agent", "Éclair Agent", "agent"),
+            ("éclair-agent", "Éclair Agent"),
             // Other agents that can use Botgma, by a word of their client name.
-            ("gemini-cli-mcp-client", "Gemini", "gemini"),
-            ("Visual Studio Code", "GitHub Copilot", "copilot"),
-            ("github-copilot", "GitHub Copilot", "copilot"),
-            ("windsurf-client", "Windsurf", "windsurf"),
-            ("Zed", "Zed", "zed"),
-            ("opencode", "Opencode", "agent"),
-            ("continue-vscode", "Continue Vscode", "agent"),
+            ("gemini-cli-mcp-client", "Gemini"),
+            ("Visual Studio Code", "GitHub Copilot"),
+            ("github-copilot", "GitHub Copilot"),
+            ("windsurf-client", "Windsurf"),
+            ("Zed", "Zed"),
+            ("opencode", "Opencode"),
+            ("continue-vscode", "Continue Vscode"),
             // A Claude client is never named after another agent.
-            ("claude-vscode", "Claude Vscode", "claude"),
+            ("claude-vscode", "Claude Vscode"),
             // A word must start with the key: "authorized" is not Zed.
-            ("authorized-client", "Authorized Client", "agent"),
+            ("authorized-client", "Authorized Client"),
         ] {
-            assert_eq!(agent(client), (label.to_string(), logo), "{client}");
+            assert_eq!(agent(client), label, "{client}");
         }
     }
 
@@ -918,6 +1005,47 @@ mod tests {
         // The removed overview of every screen falls back to the device page with screens.
         assert!(!tool(&store, "show", json!({"page": "all"})).1);
         assert_eq!(store.state()["show"]["page"], mobile.id.as_str());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_app_learns_what_the_agent_works_on() {
+        let (dir, store) = store("focus");
+        let focus = || store.state()["agent"].clone();
+        assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);
+        // A maquette is named; a call that creates one names none.
+        assert_eq!(focus().get("project"), None);
+        let (out, failed) = tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Expenses", "w": 390, "h": 844, "children": [{"type": "frame", "name": "Card", "w": 100, "h": 40}]}]}));
+        assert!(!failed, "{out}");
+        let mobile = store.load("demo").unwrap().pages.iter().find(|pg| pg.name == "Mobile").unwrap().id.clone();
+        // A screen added on a page.
+        assert_eq!((focus()["tool"].as_str(), focus()["project"].as_str(), focus()["page"].as_str(), focus()["screen"].as_str()), (Some("add"), Some("demo"), Some(mobile.as_str()), Some("Expenses")));
+        let p = store.load("demo").unwrap();
+        let card = p.pages.iter().find(|pg| pg.id == mobile).unwrap().screens().next().unwrap()["children"][0]["id"].as_str().unwrap().to_string();
+        // A layer inside a screen: the screen that holds it.
+        assert!(!tool(&store, "update", json!({"updates": [{"id": card, "fill": "#fff"}]})).1);
+        assert_eq!((focus()["page"].as_str(), focus()["screen"].as_str()), (Some(mobile.as_str()), Some("Expenses")));
+        // A note: its number for the app, and the screen of its layer.
+        botgma_core::annotations::add(&store, "demo", botgma_core::annotations::Author::User, Some(&mobile), Some((card.clone(), "Card".into())), "Rounder", (Some(0.0), Some(0.0))).unwrap();
+        assert!(tool(&store, "annotations", json!({"action": "start", "ids": "a1"})).0.contains("started 1"));
+        assert_eq!((focus()["action"].as_str(), focus()["note"].as_str(), focus()["screen"].as_str()), (Some("start"), Some("a1"), Some("Expenses")));
+        // A note on the whole maquette names no page, even with one.
+        assert!(!tool(&store, "annotations", json!({"action": "add", "page": "Mobile", "text": "Darker"})).1);
+        assert_eq!((focus()["project"].as_str(), focus().get("page")), (Some("demo"), None));
+        // What a move moves, not where to: a second screen receives the card.
+        assert!(!tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Profile", "w": 390, "h": 844}]})).1);
+        let profile = store.load("demo").unwrap().pages.iter().find(|pg| pg.id == mobile).unwrap().screens().find(|sc| sc["name"] == "Profile").unwrap()["id"].as_str().unwrap().to_string();
+        assert!(!tool(&store, "move", json!({"ids": [card], "parent": profile})).1);
+        assert_eq!(focus()["screen"].as_str(), Some("Expenses"));
+        // A document of the project, by the name the tool gives it.
+        assert!(!tool(&store, "brief", json!({"action": "write", "name": "project", "text": "# Demo"})).1);
+        assert_eq!((focus()["doc"].as_str(), focus()["project"].as_str(), focus().get("screen")), (Some("project.md"), Some("demo"), None));
+        // The version its edits go to: the default one, then the alternative the maquette became.
+        assert_eq!(focus()["version"].as_u64(), Some(0));
+        assert!(!tool(&store, "versions", json!({"action": "create", "description": "Darker"})).1);
+        assert_eq!(focus()["version"].as_u64(), Some(1));
+        assert!(!tool(&store, "render", json!({"page": "Mobile"})).1);
+        assert_eq!(focus()["version"].as_u64(), Some(1));
         let _ = std::fs::remove_dir_all(dir);
     }
 }
