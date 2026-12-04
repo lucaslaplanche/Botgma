@@ -6,13 +6,15 @@
 //!   Tablet, Desktop) when they are specific to one; each component's variants are grouped
 //!   in a "set" frame, its variants in a grid;
 //! - audits: missing component states, repeated structures that should be components,
-//!   raw colors and text sizes that should be variables / text styles.
+//!   raw colors, radii, shadows and text sizes that should be variables / text styles,
+//!   restyled instances, and what the laid-out screens cut or round twice.
 
-use crate::model::node_type;
+use crate::layout::{self, Laid};
+use crate::model::{Ty, node_type, parse_box, parse_shadows};
 use crate::render;
 use crate::store::{Project, Store, media_label};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const SCENARIO_GAP: f64 = 160.0;
 
@@ -882,31 +884,67 @@ fn signature(v: &Value, depth: usize) -> String {
 /// the middle of its box (a ✓ in a checkbox looks off-center). The audit asks for icons.
 const ICON_GLYPHS: &str = "✓✔✗✘×✕✖+−→←↑↓↗↘↖↙⇄⇆★☆♥♡⋯…≡☰⌘⏎↩⊕⊖●○◉▶◀▲▼▸◂▴▾›‹»«";
 
-pub fn audit(p: &Project) -> String {
-    let mut out = String::new();
-    let mut glyphs: Vec<String> = vec![];
-    let mut raw_colors: HashMap<String, usize> = HashMap::new();
-    let mut raw_text = 0;
-    let mut texts = 0;
-    let mut instances = 0;
-    let mut layers = 0;
-    let mut repeated: HashMap<String, Vec<String>> = HashMap::new();
+/// What the raw maquette shows: counts, repeated structures, values written by hand instead of
+/// variables, symbols written as text and instances restyled instead of using a variant.
+#[derive(Default)]
+struct Tally {
+    layers: usize,
+    instances: usize,
+    texts: usize,
+    raw_text: usize,
+    /// Raw value → uses.
+    colors: HashMap<String, usize>,
+    radii: HashMap<String, usize>,
+    shadows: HashMap<String, usize>,
+    repeated: HashMap<String, Vec<String>>,
+    glyphs: Vec<String>,
+    restyled: Vec<String>,
+}
 
-    fn walk(
-        v: &Value,
-        in_main: bool,
-        colors: &mut HashMap<String, usize>,
-        raw_text: &mut usize,
-        texts: &mut usize,
-        instances: &mut usize,
-        layers: &mut usize,
-        repeated: &mut HashMap<String, Vec<String>>,
-        glyphs: &mut Vec<String>,
-    ) {
+/// Props that set how a component looks: an instance changing them is another look of the
+/// component, which belongs in a variant of the main.
+const LOOK: [&str; 5] = ["fill", "stroke", "radius", "shadow", "color"];
+
+/// How many items of a list the audit names.
+const SHOWN: usize = 12;
+
+fn collect_strings(v: Option<&Value>, out: &mut Vec<String>) {
+    match v {
+        Some(Value::String(s)) => out.push(s.clone()),
+        Some(Value::Array(a)) => a.iter().for_each(|x| collect_strings(Some(x), out)),
+        Some(Value::Object(o)) => o.values().for_each(|x| collect_strings(Some(x), out)),
+        _ => {}
+    }
+}
+
+/// A value typed by hand: no variable (`$`) and no component prop (`{label}`).
+fn is_raw(v: &Value) -> bool {
+    let s = v.to_string();
+    !s.contains('$') && !s.contains('{')
+}
+
+/// A prop value as written: a string without its quotes.
+fn written(v: &Value) -> String {
+    v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())
+}
+
+impl Tally {
+    fn walk(&mut self, v: &Value, in_main: bool) {
         let Some(o) = v.as_object() else { return };
-        *layers += 1;
-        if o.contains_key("of") {
-            *instances += 1;
+        let id = o.get("id").and_then(Value::as_str).unwrap_or("?");
+        self.layers += 1;
+        if let Some(of) = o.get("of").and_then(Value::as_str) {
+            self.instances += 1;
+            // The instance's own props, then each override ("Action/Label color"); a null
+            // removes the prop, so the main's look stays.
+            let overrides = o.get("overrides").and_then(Value::as_object).into_iter().flatten();
+            let changed: Vec<String> = std::iter::once((String::new(), o))
+                .chain(overrides.filter_map(|(path, ov)| Some((format!("{path} "), ov.as_object()?))))
+                .flat_map(|(path, m)| LOOK.iter().filter(|k| m.get(**k).is_some_and(|v| !v.is_null())).map(move |k| format!("{path}{k}")))
+                .collect();
+            if !changed.is_empty() {
+                self.restyled.push(format!("{of} {id} ({})", changed.join(", ")));
+            }
         }
         for k in ["fill", "color", "stroke"] {
             let mut strings = vec![];
@@ -915,85 +953,247 @@ pub fn audit(p: &Project) -> String {
                 let s = s.trim();
                 if (s.contains('#') || s.starts_with("rgb") || s.starts_with("hsl")) && !s.contains('$') {
                     let key = s.split_whitespace().find(|w| w.starts_with('#') || w.starts_with("rgb") || w.starts_with("hsl")).unwrap_or(s);
-                    *colors.entry(key.to_lowercase()).or_default() += 1;
+                    *self.colors.entry(key.to_lowercase()).or_default() += 1;
                 }
             }
         }
+        // A component set's frame is Botgma's own, not the designer's. Only what draws something
+        // counts: "full" or "50%" is a shape and 0 no radius, an empty list no shadow.
+        if !o.contains_key("set") {
+            if let Some(r) = o.get("radius").filter(|r| is_raw(r) && parse_box(Some(r)).iter().any(|v| *v > 0.0)) {
+                *self.radii.entry(written(r)).or_default() += 1;
+            }
+            let draws = |s: &Value| s.as_str() != Some("none") && parse_shadows(s).is_ok_and(|v| !v.is_empty());
+            if let Some(s) = o.get("shadow").filter(|s| is_raw(s) && draws(s)) {
+                *self.shadows.entry(written(s)).or_default() += 1;
+            }
+        }
         if node_type(o) == "text" {
-            *texts += 1;
+            self.texts += 1;
             let text = o.get("text").and_then(Value::as_str).unwrap_or("").trim();
             if !text.is_empty() && text.chars().count() <= 2 && text.chars().all(|c| ICON_GLYPHS.contains(c)) {
-                glyphs.push(format!("{text} {}", o.get("id").and_then(Value::as_str).unwrap_or("?")));
+                self.glyphs.push(format!("{text} {id}"));
             }
             if !o.contains_key("textStyle") && o.contains_key("size") {
-                *raw_text += 1;
+                self.raw_text += 1;
             }
         }
         let is_main = in_main || o.contains_key("component");
         if !is_main && node_type(o) == "frame" && o.get("children").and_then(Value::as_array).map(|k| k.len() >= 2).unwrap_or(false) {
-            let id = o.get("id").and_then(Value::as_str).unwrap_or("?");
             let name = o.get("name").and_then(Value::as_str).unwrap_or("");
-            repeated.entry(signature(v, 0)).or_default().push(format!("{id} {name}").trim().to_string());
+            self.repeated.entry(signature(v, 0)).or_default().push(format!("{id} {name}").trim().to_string());
         }
         for k in o.get("children").and_then(Value::as_array).into_iter().flatten() {
-            walk(k, is_main, colors, raw_text, texts, instances, layers, repeated, glyphs);
+            self.walk(k, is_main);
         }
     }
-    fn collect_strings(v: Option<&Value>, out: &mut Vec<String>) {
-        match v {
-            Some(Value::String(s)) => out.push(s.clone()),
-            Some(Value::Array(a)) => a.iter().for_each(|x| collect_strings(Some(x), out)),
-            Some(Value::Object(o)) => o.values().for_each(|x| collect_strings(Some(x), out)),
-            _ => {}
+}
+
+/// The first items of a list, one per line, then how many more.
+fn bullets(items: &[String]) -> String {
+    let more = items.len().saturating_sub(SHOWN);
+    let list = items.iter().take(SHOWN).cloned().collect::<Vec<_>>().join("\n- ");
+    if more > 0 { format!("- {list}\n- … and {more} more") } else { format!("- {list}") }
+}
+
+/// Box (x0, y0, x1, y1) in page coordinates.
+type Rect = [f32; 4];
+
+/// How far `r` goes past `c`, in px (0 when inside).
+fn overflow(r: Rect, c: Rect) -> f32 {
+    [c[0] - r[0], c[1] - r[1], r[2] - c[2], r[3] - c[3]].into_iter().fold(0.0, f32::max)
+}
+
+/// How far `r` goes past the left or right side of `c`.
+fn sideways(r: Rect, c: Rect) -> f32 {
+    (c[0] - r[0]).max(r[2] - c[2]).max(0.0)
+}
+
+/// The box a layer's drop shadows paint, None without one.
+fn shadow_box(n: &layout::N, r: Rect) -> Option<Rect> {
+    let shadows = n.p.get("shadow").and_then(|v| parse_shadows(v).ok())?;
+    shadows.iter().filter(|s| !s.inset).map(|s| {
+        let reach = s.blur + s.spread;
+        [r[0] + s.x - reach, r[1] + s.y - reach, r[2] + s.x + reach, r[3] + s.y + reach]
+    }).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
+}
+
+/// Corner radii as drawn (top-left, top-right, bottom-right, bottom-left): never more than half
+/// the shorter side. None for a pill, which keeps its shape whatever the corner around it.
+fn corners(l: &Laid) -> Option<[f32; 4]> {
+    let radii = crate::svg::radii(l.n);
+    if radii.contains(&crate::svg::FULL) {
+        return None;
+    }
+    let half = (l.w.min(l.h) / 2.0).max(0.0);
+    Some(radii.map(|r| r.clamp(0.0, half)))
+}
+
+/// A layer whose corners can be seen: a fill, a border, a shadow or an image.
+fn shows_corners(l: &Laid) -> bool {
+    l.n.ty == Ty::Image || ["fill", "stroke", "shadow", "src"].iter().any(|k| l.n.p.get(*k).is_some_and(|v| !v.is_null()))
+}
+
+/// A layer's name and id; a layer drawn by an instance ("n12/n3") goes by the id in its main
+/// component ("n3"), where it is fixed once for every instance.
+fn label(l: &Laid) -> String {
+    let id = l.n.id.rsplit('/').next().unwrap_or(&l.n.id);
+    format!("{} {id}", l.n.name()).trim().to_string()
+}
+
+/// Adds a finding once (every instance of a main repeats it), up to 200.
+fn note(found: &mut Vec<String>, line: String) {
+    if found.len() < 200 && !found.contains(&line) {
+        found.push(line);
+    }
+}
+
+/// What the laid-out screens show: layers and shadows cut by a container, and rounded layers
+/// as round as the corner around them.
+#[derive(Default)]
+struct Drawn {
+    /// Ids of the device pages' screens (`collect_screens`).
+    screens: HashSet<String>,
+    cut: Vec<String>,
+    shadows: Vec<String>,
+    corners: Vec<String>,
+}
+
+impl Drawn {
+    /// `clips`: the clipping frames around `l`, outermost first. The outermost is the screen (or
+    /// a main component on its own): what it cuts is off screen. A frame inside it that clips
+    /// cuts a shadow, or the cards of a row that should run to the screen's edge (a carousel):
+    /// only layers of a row (`in_row`) count as cut, and only sideways, since a frame cutting a
+    /// column (a list in a sheet) or a layer placed by hand usually does it on purpose.
+    fn walk<'b, 'a>(&mut self, l: &'b Laid<'a>, origin: (f32, f32), in_row: bool, clips: &mut Vec<(&'b Laid<'a>, Rect)>) {
+        if !l.n.visible() {
+            return;
+        }
+        // A screen inside a frame that lines screens up starts over: only the screen cuts.
+        if !clips.is_empty() && self.screens.contains(&l.n.id) {
+            return self.walk(l, origin, in_row, &mut vec![]);
+        }
+        let (x, y) = (origin.0 + l.x, origin.1 + l.y);
+        let past = |r: Rect, measure: fn(Rect, Rect) -> f32| {
+            let screen = clips.first()?.1;
+            // Only the part the screen would show counts.
+            let shown = [r[0].max(screen[0]), r[1].max(screen[1]), r[2].min(screen[2]), r[3].min(screen[3])];
+            if shown[0] >= shown[2] || shown[1] >= shown[3] {
+                return None;
+            }
+            clips[1..].iter().rev().map(|(by, c)| (label(by), measure(shown, *c))).find(|(_, o)| *o > 1.0)
+        };
+        let rect = [x, y, x + l.w, y + l.h];
+        if in_row && let Some((by, px)) = past(rect, sideways) {
+            note(&mut self.cut, format!("{} by {by}, {} px", label(l), px.round()));
+            return;
+        }
+        if let Some((by, px)) = shadow_box(l.n, rect).and_then(|r| past(r, overflow)) {
+            note(&mut self.shadows, format!("{} by {by}, {} px", label(l), px.round()));
+        }
+        self.nested_corners(l);
+        let clipping = crate::svg::clips(l);
+        if clipping {
+            clips.push((l, rect));
+        }
+        let row = l.n.layout_kind() == Some("row");
+        for c in l.children.iter() {
+            self.walk(c, (x, y), row && !c.n.bool("absolute"), clips);
+        }
+        if clipping {
+            clips.pop();
         }
     }
 
+    /// A rounded child near a rounded corner of `p` draws concentric corners when its radius is
+    /// the outer one minus the space between them; as round as the outer one (or more), the
+    /// band between them is thicker at the corner.
+    fn nested_corners(&mut self, p: &Laid) {
+        let Some(outer) = corners(p).filter(|o| o.iter().any(|r| *r >= 0.5) && shows_corners(p)) else { return };
+        for c in p.children.iter().filter(|c| c.n.visible() && shows_corners(c)) {
+            let Some(inner) = corners(c) else { continue };
+            let (left, top, right, bottom) = (c.x, c.y, p.w - c.x - c.w, p.h - c.y - c.h);
+            let gaps = [(left, top), (right, top), (right, bottom), (left, bottom)];
+            let too_round = (0..4).find_map(|i| {
+                let (gx, gy) = gaps[i];
+                let gap = gx.max(gy);
+                (gx >= 0.0 && gy >= 0.0 && gap > 0.5 && gap < outer[i] && inner[i] > outer[i] - gap + 1.0).then_some((i, gap))
+            });
+            if let Some((i, gap)) = too_round {
+                let line = format!(
+                    "{} radius {} in {} radius {}, {} px in: use {}",
+                    label(c), inner[i].round(), label(p), outer[i].round(), gap.round(), (outer[i] - gap).round()
+                );
+                note(&mut self.corners, line);
+            }
+        }
+    }
+}
+
+/// Screens of a device page: frames, looking through sections and through the unfilled rows
+/// that only line screens up (as in Figma files).
+fn collect_screens<'v>(v: &'v Value, out: &mut Vec<&'v Value>) {
+    let kids = v.get("children").and_then(Value::as_array);
+    let is_section = v.get("type").and_then(Value::as_str) == Some("section");
+    let is_row = v.get("fill").is_none()
+        && kids.map(|k| !k.is_empty() && k.iter().all(|c| c.get("children").is_some())).unwrap_or(false);
+    if is_section || (is_row && is_screen_candidate(v)) {
+        kids.into_iter().flatten().for_each(|k| collect_screens(k, out));
+    } else if is_screen_candidate(v) {
+        out.push(v);
+    }
+}
+
+fn count_instances(v: &Value, n: &mut usize) {
+    if v.get("of").is_some() {
+        *n += 1;
+    }
+    for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
+        count_instances(k, n);
+    }
+}
+
+/// Up to `SHOWN` raw values, most used first, with the number of uses.
+fn most_used(values: &HashMap<String, usize>) -> String {
+    let mut values: Vec<(&String, &usize)> = values.iter().collect();
+    values.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
+    let uses: usize = values.iter().map(|(_, n)| **n).sum();
+    let list = values.iter().take(SHOWN).map(|(c, n)| format!("{c} ×{n}")).collect::<Vec<_>>().join(", ");
+    format!("({uses} uses): {list}")
+}
+
+pub fn audit(store: &Store, p: &Project) -> String {
+    let mut out = String::new();
+    let mut t = Tally::default();
+    let mut drawn = Drawn::default();
     let mut screens = vec![];
     for pg in p.pages.iter().filter(|pg| !pg.generated()) {
         for c in &pg.children {
-            walk(c, false, &mut raw_colors, &mut raw_text, &mut texts, &mut instances, &mut layers, &mut repeated, &mut glyphs);
+            t.walk(c, false);
             if pg.is_device() {
                 let mut kids = vec![];
                 collect_screens(c, &mut kids);
                 for s in kids {
                     let mut n = 0;
                     count_instances(s, &mut n);
-                    let name = s.get("name").and_then(Value::as_str).unwrap_or("?");
+                    let id = s.get("id").and_then(Value::as_str).unwrap_or("?");
+                    drawn.screens.insert(id.to_string());
                     if n == 0 {
-                        screens.push(format!("{} ({}, page {})", name, s.get("id").and_then(Value::as_str).unwrap_or("?"), pg.name));
+                        let name = s.get("name").and_then(Value::as_str).unwrap_or("?");
+                        screens.push(format!("{name} ({id}, page {})", pg.name));
                     }
                 }
             }
         }
     }
-    /// Screens of a device page: frames, looking through sections and through the
-    /// unfilled rows that only line screens up (as in Figma files).
-    fn collect_screens<'v>(v: &'v Value, out: &mut Vec<&'v Value>) {
-        let kids = v.get("children").and_then(Value::as_array);
-        let is_section = v.get("type").and_then(Value::as_str) == Some("section");
-        let is_row = v.get("fill").is_none()
-            && kids.map(|k| !k.is_empty() && k.iter().all(|c| c.get("children").is_some())).unwrap_or(false);
-        if is_section || (is_row && is_screen_candidate(v)) {
-            kids.into_iter().flatten().for_each(|k| collect_screens(k, out));
-        } else if is_screen_candidate(v) {
-            out.push(v);
-        }
-    }
-    fn count_instances(v: &Value, n: &mut usize) {
-        if v.get("of").is_some() {
-            *n += 1;
-        }
-        for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
-            count_instances(k, n);
-        }
-    }
 
-    let comps = p.components().iter().filter(|(k, m)| m[0].get("component").and_then(Value::as_str) == Some(k.as_str())).count();
-    out += &format!("{layers} layers, {comps} components, {instances} instances\n");
+    let ctx = render::ctx(store, p);
+    let comps = ctx.components.iter().filter(|(k, m)| m[0].get("component").and_then(Value::as_str) == Some(k.as_str())).count();
+    out += &format!("{} layers, {comps} components, {} instances\n", t.layers, t.instances);
     if !screens.is_empty() {
         out += &format!("\nScreens without any component instance ({}):\n- {}\n", screens.len(), screens.join("\n- "));
     }
-    let mut reps: Vec<(&String, &Vec<String>)> = repeated.iter().filter(|(_, v)| v.len() >= 3).collect();
+    let mut reps: Vec<(&String, &Vec<String>)> = t.repeated.iter().filter(|(_, v)| v.len() >= 3).collect();
     reps.sort_by_key(|(_, v)| std::cmp::Reverse(v.len()));
     if !reps.is_empty() {
         out += "\nRepeated structures that should be components (same layout and children):\n";
@@ -1001,23 +1201,35 @@ pub fn audit(p: &Project) -> String {
             out += &format!("- {}× e.g. {}\n", v.len(), v.iter().take(4).cloned().collect::<Vec<_>>().join(", "));
         }
     }
-    let mut colors: Vec<(&String, &usize)> = raw_colors.iter().collect();
-    colors.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
-    if !colors.is_empty() {
-        out += &format!(
-            "\nRaw colors instead of variables ({} uses): {}\n",
-            colors.iter().map(|(_, n)| **n).sum::<usize>(),
-            colors.iter().take(12).map(|(c, n)| format!("{c} ×{n}")).collect::<Vec<_>>().join(", ")
-        );
+    for (values, title) in [(&t.colors, "colors instead of variables"), (&t.radii, "radii instead of $radius.* variables"), (&t.shadows, "shadows instead of $shadow.* variables")] {
+        if !values.is_empty() {
+            out += &format!("\nRaw {title} {}\n", most_used(values));
+        }
     }
-    if raw_text > 0 {
-        out += &format!("\nTexts with a size but no textStyle: {raw_text} of {texts}\n");
+    if t.raw_text > 0 {
+        out += &format!("\nTexts with a size but no textStyle: {} of {}\n", t.raw_text, t.texts);
     }
-    if !glyphs.is_empty() {
+    if !t.glyphs.is_empty() {
         out += &format!(
             "\nSymbols written as text, not centered in their box: use an icon ({{\"icon\": \"check\"}}, x, plus, chevron-right…): {}\n",
-            glyphs.iter().take(12).cloned().collect::<Vec<_>>().join(", ")
+            t.glyphs.iter().take(SHOWN).cloned().collect::<Vec<_>>().join(", ")
         );
+    }
+
+    for i in (0..p.pages.len()).filter(|&i| !p.pages[i].generated()) {
+        let root = layout::page_root(p, i, &ctx);
+        drawn.walk(&layout::layout_page(&root, &ctx), (0.0, 0.0), false, &mut vec![]);
+    }
+    let _ = crate::text::take_missing();
+    for (found, title) in [
+        (&t.restyled, "Instances restyled instead of using a variant (a component looks the same everywhere: change the main, or add a variant for another look, e.g. kind=danger)"),
+        (&drawn.cut, "Layers cut by a container inside the screen (a carousel or a row runs to the screen's edge: clip:false on that container and its parents up to the screen)"),
+        (&drawn.shadows, "Shadows cut by a container (give it padding as wide as the shadow, offset + blur + spread, or clip:false)"),
+        (&drawn.corners, "Nested corners as round as the corner around them (inner radius = outer radius − the space between them)"),
+    ] {
+        if !found.is_empty() {
+            out += &format!("\n{title}:\n{}\n", bullets(found));
+        }
     }
     out += &format!("\nComponent states:\n{}", states_report(p));
     out
@@ -1052,12 +1264,83 @@ mod tests {
             {"id": "t4", "type": "text", "text": "+ Add"},
             {"id": "t5", "type": "text", "text": "🛒"},
         ]})];
-        let report = audit(&p);
+        let (dir, store) = temp_store("glyphs");
+        let report = audit(&store, &p);
         assert!(report.contains("Symbols written as text"), "{report}");
         assert!(report.contains("✓ t1, × t2"), "{report}");
         for kept in ["t3", "t4", "t5"] {
             assert!(!report.contains(&format!(" {kept}")), "{kept}: {report}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn audit_flags_restyled_instances_and_raw_radii_and_shadows() {
+        let mut p = Project::new("demo", "Demo");
+        p.pages = vec![device("p1", "mobile", "Mobile", (390.0, 844.0), vec![json!({"id": "f1", "type": "frame", "name": "Home", "children": [
+            {"id": "i1", "of": "Button", "fill": "$color.danger"},
+            {"id": "i2", "of": "Card", "overrides": {"Action/Label": {"color": "$color.danger"}, "Title": "Hi"}},
+            {"id": "i3", "of": "Button", "props": {"label": "Save"}, "variant": {"kind": "danger"}, "w": "fill"},
+            {"id": "r1", "type": "rect", "radius": 12, "shadow": "0 4 12 0 #0002"},
+            {"id": "r2", "type": "rect", "radius": "$radius.md", "shadow": "$shadow.md"},
+            {"id": "r3", "type": "rect", "radius": "full"},
+            {"id": "r4", "type": "rect", "radius": "50%"},
+            {"id": "r5", "type": "rect", "radius": "0", "shadow": []},
+            {"id": "r6", "type": "rect", "radius": "8 8 0 0"},
+            {"id": "i4", "of": "Card", "shadow": null, "overrides": {"Icon": {"color": null}}},
+        ]})])];
+        let (dir, store) = temp_store("restyled");
+        let report = audit(&store, &p);
+        assert!(report.contains("Instances restyled instead of using a variant"), "{report}");
+        assert!(report.contains("- Button i1 (fill)\n- Card i2 (Action/Label color)\n"), "{report}");
+        assert!(!report.contains("i3"), "{report}");
+        assert!(!report.contains("i4"), "{report}");
+        assert!(report.contains("Raw radii instead of $radius.* variables (2 uses): "), "{report}");
+        assert!(report.contains("12 ×1") && report.contains("8 8 0 0 ×1"), "{report}");
+        assert!(report.contains("Raw shadows instead of $shadow.* variables (1 uses): 0 4 12 0 #0002 ×1"), "{report}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn audit_flags_what_containers_cut_and_nested_corners() {
+        let card = |id: &str| json!({"id": id, "type": "rect", "name": "Card", "w": 200, "h": 120, "fill": "#fff"});
+        let screen = json!({"id": "s1", "type": "frame", "name": "Home", "w": 390, "h": 844, "fill": "#fff", "layout": "column", "padding": 16, "gap": 16, "children": [
+            // A carousel stopping at the screen's padding: its row clips.
+            // c8 is off the screen, which cuts it anyway.
+            {"id": "row", "type": "frame", "name": "Carousel", "w": "fill", "layout": "row", "gap": 12, "children": [card("c1"), card("c2"), card("c8")]},
+            // The same carousel running to the screen's edge, cut by the screen only.
+            {"id": "row2", "type": "frame", "name": "Free", "w": "fill", "layout": "row", "gap": 12, "clip": false, "children": [card("c3"), card("c4")]},
+            // A list without room for its card's shadow (blur 24, y 8): 24 px past each side, 32 below.
+            {"id": "list", "type": "frame", "name": "List", "layout": "column", "children": [
+                {"id": "c5", "type": "rect", "name": "Raised", "w": 100, "h": 50, "fill": "#fff", "shadow": "0 8 24 0 #0002"}]},
+            // 8 px between the corners: an inner radius of 16 should be 16 - 8 = 8.
+            {"id": "panel", "type": "frame", "name": "Panel", "layout": "column", "padding": 8, "radius": 16, "fill": "#eee", "children": [
+                {"id": "c6", "type": "rect", "name": "Photo", "w": 100, "h": 60, "radius": 16, "fill": "#ccc"}]},
+            {"id": "panel2", "type": "frame", "name": "Panel", "layout": "column", "padding": 8, "radius": 16, "fill": "#eee", "children": [
+                {"id": "c7", "type": "rect", "name": "Photo", "w": 100, "h": 60, "radius": 8, "fill": "#ccc"},
+                // A pill keeps its shape.
+                {"id": "c9", "type": "rect", "name": "Chip", "w": 80, "h": 40, "radius": "full", "fill": "#ccc"}]},
+            // A sheet cutting its list on purpose (it scrolls).
+            {"id": "sheet", "type": "frame", "name": "Sheet", "h": 60, "layout": "column", "children": [card("c10"), card("c11")]},
+        ]});
+        let mut p = Project::new("demo", "Demo");
+        // An unfilled row lining screens up, as in Figma files: the screen inside it is the one
+        // that cuts its free carousel.
+        let lined_up = json!({"id": "w1", "type": "frame", "name": "Flow", "layout": "row", "children": [
+            {"id": "s2", "type": "frame", "name": "Home 2", "w": 390, "h": 844, "fill": "#fff", "layout": "column", "padding": 16, "children": [
+                {"id": "row3", "type": "frame", "name": "Free", "w": "fill", "layout": "row", "gap": 12, "clip": false, "children": [card("c12"), card("c13")]}]},
+            {"id": "s3", "type": "frame", "name": "Settings", "w": 390, "h": 844, "fill": "#fff", "children": [card("c14")]}]});
+        p.pages = vec![device("p1", "mobile", "Mobile", (390.0, 844.0), vec![screen, lined_up])];
+        let (dir, store) = temp_store("cut");
+        let report = audit(&store, &p);
+        // c2 runs from 16 + 200 + 12 = 228 to 428; the screen shows it to 390, the row to 374.
+        assert!(report.contains("- Card c2 by Carousel row, 16 px"), "{report}");
+        assert!(report.contains("- Raised c5 by List list, 32 px"), "{report}");
+        assert!(report.contains("- Photo c6 radius 16 in Panel panel radius 16, 8 px in: use 8"), "{report}");
+        for kept in ["c1", "c3", "c4", "c7", "c8", "c9", "c10", "c11", "c12", "c13"] {
+            assert!(!report.contains(&format!(" {kept} ")), "{kept}: {report}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

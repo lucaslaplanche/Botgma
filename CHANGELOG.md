@@ -7,6 +7,20 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- `audit` also lists instances restyled instead of using a variant, radii and shadows typed
+  by hand instead of variables, layers and shadows cut by their container (a carousel that
+  stops at the padding, a clipped shadow), and rounded layers as round as the corner around
+  them, with the radius to use.
+
+### Changed
+
+- The design skills keep a maquette consistent: buttons colored by the kind of action
+  (primary, secondary, ghost, danger), radii and shadows by role, inner corners that follow
+  the outer ones, one look per component on every screen, and room for shadows and
+  carousels. Their list of generated-looking defaults to avoid is longer.
+
 ## [0.15.0] - 2026-12-04
 
 ### Added

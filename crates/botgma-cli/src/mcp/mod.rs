@@ -553,7 +553,7 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
         }
         "audit" => {
             let p = load_project(store, a)?;
-            Ok(vec![Content::Text(botgma_core::rules::audit(&p))])
+            Ok(vec![Content::Text(botgma_core::rules::audit(store, &p))])
         }
         "skills" => skills(a),
         "annotations" => annotations(store, a),
