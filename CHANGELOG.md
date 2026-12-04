@@ -17,6 +17,8 @@ the Homebrew tap and in the update manifest.
 
 ### Changed
 
+- The Mobile / Tablet / Desktop selector moves to the top of the window, between the other
+  bars (under them when the window is too narrow).
 - The Library shows the graphic directions to choose from and the inspiration images, on its
   new Inspiration page, next to the design system, icons and components. A new project opens
   on the Library, with its **Describe the project** card; images dropped on a mockup become

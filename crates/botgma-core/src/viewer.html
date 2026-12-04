@@ -375,14 +375,13 @@
   #toast-text { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
   #toast button { flex: none; min-height: 24px; padding: 3px 10px; border: var(--edge); border-radius: 8px; font-weight: 700; }
   #toast #toast-close { border: 0; min-width: 24px; padding: 3px 6px; }
-  body.has-media-nav:not(.media-top) #toast { bottom: 68px; }
 
   /* Agent activity: a block at the bottom left [status | mockup | robot, name and what it does],
      shown while an agent works (and while its panel is open); the panel lists what agents did. */
   #activity-wrap { bottom: 12px; left: 12px; }
   #activity-wrap[hidden] { display: none; }
   #activity .agent-icon { width: 16px; height: 16px; flex: none; }
-  /* As wide as the room before the media selector (placeBottomBars): what the agent does is cut
+  /* As wide as the room before the corner block (fitActivity): what the agent does is cut
      short; the mockup's name keeps its width, up to 160 px. */
   #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: stretch; max-width: 100%; }
   #activity > span { display: flex; align-items: center; gap: 8px; }
@@ -477,10 +476,10 @@
   .thread .who { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 11px; font-weight: 700; }
   .thread .who svg { width: 14px; height: 14px; flex: none; }
 
-  /* Media of the Screens view: a block at the bottom center. */
-  #media-nav { bottom: 12px; left: 50%; transform: translateX(-50%); }
-  /* Too little room beside the agent's activity: the selector goes under the top bars. */
-  body.media-top #media-nav { bottom: auto; top: calc(12px + var(--bar-h) + 10px); }
+  /* Media of the Screens view: a block at the top center, between the bars; under them when
+     they leave it no room (placeTopBars). */
+  #media-nav { top: 12px; left: 50%; transform: translateX(-50%); }
+  #media-nav.below { top: calc(12px + var(--bar-h) + 10px); }
   #media-nav button { color: var(--muted); padding: 6px calc(var(--pad) + 2px); }
   #media-nav button[aria-pressed="true"] { color: var(--on-pastel); }
 
@@ -831,6 +830,14 @@
   // (bridge.js, put before this script): commands and events over the web view's messages.
   const app = window.botgma;
 
+  // The media selector sits between the top bars, or under them when they leave it no room.
+  function placeTopBars() {
+    const media = $("media-nav"), gap = 10;
+    media.classList.remove("below");
+    const r = media.getBoundingClientRect();
+    if (r.width) media.classList.toggle("below", r.left - gap < $("nav").getBoundingClientRect().right || r.right + gap > $("actions").getBoundingClientRect().left);
+    reportDragRegions();
+  }
   // The window has no title bar: the app says how much room its buttons take, and the page
   // tells it where the top edge is empty (the band above the bars, around and between them):
   // pressing there moves the window.
@@ -838,12 +845,13 @@
   function reportDragRegions() {
     const w = window.innerWidth, band = 12, bar = 52;
     const rects = [[0, 0, w, band]];
-    const top = $("top").getBoundingClientRect();
-    // The actions bar is hidden without a mockup (no width then).
-    const actions = $("actions").getBoundingClientRect();
-    const right = actions.width ? actions.left : w;
-    if (top.left > 4) rects.push([0, 0, top.left - 4, bar]);
-    if (right - top.right > 16) rects.push([top.right + 8, 0, right - top.right - 16, bar]);
+    // The bars of the top row, left to right (a hidden one has no width), then the window's edge.
+    const bars = ["top", "media-nav", "actions"].map((id) => $(id).getBoundingClientRect()).filter((r) => r.width && r.top < bar);
+    let from = 0;
+    for (const r of [...bars, { left: w + 8, right: w }]) {
+      if (r.left - 8 > from) rects.push([from, 0, r.left - 8 - from, bar]);
+      from = r.right + 8;
+    }
     const key = JSON.stringify(rects.map((r) => r.map(Math.round)));
     if (key === dragKey) return;
     dragKey = key;
@@ -855,14 +863,13 @@
     app.invoke("window_chrome").then(({ left, right }) => {
       document.body.style.setProperty("--chrome-left", `${left}px`);
       document.body.style.setProperty("--chrome-right", `${right}px`);
-      reportDragRegions();
+      placeTopBars();
       if (!left && !right && tries < 6) setTimeout(() => placeForChrome(tries + 1), 150 * 2 ** tries);
     }).catch(() => {});
   }
   placeForChrome();
-  new ResizeObserver(reportDragRegions).observe($("top"));
-  new ResizeObserver(reportDragRegions).observe($("actions"));
-  window.addEventListener("resize", () => { reportDragRegions(); placeForChrome(6); });
+  for (const id of ["top", "media-nav", "actions"]) new ResizeObserver(placeTopBars).observe($(id));
+  window.addEventListener("resize", () => { placeTopBars(); placeForChrome(6); });
   const bridge = {
     // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
     //      projectDoc({ project }) when its project.md changed,
@@ -986,7 +993,7 @@
     fillVariant(cur, view);
   }
 
-  // The bar at the bottom center: the media of the Screens view (Mobile, Tablet, Desktop).
+  // The bar at the top center: the media of the Screens view (Mobile, Tablet, Desktop).
   function fillVariant(cur, view) {
     const bar = $("media-nav");
     bar.innerHTML = "";
@@ -1005,8 +1012,6 @@
       bar.setAttribute("aria-label", "Media");
     }
     bar.hidden = bar.children.length < 2;
-    document.body.classList.toggle("has-media-nav", !bar.hidden);
-    placeBottomBars();
   }
 
   const visibleBounds = () => data && data.bounds;
@@ -1664,7 +1669,7 @@
     // In its Library, where the directions to choose from show (and the first step while
     // project.md is empty).
     const p = projects.find((x) => x.id === project);
-    const library = p && p.pages.find((pg) => LIBRARY.includes(pg.kind));
+    const library = pagesOf(p, "library")[0];
     await select(project, library ? library.id : null);
     toast("Botgma keeps this project's mockups in its botgma/ folder, with project.md for your agent.", 6000);
   }
@@ -2983,22 +2988,14 @@
     const what = { components: "the components", variables: "the variables", styles: "the styles", pages: "the pages" }[tool];
     return where ? `${verb} ${where}` : what ? `${verb} ${what}` : verb === "checking" ? "checking the design" : "editing";
   }
-  // The activity block (bottom left) stops before the media selector (bottom center), what the
-  // agent does cut short; without room there for its fixed parts and ACTIVITY_TEXT px of text,
-  // the selector goes to the top.
-  const ACTIVITY_TEXT = 80;
-  function placeBottomBars() {
-    const wrap = $("activity-wrap"), edge = 12 + 10; // the window margin, and the gap between bars
-    // The left of a bar, or the window's right edge when it is not shown.
-    const leftOf = (el) => { const r = el.getBoundingClientRect(); return r.width ? r.left : window.innerWidth; };
-    // The text is the only part that shrinks: the rest of the block keeps its width.
-    const btn = $("activity"), text = $("activity-text");
-    const need = btn.scrollWidth - text.clientWidth + Math.min(text.scrollWidth, ACTIVITY_TEXT);
-    const top = !wrap.hidden && leftOf($("media-nav")) - edge < need;
-    document.body.classList.toggle("media-top", top);
-    wrap.style.maxWidth = `${Math.max(0, leftOf($(top ? "corner" : "media-nav")) - edge)}px`;
+  // The activity block (bottom left) stops before the corner block (bottom right): what the
+  // agent does is cut short.
+  function fitActivity() {
+    const corner = $("corner").getBoundingClientRect();
+    $("activity-wrap").style.maxWidth = `${(corner.width ? corner.left : window.innerWidth) - 22}px`;
   }
-  window.addEventListener("resize", placeBottomBars);
+  new ResizeObserver(fitActivity).observe($("corner"));
+  window.addEventListener("resize", fitActivity);
   function renderActivity() {
     clearTimeout(activityTimer);
     const working = agent.t && Date.now() - agent.t < 10000;
@@ -3017,7 +3014,6 @@
     // Pins of the note being fixed ring only while the agent works.
     if (!!working !== pinsWorking) { pinsWorking = !!working; renderPins(); }
     setCount($("activity-count"), unseen);
-    placeBottomBars();
     if (working || open) activityTimer = setTimeout(renderActivity, working ? agent.t + 10000 - Date.now() + 50 : 30000);
     // The list is built when the panel opens (openActivity redraws).
     if (!open) return;
