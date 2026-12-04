@@ -47,7 +47,14 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
             format!("created alternative {} from {}: the maquette is now alternative {} (the user's app shows it; switch id=0 brings the default back). Once the user keeps or drops it, write the decision in project.md", v.id, label(from), v.id)
         }
         "switch" => format!("the maquette is now {}", label(versions::switch(store, &p.id, need("id")?)?.id)),
-        "describe" => format!("described {}", label(versions::describe(store, &p.id, need("id")?, description)?.id)),
+        // Without `id`: the version the agent works in.
+        "describe" => {
+            let id = match number("id") {
+                Some(id) => id,
+                None => versions::list(store, &p.id)?.index.current,
+            };
+            format!("described {}", label(versions::describe(store, &p.id, id, description)?.id))
+        }
         other => return Err(format!("unknown action '{other}': list, create, switch or describe")),
     };
     Ok(vec![Content::Text(text)])
@@ -224,6 +231,9 @@ fn leftovers_text(store: &Store, id: &str) -> String {
     )
 }
 
+/// Longest project.md the agent is not asked to shorten, in characters: every session reads it.
+const PROJECT_MD_SIZE: usize = 8_000;
+
 /// What follows project.md when the agent reads it: what to do with it now, the maquette's
 /// alternatives and the code that draws it, so its decisions and Code section stay true.
 fn project_hints(store: &Store, p: &Project, text: &str) -> Result<String, String> {
@@ -257,7 +267,13 @@ fn project_hints(store: &Store, p: &Project, text: &str) -> Result<String, Strin
             if sources.len() > 30 { "…" } else { "" }
         );
     }
-    out += "\n\nKeep project.md current (action=write, the whole text): each decision as soon as it is made, with why and where it was settled (a note, an alternative, the Moodboard, the chat); the open questions; the code you find or change.";
+    out += "\n\nKeep project.md current (action=write with `section`, e.g. Decisions, or `append`; the whole `text` only to rewrite it): each decision as soon as it is made, with why and where it was settled (a note, an alternative, the Library's directions, the chat); the open questions; the code you find or change.";
+    if text.chars().count() > PROJECT_MD_SIZE {
+        out += &format!(
+            "\n\nproject.md is {} characters, read by every session: keep it the current state, under {PROJECT_MD_SIZE}. Move the older decisions to docs/decisions.md (action=write name=decisions.md `append`), read only when needed, and leave a line saying so.",
+            text.chars().count()
+        );
+    }
     Ok(out)
 }
 
@@ -279,20 +295,32 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 TEMPLATE.trim_end()
             ))]);
         }
-        let picked: Vec<_> = docs.iter().filter(|d| wanted.as_ref().is_none_or(|w| *w == d.name)).collect();
+        // Without a name: project.md, and the names of the other documents (each read when needed).
+        let picked: Vec<_> = docs.iter().filter(|d| wanted.as_ref().map_or(d.name == FILE, |w| *w == d.name)).collect();
         if picked.is_empty() {
             return Err(format!("no document {}: {}", wanted.unwrap_or_default(), docs_text(store, &p.id)));
         }
         let mut text = picked.iter().map(|d| format!("=== {} ===\n{}", d.name, d.text.trim_end())).collect::<Vec<_>>().join("\n\n");
+        let others: Vec<&str> = docs.iter().filter(|d| d.name != FILE).map(|d| d.name.as_str()).collect();
+        if wanted.is_none() && !others.is_empty() {
+            text += &format!("\n\nOther documents (read one with `name` when the task needs it): {}", others.join(", "));
+        }
         if let Some(doc) = project_md.filter(|_| wanted.as_deref().is_none_or(|w| w == FILE)) {
             text += &project_hints(store, &p, &doc.text)?;
         }
         return Ok(vec![Content::Text(text)]);
     }
     if action == "write" {
+        use botgma_core::project_docs::{self, Edit};
         let name = s(a, "name").ok_or("'name' is required to write a document (project.md, or a file in docs/)")?;
         let text = s(a, "text").ok_or("'text' is required to write a document")?;
-        let name = botgma_core::project_docs::write(store, &p.id, name, text)?;
+        let append = a.get("append").and_then(Value::as_bool).unwrap_or(false);
+        let name = match (s(a, "section"), append) {
+            (Some(_), true) => return Err("give `section` or `append`, not both".into()),
+            (Some(heading), false) => project_docs::edit(store, &p.id, name, text, Edit::Section(heading))?,
+            (None, true) => project_docs::edit(store, &p.id, name, text, Edit::Append)?,
+            (None, false) => project_docs::write(store, &p.id, name, text)?,
+        };
         let mut out = format!("wrote {name} (botgma/{name} in the project)");
         if text.contains(botgma_core::project_docs::MERGED) {
             out += ": it still holds the older brief and plan merged word for word; reorganize them into its sections and remove the comment line";
@@ -425,8 +453,9 @@ pub(super) fn skills(a: &Map<String, Value>) -> ToolResult {
     Ok(vec![Content::Text(text)])
 }
 
+/// The `ids` of a call: a list or one id; agents often give one as `id`, taken too.
 pub(super) fn id_list(a: &Map<String, Value>) -> Result<Vec<String>, String> {
-    match a.get("ids") {
+    match a.get("ids").or_else(|| a.get("id")) {
         Some(Value::String(s)) => Ok(vec![s.clone()]),
         _ => strings(a, "ids").ok_or_else(|| "'ids' is required".into()),
     }
@@ -797,18 +826,23 @@ pub(super) fn top_levels(p: &Project, ids: &[String]) -> Vec<String> {
     out
 }
 
-/// Text summary (+ optional renders) after a mutation.
+/// Text summary (+ optional renders) after a mutation: the outline of the `listed` nodes (the
+/// others of `ids` in one line), the warnings about every one of `ids`.
 pub(super) fn report(
     store: &Store,
     p: &Project,
     ids: &[String],
+    listed: &[String],
     mut warnings: Vec<String>,
     with_render: bool,
     outline_depth: usize,
 ) -> ToolResult {
     let mut text = String::new();
+    if listed.len() < ids.len() {
+        text = format!("updated {} layers: {} (`outline: true` lists them)\n", ids.len(), ids.join(", "));
+    }
     let mut images = vec![];
-    for id in ids {
+    for id in listed {
         if let Some(idx) = p.page_of(id) {
             text +=
                 &render::outline(store, p, idx, Some(id), outline_depth, false).unwrap_or_default();
@@ -945,6 +979,7 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         store,
         &p,
         &ids,
+        &ids,
         warnings,
         a.get("render").and_then(Value::as_bool).unwrap_or(false),
         50,
@@ -964,6 +999,9 @@ pub(super) fn screen_device(p: &Project, id: &str) -> Option<(f32, f32)> {
         && p.parent_of(&parent)? == page.id)
         .then_some(size)
 }
+
+/// Most layers an `update` answers with their outline; a larger batch gets one line.
+const OUTLINED: usize = 3;
 
 pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
@@ -1016,10 +1054,14 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
         ids.push(id);
     }
     save_edit(store, &mut p, &mut warnings)?;
+    // A batch is answered in one line: the agent knows what it patched. Up to OUTLINED layers,
+    // or with `outline`, each gets its outline.
+    let listed = if ids.len() <= OUTLINED || a.get("outline").and_then(Value::as_bool).unwrap_or(false) { &ids[..] } else { &[] };
     report(
         store,
         &p,
         &ids,
+        listed,
         warnings,
         a.get("render").and_then(Value::as_bool).unwrap_or(false),
         1,
@@ -1110,7 +1152,7 @@ pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
     let mut notes = vec![];
     save_edit(store, &mut p, &mut notes)?;
-    report(store, &p, &new_ids, notes, false, 1)
+    report(store, &p, &new_ids, &new_ids, notes, false, 1)
 }
 
 /// The maquette in the variable mode asked (`mode`: light, dark…), like the app's theme switch.
@@ -1259,7 +1301,8 @@ pub(super) fn rename_refs(v: &mut Value, old: &str, new: &str) -> usize {
 pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     match s(a, "action").unwrap_or("get") {
-        "get" => Ok(vec![Content::Text(variables_summary(&p))]),
+        // `list`: what agents often ask for.
+        "get" | "list" => Ok(vec![Content::Text(variables_summary(&p))]),
         "set" => {
             let name = s(a, "collection").unwrap_or("Tokens").to_string();
             let modes = strings(a, "modes");
@@ -1323,9 +1366,13 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
             Ok(vec![Content::Text(text)])
         }
         "delete" => {
+            // Variables named without their collection: the one holding the first of them.
+            let holding = strings(a, "names")
+                .and_then(|names| names.first().and_then(|n| p.variables.iter().find(|c| c.vars.contains_key(n))).map(|c| c.name.clone()));
             let name = s(a, "collection")
-                .ok_or("'collection' is required")?
-                .to_string();
+                .map(str::to_string)
+                .or(holding)
+                .ok_or("'collection' is required (or `names` of existing variables)")?;
             match a.get("names").and_then(Value::as_array) {
                 Some(names) => {
                     let c = p
@@ -1568,7 +1615,7 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
             }
             *p.find_mut(id).unwrap() = expanded;
             save_edit(store, &mut p, &mut warnings)?;
-            report(store, &p, &[id.to_string()], warnings, false, 50)
+            report(store, &p, &[id.to_string()], &[id.to_string()], warnings, false, 50)
         }
         other => Err(format!("unknown action '{other}'")),
     }

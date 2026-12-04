@@ -62,7 +62,7 @@ proposed, "no" means drop it, anything else says what to do instead):
    the `botgma` skill, and a fix that applies to every screen goes in a variable, a text style
    or a main component.
 3. Check: `render` the screen (and run the project's tests when you changed code).
-4. Write what it settled in `project.md` (`brief` action=write, the whole text), only when it
+4. Write what it settled in `project.md` (`brief` action=write `section`, e.g. Decisions), only when it
    settles a choice: the user's answer to your proposal or question, an alternative kept or
    dropped, a rule, a platform, a change in the code's structure. One entry in Decisions
    (date, what and why, "note aN"), a question moved out of Open questions, the Code section

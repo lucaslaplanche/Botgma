@@ -83,7 +83,9 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 
 - **project.md**: the user says what the project is for and how it will be made, in the chat
   or in `botgma/project.md` (in their editor). Every agent reads it first (`brief`
-  action=files) and keeps it current (action=write): the decisions as they are made (the
+  action=files, which names the other documents without their text) and keeps it current
+  (action=write with `section`, e.g. Decisions, or `append`), short (older decisions in
+  `docs/decisions.md`; past 8,000 characters `files` asks to move them): the decisions as they are made (the
   user's answer to a note, a direction ticked, an alternative kept or dropped), the open
   questions, and the Code section (where the screens and components are drawn, how to run and
   test), so a design agent and a coding agent pick up where the other stopped, and a later one
@@ -120,11 +122,18 @@ all); the rest is paid only when used:
 
 - the prop syntax comes from `reference` by topic;
 - `get_tree` on a page lists its sections and screens; with a screen `id` it gives the layers
-  and their props, compact (no nulls, whole numbers, overrides by layer name); any tool text is
-  cut at 24 k characters with a hint;
+  with their names, texts and sizes, and their props with `props` (compact: no nulls, whole
+  numbers, overrides by layer name); `format: "json"` gives the authored nodes for code to
+  filter ([code mode](#code-mode)); any other tool text is cut at 24 k characters with a hint;
 - `render` returns PNGs at 1× (about w × h / 750 tokens for the model), and a page too large to
   read lists its screens instead of returning a blur;
-- `add` / `update` report only the warnings about the layers they touched;
+- `add` / `update` report only the warnings about the layers they touched; an `update` of more
+  than 3 layers answers in one line (`outline: true` lists them);
+- `brief` action=files gives project.md and the names of the other documents; action=write
+  changes one `section` or appends, so a decision never resends the whole document;
+- arguments agents often get wrong are understood rather than refused: `id` for `ids`,
+  `variables` action=list, `versions` describe without `id` (the current version), a
+  `reference` topic by another word (the topic that says it most);
 - `components` list gives one line per component, `export_tokens` the file paths, not their
   content.
 

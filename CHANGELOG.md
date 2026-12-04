@@ -7,6 +7,26 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- `brief` action=write changes one `section` of a document (Decisions, Open questions…) or
+  adds to its end (`append`), so an agent never sends the whole of project.md again for one
+  decision.
+- `get_tree` `format: "json"` gives the authored layers, for code mode's scripts to filter and
+  patch many layers in one call.
+
+### Changed
+
+- Agents spend fewer tokens: an `update` of more than 3 layers answers in one line
+  (`outline: true` lists them); `get_tree` on a layer gives names, texts and sizes, its props
+  only with `props: true`; `brief` action=files gives project.md and only the names of the
+  other documents, and asks to move older decisions to docs/decisions.md once project.md
+  passes 8,000 characters.
+- Arguments agents often get wrong are understood instead of failing the call: `id` where
+  `ids` is expected (annotations, delete, move…), `variables` action=list, a variable deleted
+  without its collection, `versions` describe without `id` (the current version), and a
+  `reference` topic by another word (the topic that says it most).
+
 ## [0.16.0] - 2026-12-04
 
 ### Added

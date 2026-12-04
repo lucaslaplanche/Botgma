@@ -50,13 +50,25 @@ fn reference(topics: &[String]) -> Result<String, String> {
     if topics.iter().any(|t| t == "all") {
         return Ok(REFERENCE.to_string());
     }
-    let mut out = vec![];
+    let names = || sections.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ");
+    let (mut out, mut seen) = (vec![], vec![]);
     for t in topics {
-        let (_, text) = sections
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(t))
-            .ok_or_else(|| format!("unknown topic '{t}' (topics: {}, all)", sections.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ")))?;
-        out.push(format!("## {}", text.trim_end()));
+        // Another word (icons, size…): the topic that says it most, rather than an error that
+        // costs the agent a call.
+        let (k, text) = match sections.iter().find(|(k, _)| k.eq_ignore_ascii_case(t)) {
+            Some(found) => *found,
+            None => {
+                let word = t.to_lowercase();
+                let closest = sections.iter().map(|s| (s.1.to_lowercase().matches(&word).count(), s)).filter(|(n, _)| *n > 0).max_by_key(|(n, _)| *n);
+                let Some((_, found)) = closest else { return Err(format!("unknown topic '{t}' (topics: {}, all)", names())) };
+                out.push(format!("(no topic '{t}': the closest is {}; topics: {}, all)", found.0, names()));
+                *found
+            }
+        };
+        if !seen.contains(&k) {
+            seen.push(k);
+            out.push(format!("## {}", text.trim_end()));
+        }
     }
     Ok(out.join("\n\n"))
 }
@@ -436,9 +448,19 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
                     .ok_or_else(|| format!("node '{id}' not found"))?,
                 None => page_idx(store, &p, a)?,
             };
-            // A page: its sections and screens. A node: its whole subtree with its props.
+            // The authored nodes, whole, for code to filter (code mode): never cut, which would
+            // leave JSON that does not parse.
+            if s(a, "format") == Some("json") {
+                let nodes = match id {
+                    Some(id) => p.find(id).cloned().ok_or_else(|| format!("node '{id}' not found"))?,
+                    None => Value::Array(p.pages[idx].children.clone()),
+                };
+                return Ok(vec![Content::Text(nodes.to_string())]);
+            }
+            // A page: its sections and screens. A node: its whole subtree; props when asked,
+            // most calls look for ids and names.
             let depth = a.get("depth").and_then(Value::as_u64).unwrap_or(if id.is_some() { 50 } else { 2 }) as usize;
-            let props = a.get("props").and_then(Value::as_bool).unwrap_or(id.is_some());
+            let props = a.get("props").and_then(Value::as_bool).unwrap_or(false);
             let pg = &p.pages[idx];
             let head = format!("project {} · page {} \"{}\"\n", p.id, pg.id, pg.name);
             Ok(vec![Content::Text(cap(
@@ -657,6 +679,30 @@ mod tests {
     }
 
     #[test]
+    fn arguments_agents_often_give_are_understood() {
+        let (dir, store) = store("tolerant");
+        assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);
+        // A note named by `id`, as a layer is.
+        let (added, _) = tool(&store, "annotations", json!({"action": "add", "text": "Tabs?"}));
+        assert!(added.starts_with("added annotation a1"), "{added}");
+        assert_eq!(tool(&store, "annotations", json!({"action": "start", "id": "a1"})).0, "started 1 annotation(s): the user sees you on it; resolve it once fixed");
+        assert!(tool(&store, "annotations", json!({"action": "reply", "id": "a1", "text": "Done"})).0.starts_with("replied to a1"));
+        assert_eq!(tool(&store, "annotations", json!({"action": "resolve", "id": "a1"})).0, "resolved 1 annotation(s)");
+        // `list` reads the variables; a variable deleted by its name alone, from its collection.
+        let vars = json!({"action": "set", "collection": "Colors", "modes": ["light"], "vars": {"color.a": "#111111", "color.b": "#222222"}});
+        assert!(!tool(&store, "variables", vars).1);
+        assert_eq!(tool(&store, "variables", json!({"action": "list"})).0, tool(&store, "variables", json!({"action": "get"})).0);
+        assert!(!tool(&store, "variables", json!({"action": "delete", "names": ["color.a"]})).1);
+        assert_eq!(store.load("demo").unwrap().variables[0].vars.keys().collect::<Vec<_>>(), ["color.b"]);
+        assert!(tool(&store, "variables", json!({"action": "delete", "names": ["color.z"]})).1);
+        // A version described without its id: the current one.
+        tool(&store, "versions", json!({"action": "create", "description": "Tabs"}));
+        assert_eq!(tool(&store, "versions", json!({"action": "describe", "description": "Tabs on top"})).0, "described alternative 1");
+        assert!(tool(&store, "versions", json!({})).0.contains("- 1 alternative 1: Tabs on top (current"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn pages_act_on_the_active_page_and_renames_keep_values() {
         let (dir, store) = store("pages");
         assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);
@@ -767,6 +813,22 @@ mod tests {
         assert!(!failed && wrote.contains("wrote docs/research/interviews.md (botgma/docs/research/interviews.md"), "{wrote}");
         let (read, _) = tool(&store, "brief", json!({"action": "files", "name": "research/interviews.md"}));
         assert_eq!(read, "=== docs/research/interviews.md ===\n# Interviews");
+        // Without a name: project.md, and only the names of the other documents.
+        let (files, _) = tool(&store, "brief", json!({"action": "files"}));
+        assert!(files.contains("\n\nOther documents (read one with `name` when the task needs it): docs/research/interviews.md\n") && !files.contains("# Interviews"), "{files}");
+        // A section or the end of a document changes without sending it whole.
+        let (wrote, _) = tool(&store, "brief", json!({"action": "write", "name": "project.md", "section": "Decisions", "text": "- Tabs on Expenses"}));
+        assert_eq!(wrote, "wrote project.md (botgma/project.md in the project)");
+        tool(&store, "brief", json!({"action": "write", "name": "research/interviews", "append": true, "text": "- Flatmates"}));
+        assert_eq!(tool(&store, "brief", json!({"action": "files", "name": "research/interviews"})).0, "=== docs/research/interviews.md ===\n# Interviews\n\n- Flatmates");
+        let (files, _) = tool(&store, "brief", json!({"action": "files", "name": "project"}));
+        assert!(files.starts_with("=== project.md ===\n# Project\n\n## Goal\n\nSplit expenses.\n\n## Decisions\n\n- Tabs on Expenses\n\nThe maquette's versions"), "{files}");
+        assert!(tool(&store, "brief", json!({"action": "write", "name": "project", "section": "Goal", "append": true, "text": "x"})).1);
+        // A long project.md is to be shortened: older decisions go to docs/decisions.md.
+        tool(&store, "brief", json!({"action": "write", "name": "project", "section": "Decisions", "text": "- A decision.\n".repeat(700)}));
+        let (files, _) = tool(&store, "brief", json!({"action": "files", "name": "project"}));
+        assert!(files.contains("project.md is 9") && files.contains("Move the older decisions to docs/decisions.md"), "{files}");
+        tool(&store, "brief", json!({"action": "write", "name": "project", "section": "Decisions", "text": "- Tabs on Expenses"}));
         assert!(tool(&store, "brief", json!({"action": "files", "name": "nope.md"})).1);
         assert!(tool(&store, "brief", json!({"action": "write", "name": "../x", "text": "x"})).1);
         let (opened, _) = tool(&store, "projects", json!({"action": "open", "project": "demo"}));
@@ -882,11 +944,32 @@ mod tests {
         let (text, _) = tool(&store, "update", json!({"updates": [{"id": profile, "fill": "#fff"}]}));
         assert!(!text.contains("no-such-icon"), "{text}");
 
-        // A page: sections and screens only. A node: its props, compact.
+        // A batch of patches is answered in one line; a few, or `outline`, with their outline.
+        let ids: Vec<String> = p.find(&profile).unwrap()["children"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap().to_string()).collect();
+        let row = ids[1].clone();
+        let mut batch: Vec<Value> = ids.iter().map(|id| json!({"id": id, "opacity": 0.9})).collect();
+        batch.push(json!({"id": profile, "gap": 12}));
+        let (text, _) = tool(&store, "update", json!({"updates": batch.clone()}));
+        assert!(text.contains(" frame \"Row\"") && !text.starts_with("updated"), "3 layers: each outlined\n{text}");
+        batch.push(json!({"id": row, "children": [{"name": "Label", "text": "New"}]}));
+        let (text, _) = tool(&store, "update", json!({"updates": batch.clone()}));
+        assert_eq!(text, format!("updated 4 layers: {}, {row}, {profile}, {row} (`outline: true` lists them)\n", ids[0]));
+        let (text, _) = tool(&store, "update", json!({"updates": batch, "outline": true}));
+        assert!(text.contains(&format!("{profile} frame \"Profile\"")) && !text.contains("updated 4 layers"), "{text}");
+
+        // A page: sections and screens only. A node: names and sizes; its props when asked.
         let (page, _) = tool(&store, "get_tree", json!({"page": "Mobile"}));
         assert!(page.contains("… 2 children") && !page.contains("Label") && !page.contains('{'), "{page}");
         let (node, _) = tool(&store, "get_tree", json!({"id": profile}));
-        assert!(node.contains("\"gap\":16,") && !node.contains("null"), "{node}");
+        assert!(!node.contains('{') && node.contains("text \"Title\""), "{node}");
+        let (node, _) = tool(&store, "get_tree", json!({"id": profile, "props": true}));
+        assert!(node.contains("\"gap\":12,") && !node.contains("null"), "{node}");
+        // JSON, for code: the authored node, whole.
+        let (raw, _) = tool(&store, "get_tree", json!({"id": profile, "format": "json"}));
+        let parsed: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!((parsed["gap"].as_f64(), parsed["children"][1]["children"][0]["text"].as_str()), (Some(12.0), Some("New")));
+        let (raw, _) = tool(&store, "get_tree", json!({"page": "Mobile", "format": "json"}));
+        assert_eq!(serde_json::from_str::<Value>(&raw).unwrap().as_array().map(Vec::len), Some(2));
         // A name that repeats the text is not shown twice.
         assert!(node.contains("text \"Title\""), "{node}");
         assert!(node.lines().any(|l| l.contains(" text ") && l.matches("\"Label\"").count() == 1), "{node}");
@@ -905,6 +988,11 @@ mod tests {
         let (layout, _) = tool(&store, "reference", json!({"topic": "layout, brief"}));
         assert!(layout.starts_with("## layout") && layout.contains("## brief") && !layout.contains("## figma"), "{layout}");
         assert!(tool(&store, "reference", json!({"topic": "nope"})).1);
+        // Another word: the topic that says it most, instead of an error.
+        let (icons, failed) = tool(&store, "reference", json!({"topic": "icons"}));
+        assert!(!failed && icons.starts_with("(no topic 'icons': the closest is media;") && icons.contains("\n\n## media"), "{icons}");
+        let (both, _) = tool(&store, "reference", json!({"topic": "media, icons"}));
+        assert_eq!(both.matches("## media").count(), 1, "{both}");
         assert!(cap("a\n".repeat(MAX_TEXT), "ask less").ends_with("cut: ask less"));
         let _ = std::fs::remove_dir_all(dir);
     }

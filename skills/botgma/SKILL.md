@@ -19,8 +19,9 @@ Other documents go in `botgma/docs/`. Read it before you design, code, improve o
 and the code that draws it), and again when the user says they changed it. It wins: when the
 structured brief or a screen disagrees with it, follow it and say so.
 
-Keep it true as you work, not at the end (`brief {action: "write", name: "project.md"}`, the
-whole text):
+Keep it true as you work, not at the end (`brief {action: "write", name: "project.md",
+section: "Decisions", text}`: one section, or `append: true`; never the whole text for one
+change), and short: the current state, the older decisions in `docs/decisions.md`:
 
 - A decision as soon as it is made, newest first: the date, what and why, the options left
   aside, and where it was settled (a note and its answer, an alternative kept or dropped, the

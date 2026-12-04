@@ -391,6 +391,69 @@ pub fn write(store: &Store, project: &str, name: &str, text: &str) -> Result<Str
     Ok(name)
 }
 
+/// A change to part of a document ([`edit`]).
+pub enum Edit<'a> {
+    /// The text goes at the end.
+    Append,
+    /// The text becomes the body of the section with this heading (`Decisions`, `## Decisions`),
+    /// added at the end when missing.
+    Section(&'a str),
+}
+
+/// Changes part of a document, so that an agent never sends the whole text again; a missing
+/// document starts empty (project.md from its template). Returns its path.
+pub fn edit(store: &Store, project: &str, name: &str, text: &str, how: Edit) -> Result<String, String> {
+    let root = ready(store, project)?;
+    let path = file_name(name)?;
+    let path = if path == FILE { path } else { existing_case(store, project, &path)? };
+    let current = match std::fs::read_to_string(root.join(&path)) {
+        Ok(current) => current.replace("\r\n", "\n"),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => if path == FILE { TEMPLATE.into() } else { String::new() },
+        // Unreadable (not UTF-8…): never written over.
+        Err(e) => return Err(format!("{path} could not be read ({e}): nothing changed")),
+    };
+    let changed = match how {
+        Edit::Append => [current.trim_end(), text.trim()].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join("\n\n") + "\n",
+        Edit::Section(heading) => with_section(&current, heading, text),
+    };
+    write(store, project, name, &changed)
+}
+
+/// `doc` with the body of section `heading` replaced by `body`: up to the next heading of its
+/// level or higher (headings inside code blocks do not count); a missing section is added at
+/// the end, as `## heading`.
+fn with_section(doc: &str, heading: &str, body: &str) -> String {
+    let title = heading.trim().trim_start_matches('#').trim();
+    let lines: Vec<&str> = doc.lines().collect();
+    let mut fenced = false;
+    // (line, level) of each heading.
+    let mut headings = vec![];
+    for (i, line) in lines.iter().enumerate() {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        let level = line.chars().take_while(|c| *c == '#').count();
+        if !fenced && (1..=6).contains(&level) && line[level..].starts_with(' ') {
+            headings.push((i, level, line[level..].trim()));
+        }
+    }
+    let Some(at) = headings.iter().position(|(_, _, t)| t.eq_ignore_ascii_case(title)) else {
+        return format!("{}\n\n## {title}\n\n{}\n", doc.trim_end(), body.trim());
+    };
+    let (start, level, _) = headings[at];
+    let end = headings[at + 1..].iter().find(|(_, l, _)| *l <= level).map_or(lines.len(), |(i, ..)| *i);
+    let mut out: Vec<String> = lines[..=start].iter().map(|l| l.to_string()).collect();
+    if !body.trim().is_empty() {
+        out.push(String::new());
+        out.push(body.trim().to_string());
+    }
+    if end < lines.len() {
+        out.push(String::new());
+        out.extend(lines[end..].iter().map(|l| l.to_string()));
+    }
+    out.join("\n") + "\n"
+}
+
 /// The path with its folders spelled as on disk: `docs/Research/x.md` is `docs/research/x.md`
 /// when `research` exists (APFS ignores case: two spellings would be one folder there, two on
 /// Linux).
@@ -449,6 +512,37 @@ mod tests {
     }
     fn names(docs: &[Doc]) -> Vec<&str> {
         docs.iter().map(|d| d.name.as_str()).collect()
+    }
+
+    #[test]
+    fn a_section_or_the_end_of_a_document_changes_alone() {
+        let (dir, store) = store("edit");
+        let p = store.create("Demo").unwrap();
+        let read = |name: &str| std::fs::read_to_string(store.project_dir(&p.id).join(name)).unwrap();
+        // A section's body is replaced, up to the next heading of its level.
+        edit(&store, &p.id, "project.md", "- 2026-12-04: tabs on Expenses\n- older", Edit::Section("Decisions")).unwrap();
+        let text = read(FILE);
+        assert!(text.contains("## Decisions\n\n- 2026-12-04: tabs on Expenses\n- older\n\n## Open questions\n"), "{text}");
+        assert!(!text.contains("Newest first, one per choice") && text.contains("## Goal\n\nThe problem it solves"), "{text}");
+        // Named again (any case, with its #): replaced, never added twice.
+        edit(&store, &p.id, "project", "- one", Edit::Section("## decisions")).unwrap();
+        let text = read(FILE);
+        assert_eq!(text.matches("## Decisions").count(), 1, "{text}");
+        assert!(text.contains("## Decisions\n\n- one\n\n## Open questions"), "{text}");
+        // A missing section goes at the end.
+        edit(&store, &p.id, FILE, "Interviews of 5 flatmates.", Edit::Section("Research")).unwrap();
+        assert!(read(FILE).ends_with("## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n\n## Research\n\nInterviews of 5 flatmates.\n"));
+        // Appended to a document of docs/, made on the way.
+        edit(&store, &p.id, "decisions", "- 2026-11: first", Edit::Append).unwrap();
+        edit(&store, &p.id, "decisions.md", "- 2026-12: second", Edit::Append).unwrap();
+        assert_eq!(read("docs/decisions.md"), "- 2026-11: first\n\n- 2026-12: second\n");
+        // Headings inside code blocks are text; a deeper heading belongs to its section.
+        assert_eq!(with_section("# A\n\n```\n# not\n```\n\n## A.1\n\nx\n\n# B\n", "A", "new"), "# A\n\nnew\n\n# B\n");
+        // An unreadable document is never written over.
+        std::fs::write(store.project_dir(&p.id).join("docs/raw.md"), [0xff, 0xfe]).unwrap();
+        assert!(edit(&store, &p.id, "raw.md", "x", Edit::Append).unwrap_err().contains("nothing changed"));
+        assert_eq!(std::fs::read(store.project_dir(&p.id).join("docs/raw.md")).unwrap(), [0xff, 0xfe]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -35,7 +35,9 @@ pub(super) fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["files", "write", "get", "set", "add", "remove"]},
                 "name": {"type": "string", "description": "files, write: project.md, or a document in docs/, e.g. research.md or research/notes.md (folders made when missing)"},
-                "text": {"type": "string", "description": "write: the whole Markdown text"},
+                "text": {"type": "string", "description": "write: the Markdown text (the whole document, unless `section` or `append`)"},
+                "section": {"type": "string", "description": "write: the heading whose section `text` replaces (e.g. Decisions; added at the end when missing)"},
+                "append": {"type": "boolean", "description": "write: add `text` at the end"},
                 "project": project,
                 "goal": {"type": "string"}, "audience": {"type": "string"}, "direction": {"type": "string"},
                 "flows": {"type": "array", "items": {"type": "string"}},
@@ -62,12 +64,13 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "get_tree",
-            "description": "Layers with id, type, name, computed size and position. A page: its sections and screens (depth 2). A node (`id`): its whole subtree with authored props.",
+            "description": "Layers with id, type, name, text, computed size and position. A page: its sections and screens (depth 2). A node (`id`): its whole subtree.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "id": {"type": "string"},
                 "depth": {"type": "integer"},
-                "props": {"type": "boolean"}
+                "props": {"type": "boolean", "description": "Also each layer's authored props (fill, layout, padding…)"},
+                "format": {"type": "string", "enum": ["outline", "json"], "description": "json: the authored nodes of `id` (or of the page), never cut: for code (code mode) to read and filter"}
             }}
         },
         {
@@ -83,10 +86,11 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "update",
-            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces the children.",
+            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces the children. Returns the outline of up to 3 patched layers; a larger batch gets one line.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
                 "updates": {"type": "array", "items": {"type": "object"}},
+                "outline": {"type": "boolean", "description": "Outline every patched layer, whatever the batch size"},
                 "render": render
             }, "required": ["updates"]}
         },
