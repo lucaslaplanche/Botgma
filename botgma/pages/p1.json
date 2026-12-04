@@ -3,12 +3,12 @@
     {
       "children": [
         {
-          "color": "$color.logo-line",
+          "color": "$color.ink",
           "component": "Logo",
           "h": 23,
           "id": "n8",
           "name": "Logo",
-          "note": "Its colors are the theme's: the blocks are $color.orange, lavender, lime, blue and pink, the handles $color.handle, the outline $color.logo-line. In the app, the same SVG with CSS variables.",
+          "note": "The blocks are $color.orange, lavender, lime, blue and pink, the handles $color.handle, the outline $color.ink (the text color, like the bars). In the app, the same SVG with CSS variables.",
           "svg": "<svg viewBox='-3 -3 92 106'><g stroke='currentColor' stroke-width='5' stroke-linejoin='round'><path fill='$color.orange' d='M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z'/><path fill='$color.lavender' d='M0 33.2 H28 V66.8 H0 Z'/><path fill='$color.lime' d='M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z'/><path fill='$color.blue' d='M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z'/><path fill='$color.pink' d='M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z'/></g><g stroke='currentColor' stroke-width='3'><path d='M80.6 56 V88'/><circle cx='80.6' cy='56' r='4.5' fill='$color.handle'/><circle cx='80.6' cy='88' r='4.5' fill='$color.handle'/><rect x='75.6' y='67' width='10' height='10' fill='$color.white'/></g></svg>",
           "w": 20
         }
@@ -41,13 +41,13 @@
           ],
           "component": "Segment",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n9",
           "justify": "center",
           "layout": "row",
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "label": "Label"
@@ -70,13 +70,13 @@
           "component": "Segment",
           "fill": "$color.subtle",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n11",
           "justify": "center",
           "layout": "row",
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "label": "Label"
@@ -100,13 +100,13 @@
           "component": "Segment",
           "fill": "$color.pink",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n13",
           "justify": "center",
           "layout": "row",
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "label": "Label"
@@ -128,18 +128,18 @@
           ],
           "component": "Segment",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n15",
           "justify": "center",
           "layout": "row",
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "label": "Label"
           },
-          "stroke": "2 $color.focus inside",
+          "stroke": "1 $color.line-strong inside",
           "variant": {
             "State": "Focus"
           }
@@ -157,14 +157,14 @@
           ],
           "component": "Segment",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n17",
           "justify": "center",
           "layout": "row",
           "opacity": 0.45,
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "label": "Label"
@@ -209,13 +209,13 @@
           ],
           "component": "Dropdown",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n19",
           "justify": "center",
           "layout": "row",
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "label": "Export"
@@ -245,13 +245,13 @@
           "component": "Dropdown",
           "fill": "$color.subtle",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n22",
           "justify": "center",
           "layout": "row",
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "label": "Export"
@@ -280,14 +280,14 @@
           ],
           "component": "Dropdown",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n25",
           "justify": "center",
           "layout": "row",
           "opacity": 0.45,
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "label": "Export"
@@ -317,13 +317,13 @@
           "component": "Dropdown",
           "fill": "$color.subtle",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n937",
           "justify": "center",
           "layout": "row",
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "label": "Export"
@@ -352,18 +352,18 @@
           ],
           "component": "Dropdown",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n940",
           "justify": "center",
           "layout": "row",
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "label": "Export"
           },
-          "stroke": "2 $color.focus inside",
+          "stroke": "1 $color.line-strong inside",
           "variant": {
             "State": "Focus"
           }
@@ -379,7 +379,7 @@
       "radius": 16,
       "set": "Dropdown",
       "type": "frame",
-      "x": 880.0,
+      "x": 835.0,
       "y": 0.0
     },
     {
@@ -755,10 +755,7 @@
             "showShortcut": false
           },
           "radius": "$radius.control",
-          "stroke": [
-            "1 $color.line",
-            "2 $color.focus outside"
-          ],
+          "stroke": "1 $color.line-strong",
           "variant": {
             "State": "Focus",
             "Type": "Primary"
@@ -811,10 +808,7 @@
             "showShortcut": false
           },
           "radius": "$radius.control",
-          "stroke": [
-            "1 $color.line",
-            "2 $color.focus outside"
-          ],
+          "stroke": "1 $color.line-strong",
           "variant": {
             "State": "Focus",
             "Type": "Outline"
@@ -868,10 +862,7 @@
             "showShortcut": false
           },
           "radius": "$radius.control",
-          "stroke": [
-            "1 $color.line",
-            "2 $color.focus outside"
-          ],
+          "stroke": "1 $color.line-strong",
           "variant": {
             "State": "Focus",
             "Type": "Danger"
@@ -1052,7 +1043,7 @@
       "radius": 16,
       "set": "Button",
       "type": "frame",
-      "x": 1690.0,
+      "x": 1595.0,
       "y": 0.0
     },
     {
@@ -1408,7 +1399,7 @@
       "set": "Menu item",
       "type": "frame",
       "x": 0.0,
-      "y": 432.7999877929687
+      "y": 432.0
     },
     {
       "children": [
@@ -1801,7 +1792,7 @@
       "set": "Mockup card",
       "type": "frame",
       "x": 0.0,
-      "y": 666.9999847412109
+      "y": 664.8499984741211
     },
     {
       "children": [
@@ -1943,7 +1934,7 @@
       "set": "Toast",
       "type": "frame",
       "x": 0.0,
-      "y": 1069.8999786376953
+      "y": 1066.3999862670898
     },
     {
       "children": [
@@ -1984,8 +1975,8 @@
       "radius": 16,
       "set": "Pin",
       "type": "frame",
-      "x": 1440.0,
-      "y": 1069.8999786376953
+      "x": 1355.0,
+      "y": 1066.3999862670898
     },
     {
       "children": [
@@ -2000,9 +1991,6 @@
                   "id": "n2255",
                   "name": "Logo",
                   "of": "Agent logo",
-                  "variant": {
-                    "Agent": "Gemini"
-                  },
                   "w": 14
                 },
                 {
@@ -2125,9 +2113,6 @@
                               "id": "n3820",
                               "name": "Logo",
                               "of": "Agent logo",
-                              "variant": {
-                                "Agent": "Gemini"
-                              },
                               "w": 14
                             },
                             {
@@ -2433,8 +2418,8 @@
       "radius": 16,
       "set": "Note row",
       "type": "frame",
-      "x": 1664.0,
-      "y": 1069.8999786376953
+      "x": 1579.0,
+      "y": 1066.3999862670898
     },
     {
       "children": [
@@ -2498,7 +2483,7 @@
       "set": "Log row",
       "type": "frame",
       "x": 0.0,
-      "y": 1372.499984741211
+      "y": 1350.099983215332
     },
     {
       "children": [
@@ -2583,7 +2568,7 @@
       "set": "Search row",
       "type": "frame",
       "x": 620.0,
-      "y": 1372.499984741211
+      "y": 1350.099983215332
     },
     {
       "children": [
@@ -2615,12 +2600,54 @@
               "align": "center",
               "children": [
                 {
+                  "h": 14,
+                  "icon": "folder",
+                  "id": "n3973",
+                  "name": "Folder",
+                  "type": "icon",
+                  "w": 14
+                },
+                {
+                  "id": "n3974",
+                  "name": "Name",
+                  "text": "{project}",
+                  "textStyle": "Strong"
+                },
+                {
+                  "id": "n3986",
+                  "name": "Version",
+                  "note": "The version of the mockup the agent edits (Default or an alternative's number): it may not be the one shown.",
+                  "of": "Version tag",
+                  "props": {
+                    "number": "{version}"
+                  }
+                }
+              ],
+              "gap": 6,
+              "id": "n3972",
+              "layout": "row",
+              "name": "Project",
+              "note": "The mockup the agent works on, always named, even when it is the one shown: an agent can edit another mockup than the open one.",
+              "padding": [
+                0,
+                12
+              ],
+              "stroke": {
+                "color": "$color.line",
+                "sides": [
+                  "left"
+                ],
+                "width": 1
+              },
+              "type": "frame"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
                   "id": "n1501",
                   "name": "Logo",
-                  "of": "Agent logo",
-                  "variant": {
-                    "Agent": "Claude"
-                  }
+                  "of": "Agent logo"
                 },
                 {
                   "color": "$color.ink",
@@ -2650,12 +2677,14 @@
           "clip": true,
           "component": "Activity",
           "fill": "$color.ui",
-          "h": 36,
+          "h": 28,
           "id": "n126",
           "layout": "row",
-          "note": "Shows while an agent works: its logo, its name and what it does (editing / checking a page, working on the annotations, writing the project and its brief, working).",
+          "note": "Shows while an agent works: the mockup it works on and the version it edits (always, even the one shown), then the robot, the agent's name and what it does, down to the layer: editing / checking a screen or component and its page (Dépenses in Mobile), fixing note N on a screen, writing project.md, working.",
           "props": {
-            "text": "Claude Code · editing Mobile"
+            "project": "Kwitzy",
+            "text": "Claude Code · editing Button in Components",
+            "version": "Default"
           },
           "radius": "$radius.block",
           "stroke": "1 $color.line",
@@ -2675,7 +2704,7 @@
       "set": "Activity",
       "type": "frame",
       "x": 1672.0,
-      "y": 1372.499984741211
+      "y": 1350.099983215332
     },
     {
       "children": [
@@ -2688,188 +2717,18 @@
               "as": "button",
               "children": [
                 {
-                  "id": "n156",
-                  "of": "Logo"
-                }
-              ],
-              "id": "n155",
-              "justify": "center",
-              "layout": "row",
-              "name": "Settings",
-              "note": "Opens the settings menu (and installs an update when there is one).",
-              "w": 44
-            },
-            {
-              "align": "center",
-              "as": "button",
-              "children": [
-                {
-                  "color": "$color.ink",
-                  "icon": "search",
-                  "id": "n1921",
-                  "name": "Icon",
-                  "size": 16
-                },
-                {
-                  "id": "n1968",
-                  "name": "Shortcut",
-                  "of": "Kbd",
-                  "props": {
-                    "keys": "K"
-                  },
-                  "variant": {
-                    "Key": "Letter"
-                  }
-                }
-              ],
-              "gap": 6,
-              "id": "n1920",
-              "layout": "row",
-              "name": "Search",
-              "note": "Opens the search: screens, components and pages (⌘K on macOS, Ctrl+K on Linux and Windows).",
-              "padding": [
-                6,
-                12
-              ],
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n157",
-              "name": "Mockup",
-              "note": "Opens the Mockups dialog (M).",
-              "of": "Dropdown",
-              "overrides": {
-                "Label": {
-                  "textStyle": "Strong"
-                }
-              },
-              "props": {
-                "label": "Kwitzy"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n3694",
-              "name": "Version",
-              "note": "The version the mockup is: Default, or the number of the alternative shown. Opens the versions menu: alternatives to compare, not releases.",
-              "of": "Version button",
-              "props": {
-                "number": "Default"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              },
-              "variant": {
-                "State": "Default"
-              }
-            },
-            {
-              "fill": "$color.orange",
-              "id": "n159",
-              "name": "Moodboard",
-              "of": "Segment",
-              "props": {
-                "label": "Moodboard"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              },
-              "variant": {
-                "State": "Active"
-              }
-            },
-            {
-              "id": "n160",
-              "name": "Library",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Library"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
-              "id": "n163",
-              "name": "Screens",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Screens"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            }
-          ],
-          "clip": true,
-          "component": "Top bar",
-          "fill": "$color.ui",
-          "h": 40,
-          "id": "n154",
-          "layout": "row",
-          "radius": "$radius.block",
-          "stroke": "1 $color.line",
-          "variant": {
-            "View": "Moodboard"
-          }
-        },
-        {
-          "align": "stretch",
-          "as": "nav",
-          "children": [
-            {
-              "align": "center",
-              "as": "button",
-              "children": [
-                {
+                  "h": 18.5,
                   "id": "n166",
-                  "of": "Logo"
+                  "of": "Logo",
+                  "w": 16
                 }
               ],
               "id": "n165",
               "justify": "center",
               "layout": "row",
-              "name": "Settings",
-              "note": "Opens the settings menu (and installs an update when there is one).",
-              "w": 44
+              "name": "Logo",
+              "note": "Opens the logo's menu: the update line (Check for updates, or Install Botgma X.Y.Z and restart).",
+              "w": 36
             },
             {
               "align": "center",
@@ -2901,7 +2760,7 @@
               "note": "Opens the search: screens, components and pages (⌘K on macOS, Ctrl+K on Linux and Windows).",
               "padding": [
                 6,
-                12
+                9
               ],
               "stroke": {
                 "color": "$color.line",
@@ -2952,26 +2811,6 @@
               }
             },
             {
-              "id": "n169",
-              "name": "Moodboard",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Moodboard"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
               "fill": "$color.lavender",
               "id": "n170",
               "name": "Library",
@@ -3015,7 +2854,7 @@
           "clip": true,
           "component": "Top bar",
           "fill": "$color.ui",
-          "h": 40,
+          "h": "$size.bar",
           "id": "n164",
           "layout": "row",
           "radius": "$radius.block",
@@ -3033,16 +2872,18 @@
               "as": "button",
               "children": [
                 {
+                  "h": 18.5,
                   "id": "n196",
-                  "of": "Logo"
+                  "of": "Logo",
+                  "w": 16
                 }
               ],
               "id": "n195",
               "justify": "center",
               "layout": "row",
-              "name": "Settings",
-              "note": "Opens the settings menu (and installs an update when there is one).",
-              "w": 44
+              "name": "Logo",
+              "note": "Opens the logo's menu: the update line (Check for updates, or Install Botgma X.Y.Z and restart).",
+              "w": 36
             },
             {
               "align": "center",
@@ -3074,7 +2915,7 @@
               "note": "Opens the search: screens, components and pages (⌘K on macOS, Ctrl+K on Linux and Windows).",
               "padding": [
                 6,
-                12
+                9
               ],
               "stroke": {
                 "color": "$color.line",
@@ -3125,26 +2966,6 @@
               }
             },
             {
-              "id": "n199",
-              "name": "Moodboard",
-              "of": "Segment",
-              "overrides": {
-                "Label": {
-                  "color": "$color.muted"
-                }
-              },
-              "props": {
-                "label": "Moodboard"
-              },
-              "stroke": {
-                "color": "$color.line",
-                "sides": [
-                  "left"
-                ],
-                "width": 1
-              }
-            },
-            {
               "id": "n200",
               "name": "Library",
               "of": "Segment",
@@ -3187,7 +3008,7 @@
           "clip": true,
           "component": "Top bar",
           "fill": "$color.ui",
-          "h": 40,
+          "h": "$size.bar",
           "id": "n194",
           "layout": "row",
           "radius": "$radius.block",
@@ -3205,16 +3026,18 @@
               "as": "button",
               "children": [
                 {
+                  "h": 18.5,
                   "id": "n206",
-                  "of": "Logo"
+                  "of": "Logo",
+                  "w": 16
                 }
               ],
               "id": "n205",
               "justify": "center",
               "layout": "row",
-              "name": "Settings",
-              "note": "Opens the settings menu (and installs an update when there is one).",
-              "w": 44
+              "name": "Logo",
+              "note": "Opens the logo's menu: the update line (Check for updates, or Install Botgma X.Y.Z and restart).",
+              "w": 36
             },
             {
               "id": "n207",
@@ -3241,7 +3064,7 @@
           "clip": true,
           "component": "Top bar",
           "fill": "$color.ui",
-          "h": 40,
+          "h": "$size.bar",
           "id": "n204",
           "layout": "row",
           "radius": "$radius.block",
@@ -3252,7 +3075,7 @@
         }
       ],
       "clip": false,
-      "columns": 4,
+      "columns": 3,
       "gap": 40,
       "id": "n239",
       "layout": "grid",
@@ -3262,7 +3085,7 @@
       "set": "Top bar",
       "type": "frame",
       "x": 0.0,
-      "y": 1610.6999816894531
+      "y": 1586.9499816894531
     },
     {
       "children": [
@@ -3296,7 +3119,7 @@
           "clip": true,
           "component": "Actions bar",
           "fill": "$color.ui",
-          "h": 40,
+          "h": "$size.bar",
           "id": "n210",
           "layout": "row",
           "radius": "$radius.block",
@@ -3348,7 +3171,7 @@
               "name": "Annotate",
               "padding": [
                 6,
-                12
+                9
               ]
             },
             {
@@ -3370,7 +3193,7 @@
           "clip": true,
           "component": "Actions bar",
           "fill": "$color.ui",
-          "h": 40,
+          "h": "$size.bar",
           "id": "n214",
           "layout": "row",
           "radius": "$radius.block",
@@ -3390,8 +3213,8 @@
       "radius": 16,
       "set": "Actions bar",
       "type": "frame",
-      "x": 0.0,
-      "y": 1850.6999816894531
+      "x": 1251.0,
+      "y": 1586.9499816894531
     },
     {
       "children": [
@@ -3404,6 +3227,10 @@
               "id": "n222",
               "name": "Mobile",
               "of": "Segment",
+              "padding": [
+                6,
+                11
+              ],
               "props": {
                 "label": "Mobile"
               },
@@ -3420,6 +3247,10 @@
                   "color": "$color.muted"
                 }
               },
+              "padding": [
+                6,
+                11
+              ],
               "props": {
                 "label": "Tablet"
               },
@@ -3440,6 +3271,10 @@
                   "color": "$color.muted"
                 }
               },
+              "padding": [
+                6,
+                11
+              ],
               "props": {
                 "label": "Desktop"
               },
@@ -3455,7 +3290,7 @@
           "clip": true,
           "component": "Media bar",
           "fill": "$color.ui",
-          "h": 40,
+          "h": "$size.bar",
           "id": "n221",
           "layout": "row",
           "radius": "$radius.block",
@@ -3475,8 +3310,8 @@
       "radius": 16,
       "set": "Media bar",
       "type": "frame",
-      "x": 609.0,
-      "y": 1850.6999816894531
+      "x": 1818.0,
+      "y": 1586.9499816894531
     },
     {
       "children": [
@@ -3501,12 +3336,12 @@
                   "justify": "center",
                   "layout": "row",
                   "name": "Theme button",
-                  "w": 40
+                  "w": "$size.bar"
                 }
               ],
               "clip": true,
               "fill": "$color.ui",
-              "h": 40,
+              "h": "$size.bar",
               "id": "n231",
               "layout": "row",
               "name": "Theme",
@@ -3523,7 +3358,7 @@
                   "props": {
                     "label": "−"
                   },
-                  "w": 36
+                  "w": 28
                 },
                 {
                   "id": "n237",
@@ -3555,12 +3390,12 @@
                     ],
                     "width": 1
                   },
-                  "w": 36
+                  "w": 28
                 }
               ],
               "clip": true,
               "fill": "$color.ui",
-              "h": 40,
+              "h": "$size.bar",
               "id": "n234",
               "layout": "row",
               "name": "Zoom",
@@ -3584,8 +3419,8 @@
       "radius": 16,
       "set": "Corner",
       "type": "frame",
-      "x": 1020.0,
-      "y": 1850.6999816894531
+      "x": 0.0,
+      "y": 1818.9499816894531
     },
     {
       "children": [
@@ -3740,81 +3575,11 @@
       "radius": 16,
       "set": "Mockups dialog",
       "type": "frame",
-      "x": 1395.0,
-      "y": 1850.6999816894531
+      "x": 343.0,
+      "y": 1818.9499816894531
     },
     {
       "children": [
-        {
-          "align": "center",
-          "children": [
-            {
-              "h": 16,
-              "id": "n1985",
-              "name": "Mark",
-              "svg": "<svg viewBox='0 0 24 24'><path fill='#D97757' fill-rule='evenodd' d='M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z'/></svg>",
-              "type": "svg",
-              "w": 16
-            }
-          ],
-          "component": "Agent logo",
-          "h": 16,
-          "id": "n1491",
-          "justify": "center",
-          "layout": "row",
-          "note": "Claude Code's mascot (LobeHub Icons, MIT). The app shows the agent's own logo (from its MCP client name).",
-          "variant": {
-            "Agent": "Claude"
-          },
-          "w": 16
-        },
-        {
-          "align": "center",
-          "children": [
-            {
-              "h": 16,
-              "id": "n1986",
-              "name": "Mark",
-              "svg": "<svg viewBox='0 0 24 24'><defs><linearGradient id='codex-g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#B1A7FF'/><stop offset='.5' stop-color='#7A9DFF'/><stop offset='1' stop-color='#3941FF'/></linearGradient></defs><path fill='url(#codex-g)' fill-rule='evenodd' d='M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z'/></svg>",
-              "type": "svg",
-              "w": 16
-            }
-          ],
-          "component": "Agent logo",
-          "h": 16,
-          "id": "n1493",
-          "justify": "center",
-          "layout": "row",
-          "note": "Codex's logo (LobeHub Icons, MIT). The app shows the agent's own logo (from its MCP client name).",
-          "variant": {
-            "Agent": "Codex"
-          },
-          "w": 16
-        },
-        {
-          "align": "center",
-          "children": [
-            {
-              "color": "$color.ink",
-              "h": 16,
-              "id": "n1987",
-              "name": "Mark",
-              "svg": "<svg viewBox='0 0 24 24'><path fill='currentColor' d='M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23'/></svg>",
-              "type": "svg",
-              "w": 16
-            }
-          ],
-          "component": "Agent logo",
-          "h": 16,
-          "id": "n1495",
-          "justify": "center",
-          "layout": "row",
-          "note": "Cursor's logo (Simple Icons, CC0). The app shows the agent's own logo (from its MCP client name).",
-          "variant": {
-            "Agent": "Cursor"
-          },
-          "w": 16
-        },
         {
           "align": "center",
           "children": [
@@ -3831,118 +3596,12 @@
           "id": "n1497",
           "justify": "center",
           "layout": "row",
-          "note": "Any other agent (OpenCode, Cline, Amp…), or one without a name: a generic bot before its name.",
-          "variant": {
-            "Agent": "Other"
-          },
-          "w": 16
-        },
-        {
-          "align": "center",
-          "children": [
-            {
-              "h": 16,
-              "id": "n2030",
-              "name": "Mark",
-              "svg": "<svg viewBox='0 0 24 24'><path fill='#8E75B2' d='M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81'/></svg>",
-              "type": "svg",
-              "w": 16
-            }
-          ],
-          "component": "Agent logo",
-          "h": 16,
-          "id": "n2029",
-          "justify": "center",
-          "layout": "row",
-          "name": "Gemini",
-          "note": "Gemini's mark (Simple Icons 15.0.0, CC0). The app shows the agent's own logo (from its MCP client name).",
-          "type": "frame",
-          "variant": {
-            "Agent": "Gemini"
-          },
-          "w": 16
-        },
-        {
-          "align": "center",
-          "children": [
-            {
-              "color": "$color.ink",
-              "h": 16,
-              "id": "n2032",
-              "name": "Mark",
-              "svg": "<svg viewBox='0 0 24 24'><path fill='currentColor' d='M23.922 16.997C23.061 18.492 18.063 22.02 12 22.02 5.937 22.02.939 18.492.078 16.997A.641.641 0 0 1 0 16.741v-2.869a.883.883 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.098 10.098 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952C7.255 2.937 9.248 1.98 11.978 1.98c2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.841.841 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256Zm-11.75-5.992h-.344a4.359 4.359 0 0 1-.355.508c-.77.947-1.918 1.492-3.508 1.492-1.725 0-2.989-.359-3.782-1.259a2.137 2.137 0 0 1-.085-.104L4 11.746v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.359 4.359 0 0 1-.355-.508Zm2.328 3.25c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm-5 0c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm3.313-6.185c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z'/></svg>",
-              "type": "svg",
-              "w": 16
-            }
-          ],
-          "component": "Agent logo",
-          "h": 16,
-          "id": "n2031",
-          "justify": "center",
-          "layout": "row",
-          "name": "GitHub Copilot",
-          "note": "GitHub Copilot's mark (Primer, MIT, via Simple Icons 15.0.0), for VS Code's agent.",
-          "type": "frame",
-          "variant": {
-            "Agent": "GitHub Copilot"
-          },
-          "w": 16
-        },
-        {
-          "align": "center",
-          "children": [
-            {
-              "color": "$color.ink",
-              "h": 16,
-              "id": "n2034",
-              "name": "Mark",
-              "svg": "<svg viewBox='0 0 24 24'><path fill='currentColor' d='M23.55 5.067c-1.2038-.002-2.1806.973-2.1806 2.1765v4.8676c0 .972-.8035 1.7594-1.7597 1.7594-.568 0-1.1352-.286-1.4718-.7659l-4.9713-7.1003c-.4125-.5896-1.0837-.941-1.8103-.941-1.1334 0-2.1533.9635-2.1533 2.153v4.8957c0 .972-.7969 1.7594-1.7596 1.7594-.57 0-1.1363-.286-1.4728-.7658L.4076 5.1598C.2822 4.9798 0 5.0688 0 5.2882v4.2452c0 .2147.0656.4228.1884.599l5.4748 7.8183c.3234.462.8006.8052 1.3509.9298 1.3771.313 2.6446-.747 2.6446-2.0977v-4.893c0-.972.7875-1.7593 1.7596-1.7593h.003a1.798 1.798 0 0 1 1.4718.7658l4.9723 7.0994c.4135.5905 1.05.941 1.8093.941 1.1587 0 2.1515-.9645 2.1515-2.153v-4.8948c0-.972.7875-1.7594 1.7596-1.7594h.194a.22.22 0 0 0 .2204-.2202v-4.622a.22.22 0 0 0-.2203-.2203Z'/></svg>",
-              "type": "svg",
-              "w": 16
-            }
-          ],
-          "component": "Agent logo",
-          "h": 16,
-          "id": "n2033",
-          "justify": "center",
-          "layout": "row",
-          "name": "Windsurf",
-          "note": "Windsurf's mark (Simple Icons 15.0.0, CC0; windsurf.com/brand).",
-          "type": "frame",
-          "variant": {
-            "Agent": "Windsurf"
-          },
-          "w": 16
-        },
-        {
-          "align": "center",
-          "children": [
-            {
-              "color": "$color.ink",
-              "h": 16,
-              "id": "n2036",
-              "name": "Mark",
-              "svg": "<svg viewBox='0 0 24 24'><path fill='currentColor' d='M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z'/></svg>",
-              "type": "svg",
-              "w": 16
-            }
-          ],
-          "component": "Agent logo",
-          "h": 16,
-          "id": "n2035",
-          "justify": "center",
-          "layout": "row",
-          "name": "Zed",
-          "note": "Zed's mark (Simple Icons 15.0.0, CC0, from the Zed repository).",
-          "type": "frame",
-          "variant": {
-            "Agent": "Zed"
-          },
+          "note": "Every agent (Claude Code, Codex, Cursor, any other, or one without a name): Botgma's robot, before the agent's name. No brand logo: the name says which agent it is.",
           "w": 16
         }
       ],
       "clip": false,
-      "columns": 8,
+      "columns": 1,
       "gap": 40,
       "id": "n1499",
       "layout": "grid",
@@ -3951,8 +3610,8 @@
       "radius": 16,
       "set": "Agent logo",
       "type": "frame",
-      "x": 0.0,
-      "y": 2306.7999572753906
+      "x": 1175.0,
+      "y": 1818.9499816894531
     },
     {
       "children": [
@@ -4988,8 +4647,8 @@
       "radius": 16,
       "set": "Direction sample",
       "type": "frame",
-      "x": 608.0,
-      "y": 2306.7999572753906
+      "x": 1391.0,
+      "y": 1818.9499816894531
     },
     {
       "children": [
@@ -5026,27 +4685,15 @@
               "w": "fill"
             },
             {
-              "as": "textarea",
-              "children": [
-                {
-                  "color": "$color.muted",
-                  "id": "n1803",
-                  "text": "e.g. darker and editorial, like a magazine",
-                  "textStyle": "Body",
-                  "w": "fill"
-                }
-              ],
-              "fill": "$color.ui",
-              "h": 72,
-              "id": "n1802",
-              "layout": "column",
+              "id": "n3985",
               "name": "Input",
-              "padding": [
-                9,
-                11
-              ],
-              "radius": "$radius.control",
-              "stroke": "1 $color.line",
+              "of": "Text field",
+              "props": {
+                "placeholder": "e.g. darker and editorial, like a magazine"
+              },
+              "variant": {
+                "State": "Empty"
+              },
               "w": "fill"
             },
             {
@@ -5085,8 +4732,8 @@
       "radius": 16,
       "set": "Direction request",
       "type": "frame",
-      "x": 1608.0,
-      "y": 2306.7999572753906
+      "x": 0.0,
+      "y": 2538.949981689453
     },
     {
       "children": [
@@ -5218,8 +4865,8 @@
       "radius": 16,
       "set": "Direction card",
       "type": "frame",
-      "x": 0.0,
-      "y": 3026.7999572753906
+      "x": 520.0,
+      "y": 2538.949981689453
     },
     {
       "children": [
@@ -5324,8 +4971,8 @@
       "radius": 16,
       "set": "Kbd",
       "type": "frame",
-      "x": 720.0,
-      "y": 3026.7999572753906
+      "x": 1240.0,
+      "y": 2538.949981689453
     },
     {
       "children": [
@@ -5351,7 +4998,7 @@
           "id": "n3746",
           "layout": "row",
           "name": "Version tag",
-          "note": "A version: Default for the default version, or an alternative's number. In the version selector, its menu and the New alternative dialog.",
+          "note": "A version: Default for the default version, or an alternative's number. In the version selector, its menu, the New alternative dialog, the notes and the activity button.",
           "padding": [
             1,
             6,
@@ -5375,8 +5022,8 @@
       "radius": 16,
       "set": "Version tag",
       "type": "frame",
-      "x": 1022.0,
-      "y": 3026.7999572753906
+      "x": 1542.0,
+      "y": 2538.949981689453
     },
     {
       "children": [
@@ -5407,7 +5054,7 @@
           ],
           "component": "Version button",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n3749",
           "justify": "center",
           "layout": "row",
@@ -5415,7 +5062,7 @@
           "note": "The version the mockup is: Default, or the number of the alternative shown, beside a tag. Opens the versions menu.",
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "number": "2"
@@ -5452,14 +5099,14 @@
           "component": "Version button",
           "fill": "$color.subtle",
           "gap": 8,
-          "h": 40,
+          "h": "$size.bar",
           "id": "n3753",
           "justify": "center",
           "layout": "row",
           "name": "Version button",
           "padding": [
             6,
-            12
+            9
           ],
           "props": {
             "number": "2"
@@ -5479,8 +5126,8 @@
       "radius": 16,
       "set": "Version button",
       "type": "frame",
-      "x": 1257.0,
-      "y": 3026.7999572753906
+      "x": 1776.0,
+      "y": 2538.949981689453
     },
     {
       "children": [
@@ -5618,8 +5265,157 @@
       "radius": 16,
       "set": "Version row",
       "type": "frame",
-      "x": 1649.0,
-      "y": 3026.7999572753906
+      "x": 0.0,
+      "y": 3284.949981689453
+    },
+    {
+      "children": [
+        {
+          "as": "textarea",
+          "children": [
+            {
+              "color": "$color.muted",
+              "id": "n3976",
+              "name": "Placeholder",
+              "text": "{placeholder}",
+              "textStyle": "Body",
+              "w": "fill"
+            }
+          ],
+          "component": "Text field",
+          "fill": "$color.ui",
+          "h": 72,
+          "id": "n3975",
+          "layout": "column",
+          "note": "Every text field of the app (a note, a reply, a version's description, another direction) takes Markdown: **bold**, *italic*, `code`, - lists, [links](url). It shows the text styled as you type, without its markers, and notes and replies show it the same way.",
+          "padding": [
+            9,
+            11
+          ],
+          "props": {
+            "placeholder": "What should the agent change here?"
+          },
+          "radius": "$radius.control",
+          "stroke": "1 $color.line",
+          "type": "frame",
+          "variant": {
+            "State": "Empty"
+          },
+          "w": 408
+        },
+        {
+          "as": "textarea",
+          "children": [
+            {
+              "id": "n3978",
+              "name": "Line 1",
+              "spans": [
+                {
+                  "text": "Le titre en "
+                },
+                {
+                  "text": "Title",
+                  "weight": 700
+                },
+                {
+                  "text": " plutôt qu'en "
+                },
+                {
+                  "color": "$color.focus",
+                  "text": "Body"
+                },
+                {
+                  "text": " :"
+                }
+              ],
+              "textStyle": "Body",
+              "w": "fill"
+            },
+            {
+              "id": "n3979",
+              "name": "Line 2",
+              "spans": [
+                {
+                  "color": "$color.muted",
+                  "text": "• "
+                },
+                {
+                  "text": "sur "
+                },
+                {
+                  "italic": true,
+                  "text": "Ton profil"
+                }
+              ],
+              "textStyle": "Body",
+              "w": "fill"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "id": "n3982",
+                  "name": "Text",
+                  "spans": [
+                    {
+                      "color": "$color.muted",
+                      "text": "• "
+                    },
+                    {
+                      "text": "et sur Dépenses"
+                    }
+                  ],
+                  "textStyle": "Body"
+                },
+                {
+                  "fill": "$color.ink",
+                  "h": 15,
+                  "id": "n3983",
+                  "name": "Caret",
+                  "type": "rect",
+                  "w": 1.5
+                }
+              ],
+              "gap": 1,
+              "id": "n3980",
+              "layout": "row",
+              "name": "Line 3",
+              "type": "frame",
+              "w": "fill"
+            }
+          ],
+          "component": "Text field",
+          "fill": "$color.ui",
+          "gap": 0,
+          "h": 88,
+          "id": "n3977",
+          "layout": "column",
+          "note": "While typing, the text shows as it will read: a marker turns into its style as soon as it closes (**bold**, *italic*, `code`; \"- \" at a line's start becomes a bullet) and the marker itself disappears. Focus: the border turns $color.line-strong, no ring.",
+          "padding": [
+            9,
+            11
+          ],
+          "radius": "$radius.control",
+          "stroke": "1 $color.line-strong",
+          "type": "frame",
+          "variant": {
+            "State": "Writing"
+          },
+          "w": 408
+        }
+      ],
+      "clip": false,
+      "columns": 2,
+      "gap": 40,
+      "id": "n3981",
+      "layout": "grid",
+      "name": "Text field",
+      "padding": 40,
+      "radius": 16,
+      "set": "Text field",
+      "type": "frame",
+      "x": 840.0,
+      "y": 3284.949981689453
     }
   ]
 }
