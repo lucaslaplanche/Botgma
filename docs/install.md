@@ -64,8 +64,8 @@ its `.deb` the same way.
 
 Each release ([Release a version](#release-a-version)) reaches every installed app. The app
 checks for one at launch, then every hour, and from **Botgma › Check for Updates…**. When
-one is ready, a dot shows on the logo's top-right corner (and a badge on the app icon); the
-logo's menu then offers to install it: on a Mac the app downloads it, checks its signature,
+one is ready, **Install X.Y.Z** shows beside the logo (and a badge on the app icon); a click on
+the logo installs it: on a Mac the app downloads it, checks its signature,
 replaces itself and restarts; on Linux it opens the release page.
 
 How it works (`crates/botgma-app/src/updater.rs`):

@@ -143,67 +143,6 @@
       }
     }
   },
-  "brief": {
-    "goal": "Regarder, annoter et piloter les maquettes qu'un agent IA dessine, de l'idée au code, sans quitter l'app.",
-    "audience": "Un développeur ou un designer qui travaille avec un agent (Claude Code, Codex, Cursor), sur macOS ou Linux.",
-    "flows": [
-      "Ouvrir un projet et dire à l'agent quoi construire",
-      "Relire le brief et le plan de l'agent (Plan, P)",
-      "Suivre le travail de l'agent vue par vue",
-      "Annoter un écran",
-      "Exporter les tokens ou la sélection",
-      "Changer, ouvrir ou supprimer une maquette"
-    ],
-    "rules": [
-      "La vue ne bouge jamais toute seule",
-      "Pas d'annuler dans l'app : l'agent annule",
-      "Le brief et le plan sont des fichiers que l'agent écrit, pas une vue de l'app",
-      "Supprimer = corbeille, après confirmation"
-    ],
-    "direction": "Blocs + poignées : des barres en blocs de segments sous un seul contour encre, le segment actif dans une couleur du logo, les poignées jaunes pour les épingles ; la sélection est un simple contour encre, sans poignées. Pas d'ombres.",
-    "keywords": [
-      "outil",
-      "net",
-      "coloré",
-      "monospace"
-    ],
-    "avoid": [
-      "ombres",
-      "dégradés",
-      "cartes dans des cartes"
-    ],
-    "colors": [
-      {
-        "color": "#FBFAF7"
-      },
-      {
-        "color": "#181611"
-      },
-      {
-        "color": "#FFB86A"
-      },
-      {
-        "color": "#E9D5FF"
-      },
-      {
-        "color": "#D8F999"
-      },
-      {
-        "color": "#BFDBFE"
-      },
-      {
-        "color": "#FBCFE8"
-      },
-      {
-        "color": "#FEEF84"
-      }
-    ],
-    "fonts": [
-      {
-        "family": "JetBrains Mono"
-      }
-    ]
-  },
   "pages": [
     {
       "id": "p1",
@@ -249,9 +188,9 @@
     },
     {
       "id": "p7",
-      "name": "Moodboard",
-      "kind": "moodboard"
+      "name": "Inspiration",
+      "kind": "inspiration"
     }
   ],
-  "next_id": 3990
+  "next_id": 4012
 }

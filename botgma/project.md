@@ -48,11 +48,11 @@ thread T3 Code), la fenêtre de Botgma à côté du terminal ou de l'éditeur.
 6. Exporter : tokens (Tailwind, CSS, JSON), sélection en PNG, PDF ou SVG. Écran : Export.
 7. Changer de maquette, en créer, en supprimer, changer de dossier ; chercher (⌘K) ; voir les
    raccourcis (?). Écrans : Mockups, Search, Shortcuts.
-8. Mettre à jour l'app depuis le menu du logo. Écran : Logo menu.
+8. Mettre à jour l'app d'un clic sur le logo, l'état affiché à côté. Écran : Update.
 
 ## Scope
 
-- Now : tout ce qui précède, en clair et en sombre (l'app suit macOS).
+- Now : tout ce qui précède, en clair et en sombre (l'app suit le système).
 - Later : à décider avec les annotations sur cette maquette (voir Open questions).
 - Not planned : éditer les calques à la souris (l'agent édite, l'app montre et annote) ; un
   annuler dans l'app (l'agent annule avec `history`).
@@ -93,7 +93,7 @@ barres. À éviter : les ombres, les dégradés, les cartes dans des cartes.
 Couleurs : `color.ui`, `color.ink`, `color.muted`, `color.line`, `color.subtle`, `color.void`,
 et celles du logo : `color.orange`, `color.lavender`, `color.lime`, `color.blue`, `color.pink`,
 `color.handle` (et `color.fixed-ink` ; le contour du logo est `color.ink`). Collection
-Theme : clair et sombre, comme macOS.
+Theme : clair et sombre, comme le système.
 
 ## Code
 
@@ -140,13 +140,19 @@ rien perdre, et sans demander de migration à la main.**
 
 ## Decisions
 
-- 2026-12-04 : plus de réglages dans le menu du logo, qui ne garde que la mise à jour : plus
-  de thèmes (l'app suit macOS en clair ou sombre), plus de fond translucide ou transparent,
+- 2026-12-04 : le logo n'ouvre plus de menu : un clic cherche une mise à jour, ou installe
+  celle qui attend, et l'état s'affiche à côté du logo (Checking…, Up to date quelques
+  secondes, Update failed avec la raison au survol, Install X.Y.Z en jaune avec ses notes au
+  survol). La vérification horaire ne montre qu'une version trouvée. Pourquoi : demandé, le menu
+  n'avait plus qu'une ligne. Composant Logo button, écran Update ; code :
+  `#logo-btn` et `#update-state` de `viewer.html`.
+- 2026-12-04 : plus de réglages dans le menu du logo : plus
+  de thèmes (l'app suit le système en clair ou sombre), plus de fond translucide ou transparent,
   plus de boutons ni de vues masquables ; boutons compacts et bordures fines deviennent le
   seul aspect. Pourquoi : moins de code et de réglages à maintenir pour un gain faible.
   Remplace les décisions sur les six thèmes (2026-12-02) et le choix Background (note a3,
-  2026-12-03). Écran Logo menu ; collection Theme réduite à light / dark ; code : menu
-  `#logo-menu` de `viewer.html`, `backdrop.rs` supprimé.
+  2026-12-03). Collection Theme réduite à light / dark ; code : `viewer.html`, `backdrop.rs`
+  supprimé.
 - 2026-12-04 : le Moodboard est retiré : le brief vit dans `project.md`, les pistes
   graphiques et les images d'inspiration dans la Library (bloc Inspiration). Le sélecteur
   d'appareil passe en haut, au centre, entre les deux barres (sous elles quand la fenêtre est

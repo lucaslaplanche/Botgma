@@ -2713,22 +2713,12 @@
           "as": "nav",
           "children": [
             {
-              "align": "center",
-              "as": "button",
-              "children": [
-                {
-                  "h": 18.5,
-                  "id": "n166",
-                  "of": "Logo",
-                  "w": 16
-                }
-              ],
-              "id": "n165",
-              "justify": "center",
-              "layout": "row",
+              "id": "n4010",
               "name": "Logo",
-              "note": "Opens the logo's menu: the update line (Check for updates, or Install Botgma X.Y.Z and restart).",
-              "w": 36
+              "of": "Logo button",
+              "variant": {
+                "State": "Idle"
+              }
             },
             {
               "align": "center",
@@ -2868,22 +2858,12 @@
           "as": "nav",
           "children": [
             {
-              "align": "center",
-              "as": "button",
-              "children": [
-                {
-                  "h": 18.5,
-                  "id": "n196",
-                  "of": "Logo",
-                  "w": 16
-                }
-              ],
-              "id": "n195",
-              "justify": "center",
-              "layout": "row",
+              "id": "n4011",
               "name": "Logo",
-              "note": "Opens the logo's menu: the update line (Check for updates, or Install Botgma X.Y.Z and restart).",
-              "w": 36
+              "of": "Logo button",
+              "variant": {
+                "State": "Idle"
+              }
             },
             {
               "align": "center",
@@ -3022,22 +3002,12 @@
           "as": "nav",
           "children": [
             {
-              "align": "center",
-              "as": "button",
-              "children": [
-                {
-                  "h": 18.5,
-                  "id": "n206",
-                  "of": "Logo",
-                  "w": 16
-                }
-              ],
-              "id": "n205",
-              "justify": "center",
-              "layout": "row",
+              "id": "n4012",
               "name": "Logo",
-              "note": "Opens the logo's menu: the update line (Check for updates, or Install Botgma X.Y.Z and restart).",
-              "w": 36
+              "of": "Logo button",
+              "variant": {
+                "State": "Idle"
+              }
             },
             {
               "id": "n207",
@@ -5416,6 +5386,251 @@
       "type": "frame",
       "x": 840.0,
       "y": 3284.949981689453
+    },
+    {
+      "children": [
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "h": 18.5,
+              "id": "n3992",
+              "name": "Logo",
+              "of": "Logo",
+              "w": 16
+            }
+          ],
+          "component": "Logo button",
+          "gap": 6,
+          "h": "$size.bar",
+          "id": "n3991",
+          "layout": "row",
+          "name": "Logo button",
+          "note": "A click checks for an update (Botgma › Check for Updates… too), or installs the one waiting. Its state shows beside the logo; the hourly check shows only a version found.",
+          "padding": [
+            0,
+            10
+          ],
+          "props": {
+            "version": "0.17.0"
+          },
+          "source": "crates/botgma-core/src/viewer.html",
+          "type": "frame",
+          "variant": {
+            "State": "Idle"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "h": 18.5,
+              "id": "n3994",
+              "name": "Logo",
+              "of": "Logo",
+              "w": 16
+            },
+            {
+              "color": "$color.ink",
+              "icon": "loader-circle",
+              "id": "n3995",
+              "name": "Spinner",
+              "size": 14,
+              "type": "icon"
+            },
+            {
+              "id": "n3996",
+              "name": "State",
+              "text": "Checking…",
+              "textStyle": "Body",
+              "type": "text"
+            }
+          ],
+          "component": "Logo button",
+          "gap": 6,
+          "h": "$size.bar",
+          "id": "n3993",
+          "layout": "row",
+          "name": "Logo button",
+          "note": "Checking, or downloading the update (Downloading 0.17.0…).",
+          "padding": [
+            0,
+            10
+          ],
+          "props": {
+            "version": "0.17.0"
+          },
+          "type": "frame",
+          "variant": {
+            "State": "Checking"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "h": 18.5,
+              "id": "n3998",
+              "name": "Logo",
+              "of": "Logo",
+              "w": 16
+            },
+            {
+              "color": "$color.ok",
+              "font": "JetBrains Mono",
+              "id": "n3999",
+              "letterSpacing": -4,
+              "name": "Check",
+              "size": 15,
+              "text": "✓✓",
+              "type": "text",
+              "weight": 700
+            },
+            {
+              "id": "n4000",
+              "name": "State",
+              "text": "Up to date",
+              "textStyle": "Body",
+              "type": "text"
+            }
+          ],
+          "component": "Logo button",
+          "gap": 6,
+          "h": "$size.bar",
+          "id": "n3997",
+          "layout": "row",
+          "name": "Logo button",
+          "note": "After a check the user asked for: shown a few seconds.",
+          "padding": [
+            0,
+            10
+          ],
+          "props": {
+            "version": "0.17.0"
+          },
+          "type": "frame",
+          "variant": {
+            "State": "Up to date"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "h": 18.5,
+              "id": "n4002",
+              "name": "Logo",
+              "of": "Logo",
+              "w": 16
+            },
+            {
+              "color": "$color.fixed-ink",
+              "id": "n4003",
+              "name": "State",
+              "text": "Install {version}",
+              "textStyle": "Strong",
+              "type": "text"
+            }
+          ],
+          "component": "Logo button",
+          "fill": "$color.handle",
+          "gap": 6,
+          "h": "$size.bar",
+          "id": "n4001",
+          "layout": "row",
+          "name": "Logo button",
+          "note": "A version is ready (badge on the app icon too); its notes on hover. A click downloads it and restarts Botgma (Linux: Download 0.17.0 opens the release page).",
+          "padding": [
+            0,
+            10
+          ],
+          "props": {
+            "version": "0.17.0"
+          },
+          "type": "frame",
+          "variant": {
+            "State": "Available"
+          }
+        },
+        {
+          "align": "center",
+          "as": "button",
+          "children": [
+            {
+              "h": 18.5,
+              "id": "n4005",
+              "name": "Logo",
+              "of": "Logo",
+              "w": 16
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "color": "$color.on-bad",
+                  "font": "JetBrains Mono",
+                  "id": "n4007",
+                  "name": "Mark",
+                  "size": 10,
+                  "text": "!",
+                  "type": "text",
+                  "weight": 700
+                }
+              ],
+              "fill": "$color.bad",
+              "h": 14,
+              "id": "n4006",
+              "justify": "center",
+              "layout": "row",
+              "name": "Alert",
+              "radius": 4,
+              "type": "frame",
+              "w": 14
+            },
+            {
+              "id": "n4008",
+              "name": "State",
+              "text": "Update failed",
+              "textStyle": "Body",
+              "type": "text"
+            }
+          ],
+          "component": "Logo button",
+          "gap": 6,
+          "h": "$size.bar",
+          "id": "n4004",
+          "layout": "row",
+          "name": "Logo button",
+          "note": "The check failed: the reason on hover, until the next check.",
+          "padding": [
+            0,
+            10
+          ],
+          "props": {
+            "version": "0.17.0"
+          },
+          "type": "frame",
+          "variant": {
+            "State": "Failed"
+          }
+        }
+      ],
+      "clip": false,
+      "columns": 5,
+      "gap": 40,
+      "id": "n4009",
+      "layout": "grid",
+      "name": "Logo button",
+      "padding": 40,
+      "radius": 16,
+      "set": "Logo button",
+      "type": "frame",
+      "x": 0.0,
+      "y": 3572.949981689453
     }
   ]
 }

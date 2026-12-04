@@ -286,7 +286,6 @@ impl Shell {
                 let (left, right) = cx.window_controls().map_or((0., 0.), |c| c.insets(cx.window_size().0));
                 Ok(json!({"left": left, "right": right}))
             }
-            // The Background setting: the desktop behind the window, blurred, below 100 %.
             "drag_regions" => {
                 self.drag_regions = drag_regions(&args["rects"]);
                 cx.notify();

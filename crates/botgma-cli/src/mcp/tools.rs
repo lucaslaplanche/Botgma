@@ -309,7 +309,8 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if action == "write" {
         use botgma_core::project_docs::{self, Edit};
         let name = s(a, "name").ok_or("'name' is required to write a document (project.md, or a file in docs/)")?;
-        let text = s(a, "text").ok_or("'text' is required to write a document")?;
+        // Empty only to clear a section (`section` with `text: ""`).
+        let text = a.get("text").and_then(Value::as_str).filter(|t| !t.is_empty() || a.contains_key("section")).ok_or("'text' is required to write a document")?;
         let append = a.get("append").and_then(Value::as_bool).unwrap_or(false);
         let name = match (s(a, "section"), append) {
             (Some(_), true) => return Err("give `section` or `append`, not both".into()),
@@ -441,10 +442,8 @@ pub(super) fn skills(a: &Map<String, Value>) -> ToolResult {
 
 /// The `ids` of a call: a list or one id; agents often give one as `id`, taken too.
 pub(super) fn id_list(a: &Map<String, Value>) -> Result<Vec<String>, String> {
-    match a.get("ids").or_else(|| a.get("id")) {
-        Some(Value::String(s)) => Ok(vec![s.clone()]),
-        _ => strings(a, "ids").ok_or_else(|| "'ids' is required".into()),
-    }
+    let key = if a.contains_key("ids") { "ids" } else { "id" };
+    strings(a, key).filter(|ids| !ids.is_empty()).ok_or_else(|| "'ids' is required".into())
 }
 
 pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -999,6 +998,8 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
     };
     let mut warnings = vec![];
     let mut ids = vec![];
+    // New children: the agent needs their ids, so the answer outlines each layer, whole.
+    let mut new_children = false;
     for mut u in updates {
         let id = u
             .get("id")
@@ -1010,6 +1011,7 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
         patch.remove("id");
         // New children get their ids first; `null` (remove the prop) is applied below.
         if let Some(Value::Array(list)) = patch.get_mut("children") {
+            new_children = true;
             for k in list.iter_mut() {
                 check_keys(k, &mut warnings);
                 p.assign_ids(k, false);
@@ -1045,8 +1047,8 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
     save_edit(store, &mut p, &mut warnings)?;
     // A batch is answered in one line: the agent knows what it patched. Up to OUTLINED layers,
-    // or with `outline`, each gets its outline.
-    let one_line = ids.len() > OUTLINED && !a.get("outline").and_then(Value::as_bool).unwrap_or(false);
+    // with `outline` or with new children, each gets its outline.
+    let one_line = ids.len() > OUTLINED && !new_children && !a.get("outline").and_then(Value::as_bool).unwrap_or(false);
     report(
         store,
         &p,
@@ -1054,7 +1056,7 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
         one_line,
         warnings,
         a.get("render").and_then(Value::as_bool).unwrap_or(false),
-        1,
+        if new_children { 50 } else { 1 },
     )
 }
 

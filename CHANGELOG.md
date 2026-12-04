@@ -17,6 +17,9 @@ the Homebrew tap and in the update manifest.
 
 ### Changed
 
+- The logo has no menu any more: a click checks for an update, or installs the one waiting,
+  and where things stand shows beside it (checking, up to date, **Install X.Y.Z** in yellow,
+  or the failure with its reason on hover). The new version's notes show on hover.
 - The Mobile / Tablet / Desktop selector moves to the top of the window, between the other
   bars (under them when the window is too narrow).
 - The Library shows the graphic directions to choose from and the inspiration images, on its
@@ -24,10 +27,10 @@ the Homebrew tap and in the update manifest.
   on the Library, with its **Describe the project** card; images dropped on a mockup become
   references there.
 - Agents spend fewer tokens: an `update` of more than 3 layers answers in one line
-  (`outline: true` lists them); `get_tree` on a layer gives names, texts and sizes, its props
-  only with `props: true`; `brief` action=files gives project.md and only the names of the
-  other documents, and asks to move older decisions to docs/decisions.md once project.md
-  passes 8,000 characters.
+  (`outline: true` lists them; new children are always listed with their ids); `get_tree` on
+  a layer gives names, texts and sizes, its props only with `props: true`; `brief`
+  action=files gives project.md and only the names of the other documents, and asks to move
+  older decisions to docs/decisions.md once project.md passes 8,000 characters.
 - The `botgma-annotations` skill fixes the notes screen by screen: one `update` and one
   `render` per screen, its notes resolved together once checked, and a word that the next
   round of notes costs less in a new conversation.
@@ -41,10 +44,9 @@ the Homebrew tap and in the update manifest.
 
 ### Removed
 
-- The settings of the logo's menu: the themes, light / dark (the app follows macOS), the
+- The settings of the logo's menu: the themes, light / dark (the app follows the system), the
   translucent and transparent backgrounds, hiding the buttons and hiding views from the bar.
-  Compact buttons and thin borders are now the app's only look; the logo's menu keeps the
-  update.
+  Compact buttons and thin borders are now the app's only look.
 - The Moodboard view and the brief fields it showed (goal, audience, flows, rules, mood,
   keywords, avoid, palette and fonts): `project.md` holds them. An older mockup's Moodboard
   becomes its Inspiration page, and the text of its brief is added once at the end of its

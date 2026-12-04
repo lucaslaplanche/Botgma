@@ -61,7 +61,8 @@ fn reference(topics: &[String]) -> Result<String, String> {
             Some(found) => *found,
             None => {
                 let word = t.to_lowercase();
-                let closest = sections.iter().map(|s| (s.1.to_lowercase().matches(&word).count(), s)).filter(|(n, _)| *n > 0).max_by_key(|(n, _)| *n);
+                // A word of 3 letters or more: a shorter one is in every topic.
+                let closest = sections.iter().map(|s| (s.1.to_lowercase().matches(&word).count(), s)).filter(|(n, _)| *n > 0 && word.chars().count() >= 3).max_by_key(|(n, _)| *n);
                 let Some((_, found)) = closest else { return Err(format!("unknown topic '{t}' (topics: {}, all)", names())) };
                 out.push(format!("(no topic '{t}': the closest is {}; topics: {}, all)", found.0, names()));
                 *found
@@ -698,6 +699,10 @@ mod tests {
         assert_eq!(tool(&store, "annotations", json!({"action": "start", "id": "a1"})).0, "started 1 annotation(s): the user sees you on it; resolve it once fixed");
         assert!(tool(&store, "annotations", json!({"action": "reply", "id": "a1", "text": "Done"})).0.starts_with("replied to a1"));
         assert_eq!(tool(&store, "annotations", json!({"action": "resolve", "id": "a1"})).0, "resolved 1 annotation(s)");
+        // Several ids as text: a comma-separated list.
+        let note = |text: &str| tool(&store, "annotations", json!({"action": "add", "text": text})).0.split_whitespace().nth(2).unwrap().to_string();
+        let (one, two) = (note("One"), note("Two"));
+        assert_eq!(tool(&store, "annotations", json!({"action": "resolve", "ids": format!("{one}, {two}")})).0, "resolved 2 annotation(s)");
         // `list` reads the variables; a variable deleted by its name alone, from its collection.
         let vars = json!({"action": "set", "collection": "Colors", "modes": ["light"], "vars": {"color.a": "#111111", "color.b": "#222222"}});
         assert!(!tool(&store, "variables", vars).1);
@@ -849,6 +854,11 @@ mod tests {
         let (files, _) = tool(&store, "brief", json!({"action": "files", "name": "project"}));
         assert!(files.starts_with("=== project.md ===\n# Project\n\n## Goal\n\nSplit expenses.\n\n## Decisions\n\n- Tabs on Expenses\n\nThe maquette's versions"), "{files}");
         assert!(tool(&store, "brief", json!({"action": "write", "name": "project", "section": "Goal", "append": true, "text": "x"})).1);
+        // A section emptied; a whole document is never written empty.
+        assert!(!tool(&store, "brief", json!({"action": "write", "name": "project", "section": "Decisions", "text": ""})).1);
+        let (files, _) = tool(&store, "brief", json!({"action": "files", "name": "project"}));
+        assert!(files.contains("## Decisions\n\n"), "{files}");
+        assert!(tool(&store, "brief", json!({"action": "write", "name": "project", "text": ""})).1);
         assert!(tool(&store, "brief", json!({"action": "write", "name": "project", "section": "Project", "text": "x"})).0.contains("document's title"));
         // A long project.md is to be shortened: older decisions go to docs/decisions.md.
         tool(&store, "brief", json!({"action": "write", "name": "project", "section": "Decisions", "text": "- A decision.\n".repeat(700)}));
@@ -1027,6 +1037,13 @@ mod tests {
         let (both, _) = tool(&store, "reference", json!({"topic": "media, icons"}));
         assert_eq!(both.matches("## media").count(), 1, "{both}");
         assert!(tool(&store, "reference", json!({"topic": ["", "layout"]})).0.starts_with("## layout"));
+        // Too short a word is in every topic: an error, not the longest one.
+        assert!(tool(&store, "reference", json!({"topic": "on"})).1);
+        // A batch that gives a layer new children outlines it: the agent needs their ids.
+        let mut batch: Vec<Value> = ids.iter().chain([&profile, &label]).map(|id| json!({"id": id, "opacity": 1})).collect();
+        batch.push(json!({"id": row, "children": [{"text": "New"}]}));
+        let (text, _) = tool(&store, "update", json!({"updates": batch}));
+        assert!(text.contains("\n  n") && text.contains("\"New\"") && !text.starts_with("updated"), "{text}");
         assert!(cap("a\n".repeat(MAX_TEXT), "ask less").ends_with("cut: ask less"));
         let _ = std::fs::remove_dir_all(dir);
     }

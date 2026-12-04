@@ -210,19 +210,18 @@ until you close it (× or `Esc`), so it can be read and copied.
 
 When the mockup has light and dark variable modes, the moon / sun button (left of the zoom,
 `T`) switches the whole mockup between them; without a dark mode it does not show. The choice
-is kept per mockup. The app itself follows macOS, light or dark.
+is kept per mockup. The app itself follows the system, light or dark.
 
 ## Updates
 
-Every change merged into Botgma publishes a new version. A click on the logo opens its menu:
-the update line, checked at launch then every hour. It reads **Check for updates** with ✓✓ (up
-to date) or ! (the check failed: the reason on hover), a spinner while checking or
-downloading, or **Install Botgma X.Y.Z and restart** (yellow) when a new version is ready (on
-Linux: **Download Botgma X.Y.Z**, which opens the release page), with that version's notes
-under it (**What's new in X.Y.Z**). A click checks again, or installs. When a version is out, a
-dot shows on the logo (and a badge on the app icon in the Dock); **Botgma › Check for
-Updates…** checks right away. How updates work:
-[Install, update, release](install.md#in-app-updates).
+Every change merged into Botgma publishes a new version; the app looks for one at launch, then
+every hour. A click on the logo checks right away (so does **Botgma › Check for Updates…**),
+and where things stand shows beside the logo: a spinner while checking, then **Up to date**
+with ✓✓ for a few seconds, or **Update failed** with ! (the reason on hover) until the next
+check. When a new version is ready, **Install X.Y.Z** shows beside the logo in yellow (and a
+badge on the app icon in the Dock), with that version's notes on hover: a click on the logo
+then downloads it and restarts Botgma (on Linux: **Download X.Y.Z**, which opens the release
+page). How updates work: [Install, update, release](install.md#in-app-updates).
 
 ## Search
 

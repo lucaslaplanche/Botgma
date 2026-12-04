@@ -1631,6 +1631,13 @@
               "id": "n1427",
               "name": "Top bar",
               "of": "Top bar",
+              "overrides": {
+                "Logo": {
+                  "variant": {
+                    "State": "Available"
+                  }
+                }
+              },
               "variant": {
                 "View": "Screens"
               },
@@ -1646,53 +1653,15 @@
                 "Mode": "Canvas"
               },
               "y": 12
-            },
-            {
-              "fill": "$color.handle",
-              "h": 12,
-              "id": "n1432",
-              "name": "Update dot",
-              "stroke": "1.5 $color.fixed-ink",
-              "type": "ellipse",
-              "w": 12,
-              "x": 38,
-              "y": 7
-            },
-            {
-              "align": "stretch",
-              "as": "ul",
-              "children": [
-                {
-                  "id": "n1434",
-                  "name": "Install Botgma 0.5.0 and restart",
-                  "of": "Menu item",
-                  "props": {
-                    "label": "Install Botgma 0.5.0 and restart"
-                  },
-                  "variant": {
-                    "Kind": "Update"
-                  },
-                  "w": "fill"
-                }
-              ],
-              "clip": true,
-              "fill": "$color.ui",
-              "id": "n1433",
-              "layout": "column",
-              "name": "Menu",
-              "radius": "$radius.block",
-              "stroke": "1 $color.line",
-              "w": 280,
-              "x": 12,
-              "y": 48
             }
           ],
           "clip": true,
           "fill": "$color.void",
           "h": 900,
           "id": "n1426",
-          "name": "Logo menu",
-          "note": "A click on the logo opens its menu: the update line only (Check for updates with ✓✓ or !, a spinner, or Install Botgma X.Y.Z and restart in yellow with that version's notes). The app follows macOS for light and dark; compact buttons and thin borders are its only look.",
+          "name": "Update",
+          "note": "The logo has no menu: a click checks for an update, or installs the one waiting. Where things stand shows beside the logo (component Logo button): Checking…, Up to date (a few seconds after a check the user asked for), Update failed (reason on hover), or here Install 0.17.0 in yellow, its notes on hover.",
+          "source": "crates/botgma-core/src/viewer.html",
           "w": 1440.0
         },
         {
