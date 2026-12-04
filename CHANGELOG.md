@@ -7,6 +7,11 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- The Mobile / Tablet / Desktop selector sits in the middle of the room between the left and
+  right bars, instead of at the window's center.
+
 ## [0.17.0] - 2026-12-04
 
 ### Added

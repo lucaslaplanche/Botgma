@@ -403,8 +403,9 @@
   .thread .who { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 11px; font-weight: 700; }
   .thread .who svg { width: 14px; height: 14px; flex: none; }
 
-  /* Media of the Screens view: a block at the top center, between the bars; under them when
-     they leave it no room (placeTopBars). */
+  /* Media of the Screens view: a block at the top, in the middle of the room between the bars
+     (placeTopBars sets its left), like a space-between row; under them, at the center, when
+     they leave it no room. */
   #media-nav { top: 12px; left: 50%; transform: translateX(-50%); }
   #media-nav.below { top: calc(12px + var(--bar-h) + 10px); }
   #media-nav button { color: var(--muted); padding: 6px calc(var(--pad) + 2px); }
@@ -720,12 +721,14 @@
   // (bridge.js, put before this script): commands and events over the web view's messages.
   const app = window.botgma;
 
-  // The media selector sits between the top bars, or under them when they leave it no room.
+  // The media selector sits in the middle of the room between the top bars, as in a
+  // space-between row, or under them, at the center, when they leave it no room.
   function placeTopBars() {
     const media = $("media-nav"), gap = 10;
-    media.classList.remove("below");
-    const r = media.getBoundingClientRect();
-    if (r.width) media.classList.toggle("below", r.left - gap < $("nav").getBoundingClientRect().right || r.right + gap > $("actions").getBoundingClientRect().left);
+    const from = $("nav").getBoundingClientRect().right, to = $("actions").getBoundingClientRect().left;
+    const below = media.offsetWidth > 0 && media.offsetWidth + 2 * gap > to - from;
+    media.classList.toggle("below", below);
+    media.style.left = below ? "" : `${(from + to) / 2}px`;
     reportDragRegions();
   }
   // The window has no title bar: the app says how much room its buttons take, and the page
@@ -840,7 +843,7 @@
     fillVariant(cur, view);
   }
 
-  // The bar at the top center: the media of the Screens view (Mobile, Tablet, Desktop).
+  // The bar at the top, between the other bars: the media of the Screens view (Mobile, Tablet, Desktop).
   function fillVariant(cur, view) {
     const bar = $("media-nav");
     bar.innerHTML = "";
