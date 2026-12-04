@@ -383,7 +383,9 @@
   #activity-wrap { bottom: 12px; left: 12px; }
   #activity-wrap[hidden] { display: none; }
   #activity .agent-icon { width: 16px; height: 16px; flex: none; }
-  #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: stretch; }
+  /* As wide as the room before the media selector (placeBottomBars): what the agent does is cut
+     short; the mockup's name keeps its width, up to 160 px. */
+  #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: stretch; max-width: 100%; }
   #activity > span { display: flex; align-items: center; gap: 8px; }
   #activity .status { flex: none; width: calc(var(--bar-h) - 4px); justify-content: center; background: var(--subtle); }
   #activity .dot { width: 9px; height: 9px; border-radius: 50%; background: #9ca3af; border: 1.5px solid var(--fixed-ink); flex: none; }
@@ -391,13 +393,10 @@
   #activity.working .dot { background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
   @media (prefers-reduced-motion: reduce) { #activity.working .dot { animation: none; } }
-  #activity :is(.info, .project) { padding: 0 12px; color: var(--muted); white-space: nowrap; min-width: 0; }
-  /* As wide as the room before the media selector (placeBottomBars): the names and what the
-     agent does are cut short with an ellipsis. */
-  #activity { max-width: 100%; }
-  #activity :is(#activity-text, #activity-project-name) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  /* The mockup's name keeps its room (up to a limit); what the agent does is cut first. */
+  #activity :is(.info, .project) { padding: 0 12px; color: var(--muted); white-space: nowrap; }
+  #activity .info { min-width: 0; }
   #activity .project { flex: none; }
+  #activity :is(#activity-text, #activity-project-name) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #activity-project-name { max-width: 160px; }
   #activity .project svg { width: 14px; height: 14px; flex: none; }
   #activity.working :is(.info, .project) { color: var(--ink); }
@@ -2986,14 +2985,18 @@
     const what = { components: "the components", variables: "the variables", styles: "the styles", pages: "the pages" }[tool];
     return where ? `${verb} ${where}` : what ? `${verb} ${what}` : verb === "checking" ? "checking the design" : "editing";
   }
-  // The activity block (bottom left) stops before the media selector (bottom center), its text
-  // cut short; with less room than ACTIVITY_MIN there, the selector goes to the top.
-  const ACTIVITY_MIN = 240;
+  // The activity block (bottom left) stops before the media selector (bottom center), what the
+  // agent does cut short; without room there for its fixed parts and ACTIVITY_TEXT px of text,
+  // the selector goes to the top.
+  const ACTIVITY_TEXT = 80;
   function placeBottomBars() {
     const wrap = $("activity-wrap"), edge = 12 + 10; // the window margin, and the gap between bars
     // The left of a bar, or the window's right edge when it is not shown.
     const leftOf = (el) => { const r = el.getBoundingClientRect(); return r.width ? r.left : window.innerWidth; };
-    const top = !wrap.hidden && leftOf($("media-nav")) - edge < ACTIVITY_MIN;
+    // The text is the only part that shrinks: the rest of the block keeps its width.
+    const btn = $("activity"), text = $("activity-text");
+    const need = btn.scrollWidth - text.clientWidth + Math.min(text.scrollWidth, ACTIVITY_TEXT);
+    const top = !wrap.hidden && leftOf($("media-nav")) - edge < need;
     document.body.classList.toggle("media-top", top);
     wrap.style.maxWidth = `${Math.max(0, leftOf($(top ? "corner" : "media-nav")) - edge)}px`;
   }

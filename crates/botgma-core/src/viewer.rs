@@ -8,7 +8,6 @@ use crate::svg::Mode;
 use crate::text;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex};
 use std::path::Path;
 use std::time::Duration;
 
@@ -339,14 +338,15 @@ fn annotations(store: &Store, project: &str) -> Response {
     let Ok(p) = store.load_shared(project) else {
         return Response::json(&json!({"annotations": notes}));
     };
-    let current = crate::versions::list(store, project).ok().map(|v| v.index.current);
+    // A note about another version is on that version's layers, not on the ones loaded.
+    let current = notes.iter().any(|n| n.version.is_some()).then(|| crate::versions::list(store, project).ok().map(|v| v.index.current)).flatten();
+    let mut screens = NoteScreens::default();
     let notes: Vec<Value> = notes
         .iter()
         .map(|n| {
             let mut v = json!(n);
-            // A note about another version is on that version's layers, not on the ones loaded.
             let here = n.version.is_none() || n.version == current;
-            if let Some(name) = here.then(|| screen_of(store, &p, n)).flatten() {
+            if let Some(name) = here.then(|| screens.of(store, &p, n)).flatten() {
                 v["screen"] = json!(name);
             }
             v
@@ -355,33 +355,31 @@ fn annotations(store: &Store, project: &str) -> Response {
     Response::json(&json!({"annotations": notes}))
 }
 
-/// Screen boxes of the pages with a note at a spot, kept while the maquette is the same (the
-/// store hands out the same `Arc` until it changes): the app asks for the notes after each edit.
-type ScreenBoxes = (Arc<Project>, HashMap<usize, Vec<(String, (f32, f32, f32, f32))>>);
-static SCREEN_BOXES: Mutex<Option<ScreenBoxes>> = Mutex::new(None);
+/// The screens of the notes of one request: each page with a note at a spot laid out once.
+#[derive(Default)]
+struct NoteScreens {
+    ctx: Option<crate::layout::Ctx>,
+    boxes: HashMap<usize, Vec<render::Placed>>,
+}
 
-/// The screen a note is on: the one holding its layer, else the one under its pin.
-fn screen_of(store: &Store, p: &Arc<Project>, n: &crate::annotations::Annotation) -> Option<String> {
-    let idx = p.pages.iter().position(|pg| !n.general && n.page.as_deref() == Some(pg.id.as_str()))?;
-    let screens = crate::rules::page_screens(&p.pages[idx]);
-    let name = |s: &Value| s.get("name").and_then(Value::as_str).map(str::to_string);
-    // A layer of an instance ("n12/n3") is in the screen holding the instance.
-    if let Some(layer) = n.node.as_deref().map(|id| id.split('/').next().unwrap_or(id))
-        && let Some(s) = screens.iter().find(|s| crate::store::find_in(std::slice::from_ref(*s), layer).is_some())
-    {
-        return name(s);
+impl NoteScreens {
+    /// The screen a note is on: the one holding its layer, else the one under its pin.
+    fn of(&mut self, store: &Store, p: &Project, n: &crate::annotations::Annotation) -> Option<String> {
+        let idx = p.pages.iter().position(|pg| !n.general && n.page.as_deref() == Some(pg.id.as_str()))?;
+        let pg = &p.pages[idx];
+        let name = |s: &Value| s.get("name").and_then(Value::as_str).map(str::to_string);
+        if let Some(s) = n.node.as_deref().and_then(|id| pg.screen_holding(id)) {
+            return name(s);
+        }
+        let ctx = self.ctx.get_or_insert_with(|| render::ctx(store, p));
+        let boxes = self.boxes.entry(idx).or_insert_with(|| {
+            let ids: Vec<&str> = pg.screens().filter_map(|s| s.get("id").and_then(Value::as_str)).collect();
+            render::boxes(ctx, p, idx, &ids)
+        });
+        let (x, y) = (n.x as f32, n.y as f32);
+        let (id, _) = boxes.iter().find(|(_, (bx, by, w, h))| (*bx..=bx + w).contains(&x) && (*by..=by + h).contains(&y))?;
+        pg.screens().find(|s| s.get("id").and_then(Value::as_str) == Some(id)).and_then(name)
     }
-    let mut cache = SCREEN_BOXES.lock().unwrap_or_else(|e| e.into_inner());
-    if !cache.as_ref().is_some_and(|(q, _)| Arc::ptr_eq(q, p)) {
-        *cache = Some((p.clone(), HashMap::new()));
-    }
-    let boxes = cache.as_mut()?.1.entry(idx).or_insert_with(|| {
-        let ids: Vec<&str> = screens.iter().filter_map(|s| s.get("id").and_then(Value::as_str)).collect();
-        render::boxes(store, p, idx, &ids)
-    });
-    let (x, y) = (n.x as f32, n.y as f32);
-    let (id, _) = boxes.iter().find(|(_, (bx, by, w, h))| (*bx..=bx + w).contains(&x) && (*by..=by + h).contains(&y))?;
-    screens.iter().find(|s| s.get("id").and_then(Value::as_str) == Some(id)).and_then(|s| name(s))
 }
 
 /// The named frames of every page the agent draws (not the generated ones), for the viewer's

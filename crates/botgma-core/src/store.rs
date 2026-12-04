@@ -113,6 +113,13 @@ impl Page {
         })
     }
 
+    /// The screen holding layer `id`, or that is it; a layer of an instance ("n12/n3") is in the
+    /// screen holding the instance.
+    pub fn screen_holding(&self, id: &str) -> Option<&Value> {
+        let id = id.split('/').next().unwrap_or(id);
+        self.screens().find(|s| find_in(std::slice::from_ref(*s), id).is_some())
+    }
+
     /// [`Page::screens`], to change them.
     pub fn screens_mut(&mut self) -> impl Iterator<Item = &mut Value> {
         self.children.iter_mut().flat_map(|c| {

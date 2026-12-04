@@ -116,11 +116,13 @@ pub fn page_parts(store: &Store, p: &Project, page_idx: usize) -> PageParts {
     PageParts { bounds: (x, y, w.max(1.0), h.max(1.0)), frames, parts, offsets: vec![(p.pages[page_idx].id.clone(), (0.0, 0.0))] }
 }
 
-/// Boxes (x, y, w, h in page coordinates) of the layers `ids` of a page, from one layout pass.
-pub fn boxes(store: &Store, p: &Project, page_idx: usize, ids: &[&str]) -> Vec<(String, (f32, f32, f32, f32))> {
-    let ctx = ctx(store, p);
-    let (_, root) = page_tree(&ctx, p, page_idx);
-    let laid = layout::layout_page(&root, &ctx);
+/// A layer's id and its box: x, y, w, h in page coordinates.
+pub type Placed = (String, (f32, f32, f32, f32));
+
+/// Boxes of the layers `ids` of a page, from one layout pass.
+pub fn boxes(ctx: &Ctx, p: &Project, page_idx: usize, ids: &[&str]) -> Vec<Placed> {
+    let (_, root) = page_tree(ctx, p, page_idx);
+    let laid = layout::layout_page(&root, ctx);
     text::take_missing();
     ids.iter()
         .filter_map(|id| {
@@ -321,26 +323,18 @@ pub fn sizes(
     p: &Project,
     ids: &[String],
 ) -> std::collections::HashMap<String, (f32, f32)> {
-    let mut out = std::collections::HashMap::new();
     let ctx = ctx(store, p);
-    for page_idx in 0..p.pages.len() {
-        let wanted: Vec<&String> = ids
-            .iter()
-            .filter(|id| crate::store::find_in(&p.pages[page_idx].children, id).is_some())
-            .collect();
-        if wanted.is_empty() {
-            continue;
-        }
-        let root = layout::page_root(p, page_idx, &ctx);
-        let laid = layout::layout_page(&root, &ctx);
-        for id in wanted {
-            if let Some((l, ..)) = find_with_parent(&laid, id, 0.0, 0.0) {
-                out.insert(id.clone(), (l.w, l.h));
-            }
-        }
-    }
-    let _ = text::take_missing();
-    out
+    (0..p.pages.len())
+        .flat_map(|page_idx| {
+            let wanted: Vec<&str> = ids
+                .iter()
+                .map(String::as_str)
+                .filter(|id| crate::store::find_in(&p.pages[page_idx].children, id).is_some())
+                .collect();
+            if wanted.is_empty() { vec![] } else { boxes(&ctx, p, page_idx, &wanted) }
+        })
+        .map(|(id, (.., w, h))| (id, (w, h)))
+        .collect()
 }
 
 /// Authored nodes by id, the first one in tree order winning (as with `find_in`).

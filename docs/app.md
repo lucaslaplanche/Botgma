@@ -152,7 +152,8 @@ Mobile", "checking Profile in Mobile", "fixing note 2 on Expenses", "writing pro
 "working". Its dot pulses. It hides 10 seconds after the agent's last call. Click it to open
 the activity panel: what the agent edited or suggested, with a link to go there. It stops
 before the Mobile / Tablet / Desktop bar, what the agent does cut short with "…"; in a
-window too narrow to leave it 240 px there, that bar moves to the top, under the top bars.
+window too narrow to show the mockup's name and a few words of it there, that bar moves to
+the top, under the top bars.
 
 ## Versions
 

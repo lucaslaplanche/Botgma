@@ -130,42 +130,65 @@ pub fn place_new(store: &Store, p: &mut Project, page_idx: usize, new_ids: &[Str
 }
 
 /// After an edit, move apart the top-level layers it made overlap on each page (a screen grown
-/// into the scenario below it, a set grown into its neighbour): the layer it ran into moves down
-/// with everything below, or right with everything beside, keeping the gap they had
-/// (`SCENARIO_GAP` for a new layer). Layers that overlapped before the edit stay as they are.
-/// Returns what moved.
+/// into the scenario below it): the layer it ran into moves down with everything below, or right
+/// with everything beside, keeping the gap they had (`SCENARIO_GAP` for a new layer); the
+/// Components page is arranged again instead. Layers that overlapped before the edit stay as
+/// they are. Returns what moved.
 pub fn keep_apart(store: &Store, before: &Project, p: &mut Project) -> Vec<String> {
+    // Variables, styles and main components size the layers of every page; otherwise only the
+    // pages whose layers changed can have moved.
+    fn mains(q: &Project) -> Option<&Vec<Value>> {
+        components_page(q).map(|i| &q.pages[i].children)
+    }
+    let shared = before.variables == p.variables && before.styles == p.styles && mains(before) == mains(p);
+    let (mut ctx, mut old_ctx) = (None, None);
     let mut moved = vec![];
     for idx in 0..p.pages.len() {
-        if p.pages[idx].generated() {
+        let old_idx = before.pages.iter().position(|pg| pg.id == p.pages[idx].id);
+        if p.pages[idx].generated() || (shared && old_idx.is_some_and(|i| before.pages[i].children == p.pages[idx].children)) {
             continue;
         }
-        let boxes = top_boxes(store, p, idx);
+        let boxes = top_boxes(ctx.get_or_insert_with(|| render::ctx(store, p)), p, idx);
         if !boxes.iter().enumerate().any(|(i, a)| boxes[i + 1..].iter().any(|b| overlaps(a.1, b.1))) {
             continue;
         }
-        let old = before.pages.iter().position(|pg| pg.id == p.pages[idx].id).map(|i| top_boxes(store, before, i)).unwrap_or_default();
-        let names = push_apart(&mut p.pages[idx].children, boxes, &old.into_iter().collect());
+        let old: HashMap<String, Rect> =
+            old_idx.map(|i| top_boxes(old_ctx.get_or_insert_with(|| render::ctx(store, before)), before, i)).unwrap_or_default().into_iter().collect();
+        if !boxes.iter().enumerate().any(|(i, a)| boxes[i + 1..].iter().any(|b| overlaps_anew(&old, a, b))) {
+            continue;
+        }
+        let page = p.pages[idx].name.clone();
+        if p.pages[idx].kind.as_deref() == Some("components") {
+            arrange_components(store, p, idx);
+            moved.push(format!("arranged page {page} again so its sets no longer overlap"));
+            continue;
+        }
+        let names = push_apart(&mut p.pages[idx].children, boxes, &old);
         if !names.is_empty() {
-            moved.push(format!("moved {} on page {} so they no longer overlap", names.join(", "), p.pages[idx].name));
+            moved.push(format!("moved {} on page {page} so they no longer overlap", names.join(", ")));
         }
     }
     moved
 }
 
 /// The boxes of a page's top-level layers placed by x/y (not anchored to the right or bottom).
-fn top_boxes(store: &Store, p: &Project, page_idx: usize) -> Vec<(String, Rect)> {
+fn top_boxes(ctx: &layout::Ctx, p: &Project, page_idx: usize) -> Vec<(String, Rect)> {
     let ids: Vec<&str> = p.pages[page_idx]
         .children
         .iter()
         .filter(|c| c.get("right").is_none() && c.get("bottom").is_none())
         .filter_map(|c| c.get("id").and_then(Value::as_str))
         .collect();
-    render::boxes(store, p, page_idx, &ids).into_iter().map(|(id, (x, y, w, h))| (id, [x, y, x + w, y + h])).collect()
+    render::boxes(ctx, p, page_idx, &ids).into_iter().map(|(id, (x, y, w, h))| (id, [x, y, x + w, y + h])).collect()
 }
 
 fn overlaps(a: Rect, b: Rect) -> bool {
     a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+}
+
+/// Whether two layers overlap and did not in `old` (a new layer did not).
+fn overlaps_anew(old: &HashMap<String, Rect>, (ia, a): &(String, Rect), (ib, b): &(String, Rect)) -> bool {
+    overlaps(*a, *b) && !old.get(ia).zip(old.get(ib)).is_some_and(|(oa, ob)| overlaps(*oa, *ob))
 }
 
 /// Resolve the overlaps between `boxes` (of top-level `layers`) that `old` did not have, the
@@ -173,35 +196,55 @@ fn overlaps(a: Rect, b: Rect) -> bool {
 fn push_apart(layers: &mut [Value], mut boxes: Vec<(String, Rect)>, old: &HashMap<String, Rect>) -> Vec<String> {
     let mut names: Vec<String> = vec![];
     let n = boxes.len();
-    let was = |a: &str, b: &str| old.get(a).zip(old.get(b)).is_some_and(|(a, b)| overlaps(*a, *b));
-    // Of two layers, the one already there (then the higher, then the more to the left) stays.
+    // How `boxes[j]` moves off `boxes[i]`: on which axis and how far, or None when it is `i`
+    // that moves (or they do not overlap anew).
+    let plan = |boxes: &[(String, Rect)], i: usize, j: usize| -> Option<(usize, f32)> {
+        let ((ia, a), (ib, b)) = (&boxes[i], &boxes[j]);
+        if i == j || !overlaps_anew(old, &boxes[i], &boxes[j]) {
+            return None;
+        }
+        let before = (old.get(ia), old.get(ib));
+        // The gap they had on that axis (none for a new layer).
+        let gap = |axis: usize| match before {
+            (Some(oa), Some(ob)) if ob[axis] >= oa[axis + 2] => ob[axis] - oa[axis + 2],
+            _ => SCENARIO_GAP as f32,
+        };
+        let past = |axis: usize| (axis, a[axis + 2] + gap(axis) - b[axis]);
+        let ahead = |axis: usize| (axis, a[axis] - gap(axis) - b[axis + 2]);
+        let shortest = |ways: &[(usize, f32)]| ways.iter().copied().min_by(|x, y| x.1.abs().total_cmp(&y.1.abs()));
+        match before {
+            // Two layers already there: the one that was to the right moves right, the one that
+            // was below moves down.
+            (Some(oa), Some(ob)) => match (oa[2] <= ob[0], oa[3] <= ob[1]) {
+                (true, true) => shortest(&[past(0), past(1)]),
+                (true, false) => Some(past(0)),
+                (false, true) => Some(past(1)),
+                (false, false) => None,
+            },
+            // A new layer on one already there: the new one, the shortest way out.
+            (Some(_), None) => shortest(&[past(0), past(1), ahead(0), ahead(1)]),
+            (None, Some(_)) => None,
+            // Two new layers: the lower (then the more to the right).
+            (None, None) => ((a[1], a[0]) < (b[1], b[0])).then(|| shortest(&[past(0), past(1), ahead(0), ahead(1)])).flatten(),
+        }
+    };
+    // The layers already there first, then the highest, then the leftmost.
     let key = |b: &(String, Rect)| (!old.contains_key(&b.0), b.1[1], b.1[0]);
     for _ in 0..4 * n * n {
-        let Some((i, j)) = (0..n)
+        let Some((i, j, (axis, d))) = (0..n)
             .flat_map(|i| (0..n).map(move |j| (i, j)))
-            .filter(|&(i, j)| i != j && key(&boxes[i]) < key(&boxes[j]) && overlaps(boxes[i].1, boxes[j].1) && !was(&boxes[i].0, &boxes[j].0))
-            .min_by(|&(_, j), &(_, k)| key(&boxes[j]).partial_cmp(&key(&boxes[k])).unwrap_or(std::cmp::Ordering::Equal))
+            .filter_map(|(i, j)| Some((i, j, plan(&boxes, i, j)?)))
+            .min_by(|x, y| key(&boxes[x.1]).partial_cmp(&key(&boxes[y.1])).unwrap_or(std::cmp::Ordering::Equal))
         else {
             break;
         };
         let (a, b) = (boxes[i].1, boxes[j].1);
-        let before = old.get(&boxes[i].0).zip(old.get(&boxes[j].0));
-        let gap = |axis: usize| before.map(|(oa, ob)| ob[axis] - oa[axis + 2]).filter(|g| *g > 0.0).unwrap_or(SCENARIO_GAP as f32);
-        // How far `b` moves to clear `a` on an axis: past it, or (a new layer) before it.
-        let past = |axis: usize| (axis, a[axis + 2] + gap(axis) - b[axis]);
-        let ahead = |axis: usize| (axis, a[axis] - gap(axis) - b[axis + 2]);
-        let (axis, d) = match before {
-            // Two layers already there: the way they were apart, right else down.
-            Some((oa, ob)) if oa[2] <= ob[0] => past(0),
-            Some(_) => past(1),
-            // A new layer: the shortest way out.
-            None => [past(0), past(1), ahead(0), ahead(1)].into_iter().min_by(|x, y| x.1.abs().total_cmp(&y.1.abs())).unwrap_or(past(1)),
-        };
         // A new layer moves alone; one already there moves with what follows it (everything below
         // it, or everything level with the two and to its right), so rows and gaps stay.
+        let block = old.contains_key(&boxes[j].0);
         let (top, bottom) = (a[1].min(b[1]), a[3].max(b[3]));
         let follows = |k: usize, r: &Rect| {
-            k == j || (before.is_some() && k != i && r[axis] >= b[axis] - 0.5 && (axis == 1 || (r[1] < bottom && r[3] > top)))
+            k == j || (block && k != i && r[axis] >= b[axis] - 0.5 && (axis == 1 || (r[1] < bottom && r[3] > top)))
         };
         for (k, (id, r)) in boxes.iter_mut().enumerate() {
             if !follows(k, r) {
@@ -735,7 +778,7 @@ fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) 
         let mut props: Vec<(String, Vec<String>)> = vec![];
         for m in &mains {
             for (k, v) in m.get("variant").and_then(Value::as_object).into_iter().flatten() {
-                let v = v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+                let v = written(v);
                 match props.iter_mut().find(|(n, _)| n == k) {
                     Some((_, vals)) if !vals.contains(&v) => vals.push(v),
                     Some(_) => {}
@@ -747,7 +790,7 @@ fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) 
             props
                 .iter()
                 .map(|(k, vals)| {
-                    let v = m.get("variant").and_then(|v| v.get(k)).map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()));
+                    let v = m.get("variant").and_then(|v| v.get(k)).map(written);
                     v.and_then(|v| vals.iter().position(|x| *x == v)).unwrap_or(usize::MAX)
                 })
                 .collect()
@@ -903,7 +946,7 @@ pub fn states_report(p: &Project) -> String {
         for m in mains {
             let mut c = BTreeMap::new();
             for (k, v) in m.get("variant").and_then(Value::as_object).into_iter().flatten() {
-                let v = v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+                let v = written(v);
                 let vals = props.entry(k.clone()).or_default();
                 if !vals.contains(&v) {
                     vals.push(v.clone());
@@ -1012,10 +1055,20 @@ fn collect_strings(v: Option<&Value>, out: &mut Vec<String>) {
     }
 }
 
-/// A value typed by hand: no variable (`$`) and no component prop (`{label}`).
+/// A value typed by hand: none of its texts names a variable (`$`) or a component prop
+/// (`{label}`).
 fn is_raw(v: &Value) -> bool {
-    let s = v.to_string();
-    !s.contains('$') && !s.contains('{')
+    let mut strings = vec![];
+    collect_strings(Some(v), &mut strings);
+    !strings.iter().any(|s| s.contains('$') || s.contains('{'))
+}
+
+/// An image paint (or a list of them): an instance showing another image changes its content.
+fn is_image(v: &Value) -> bool {
+    match v {
+        Value::Array(a) => !a.is_empty() && a.iter().all(is_image),
+        _ => v.get("type").and_then(Value::as_str) == Some("image"),
+    }
 }
 
 /// A prop value as written: a string without its quotes.
@@ -1038,7 +1091,9 @@ impl Tally {
             let overrides = o.get("overrides").and_then(Value::as_object).into_iter().flatten();
             let changed: Vec<String> = std::iter::once((String::new(), o))
                 .chain(overrides.filter_map(|(path, ov)| Some((format!("{path} "), ov.as_object()?))))
-                .flat_map(|(path, m)| LOOK.iter().filter(|k| m.get(**k).is_some_and(|v| !v.is_null())).map(move |k| format!("{path}{k}")))
+                .flat_map(|(path, m)| {
+                    LOOK.iter().filter(|k| m.get(**k).is_some_and(|v| !v.is_null() && !(**k == "fill" && is_image(v)))).map(move |k| format!("{path}{k}"))
+                })
                 .collect();
             if !changed.is_empty() {
                 self.restyled.push(format!("{of} {id} ({})", changed.join(", ")));
@@ -1230,7 +1285,7 @@ impl Drawn {
 }
 
 /// The screens of a page (`collect_screens`).
-pub(crate) fn page_screens(page: &crate::store::Page) -> Vec<&Value> {
+fn page_screens(page: &crate::store::Page) -> Vec<&Value> {
     let mut out = vec![];
     for c in &page.children {
         collect_screens(c, &mut out);
@@ -1278,19 +1333,15 @@ pub fn audit(store: &Store, p: &Project) -> String {
     for pg in p.pages.iter().filter(|pg| !pg.generated()) {
         for c in &pg.children {
             t.walk(c, false);
-            if pg.is_device() {
-                let mut kids = vec![];
-                collect_screens(c, &mut kids);
-                for s in kids {
-                    let mut n = 0;
-                    count_instances(s, &mut n);
-                    let id = s.get("id").and_then(Value::as_str).unwrap_or("?");
-                    drawn.screens.insert(id.to_string());
-                    if n == 0 {
-                        let name = s.get("name").and_then(Value::as_str).unwrap_or("?");
-                        screens.push(format!("{name} ({id}, page {})", pg.name));
-                    }
-                }
+        }
+        for s in page_screens(pg).into_iter().filter(|_| pg.is_device()) {
+            let mut n = 0;
+            count_instances(s, &mut n);
+            let id = s.get("id").and_then(Value::as_str).unwrap_or("?");
+            drawn.screens.insert(id.to_string());
+            if n == 0 {
+                let name = s.get("name").and_then(Value::as_str).unwrap_or("?");
+                screens.push(format!("{name} ({id}, page {})", pg.name));
             }
         }
     }
@@ -1398,16 +1449,22 @@ mod tests {
             {"id": "i4", "of": "Card", "shadow": null, "overrides": {"Icon": {"color": null}}},
             // A variant made of an instance set to a look.
             {"id": "m1", "type": "frame", "component": "Delete", "children": [{"id": "i5", "of": "Button", "fill": "$color.danger"}]},
+            // Another photo is content, not a look.
+            {"id": "i6", "of": "Card", "fill": {"type": "image", "src": "photo2.jpg"}},
+            // Shadows written as objects: raw, and from a variable.
+            {"id": "r7", "type": "rect", "shadow": {"x": 0, "y": 4, "blur": 12, "color": "#0002"}},
+            {"id": "r8", "type": "rect", "shadow": [{"x": 0, "y": 4, "blur": 12, "color": "$color.shadow"}]},
         ]})])];
         let (dir, store) = temp_store("restyled");
         let report = audit(&store, &p);
         assert!(report.contains("Instances restyled instead of using a variant"), "{report}");
         assert!(report.contains("- Button i1 (fill)\n- Card i2 (Action/Label color)\n"), "{report}");
         assert!(!report.contains("i3"), "{report}");
-        assert!(!report.contains("i4") && !report.contains("i5"), "{report}");
+        assert!(!report.contains("i4") && !report.contains("i5") && !report.contains("i6"), "{report}");
         assert!(report.contains("Raw radii instead of $radius.* variables (2 uses): "), "{report}");
         assert!(report.contains("12 ×1") && report.contains("8 8 0 0 ×1"), "{report}");
-        assert!(report.contains("Raw shadows instead of $shadow.* variables (1 uses): 0 4 12 0 #0002 ×1"), "{report}");
+        assert!(report.contains("Raw shadows instead of $shadow.* variables (2 uses): "), "{report}");
+        assert!(report.contains("0 4 12 0 #0002 ×1") && report.contains("\"blur\":12") && !report.contains("$color.shadow"), "{report}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1462,7 +1519,11 @@ mod tests {
             json!({"id": id, "type": "section", "name": id, "x": 0, "y": y, "layout": "row", "padding": 0, "children": [
                 {"id": screen, "type": "frame", "name": screen, "w": 1440, "h": 900}]})
         };
-        let set = |id: &str, x: f64| json!({"id": id, "type": "frame", "name": id, "x": x, "y": 0, "w": 300, "h": 200});
+        let frame = |id: &str, x: f64| json!({"id": id, "type": "frame", "name": id, "x": x, "y": 0, "w": 300, "h": 200});
+        let set = |id: &str, x: f64| {
+            json!({"id": format!("set{id}"), "type": "frame", "name": id, "set": id, "x": x, "y": 0, "children": [
+                {"id": id, "type": "frame", "name": id, "component": id, "w": 300, "h": 200}]})
+        };
         let mut p = Project::new("demo", "Demo");
         p.pages = vec![
             device("p1", "desktop", "Desktop", (1440.0, 900.0), vec![
@@ -1474,29 +1535,41 @@ mod tests {
                 // Placed with a string: moved with the rest all the same.
                 json!({"id": "far", "type": "frame", "name": "Far", "x": 0, "y": "3500", "w": 100, "h": 100}),
             ]),
-            Page { kind: Some("components".into()), children: vec![set("A", 0.0), set("B", 420.0), set("C", 0.0)], ..Page::new("p2", "Components") },
+            // B touches A (no gap), D is 120 px beside B.
+            device("p2", "tablet", "Tablet", (300.0, 200.0), vec![frame("A", 0.0), frame("B", 300.0), frame("C", 0.0), frame("D", 720.0)]),
+            Page { kind: Some("components".into()), children: vec![set("Card", 0.0), set("Chip", 420.0)], ..Page::new("p3", "Components") },
         ];
-        // B a little lower than A: still beside it.
-        p.pages[1].children[1]["y"] = json!(40);
+        // A a little lower than B: B is still the one beside it, so B moves right.
+        p.pages[1].children[0]["y"] = json!(40);
         p.pages[1].children[2]["y"] = json!(320);
         let (dir, store) = temp_store("apart");
         let before = p.clone();
-        // A screen 300 px taller, a set 200 px wider, and a new screen dropped on another.
+        // A screen 300 px taller, another 200 px wider, a component too, and a new screen dropped
+        // on another.
         p.find_mut("s1").unwrap()["h"] = json!(1200);
         p.find_mut("A").unwrap()["w"] = json!(500);
+        p.find_mut("Card").unwrap()["w"] = json!(500);
         p.pages[0].children.push(json!({"id": "new", "type": "frame", "name": "New", "x": 1000, "y": 2120, "w": 1440, "h": 900}));
         // A new title over the top of the first scenario goes up out of it, alone.
         p.pages[0].children.push(json!({"id": "title", "type": "text", "name": "Title", "x": 0, "y": -40, "w": 300, "h": 48, "text": "Flows"}));
         let moved = keep_apart(&store, &before, &mut p);
         let at = |id: &str| (p.find(id).unwrap()["x"].as_f64().unwrap(), p.find(id).unwrap()["y"].as_f64().unwrap());
-        // Each keeps the gap it had: 160 below the scenarios, 120 beside the sets; the new screen
-        // goes 160 px to the right of the one it covered, the shortest way.
+        // Each keeps the gap it had: 160 below the scenarios, none between the sets that touched,
+        // 120 to the next one; the new screen goes 160 px to the right of the one it covered, the
+        // shortest way.
         assert_eq!(
             [at("Mockups"), at("Views"), at("Annotate"), at("note"), at("far"), at("new"), at("title")],
             [(0.0, 0.0), (0.0, 1360.0), (0.0, 2420.0), (1000.0, 100.0), (0.0, 3800.0), (1600.0, 2420.0), (0.0, -208.0)]
         );
-        assert_eq!([at("A"), at("B"), at("C")], [(0.0, 0.0), (620.0, 40.0), (0.0, 320.0)]);
-        assert_eq!(moved, ["moved Views, Annotate, Far, New, Title on page Desktop so they no longer overlap", "moved B on page Components so they no longer overlap"]);
+        assert_eq!([at("A"), at("B"), at("C"), at("D")], [(0.0, 40.0), (500.0, 0.0), (0.0, 320.0), (920.0, 0.0)]);
+        assert_eq!(moved, [
+            "moved Views, Annotate, Far, New, Title on page Desktop so they no longer overlap",
+            "moved B, D on page Tablet so they no longer overlap",
+            "arranged page Components again so its sets no longer overlap",
+        ]);
+        // The Components page in its own order: sets side by side, none over another.
+        let sets = top_boxes(&render::ctx(&store, &p), &p, 2);
+        assert!(sets[0].1[2] < sets[1].1[0], "{sets:?}");
         // Nothing overlapping: nothing moves.
         let again = p.clone();
         assert!(keep_apart(&store, &again, &mut p).is_empty());

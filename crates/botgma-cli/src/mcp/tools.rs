@@ -701,11 +701,7 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
         other => return Err(format!("unknown action '{other}'")),
     };
     // A new device size (set_device) resizes the page's screens.
-    let mut notes = vec![];
-    save_edit(store, &mut p, &mut notes)?;
-    let mut text = msg;
-    append_warnings(&mut text, &notes);
-    Ok(vec![Content::Text(text)])
+    saved(store, &mut p, msg)
 }
 
 /// Import image sources found anywhere in a node tree into the assets dir.
@@ -745,11 +741,19 @@ pub(super) fn append_warnings(text: &mut String, warnings: &[String]) {
 
 /// Save an edit to the layers, after moving apart the top-level layers it made overlap (a
 /// screen grown into the scenario below it); `notes` gets what moved.
-fn save_edit(store: &Store, p: &mut Project, notes: &mut Vec<String>) -> Result<(), String> {
+pub(super) fn save_edit(store: &Store, p: &mut Project, notes: &mut Vec<String>) -> Result<(), String> {
     if let Ok(before) = store.load_shared(&p.id) {
         notes.extend(botgma_core::rules::keep_apart(store, &before, p));
     }
     store.save(p)
+}
+
+/// Save an edit ([`save_edit`]) and answer `text`, followed by what moved.
+pub(super) fn saved(store: &Store, p: &mut Project, mut text: String) -> ToolResult {
+    let mut notes = vec![];
+    save_edit(store, p, &mut notes)?;
+    append_warnings(&mut text, &notes);
+    Ok(vec![Content::Text(text)])
 }
 
 /// Props of node `o` (named `who` in the warnings) that are unknown or have a bad value.
@@ -1051,11 +1055,7 @@ pub(super) fn move_nodes(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         msgs.push(format!("{id} → {parent}[{at}]"));
     }
-    let mut notes = vec![];
-    save_edit(store, &mut p, &mut notes)?;
-    let mut text = format!("moved {}", msgs.join(", "));
-    append_warnings(&mut text, &notes);
-    Ok(vec![Content::Text(text)])
+    saved(store, &mut p, format!("moved {}", msgs.join(", ")))
 }
 
 pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -1343,8 +1343,8 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     }
                 }
             }
-            store.save(&p)?;
-            Ok(vec![Content::Text(variables_summary(&p))])
+            let text = variables_summary(&p);
+            saved(store, &mut p, text)
         }
         "rename" => {
             let old = s(a, "name")
@@ -1387,10 +1387,7 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
             for screen in p.brief.directions.iter_mut().filter_map(|d| d.screen.as_mut()) {
                 n += rename_refs(screen, &old, &new);
             }
-            store.save(&p)?;
-            Ok(vec![Content::Text(format!(
-                "renamed ${old} to ${new} ({n} references updated)"
-            ))])
+            saved(store, &mut p, format!("renamed ${old} to ${new} ({n} references updated)"))
         }
         other => Err(format!("unknown action '{other}'")),
     }
@@ -1535,10 +1532,7 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     o.insert(k.into(), v.clone());
                 }
             }
-            store.save(&p)?;
-            Ok(vec![Content::Text(format!(
-                "{id} is now component \"{name}\"; place instances with {{\"of\":\"{name}\"}}"
-            ))])
+            saved(store, &mut p, format!("{id} is now component \"{name}\"; place instances with {{\"of\":\"{name}\"}}"))
         }
         "arrange" => {
             let idx = match s(a, "page") {
@@ -1547,11 +1541,8 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     .ok_or("no Components page (pages action=ensure_standard)")?,
             };
             let n = botgma_core::rules::arrange_components(store, &mut p, idx);
-            store.save(&p)?;
-            Ok(vec![Content::Text(format!(
-                "arranged {n} component set(s) on page {}",
-                p.pages[idx].name
-            ))])
+            let text = format!("arranged {n} component set(s) on page {}", p.pages[idx].name);
+            saved(store, &mut p, text)
         }
         "states" => Ok(vec![Content::Text(botgma_core::rules::states_report(&p))]),
         "detach" => {
@@ -1576,7 +1567,7 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 }
             }
             *p.find_mut(id).unwrap() = expanded;
-            store.save(&p)?;
+            save_edit(store, &mut p, &mut warnings)?;
             report(store, &p, &[id.to_string()], warnings, false, 50)
         }
         other => Err(format!("unknown action '{other}'")),

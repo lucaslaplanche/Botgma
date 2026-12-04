@@ -277,11 +277,7 @@ fn focus(store: &Store, tool: &str, a: &Map<String, Value>) -> Map<String, Value
     let Some(pg) = idx.map(|i| &p.pages[i]) else { return out };
     out.insert("page".into(), pg.id.clone().into());
     let screen = match node.as_deref() {
-        // The screen holding the layer, or the layer itself when it is one.
-        Some(id) => pg.screens().find(|sc| {
-            sc.get("id").and_then(Value::as_str) == Some(id)
-                || sc.get("children").and_then(Value::as_array).is_some_and(|c| botgma_core::store::find_in(c, id).is_some())
-        }),
+        Some(id) => pg.screen_holding(id),
         // A screen added on the page.
         None if tool == "add" => first("nodes"),
         None => None,
@@ -463,8 +459,8 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
                     return Err(format!("node '{id}' not found"));
                 }
             }
-            store.save(&p)?;
-            Ok(vec![Content::Text(format!("deleted {}", done.join(", ")))])
+            // A main component deleted changes the size of its instances.
+            saved(store, &mut p, format!("deleted {}", done.join(", ")))
         }
         "move" => move_nodes(store, a),
         "duplicate" => duplicate(store, a),
