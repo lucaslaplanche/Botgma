@@ -38,7 +38,8 @@ lists what is left:
 - **Not merged**: what kept the mobile version (a different text, instance props, the
   order of children): handle it by hand, e.g. with `order-*` or a prop per breakpoint.
 - **Notes**: what is not translated (gradients, image fills, overrides): read it with
-  `get_tree {id}` (authored props, instances with their variant / props / overrides) and
+  `get_tree {id, props: true}` (authored props, instances with their variant / props /
+  overrides) and
   `render {id}`.
 
 Check the result at each width against `render` of each device version.

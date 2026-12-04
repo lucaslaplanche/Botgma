@@ -61,6 +61,10 @@ pub struct Reference {
 /// Fields `set` accepts.
 pub const FIELDS: &[&str] = &["references", "directions"];
 
+fn older_field(key: &str) -> bool {
+    OLDER_FIELDS.iter().any(|(f, _)| *f == key)
+}
+
 /// The fields an older Botgma kept, in the order project.md gets them, with their label.
 const OLDER_FIELDS: &[(&str, &str)] = &[
     ("goal", "Goal"),
@@ -112,7 +116,7 @@ impl Brief {
                     }
                 }
                 _ if ["project", "action", "ids"].contains(&k.as_str()) => {}
-                other if OLDER_FIELDS.iter().any(|(f, _)| *f == other) => warnings.push(format!(
+                other if older_field(other) => warnings.push(format!(
                     "'{other}' is not kept here: what the project is for, its flows and its look go in project.md (`brief` action=write)"
                 )),
                 other => warnings.push(format!("unknown brief field '{other}' (fields: {})", FIELDS.join(", "))),
@@ -169,11 +173,9 @@ impl Brief {
                 other => other.to_string(),
             }
         }
-        let labels = OLDER_FIELDS.iter().map(|(k, l)| (k.to_string(), l.to_string()));
-        let others = self.older.keys().filter(|k| !OLDER_FIELDS.iter().any(|(f, _)| f == k)).map(|k| (k.clone(), k.clone()));
         let mut out = vec![];
-        for (key, label) in labels.chain(others) {
-            match self.older.get(&key) {
+        for (key, label) in OLDER_FIELDS {
+            match self.older.get(*key) {
                 Some(Value::Array(items)) if !items.is_empty() => {
                     out.push(format!("- {label}:"));
                     out.extend(items.iter().map(|i| format!("  - {}", item(i))));
@@ -184,6 +186,11 @@ impl Brief {
             }
         }
         (!out.is_empty()).then(|| out.join("\n"))
+    }
+
+    /// Drops the fields [`Brief::older_text`] gave; other unknown keys (a newer Botgma's) stay.
+    pub fn clear_older(&mut self) {
+        self.older.retain(|k, _| !older_field(k));
     }
 
     /// Compact text for agents: the directions, then the references.
@@ -348,7 +355,8 @@ mod tests {
             "colors": [{"color": "#c2410c", "name": "Terracotta"}, {"color": "#f5e6d3"}],
             "fonts": [{"family": "Fraunces", "role": "titles"}, {"family": "Inter"}],
             "direction": "Warm, playful",
-            "references": [{"id": "r1", "note": "Calm"}]
+            "references": [{"id": "r1", "note": "Calm"}],
+            "palette": "a newer Botgma's field"
         }))
         .unwrap();
         assert_eq!(b.references.len(), 1);
@@ -358,6 +366,11 @@ mod tests {
         );
         // Written back as they were, until moved.
         assert_eq!(serde_json::to_value(&b).unwrap()["goal"], "Split expenses between friends");
+        // Once moved, they go; a field this Botgma does not know stays as written.
+        let mut moved = b.clone();
+        moved.clear_older();
+        assert_eq!(serde_json::to_value(&moved.older).unwrap(), json!({"palette": "a newer Botgma's field"}));
+        assert_eq!(moved.older_text(), None);
         assert_eq!(Brief::default().older_text(), None);
         // A new brief only keeps directions and references: the rest goes to project.md.
         let mut b = Brief::default();

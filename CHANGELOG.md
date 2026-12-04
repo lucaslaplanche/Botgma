@@ -30,7 +30,8 @@ the Homebrew tap and in the update manifest.
   `render` per screen, its notes resolved together once checked, and a word that the next
   round of notes costs less in a new conversation.
 - Code mode (`botgma mcp --code-mode`) is the setup the docs give for Claude Code, and
-  `mise run install` registers it that way: a task's calls run in one round trip.
+  `mise run install` registers it that way (an existing registration gets the command to
+  switch): a task's calls run in one round trip.
 - Arguments agents often get wrong are understood instead of failing the call: `id` where
   `ids` is expected (annotations, delete, move…), `variables` action=list, a variable deleted
   without its collection, `versions` describe without `id` (the current version), and a

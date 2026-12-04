@@ -353,11 +353,14 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut done = vec![];
     match action {
         "set" | "add" => {
-            if fields.is_empty() {
-                return Err(format!("give the fields to {action}: {}", botgma_core::brief::FIELDS.join(", ")));
+            let keys: Vec<&str> = fields.keys().map(String::as_str).filter(|k| botgma_core::brief::FIELDS.contains(k)).collect();
+            if keys.is_empty() {
+                return Err(format!(
+                    "give the fields to {action}: {} (what the project is for, its flows and its look go in project.md: `brief` action=write)",
+                    botgma_core::brief::FIELDS.join(", ")
+                ));
             }
             warnings.extend(if action == "set" { p.brief.set(&fields)? } else { p.brief.add(&fields)? });
-            let keys: Vec<&str> = fields.keys().map(String::as_str).collect();
             done.push(format!("{} {}", if action == "set" { "set" } else { "added to" }, keys.join(", ")));
         }
         "remove" => {
@@ -1045,7 +1048,10 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
             obj.insert("w".into(), json!(w));
         }
         key_warnings(&id, obj, &mut warnings);
-        ids.push(id);
+        // A layer patched twice is one layer changed.
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
     }
     save_edit(store, &mut p, &mut warnings)?;
     // A batch is answered in one line: the agent knows what it patched. Up to OUTLINED layers,
@@ -1360,28 +1366,30 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
             Ok(vec![Content::Text(text)])
         }
         "delete" => {
-            // Variables named without their collection: the one holding the first of them.
-            let holding = strings(a, "names")
-                .and_then(|names| names.first().and_then(|n| p.variables.iter().find(|c| c.vars.contains_key(n))).map(|c| c.name.clone()));
-            let name = s(a, "collection")
-                .map(str::to_string)
-                .or(holding)
-                .ok_or("'collection' is required (or `names` of existing variables)")?;
-            match a.get("names").and_then(Value::as_array) {
+            let collection = s(a, "collection");
+            if let Some(name) = collection
+                && !p.variables.iter().any(|c| c.name.eq_ignore_ascii_case(name))
+            {
+                return Err(format!("collection '{name}' not found"));
+            }
+            match strings(a, "names") {
+                // Without `collection`, each from the collection that holds it.
                 Some(names) => {
-                    let c = p
-                        .collection_mut(&name)
-                        .ok_or_else(|| format!("collection '{name}' not found"))?;
-                    for n in names.iter().filter_map(Value::as_str) {
-                        c.vars.remove(n);
+                    let mut missing = vec![];
+                    for n in &names {
+                        let holder = p.variables.iter_mut().find(|c| collection.is_none_or(|w| c.name.eq_ignore_ascii_case(w)) && c.vars.contains_key(n));
+                        match holder {
+                            Some(c) => _ = c.vars.remove(n),
+                            None => missing.push(n.as_str()),
+                        }
+                    }
+                    if !missing.is_empty() {
+                        return Err(format!("no variable {} in {}: nothing deleted", missing.join(", "), collection.unwrap_or("any collection")));
                     }
                 }
                 None => {
-                    let before = p.variables.len();
-                    p.variables.retain(|c| !c.name.eq_ignore_ascii_case(&name));
-                    if p.variables.len() == before {
-                        return Err(format!("collection '{name}' not found"));
-                    }
+                    let name = collection.ok_or("'collection' is required (or `names` of variables)")?;
+                    p.variables.retain(|c| !c.name.eq_ignore_ascii_case(name));
                 }
             }
             let text = variables_summary(&p);

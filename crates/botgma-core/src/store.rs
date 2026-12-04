@@ -247,7 +247,8 @@ impl Project {
     /// Bring a maquette an older Botgma wrote up to date: v1 tokens (colors + typography) become
     /// a variable collection and text styles; component sets lose the purple dashed border Botgma
     /// drew around them (`rules::group_sets` no longer adds it); a stroke given to a set stays;
-    /// the Moodboard page becomes the Library's Inspiration page (same id: its notes stay).
+    /// the Moodboard page becomes the Library's Inspiration page (same id: notes on the page stay;
+    /// notes on its layers lose them, as those layers are drawn anew).
     pub fn migrate(&mut self) {
         for pg in self.pages.iter_mut().filter(|pg| pg.kind.as_deref() == Some(OLDER_MOODBOARD)) {
             pg.kind = Some("inspiration".into());
@@ -1063,23 +1064,43 @@ impl Store {
     }
 
     /// The brief fields an older Botgma kept in maquette.json (goal, flows, mood, colors…) go to
-    /// the end of project.md, once, then leave maquette.json. When project.md cannot be written,
-    /// they stay where they are: nothing is lost. Returns whether maquette.json was rewritten.
+    /// the end of project.md, once, then leave maquette.json and the saved alternatives (so that
+    /// switching to one later brings none back). When project.md cannot be written, they stay
+    /// where they are: nothing is lost. Returns whether maquette.json was rewritten.
     fn move_older_brief(&self, p: &mut Project) -> bool {
         use crate::project_docs::{self, Edit, FILE};
-        let Some(text) = p.brief.older_text() else { return false };
-        let section = format!(
-            "## {OLDER_BRIEF_HEADING}\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n{text}"
-        );
-        // Already there (another app moved it, or an alternative of the maquette held the same).
-        let there = project_docs::list(self, &p.id)
-            .ok()
-            .and_then(|docs| docs.into_iter().find(|d| d.name == FILE))
-            .is_some_and(|d| d.text.replace("\r\n", "\n").contains(&section));
-        if !there && project_docs::edit(self, &p.id, FILE, &section, Edit::Append).is_err() {
+        if p.brief.older_text().is_none() {
             return false;
         }
-        p.brief.older.clear();
+        let mut saved = crate::versions::saved(self, &p.id);
+        let mut texts: Vec<String> = vec![];
+        for text in std::iter::once(&*p).chain(saved.iter().map(|(_, v)| v)).filter_map(|v| v.brief.older_text()) {
+            if !texts.contains(&text) {
+                texts.push(text);
+            }
+        }
+        let doc = project_docs::list(self, &p.id)
+            .ok()
+            .and_then(|docs| docs.into_iter().find(|d| d.name == FILE))
+            .map(|d| d.text.replace("\r\n", "\n"))
+            .unwrap_or_default();
+        for text in texts {
+            let section = format!(
+                "## {OLDER_BRIEF_HEADING}\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n{text}"
+            );
+            // Already there: another app moved it.
+            if !doc.contains(&section) && project_docs::edit(self, &p.id, FILE, &section, Edit::Append).is_err() {
+                return false;
+            }
+        }
+        for (id, v) in &mut saved {
+            if v.brief.older_text().is_some() {
+                v.brief.clear_older();
+                // A version that cannot be written keeps them: its next opening adds them again.
+                let _ = crate::versions::resave(self, &p.id, *id, v);
+            }
+        }
+        p.brief.clear_older();
         self.write(p).is_ok()
     }
 
@@ -1628,6 +1649,12 @@ mod tests {
         fs::write(&meta, serde_json::to_vec(&older).unwrap()).unwrap();
         let project_md = store.project_dir(&p.id).join("project.md");
         fs::write(&project_md, "# Kwitzy\n\n## Goal\n\nFair splits.\n").unwrap();
+        // An alternative an older Botgma saved, with a brief of its own.
+        let mut alternative = older.clone();
+        alternative["brief"] = json!({"goal": "Split rent"});
+        let versions = store.project_dir(&p.id).join("versions");
+        fs::create_dir_all(&versions).unwrap();
+        fs::write(versions.join("1.json"), serde_json::to_vec(&alternative).unwrap()).unwrap();
 
         // As an app opening the maquette later reads it.
         let open = || Store::open_at(dir.join("machine"), dir.join("workspace")).load(&p.id).unwrap();
@@ -1640,8 +1667,11 @@ mod tests {
         let text = fs::read_to_string(&project_md).unwrap();
         assert_eq!(
             text,
-            format!("# Kwitzy\n\n## Goal\n\nFair splits.\n\n## {OLDER_BRIEF_HEADING}\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n- Goal: Split bills with friends\n- Keywords:\n  - warm\n  - fair\n")
+            format!("# Kwitzy\n\n## Goal\n\nFair splits.\n\n## {OLDER_BRIEF_HEADING}\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n- Goal: Split bills with friends\n- Keywords:\n  - warm\n  - fair\n\n## {OLDER_BRIEF_HEADING}\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n- Goal: Split rent\n")
         );
+        // The alternative lost them too: switching to it later adds nothing.
+        let saved: Value = serde_json::from_slice(&fs::read(versions.join("1.json")).unwrap()).unwrap();
+        assert!(saved["brief"].get("goal").is_none(), "{}", saved["brief"]);
         // maquette.json keeps only what the Library shows; a second opening adds nothing.
         let written: Value = serde_json::from_slice(&fs::read(&meta).unwrap()).unwrap();
         assert_eq!(written["brief"], json!({"references": [{"id": "r1", "note": "Calm"}]}));
@@ -1649,6 +1679,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&project_md).unwrap(), text);
 
         // project.md that cannot be written: the fields stay in maquette.json.
+        fs::remove_dir_all(&versions).unwrap();
         fs::write(&meta, serde_json::to_vec(&older).unwrap()).unwrap();
         fs::write(&project_md, [0xff, 0xfe]).unwrap();
         assert_eq!(open().brief.older["goal"], "Split bills with friends");

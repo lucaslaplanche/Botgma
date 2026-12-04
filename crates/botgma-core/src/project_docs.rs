@@ -425,16 +425,20 @@ pub fn edit(store: &Store, project: &str, name: &str, text: &str, how: Edit) -> 
     };
     let changed = match how {
         Edit::Append => [current.trim_end(), text.trim()].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join("\n\n") + "\n",
-        Edit::Section(heading) => with_section(&current, heading, text),
+        Edit::Section(heading) => with_section(&current, heading, text)?,
     };
     write(store, project, name, &changed)
 }
 
 /// `doc` with the body of section `heading` replaced by `body`: up to the next heading of its
 /// level or higher (headings inside code blocks do not count); a missing section is added at
-/// the end, as `## heading`.
-fn with_section(doc: &str, heading: &str, body: &str) -> String {
+/// the end, as `## heading`. A `# title` is refused: its section is the whole document.
+fn with_section(doc: &str, heading: &str, body: &str) -> Result<String, String> {
     let title = heading.trim().trim_start_matches('#').trim();
+    // Agents often repeat the heading at the top of the text: it is there once.
+    let body = body.trim();
+    let first = body.lines().next().unwrap_or_default();
+    let body = if first.starts_with('#') && first.trim_start_matches('#').trim().eq_ignore_ascii_case(title) { body[first.len()..].trim() } else { body };
     let lines: Vec<&str> = doc.lines().collect();
     let mut fenced = false;
     // (line, level) of each heading.
@@ -449,9 +453,12 @@ fn with_section(doc: &str, heading: &str, body: &str) -> String {
         }
     }
     let Some(at) = headings.iter().position(|(_, _, t)| t.eq_ignore_ascii_case(title)) else {
-        return format!("{}\n\n## {title}\n\n{}\n", doc.trim_end(), body.trim());
+        return Ok(format!("{}\n\n## {title}\n\n{}\n", doc.trim_end(), body.trim()));
     };
     let (start, level, _) = headings[at];
+    if level == 1 {
+        return Err(format!("'{title}' is the document's title: give a `##` section (e.g. Decisions), or write the whole text without `section`"));
+    }
     let end = headings[at + 1..].iter().find(|(_, l, _)| *l <= level).map_or(lines.len(), |(i, ..)| *i);
     let mut out: Vec<String> = lines[..=start].iter().map(|l| l.to_string()).collect();
     if !body.trim().is_empty() {
@@ -462,7 +469,7 @@ fn with_section(doc: &str, heading: &str, body: &str) -> String {
         out.push(String::new());
         out.extend(lines[end..].iter().map(|l| l.to_string()));
     }
-    out.join("\n") + "\n"
+    Ok(out.join("\n") + "\n")
 }
 
 /// The path with its folders spelled as on disk: `docs/Research/x.md` is `docs/research/x.md`
@@ -566,7 +573,14 @@ mod tests {
         edit(&store, &p.id, "decisions.md", "- 2026-12: second", Edit::Append).unwrap();
         assert_eq!(read("docs/decisions.md"), "- 2026-11: first\n\n- 2026-12: second\n");
         // Headings inside code blocks are text; a deeper heading belongs to its section.
-        assert_eq!(with_section("# A\n\n```\n# not\n```\n\n## A.1\n\nx\n\n# B\n", "A", "new"), "# A\n\nnew\n\n# B\n");
+        let doc = "## A\n\n```\n## not\n```\n\n### A.1\n\nx\n\n## B\n";
+        assert_eq!(with_section(doc, "A", "new"), Ok("## A\n\nnew\n\n## B\n".into()));
+        // The heading repeated in the text is kept once.
+        assert_eq!(with_section(doc, "A", "## A\n\nnew"), Ok("## A\n\nnew\n\n## B\n".into()));
+        // The title's section is the whole document: refused, nothing written.
+        let before = read(FILE);
+        assert!(edit(&store, &p.id, FILE, "x", Edit::Section("Project")).unwrap_err().contains("document's title"));
+        assert_eq!(read(FILE), before);
         // An unreadable document is never written over.
         std::fs::write(store.project_dir(&p.id).join("docs/raw.md"), [0xff, 0xfe]).unwrap();
         assert!(edit(&store, &p.id, "raw.md", "x", Edit::Append).unwrap_err().contains("nothing changed"));

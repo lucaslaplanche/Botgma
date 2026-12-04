@@ -43,11 +43,13 @@ fn reference(topics: &[String]) -> Result<String, String> {
         .skip(1)
         .map(|s| (s.split(' ').next().unwrap_or(""), s))
         .collect();
+    // An empty topic would match every section.
+    let topics: Vec<&str> = topics.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
     if topics.is_empty() {
         let list: Vec<&str> = sections.iter().map(|(_, s)| s.lines().next().unwrap_or("")).collect();
         return Ok(format!("reference topics (pass `topic`, several at once, or \"all\"):\n{}", list.join("\n")));
     }
-    if topics.iter().any(|t| t == "all") {
+    if topics.contains(&"all") {
         return Ok(REFERENCE.to_string());
     }
     let names = || sections.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ");
@@ -692,9 +694,16 @@ mod tests {
         let vars = json!({"action": "set", "collection": "Colors", "modes": ["light"], "vars": {"color.a": "#111111", "color.b": "#222222"}});
         assert!(!tool(&store, "variables", vars).1);
         assert_eq!(tool(&store, "variables", json!({"action": "list"})).0, tool(&store, "variables", json!({"action": "get"})).0);
-        assert!(!tool(&store, "variables", json!({"action": "delete", "names": ["color.a"]})).1);
-        assert_eq!(store.load("demo").unwrap().variables[0].vars.keys().collect::<Vec<_>>(), ["color.b"]);
-        assert!(tool(&store, "variables", json!({"action": "delete", "names": ["color.z"]})).1);
+        let space = json!({"action": "set", "collection": "Spacing", "modes": ["light"], "vars": {"space.4": 16, "space.8": 32}});
+        assert!(!tool(&store, "variables", space).1);
+        assert!(!tool(&store, "variables", json!({"action": "delete", "names": ["color.a", "space.4"]})).1);
+        let p = store.load("demo").unwrap();
+        let left: Vec<Vec<&String>> = p.variables.iter().map(|c| c.vars.keys().collect()).collect();
+        assert_eq!(left, [["color.b"], ["space.8"]]);
+        // One that is nowhere: an error, and nothing deleted.
+        let (missing, failed) = tool(&store, "variables", json!({"action": "delete", "names": ["color.b", "color.z"]}));
+        assert!(failed && missing.contains("no variable color.z in any collection: nothing deleted"), "{missing}");
+        assert!(store.load("demo").unwrap().variables[0].vars.contains_key("color.b"));
         // A version described without its id: the current one.
         tool(&store, "versions", json!({"action": "create", "description": "Tabs"}));
         assert_eq!(tool(&store, "versions", json!({"action": "describe", "description": "Tabs on top"})).0, "described alternative 1");
@@ -824,6 +833,7 @@ mod tests {
         let (files, _) = tool(&store, "brief", json!({"action": "files", "name": "project"}));
         assert!(files.starts_with("=== project.md ===\n# Project\n\n## Goal\n\nSplit expenses.\n\n## Decisions\n\n- Tabs on Expenses\n\nThe maquette's versions"), "{files}");
         assert!(tool(&store, "brief", json!({"action": "write", "name": "project", "section": "Goal", "append": true, "text": "x"})).1);
+        assert!(tool(&store, "brief", json!({"action": "write", "name": "project", "section": "Project", "text": "x"})).0.contains("document's title"));
         // A long project.md is to be shortened: older decisions go to docs/decisions.md.
         tool(&store, "brief", json!({"action": "write", "name": "project", "section": "Decisions", "text": "- A decision.\n".repeat(700)}));
         let (files, _) = tool(&store, "brief", json!({"action": "files", "name": "project"}));
@@ -859,7 +869,10 @@ mod tests {
 
         // What the project is for goes in project.md, not in the brief.
         let (set, failed) = tool(&store, "brief", json!({"action": "set", "goal": "Split expenses"}));
-        assert!(!failed && set.contains("'goal' is not kept here: what the project is for, its flows and its look go in project.md"), "{set}");
+        assert!(failed && set.contains("give the fields to set: references, directions (what the project is for, its flows and its look go in project.md"), "{set}");
+        let (set, failed) = tool(&store, "brief", json!({"action": "add", "goal": "Split expenses", "references": [{"note": "Calm"}]}));
+        assert!(!failed && set.contains("added to references") && set.contains("'goal' is not kept here"), "{set}");
+        tool(&store, "brief", json!({"action": "remove", "ids": ["r1"]}));
         let (added, _) = tool(&store, "brief", json!({"action": "add",
             "references": [{"src": PNG, "note": "Soft cards", "tag": "layout"}, {"source": "https://example.com", "note": "Tone"}]}));
         assert!(added.contains("new references r1, r2") && added.contains("(shown in the Library, on the Inspiration page)"), "{added}");
@@ -950,9 +963,12 @@ mod tests {
         batch.push(json!({"id": profile, "gap": 12}));
         let (text, _) = tool(&store, "update", json!({"updates": batch.clone()}));
         assert!(text.contains(" frame \"Row\"") && !text.starts_with("updated"), "3 layers: each outlined\n{text}");
-        batch.push(json!({"id": row, "children": [{"name": "Label", "text": "New"}]}));
+        // A layer patched twice counts once.
+        let label = p.find(&row).unwrap()["children"][1]["id"].as_str().unwrap().to_string();
+        batch.push(json!({"id": label, "opacity": 0.5}));
+        batch.push(json!({"id": row, "gap": 4}));
         let (text, _) = tool(&store, "update", json!({"updates": batch.clone()}));
-        assert_eq!(text, format!("updated 4 layers: {}, {row}, {profile}, {row} (`outline: true` lists them)\n", ids[0]));
+        assert_eq!(text, format!("updated 4 layers: {}, {row}, {profile}, {label} (`outline: true` lists them)\n", ids[0]));
         let (text, _) = tool(&store, "update", json!({"updates": batch, "outline": true}));
         assert!(text.contains(&format!("{profile} frame \"Profile\"")) && !text.contains("updated 4 layers"), "{text}");
 
@@ -966,7 +982,7 @@ mod tests {
         // JSON, for code: the authored node, whole.
         let (raw, _) = tool(&store, "get_tree", json!({"id": profile, "format": "json"}));
         let parsed: Value = serde_json::from_str(&raw).unwrap();
-        assert_eq!((parsed["gap"].as_f64(), parsed["children"][1]["children"][0]["text"].as_str()), (Some(12.0), Some("New")));
+        assert_eq!((parsed["gap"].as_f64(), parsed["children"][1]["children"][1]["text"].as_str()), (Some(12.0), Some("Label")));
         let (raw, _) = tool(&store, "get_tree", json!({"page": "Mobile", "format": "json"}));
         assert_eq!(serde_json::from_str::<Value>(&raw).unwrap().as_array().map(Vec::len), Some(2));
         // A name that repeats the text is not shown twice.
@@ -992,6 +1008,7 @@ mod tests {
         assert!(!failed && icons.starts_with("(no topic 'icons': the closest is media;") && icons.contains("\n\n## media"), "{icons}");
         let (both, _) = tool(&store, "reference", json!({"topic": "media, icons"}));
         assert_eq!(both.matches("## media").count(), 1, "{both}");
+        assert!(tool(&store, "reference", json!({"topic": ["", "layout"]})).0.starts_with("## layout"));
         assert!(cap("a\n".repeat(MAX_TEXT), "ask less").ends_with("cut: ask less"));
         let _ = std::fs::remove_dir_all(dir);
     }

@@ -44,7 +44,7 @@ means do what you proposed, "no" means drop it, anything else says what to do in
    another version: that would change a design the note is not about. A note about every
    version (older notes): fix it in the current version, and in the others only when it says so.
    Then say you are on them: `annotations` action=start `ids` with the notes of the screen (the
-   app rings their pins and shows your name on them while you work). Then read the layer: `get_tree` with its id (a note on `n12/n4` is layer `n4` inside instance
+   app rings their pins and shows your name on them while you work). Then read the layer: `get_tree` with its id (`props: true` for its values; a note on `n12/n4` is layer `n4` inside instance
    `n12`: change the main component when the note is about every instance, the instance's
    props or variant when it is about this one: another look is a variant of the main). A note at a spot: `render` the screen around it.
 2. Decide where the change goes:
