@@ -513,7 +513,9 @@
   .card-delete { position: absolute; top: 6px; right: 6px; min-width: 28px; min-height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: var(--edge); border-radius: 8px; background: var(--ui); opacity: 0; }
   .card-wrap:hover .card-delete, .card-delete:focus-visible { opacity: 1; }
   .card.new { align-items: center; justify-content: center; gap: 6px; min-height: 120px; border-style: dashed; color: var(--muted); }
-  .card.new .plus { font-size: 26px; line-height: 1; }
+  .card.new svg { width: 24px; height: 24px; flex: none; }
+  /* One line at any card width, as the project cards' names. */
+  .card.new span { max-width: 100%; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .danger { background: var(--bad); color: var(--on-bad); font-weight: 700; border: var(--edge); border-radius: 10px; }
   .danger:hover { background: var(--bad); filter: brightness(0.95); }
 
@@ -1595,7 +1597,8 @@
     // First, a card to open a project folder.
     const add = document.createElement("button");
     add.className = "card new";
-    add.innerHTML = '<span class="plus" aria-hidden="true">+</span><span>New or existing folder…</span>';
+    add.innerHTML = `${iconSvg("#icon-plus")}<span>New or existing folder…</span>`;
+    add.title = $("open-folder").title;
     add.onclick = openFolder;
     cards.appendChild(add);
     for (const p of shown) {

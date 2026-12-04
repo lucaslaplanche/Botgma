@@ -22,6 +22,11 @@ the Homebrew tap and in the update manifest.
 - A focused button, field or menu shows it by its border, in the text color, instead of a blue
   ring.
 
+### Fixed
+
+- The "New or existing folder…" card in Mockups keeps its plus icon and its label on one
+  line at any window width.
+
 ## [0.14.0] - 2026-12-03
 
 ### Added
