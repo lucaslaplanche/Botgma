@@ -31,8 +31,6 @@ JSON files you can version with git.
   other takes (yours or the agent's proposals), described by the agent, and switch between them
   without losing any. Versions are for comparing options, not releases: the default version
   stays as it was. Each annotation says the version it is about.
-- **Choose the app's theme** in the logo's menu: Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo
-  Night or GitHub, each light and dark (following macOS, or chosen).
 - **Export design tokens** to Tailwind v4 / v3, CSS variables or W3C JSON.
 - **Import Figma**: drop a `.fig` file (Figma › Save local copy) or give a Figma URL.
 

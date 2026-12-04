@@ -6,30 +6,11 @@
 <title>Botgma</title>
 <link rel="stylesheet" href="/fonts.css">
 <script>
-  // What the page keeps on this Mac (settings, camera, choices). Shared with the page's script.
+  // What the page keeps on this Mac (camera, choices). Shared with the page's script.
   const store = {
     get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   };
-  // The app's colors, set before the page draws: the theme chosen in the settings (data-theme,
-  // the themes of the settings menu) and light or dark (data-scheme: the system's unless one is
-  // chosen). The settings menu calls applyTheme again after a change.
-  const THEMES = ["botgma", "minimal", "catppuccin", "rose-pine", "tokyo-night", "github"];
-  const themeSettings = () => {
-    const theme = store.get("ui:theme"), scheme = store.get("ui:scheme");
-    return { theme: THEMES.includes(theme) ? theme : "botgma", scheme: scheme === "light" || scheme === "dark" ? scheme : "" };
-  };
-  const applyTheme = (() => {
-    const root = document.documentElement, system = matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      const { theme, scheme } = themeSettings();
-      root.dataset.theme = theme;
-      root.dataset.scheme = scheme || (system.matches ? "dark" : "light");
-    };
-    system.addEventListener("change", apply);
-    apply();
-    return apply;
-  })();
 </script>
 <style>
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; }
@@ -45,16 +26,13 @@
     --ui: #fbfaf7;
     --ink: #181611;
     --muted: #5b574f;
-    /* Outlines in the text color; thin ones (the default) lighter, still 3:1 on --ui and
-       --subtle (WCAG 1.4.11). */
-    --line: var(--ink);
-    --line-soft: color-mix(in srgb, var(--ink) 52%, transparent);
+    /* Thin outlines, lighter than the text: still 3:1 on --ui and --subtle (WCAG 1.4.11). */
+    --line: color-mix(in srgb, var(--ink) 52%, transparent);
     --subtle: #f0ede5;
-    /* The logo's ink, in every theme: on pastels, handles and pins. */
+    /* The logo's ink, light or dark: on pastels, handles and pins. */
     --fixed-ink: #181611;
     --on-pastel: var(--fixed-ink);
-    /* Text on --bad: white on the dark reds of light themes, the logo's ink on the light reds of
-       dark themes. */
+    /* Text on --bad: white on the dark red of light, the logo's ink on the light red of dark. */
     --on-bad: #fff;
     --orange: #ffb86a;
     --lavender: #e9d5ff;
@@ -62,13 +40,11 @@
     --blue: #bfdbfe;
     --pink: #fbcfe8;
     --handle: #feef84;
-    /* The logo's outline: the text color, unless its blocks need a dark one (Minimal dark). */
-    --logo-line: var(--ink);
     --void: #e9e6df;
-    --edge-w: 1.5px;
-    --round: 14px;
-    --bar-h: 40px;
-    --pad: 12px;
+    --edge-w: 1px;
+    --round: 11px;
+    --bar-h: 32px;
+    --pad: 9px;
     /* Canvas titles: the logo's warm ink, 4.5:1 or more on light page backgrounds. */
     --label: #57534e;
     --label-strong: #181611;
@@ -79,40 +55,23 @@
     /* The active view's color, from the logo's blocks (set per view below). */
     --view: var(--pink);
   }
-  /* Light or dark (data-scheme: the system's, or the one chosen in the settings), set before
-     the page draws by the script in <head>. */
+  /* Light or dark: the system's. */
   :root { color-scheme: light; }
-  :root[data-scheme="dark"] {
-    color-scheme: dark;
-    --on-bad: var(--fixed-ink);
-    --ui: #1e1c18;
-    --ink: #f4f1ea;
-    --muted: #b3ad9f;
-    --line-soft: color-mix(in srgb, var(--ink) 45%, transparent);
-    --void: #100f0c;
-    --subtle: #2a2722;
-    --focus: #60a5fa;
-    --ok: #4ade80;
-    --bad: #f87171;
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --on-bad: var(--fixed-ink);
+      --ui: #1e1c18;
+      --ink: #f4f1ea;
+      --muted: #b3ad9f;
+      --line: color-mix(in srgb, var(--ink) 45%, transparent);
+      --void: #100f0c;
+      --subtle: #2a2722;
+      --focus: #60a5fa;
+      --ok: #4ade80;
+      --bad: #f87171;
+    }
   }
-  /* The other themes of the settings (data-theme), from the colors of VS Code themes with a light
-     and a dark variant: Catppuccin Latte / Mocha (catppuccin.com/palette), Rosé Pine Dawn / Main
-     (rosepinetheme.com/palette), Tokyo Night Light / Night (tokyo-night-vscode-theme), GitHub
-     Light / Dark (Primer primitives). A fill text sits on is lightened or darkened until the text
-     reaches 4.5:1 (WCAG 2.2 AA). The same colors as the Theme modes of Botgma's own maquette. */
-  :root[data-theme="minimal"] { --ui: #ffffff; --ink: #171717; --muted: #525252; --subtle: #f5f5f5; --void: #ebebeb; --focus: #2563eb; --ok: #16a34a; --bad: #b91c1c; --orange: #f2f2f2; --lavender: #ebebeb; --lime: #f5f5f5; --blue: #fafafa; --pink: #e5e5e5; --handle: #fde047; --fixed-ink: #171717; }
-  :root[data-theme="minimal"][data-scheme="dark"] { --ui: #171717; --ink: #ededed; --muted: #a3a3a3; --subtle: #262626; --void: #0a0a0a; --focus: #60a5fa; --ok: #4ade80; --bad: #f87171; --orange: #e5e5e5; --lavender: #d9d9d9; --lime: #f5f5f5; --blue: #e0e0e0; --pink: #d4d4d4; --handle: #fde047; --fixed-ink: #171717; --logo-line: #0a0a0a; }
-  :root[data-theme="catppuccin"] { --ui: #eff1f5; --ink: #4c4f69; --muted: #696c83; --subtle: #e6e9ef; --void: #dce0e8; --focus: #1e66f5; --ok: #40a02b; --bad: #d20f39; --orange: #feb285; --lavender: #d4b8f9; --lime: #a0d095; --blue: #aac5fb; --pink: #f3b0e1; --handle: #ecbb77; --fixed-ink: #4c4f69; }
-  :root[data-theme="catppuccin"][data-scheme="dark"] { --ui: #1e1e2e; --ink: #cdd6f4; --muted: #a6adc8; --subtle: #313244; --void: #11111b; --focus: #89b4fa; --ok: #a6e3a1; --bad: #f38ba8; --orange: #fab387; --lavender: #cba6f7; --lime: #a6e3a1; --blue: #89b4fa; --pink: #f5c2e7; --handle: #f9e2af; --fixed-ink: #11111b; }
-  :root[data-theme="rose-pine"] { --ui: #fffaf3; --ink: #464261; --muted: #74708e; --subtle: #f2e9e1; --void: #faf4ed; --focus: #286983; --ok: #56949f; --bad: #b4637a; --orange: #e2a5a2; --lavender: #bcafcb; --lime: #93bbc2; --blue: #9cbac6; --pink: #d5a8b5; --handle: #eca544; --fixed-ink: #464261; }
-  :root[data-theme="rose-pine"][data-scheme="dark"] { --ui: #1f1d2e; --ink: #e0def4; --muted: #908caa; --subtle: #26233a; --void: #191724; --focus: #c4a7e7; --ok: #9ccfd8; --bad: #eb6f92; --orange: #ebbcba; --lavender: #c4a7e7; --lime: #9ccfd8; --blue: #528aa1; --pink: #eb6f92; --handle: #f6c177; --fixed-ink: #191724; }
-  :root[data-theme="tokyo-night"] { --ui: #e6e7ed; --ink: #343b58; --muted: #656872; --subtle: #dcdee6; --void: #d5d6de; --focus: #2959aa; --ok: #385f0d; --bad: #8c4351; --orange: #c6a18a; --lavender: #b0a2c9; --lime: #9caf86; --blue: #90a9d3; --pink: #c39da5; --handle: #bea277; --fixed-ink: #343b58; }
-  :root[data-theme="tokyo-night"][data-scheme="dark"] { --ui: #1a1b26; --ink: #c0caf5; --muted: #9aa5ce; --subtle: #24283b; --void: #13141c; --focus: #7aa2f7; --ok: #9ece6a; --bad: #f7768e; --orange: #ff9e64; --lavender: #bb9af7; --lime: #9ece6a; --blue: #7aa2f7; --pink: #f7768e; --handle: #e0af68; --fixed-ink: #1a1b26; }
-  :root[data-theme="github"] { --ui: #ffffff; --ink: #1f2328; --muted: #59636e; --subtle: #f6f8fa; --void: #eff2f5; --focus: #0969da; --ok: #1a7f37; --bad: #d1242f; --orange: #fff1e5; --lavender: #fbefff; --lime: #dafbe1; --blue: #ddf4ff; --pink: #ffeff7; --handle: #fff8c5; --fixed-ink: #1f2328; }
-  :root[data-theme="github"][data-scheme="dark"] { --ui: #0d1117; --ink: #f0f6fc; --muted: #9198a1; --subtle: #151b23; --void: #010409; --focus: #4493f8; --ok: #3fb950; --bad: #f85149; --orange: #db6d28; --lavender: #ab7df8; --lime: #3fb950; --blue: #4493f8; --pink: #db61a2; --handle: #d29922; --fixed-ink: #0d1117; }
-  /* Settings (the logo's menu): thin, lighter borders (default), smaller buttons. */
-  body.thin { --edge-w: 1px; --line: var(--line-soft); --focus-w: var(--edge-w); }
-  body.compact { --bar-h: 32px; --pad: 9px; --round: 11px; font-size: 11px; }
   body[data-view="library"] { --view: var(--lavender); }
   /* Titles and backdrops on the canvas follow the page's background (data-page, set per page). */
   body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dash: rgba(0, 0, 0, 0.3); }
@@ -124,11 +83,10 @@
      text areas scroll. */
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
   body {
-    /* Defined on body so the settings (classes on body) change them. */
     --edge: var(--edge-w) solid var(--line);
-    --focus-w: calc(var(--edge-w) + 1px);
+    --focus-w: var(--edge-w);
     --inner: calc(var(--round) - var(--edge-w));
-    font: 12px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: 11px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-ligatures: contextual common-ligatures;
     font-feature-settings: "calt" 1, "liga" 1;
     color: var(--ink);
@@ -138,9 +96,8 @@
   }
   #stage {
     position: fixed; inset: 0; cursor: grab; outline: none;
-    /* The page's own background once a mockup is open; the app's canvas color before. Under
-       100 % (the Background setting), the desktop behind the window shows through, blurred. */
-    background-color: color-mix(in srgb, var(--canvas, var(--void)) var(--backdrop, 100%), transparent);
+    /* The page's own background once a mockup is open; the app's canvas color before. */
+    background-color: var(--canvas, var(--void));
   }
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -202,7 +159,7 @@
      a segment without a border of its own gets one inside. Thick borders already are the text
      color: the focused one is 1px wider. */
   :is(select, button, .card, md-field, input):focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(-1 * var(--focus-w)); }
-  /* Active segments take a color of the logo, with ink text in every theme. */
+  /* Active segments take a color of the logo, with ink text in light and dark. */
   button[aria-pressed="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
   button[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
   #annotate-btn[aria-expanded="true"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
@@ -224,15 +181,15 @@
      room (--chrome-left / --chrome-right, from the app). */
   #top { top: 12px; left: calc(12px + var(--chrome-left, 0px)); max-width: calc(100vw - 140px - var(--chrome-left, 0px)); }
   #nav { min-width: 0; }
-  /* The logo opens the settings (and the update, when there is one). */
-  #settings { display: flex; }
-  #settings-btn { width: calc(var(--bar-h) + 4px); padding: 0; }
-  #settings-btn svg { height: calc(var(--bar-h) * 0.58); width: auto; display: block; }
+  /* The logo opens its menu: the app's update. */
+  #logo { display: flex; }
+  #logo-btn { width: calc(var(--bar-h) + 4px); padding: 0; }
+  #logo-btn svg { height: calc(var(--bar-h) * 0.58); width: auto; display: block; }
   #update-line[data-state="available"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
-  #settings-menu { min-width: 280px; max-height: calc(100vh - var(--bar-h) - 40px); overflow-y: auto; }
+  #logo-menu { min-width: 280px; max-height: calc(100vh - var(--bar-h) - 40px); overflow-y: auto; }
   /* Taller than the window, the menu scrolls: its lines keep their height. */
-  #settings-menu > * { flex: none; }
-  /* The waiting version's notes, under its line: they scroll, the settings stay in reach. */
+  #logo-menu > * { flex: none; }
+  /* The waiting version's notes, under its line: they scroll. */
   #update-notes { max-width: 340px; font-size: 12px; line-height: 1.45; }
   #update-notes > div:last-child { max-height: 220px; overflow-y: auto; padding: 4px 12px 10px; user-select: text; -webkit-user-select: text; }
   #update-notes strong { display: block; margin-top: 6px; }
@@ -240,28 +197,22 @@
   #update-notes ul { padding-left: 16px; }
   #update-notes li + li { margin-top: 3px; }
   #update-notes code { padding: 0 4px; border-radius: 4px; background: var(--subtle); }
-  /* A box at the end of a line: checkbox of a setting, round for a choice among several (theme,
-     light / dark, background); state of an update line (a spinner while checking or
-     downloading, then the result: no toast). */
-  #settings-menu > button { align-items: center; }
-  .menu :is([role="menuitemcheckbox"], [role="menuitemradio"], [data-state])::after {
+  /* The state of the update line at its end: a spinner while checking or downloading, then the
+     result (no toast). */
+  #logo-menu > button { align-items: center; }
+  #logo-menu [data-state]::after {
     content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px;
     font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; color: var(--on-pastel);
   }
-  .menu :is([role="menuitemcheckbox"], [role="menuitemradio"])::after { border: var(--edge); }
-  .menu [role="menuitemradio"]::after { border-radius: 50%; }
-  .menu [aria-checked="true"]::after { content: "✓"; background: var(--lime); }
-  #settings-menu [data-state=""]::after { content: none; }
-  #settings-menu [data-state="busy"]::after { width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
-  /* Up to date: a double check without a box, unlike the settings' checkboxes. */
-  #settings-menu [data-state="latest"]::after { content: "✓✓"; width: auto; height: auto; letter-spacing: -4px; padding-right: 4px; font-size: 15px; line-height: 1; color: var(--ok); }
+  #logo-menu [data-state=""]::after { content: none; }
+  #logo-menu [data-state="busy"]::after { width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+  /* Up to date: a double check without a box. */
+  #logo-menu [data-state="latest"]::after { content: "✓✓"; width: auto; height: auto; letter-spacing: -4px; padding-right: 4px; font-size: 15px; line-height: 1; color: var(--ok); }
   /* A handle node: an update is waiting. */
-  #update-dot, #settings-menu [data-state="available"]::after { width: 12px; height: 12px; border: 1.5px solid var(--fixed-ink); border-radius: 50%; background: var(--handle); }
-  #settings-menu [data-state="error"]::after { content: "!"; background: var(--bad); color: var(--on-bad); }
+  #update-dot, #logo-menu [data-state="available"]::after { width: 12px; height: 12px; border: 1.5px solid var(--fixed-ink); border-radius: 50%; background: var(--handle); }
+  #logo-menu [data-state="error"]::after { content: "!"; background: var(--bad); color: var(--on-bad); }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { #settings-menu [data-state="busy"]::after { animation: none; border-top-color: currentColor; opacity: 0.5; } }
-  /* "Hide the buttons": the mockup alone, with only the logo to bring them back. */
-  body.bare #nav > :not(#settings), body.bare #actions, body.bare #corner, body.bare #activity-wrap, body.bare #media-nav { display: none; }
+  @media (prefers-reduced-motion: reduce) { #logo-menu [data-state="busy"]::after { animation: none; border-top-color: currentColor; opacity: 0.5; } }
   /* On the logo's corner (the logo's menu installs the update). */
   #update-dot { position: absolute; left: calc(var(--bar-h) - 6px); top: -5px; pointer-events: none; }
   #picker-btn { font-weight: 700; max-width: 26vw; }
@@ -277,7 +228,6 @@
   /* A version: its tag (green on the version shown, no box) and its age; its description shows
      beside the menu while the pointer is on the version or its actions. */
   #version-list .version-item { justify-content: flex-start; padding: 7px 10px; }
-  #version-list .version-item::after { content: none; }
   #version-list .version-item small { margin-left: auto; }
   #version-list .version-item[aria-checked="true"] .version-tag { background: var(--lime); color: var(--on-pastel); }
   /* Under each version, its actions: bordered buttons on one line, no line above them. */
@@ -353,7 +303,7 @@
   .menu small { color: var(--muted); }
   .menu .menu-title { padding: 8px 12px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
   /* Fixed: a block clips what overflows it; openMenu places them under their block. */
-  #settings-menu, #export-menu, #version-menu { position: fixed; }
+  #logo-menu, #export-menu, #version-menu { position: fixed; }
   #export-menu { min-width: 240px; }
 
   #drop {
@@ -595,11 +545,11 @@
 <div id="empty" role="status"></div>
 <div id="top" class="float">
   <nav id="nav" class="chip" aria-label="Mockup">
-  <div id="settings">
-    <button id="settings-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" aria-label="Botgma: settings" title="Settings">
+  <div id="logo">
+    <button id="logo-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="logo-menu" aria-label="Botgma: updates" title="Updates">
     <svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false">
-      <!-- In the theme's colors: its blocks, handle and outline (the text color, like the bars). -->
-      <g style="stroke: var(--logo-line)" stroke-width="5" stroke-linejoin="round">
+      <!-- In the app's colors: its blocks, handle and outline (the text color, like the bars). -->
+      <g style="stroke: var(--ink)" stroke-width="5" stroke-linejoin="round">
         <path style="fill: var(--orange)" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
         <path style="fill: var(--lavender)" d="M0 33.2 H28 V66.8 H0 Z"/>
         <path style="fill: var(--lime)" d="M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z"/>
@@ -608,7 +558,7 @@
       </g>
       <!-- The vector handle of the app icon, on the lower bowl (drawn a bit bolder: the logo is
            small here). -->
-      <g style="stroke: var(--logo-line)" stroke-width="3">
+      <g style="stroke: var(--ink)" stroke-width="3">
         <path d="M80.6 56 V88"/>
         <circle cx="80.6" cy="56" r="4.5" style="fill: var(--handle)"/>
         <circle cx="80.6" cy="88" r="4.5" style="fill: var(--handle)"/>
@@ -616,36 +566,9 @@
       </g>
     </svg>
     </button>
-    <div id="settings-menu" class="menu" role="menu" aria-label="Settings" data-align="start">
+    <div id="logo-menu" class="menu" role="menu" aria-label="Updates" data-align="start">
       <button role="menuitem" id="update-line">Check for updates</button>
       <div id="update-notes" hidden></div>
-      <button role="menuitemcheckbox" aria-checked="false" data-setting="compact">Compact buttons</button>
-      <button role="menuitemcheckbox" aria-checked="true" data-setting="thin">Thin borders</button>
-      <button role="menuitemcheckbox" aria-checked="false" data-setting="bare">Hide the buttons</button>
-      <div role="group" aria-labelledby="views-setting-title" id="views-setting">
-        <div class="menu-title" id="views-setting-title">Views in the bar</div>
-      </div>
-      <div role="group" aria-labelledby="theme-setting-title" id="theme-setting">
-        <div class="menu-title" id="theme-setting-title">Theme</div>
-        <button role="menuitemradio" data-theme="botgma">Botgma</button>
-        <button role="menuitemradio" data-theme="minimal">Minimal</button>
-        <button role="menuitemradio" data-theme="catppuccin">Catppuccin</button>
-        <button role="menuitemradio" data-theme="rose-pine">Rosé Pine</button>
-        <button role="menuitemradio" data-theme="tokyo-night">Tokyo Night</button>
-        <button role="menuitemradio" data-theme="github">GitHub</button>
-      </div>
-      <div role="group" aria-labelledby="scheme-setting-title" id="scheme-setting">
-        <div class="menu-title" id="scheme-setting-title">Light / dark</div>
-        <button role="menuitemradio" data-scheme="">System</button>
-        <button role="menuitemradio" data-scheme="light">Light</button>
-        <button role="menuitemradio" data-scheme="dark">Dark</button>
-      </div>
-      <div role="group" aria-labelledby="backdrop-setting-title" id="backdrop-setting" hidden>
-        <div class="menu-title" id="backdrop-setting-title">Background</div>
-        <button role="menuitemradio" data-backdrop="100">Opaque</button>
-        <button role="menuitemradio" data-backdrop="50">Translucent</button>
-        <button role="menuitemradio" data-backdrop="0">Transparent</button>
-      </div>
     </div>
   </div>
   <button id="search-btn" aria-label="Search" aria-haspopup="dialog" aria-controls="search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><kbd data-key="K"></kbd></button>
@@ -881,12 +804,6 @@
     { id: "library", label: "Library" },
     { id: "screens", label: "Screens" },
   ];
-  // The views hidden from the bar (kept on this Mac), without the ids of views the app no longer
-  // has; never all of them (one view at least stays in the bar).
-  function hiddenViews() {
-    const ids = (store.get("ui:hidden-views") || []).filter((id) => VIEWS.some((v) => v.id === id));
-    return ids.length < VIEWS.length ? ids : [];
-  }
   const KIND_LABEL = { inspiration: "Inspiration", components: "Components", "design-system": "Design system", icons: "Icons", mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
   const MEDIA = ["mobile", "tablet", "desktop"];
   const LIBRARY = ["inspiration", "design-system", "icons", "components"];
@@ -928,12 +845,9 @@
     const view = currentView();
     // The active view's color (CSS --view), from the logo's blocks.
     document.body.dataset.view = view || "";
-    const hidden = hiddenViews();
     for (const v of VIEWS) {
       const pages = pagesOf(cur, v.id);
-      // A hidden view stays in the bar while it is the one shown (opened from search or by
-      // the agent).
-      if (!cur || !pages.length || (hidden.includes(v.id) && v.id !== view)) continue;
+      if (!cur || !pages.length) continue;
       const b = document.createElement("button");
       b.setAttribute("aria-pressed", String(v.id === view));
       b.textContent = v.label;
@@ -1735,7 +1649,7 @@
   // --- the bars' menus ----------------------------------------------------------------------
   // The menus of the bars (each in an element with the menu's name: #export holds #export-btn
   // and #export-menu).
-  const MENUS = ["export", "version", "settings"];
+  const MENUS = ["export", "version", "logo"];
   // Under its block, aligned on the block's start or end edge (data-align, end by default).
   function placeMenu(name) {
     const m = $(`${name}-menu`), block = $(`${name}-btn`).closest(".chip").getBoundingClientRect();
@@ -1789,87 +1703,6 @@
     if (!e.target.closest("#picker, #picker-btn, .dialog, #scrim")) openPicker(false);
     for (const name of MENUS) if (!e.target.closest(`#${name}`)) openMenu(name, false);
   });
-
-  // --- settings (the logo's menu): compact buttons, thin borders (default), no buttons ------
-  // Kept per viewer; a setting never changed keeps its default (aria-checked in the markup).
-  const SETTINGS = [...$("settings-menu").querySelectorAll("[data-setting]")];
-  const SETTING_DEFAULTS = Object.fromEntries(SETTINGS.map((b) => [b.dataset.setting, b.getAttribute("aria-checked") === "true"]));
-  function applySettings() {
-    for (const b of SETTINGS) {
-      const saved = store.get(`ui:${b.dataset.setting}`);
-      const on = typeof saved === "boolean" ? saved : SETTING_DEFAULTS[b.dataset.setting];
-      document.body.classList.toggle(b.dataset.setting, on);
-      b.setAttribute("aria-checked", String(on));
-    }
-  }
-  for (const b of SETTINGS) {
-    // The menu stays open (placed again: the bars may change size); several settings can be
-    // changed in a row.
-    b.onclick = () => {
-      store.set(`ui:${b.dataset.setting}`, b.getAttribute("aria-checked") !== "true");
-      applySettings();
-      placeMenu("settings");
-    };
-  }
-  applySettings();
-  // Background: the canvas opaque, translucent (50 %) or transparent, the desktop behind the
-  // window showing through, blurred (the app's window_backdrop). Kept on this Mac; hidden where
-  // the app cannot show it.
-  const BACKDROPS = [...$("backdrop-setting").querySelectorAll("button")];
-  let backdropSeq = 0;
-  async function applyBackdrop() {
-    const seq = ++backdropSeq;
-    const saved = store.get("ui:backdrop");
-    const pct = BACKDROPS.some((b) => Number(b.dataset.backdrop) === saved) ? saved : 100;
-    for (const b of BACKDROPS) b.setAttribute("aria-checked", String(Number(b.dataset.backdrop) === pct));
-    let shown = false;
-    try {
-      shown = await app.invoke("window_backdrop", { on: pct < 100 });
-    } catch (err) {
-      fail(`Could not change the background: ${err.message || err}`);
-    }
-    // Choices made in a row: only the last answer counts.
-    if (seq !== backdropSeq) return;
-    $("backdrop-setting").hidden = !shown;
-    // 2 % at least: macOS blurs only behind pixels that are not fully transparent, so the blur
-    // stays at 0 % while the canvas colour fades out.
-    document.documentElement.style.setProperty("--backdrop", `${shown ? Math.max(pct, 2) : 100}%`);
-  }
-  for (const b of BACKDROPS) b.onclick = () => { store.set("ui:backdrop", Number(b.dataset.backdrop)); applyBackdrop(); };
-  applyBackdrop();
-  // Views in the bar: each one can be hidden to unclutter it (kept on this Mac).
-  for (const v of VIEWS) {
-    const b = document.createElement("button");
-    b.setAttribute("role", "menuitemcheckbox");
-    b.textContent = v.label;
-    const sync = () => b.setAttribute("aria-checked", String(!hiddenViews().includes(v.id)));
-    b.onclick = () => {
-      const hidden = new Set(hiddenViews());
-      if (hidden.has(v.id)) hidden.delete(v.id); else hidden.add(v.id);
-      // One view at least stays in the bar.
-      if (hidden.size >= VIEWS.length) return;
-      store.set("ui:hidden-views", [...hidden]);
-      sync();
-      fillNav();
-      placeMenu("settings");
-    };
-    sync();
-    $("views-setting").appendChild(b);
-  }
-
-  // The app's theme and light / dark (applyTheme, in <head>, applies them).
-  for (const [group, key] of [["theme-setting", "theme"], ["scheme-setting", "scheme"]]) {
-    const items = [...$(group).querySelectorAll("button")];
-    const sync = () => { for (const b of items) b.setAttribute("aria-checked", String(b.dataset[key] === themeSettings()[key])); };
-    for (const b of items) {
-      b.onclick = () => {
-        store.set(`ui:${key}`, b.dataset[key]);
-        applyTheme();
-        sync();
-      };
-    }
-    sync();
-  }
 
   // --- theme (light / dark modes of the maquette's variables) ------------------------------
   const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
@@ -3065,7 +2898,7 @@
     line.title = detail;
     renderUpdateNotes(update && !installing && update.notes ? update : null);
     $("update-dot").hidden = !update;
-    $("settings-btn").setAttribute("aria-label", update ? `Botgma: settings, version ${update.version} available` : "Botgma: settings");
+    $("logo-btn").setAttribute("aria-label", update ? `Botgma: updates, version ${update.version} available` : "Botgma: updates");
   }
   // The waiting version's notes (its CHANGELOG section, in Markdown) under its line: headings,
   // list items and inline Markdown (mdInline). Screen readers hear them as the line's
@@ -3139,7 +2972,7 @@
     app.on("welcome", () => { welcomeAsked = true; showWelcome(true); });
     app.on("annotations", (d) => { if (d.project === current.project) loadAnnotations(); });
     // Botgma › Check for Updates…: the logo's menu shows the check.
-    app.on("check-update", () => { openMenu("settings", true); checkUpdate(); });
+    app.on("check-update", () => { openMenu("logo", true); checkUpdate(); });
     // File › Import .fig File…
     app.on("importing", (d) => toast(`Importing ${d.name}…`, 0));
     app.on("imported", (d) => showImported(d.project, d.name));

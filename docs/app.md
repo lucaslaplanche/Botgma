@@ -209,40 +209,18 @@ until you close it (× or `Esc`), so it can be read and copied.
 
 When the mockup has light and dark variable modes, the moon / sun button (left of the zoom,
 `T`) switches the whole mockup between them; without a dark mode it does not show. The choice
-is kept per mockup. The app's own colors are a setting: [Theme](#settings).
-
-## Settings
-
-A click on the logo opens its menu, kept on this Mac:
-
-- The update line, checked at launch then every hour: **Check for updates** with ✓✓ (up to
-  date) or ! (the check failed: the reason on hover), a spinner while checking or downloading,
-  or **Install Botgma X.Y.Z and restart** (yellow) when a new version is ready (on Linux:
-  **Download Botgma X.Y.Z**, which opens the release page), with that version's notes under it
-  (**What's new in X.Y.Z**). A click checks again, or installs.
-- **Compact buttons**: smaller bars and buttons.
-- **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
-- **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to
-  bring the buttons back. Keyboard shortcuts keep working.
-- **Views in the bar**: uncheck a view (Library, Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
-  (from search or a suggestion of the agent), and one view at least stays.
-- **Theme**: the app's colors, the logo's included. **Botgma** (the default), **Minimal**
-  (black, white and greys), and four from VS Code themes that have a light and a dark variant:
-  **Catppuccin** (Latte / Mocha), **Rosé Pine** (Dawn / Main), **Tokyo Night** (Light / Night)
-  and **GitHub** (Light / Dark). Where a theme's color would leave text under 4.5:1, it is
-  lightened or darkened until the text reads (WCAG 2.2 AA).
-- **Light / dark**: **System** (the default: follows macOS), **Light** or **Dark**, for the
-  theme chosen. The mockup itself keeps its own light or dark (`T`).
-- **Background** (macOS): the canvas behind every view. **Opaque** (the default),
-  **Translucent** (half its colour) or **Transparent** (none). With the last two, the desktop and
-  the windows behind Botgma show through, blurred. The bars, panels and the mockup's screens
-  stay opaque.
+is kept per mockup. The app itself follows macOS, light or dark.
 
 ## Updates
 
-Every change merged into Botgma publishes a new version. When one is out, a dot shows on the
-logo (and a badge on the app icon in the Dock), and the logo's menu installs it (see
-[Settings](#settings)); **Botgma › Check for Updates…** checks right away. How updates work:
+Every change merged into Botgma publishes a new version. A click on the logo opens its menu:
+the update line, checked at launch then every hour. It reads **Check for updates** with ✓✓ (up
+to date) or ! (the check failed: the reason on hover), a spinner while checking or
+downloading, or **Install Botgma X.Y.Z and restart** (yellow) when a new version is ready (on
+Linux: **Download Botgma X.Y.Z**, which opens the release page), with that version's notes
+under it (**What's new in X.Y.Z**). A click checks again, or installs. When a version is out, a
+dot shows on the logo (and a badge on the app icon in the Dock); **Botgma › Check for
+Updates…** checks right away. How updates work:
 [Install, update, release](install.md#in-app-updates).
 
 ## Search

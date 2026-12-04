@@ -19,10 +19,3 @@ prism = { package = "prismsdk", version = "0.7.1", features = ["web-view"] }
 # and the archive itself (.app.tar.gz). No default features: no extended attributes.
 minisign-verify = "0.3.0"
 tar = { version = "0.4.46", default-features = false }
-
-# The Background setting (backdrop.rs): the window and web view, through AppKit. Already built
-# for PrismSDK's own macOS layer.
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6.4"
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSValue"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSColor", "NSResponder", "NSView", "NSWindow"] }

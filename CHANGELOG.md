@@ -41,6 +41,10 @@ the Homebrew tap and in the update manifest.
 
 ### Removed
 
+- The settings of the logo's menu: the themes, light / dark (the app follows macOS), the
+  translucent and transparent backgrounds, hiding the buttons and hiding views from the bar.
+  Compact buttons and thin borders are now the app's only look; the logo's menu keeps the
+  update.
 - The Moodboard view and the brief fields it showed (goal, audience, flows, rules, mood,
   keywords, avoid, palette and fonts): `project.md` holds them. An older mockup's Moodboard
   becomes its Inspiration page, and the text of its brief is added once at the end of its
