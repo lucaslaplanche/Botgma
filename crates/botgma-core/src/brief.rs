@@ -61,6 +61,9 @@ pub struct Reference {
 /// Fields `set` accepts.
 pub const FIELDS: &[&str] = &["references", "directions"];
 
+/// Where what the brief no longer keeps goes.
+const PROJECT_MD: &str = "what the project is for, its flows and its look go in project.md (`brief` action=write)";
+
 fn older_field(key: &str) -> bool {
     OLDER_FIELDS.iter().any(|(f, _)| *f == key)
 }
@@ -96,6 +99,9 @@ impl Brief {
     }
 
     fn apply(&mut self, o: &Map<String, Value>, append: bool) -> Result<Vec<String>, String> {
+        if !o.keys().any(|k| FIELDS.contains(&k.as_str())) {
+            return Err(format!("give the fields: {} ({PROJECT_MD})", FIELDS.join(", ")));
+        }
         let mut warnings = vec![];
         for (k, v) in o {
             let v = if v.is_null() { None } else { Some(v) };
@@ -116,9 +122,7 @@ impl Brief {
                     }
                 }
                 _ if ["project", "action", "ids"].contains(&k.as_str()) => {}
-                other if older_field(other) => warnings.push(format!(
-                    "'{other}' is not kept here: what the project is for, its flows and its look go in project.md (`brief` action=write)"
-                )),
+                other if older_field(other) => warnings.push(format!("'{other}' is not kept here: {PROJECT_MD}")),
                 other => warnings.push(format!("unknown brief field '{other}' (fields: {})", FIELDS.join(", "))),
             }
         }
@@ -374,7 +378,9 @@ mod tests {
         assert_eq!(Brief::default().older_text(), None);
         // A new brief only keeps directions and references: the rest goes to project.md.
         let mut b = Brief::default();
-        let w = set(&mut b, json!({"goal": "G", "mood": "x"}));
+        let only_older = b.set(json!({"goal": "G"}).as_object().unwrap()).unwrap_err();
+        assert!(only_older.contains("give the fields: references, directions (what the project is for"), "{only_older}");
+        let w = set(&mut b, json!({"goal": "G", "mood": "x", "directions": []}));
         assert!(w[0].contains("'goal' is not kept here") && w[1].contains("unknown brief field 'mood'"), "{w:?}");
         assert!(b.is_empty());
     }

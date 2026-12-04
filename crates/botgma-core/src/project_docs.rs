@@ -388,9 +388,20 @@ pub fn project_files(store: &Store, project: &str) -> Vec<Doc> {
 /// Writes (or creates) a document, and its folders; returns its path. A maquette without
 /// `project.md` gets its template with its first document in `docs/`.
 pub fn write(store: &Store, project: &str, name: &str, text: &str) -> Result<String, String> {
+    let (root, name) = resolve(store, project, name)?;
+    put(store, project, &root, name, text)
+}
+
+/// A document's folder and its path there (`docs/…`, its folders spelled as on disk).
+fn resolve(store: &Store, project: &str, name: &str) -> Result<(PathBuf, String), String> {
     let root = ready(store, project)?;
     let name = file_name(name)?;
     let name = if name == FILE { name } else { existing_case(store, project, &name)? };
+    Ok((root, name))
+}
+
+/// Writes a document [`resolve`]d; returns its path.
+fn put(store: &Store, project: &str, root: &Path, name: String, text: &str) -> Result<String, String> {
     if name != FILE {
         seed(store, project)?;
     }
@@ -414,9 +425,7 @@ pub enum Edit<'a> {
 /// Changes part of a document, so that an agent never sends the whole text again; a missing
 /// document starts empty (project.md from its template). Returns its path.
 pub fn edit(store: &Store, project: &str, name: &str, text: &str, how: Edit) -> Result<String, String> {
-    let root = ready(store, project)?;
-    let path = file_name(name)?;
-    let path = if path == FILE { path } else { existing_case(store, project, &path)? };
+    let (root, path) = resolve(store, project, name)?;
     let current = match std::fs::read_to_string(root.join(&path)) {
         Ok(current) => current.replace("\r\n", "\n"),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => if path == FILE { TEMPLATE.into() } else { String::new() },
@@ -427,7 +436,7 @@ pub fn edit(store: &Store, project: &str, name: &str, text: &str, how: Edit) -> 
         Edit::Append => [current.trim_end(), text.trim()].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join("\n\n") + "\n",
         Edit::Section(heading) => with_section(&current, heading, text)?,
     };
-    write(store, project, name, &changed)
+    put(store, project, &root, path, &changed)
 }
 
 /// `doc` with the body of section `heading` replaced by `body`: up to the next heading of its
@@ -441,7 +450,7 @@ fn with_section(doc: &str, heading: &str, body: &str) -> Result<String, String> 
     let body = if first.starts_with('#') && first.trim_start_matches('#').trim().eq_ignore_ascii_case(title) { body[first.len()..].trim() } else { body };
     let lines: Vec<&str> = doc.lines().collect();
     let mut fenced = false;
-    // (line, level) of each heading.
+    // (line, level, title) of each heading.
     let mut headings = vec![];
     for (i, line) in lines.iter().enumerate() {
         if line.trim_start().starts_with("```") {
@@ -453,7 +462,7 @@ fn with_section(doc: &str, heading: &str, body: &str) -> Result<String, String> 
         }
     }
     let Some(at) = headings.iter().position(|(_, _, t)| t.eq_ignore_ascii_case(title)) else {
-        return Ok(format!("{}\n\n## {title}\n\n{}\n", doc.trim_end(), body.trim()));
+        return Ok(format!("{}\n\n## {title}\n\n{body}\n", doc.trim_end()));
     };
     let (start, level, _) = headings[at];
     if level == 1 {
@@ -461,9 +470,9 @@ fn with_section(doc: &str, heading: &str, body: &str) -> Result<String, String> 
     }
     let end = headings[at + 1..].iter().find(|(_, l, _)| *l <= level).map_or(lines.len(), |(i, ..)| *i);
     let mut out: Vec<String> = lines[..=start].iter().map(|l| l.to_string()).collect();
-    if !body.trim().is_empty() {
+    if !body.is_empty() {
         out.push(String::new());
-        out.push(body.trim().to_string());
+        out.push(body.to_string());
     }
     if end < lines.len() {
         out.push(String::new());

@@ -16,6 +16,8 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = load_project(store, a)?;
     let number = |k: &str| a.get(k).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
     let need = |k: &str| number(k).ok_or_else(|| format!("give `{k}`: the version (0 = default)"));
+    // Without it: the version the agent works in.
+    let or_current = |k: &str| number(k).map_or_else(|| versions::list(store, &p.id).map(|l| l.index.current), Ok);
     let description = s(a, "description").unwrap_or("");
     let text = match s(a, "action").unwrap_or("list") {
         "list" => {
@@ -36,10 +38,7 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
             format!("versions of {}:\n{}", p.id, lines.join("\n"))
         }
         "create" => {
-            let from = match number("from") {
-                Some(from) => from,
-                None => versions::list(store, &p.id)?.index.current,
-            };
+            let from = or_current("from")?;
             if description.trim().is_empty() {
                 return Err("give a `description`: what this alternative tries (the user can change it)".into());
             }
@@ -47,12 +46,8 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
             format!("created alternative {} from {}: the maquette is now alternative {} (the user's app shows it; switch id=0 brings the default back). Once the user keeps or drops it, write the decision in project.md", v.id, label(from), v.id)
         }
         "switch" => format!("the maquette is now {}", label(versions::switch(store, &p.id, need("id")?)?.id)),
-        // Without `id`: the version the agent works in.
         "describe" => {
-            let id = match number("id") {
-                Some(id) => id,
-                None => versions::list(store, &p.id)?.index.current,
-            };
+            let id = or_current("id")?;
             format!("described {}", label(versions::describe(store, &p.id, id, description)?.id))
         }
         other => return Err(format!("unknown action '{other}': list, create, switch or describe")),
@@ -281,7 +276,7 @@ fn project_hints(store: &Store, p: &Project, text: &str) -> Result<String, Strin
 pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let action = s(a, "action").unwrap_or("get");
-    if action == "get" {
+    if matches!(action, "get" | "list") {
         return Ok(vec![Content::Text(brief_text(&p))]);
     }
     if action == "files" {
@@ -353,14 +348,8 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut done = vec![];
     match action {
         "set" | "add" => {
-            let keys: Vec<&str> = fields.keys().map(String::as_str).filter(|k| botgma_core::brief::FIELDS.contains(k)).collect();
-            if keys.is_empty() {
-                return Err(format!(
-                    "give the fields to {action}: {} (what the project is for, its flows and its look go in project.md: `brief` action=write)",
-                    botgma_core::brief::FIELDS.join(", ")
-                ));
-            }
             warnings.extend(if action == "set" { p.brief.set(&fields)? } else { p.brief.add(&fields)? });
+            let keys: Vec<&str> = fields.keys().map(String::as_str).filter(|k| botgma_core::brief::FIELDS.contains(k)).collect();
             done.push(format!("{} {}", if action == "set" { "set" } else { "added to" }, keys.join(", ")));
         }
         "remove" => {
@@ -823,21 +812,22 @@ pub(super) fn top_levels(p: &Project, ids: &[String]) -> Vec<String> {
     out
 }
 
-/// Text summary (+ optional renders) after a mutation: the outline of the `listed` nodes (the
-/// others of `ids` in one line), the warnings about every one of `ids`.
+/// Text summary (+ optional renders) after a mutation: the outline of each of `ids` (or, with
+/// `one_line`, their ids in one line), the warnings about them.
 pub(super) fn report(
     store: &Store,
     p: &Project,
     ids: &[String],
-    listed: &[String],
+    one_line: bool,
     mut warnings: Vec<String>,
     with_render: bool,
     outline_depth: usize,
 ) -> ToolResult {
-    let mut text = String::new();
-    if listed.len() < ids.len() {
-        text = format!("updated {} layers: {} (`outline: true` lists them)\n", ids.len(), ids.join(", "));
-    }
+    let (mut text, listed) = if one_line {
+        (format!("updated {} layers: {} (`outline: true` lists them)\n", ids.len(), ids.join(", ")), &[][..])
+    } else {
+        (String::new(), ids)
+    };
     let mut images = vec![];
     for id in listed {
         if let Some(idx) = p.page_of(id) {
@@ -976,7 +966,7 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         store,
         &p,
         &ids,
-        &ids,
+        false,
         warnings,
         a.get("render").and_then(Value::as_bool).unwrap_or(false),
         50,
@@ -1056,12 +1046,12 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
     save_edit(store, &mut p, &mut warnings)?;
     // A batch is answered in one line: the agent knows what it patched. Up to OUTLINED layers,
     // or with `outline`, each gets its outline.
-    let listed = if ids.len() <= OUTLINED || a.get("outline").and_then(Value::as_bool).unwrap_or(false) { &ids[..] } else { &[] };
+    let one_line = ids.len() > OUTLINED && !a.get("outline").and_then(Value::as_bool).unwrap_or(false);
     report(
         store,
         &p,
         &ids,
-        listed,
+        one_line,
         warnings,
         a.get("render").and_then(Value::as_bool).unwrap_or(false),
         1,
@@ -1152,7 +1142,7 @@ pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
     let mut notes = vec![];
     save_edit(store, &mut p, &mut notes)?;
-    report(store, &p, &new_ids, &new_ids, notes, false, 1)
+    report(store, &p, &new_ids, false, notes, false, 1)
 }
 
 /// The maquette in the variable mode asked (`mode`: light, dark…), like the app's theme switch.
@@ -1368,7 +1358,7 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
         "delete" => {
             let collection = s(a, "collection");
             if let Some(name) = collection
-                && !p.variables.iter().any(|c| c.name.eq_ignore_ascii_case(name))
+                && p.collection_mut(name).is_none()
             {
                 return Err(format!("collection '{name}' not found"));
             }
@@ -1617,7 +1607,7 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
             }
             *p.find_mut(id).unwrap() = expanded;
             save_edit(store, &mut p, &mut warnings)?;
-            report(store, &p, &[id.to_string()], &[id.to_string()], warnings, false, 50)
+            report(store, &p, &[id.to_string()], false, warnings, false, 50)
         }
         other => Err(format!("unknown action '{other}'")),
     }

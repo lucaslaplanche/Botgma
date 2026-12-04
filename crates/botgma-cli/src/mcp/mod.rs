@@ -453,11 +453,11 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
             // The authored nodes, whole, for code to filter (code mode): never cut, which would
             // leave JSON that does not parse.
             if s(a, "format") == Some("json") {
-                let nodes = match id {
-                    Some(id) => p.find(id).cloned().ok_or_else(|| format!("node '{id}' not found"))?,
-                    None => Value::Array(p.pages[idx].children.clone()),
+                let text = match id.and_then(|id| p.find(id)) {
+                    Some(node) => node.to_string(),
+                    None => serde_json::to_string(&p.pages[idx].children).map_err(|e| e.to_string())?,
                 };
-                return Ok(vec![Content::Text(nodes.to_string())]);
+                return Ok(vec![Content::Text(text)]);
             }
             // A page: its sections and screens. A node: its whole subtree; props when asked,
             // most calls look for ids and names.
@@ -869,7 +869,7 @@ mod tests {
 
         // What the project is for goes in project.md, not in the brief.
         let (set, failed) = tool(&store, "brief", json!({"action": "set", "goal": "Split expenses"}));
-        assert!(failed && set.contains("give the fields to set: references, directions (what the project is for, its flows and its look go in project.md"), "{set}");
+        assert!(failed && set.contains("give the fields: references, directions (what the project is for, its flows and its look go in project.md"), "{set}");
         let (set, failed) = tool(&store, "brief", json!({"action": "add", "goal": "Split expenses", "references": [{"note": "Calm"}]}));
         assert!(!failed && set.contains("added to references") && set.contains("'goal' is not kept here"), "{set}");
         tool(&store, "brief", json!({"action": "remove", "ids": ["r1"]}));

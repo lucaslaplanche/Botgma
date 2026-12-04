@@ -67,8 +67,10 @@ pub struct Page {
 /// The kind (and standard name) of the page that showed the whole brief in an older Botgma.
 const OLDER_MOODBOARD: &str = "moodboard";
 
-/// The heading project.md gets for the brief fields an older Botgma kept in maquette.json.
-pub const OLDER_BRIEF_HEADING: &str = "Brief (former Moodboard)";
+/// The start of the section project.md gets for the brief fields an older Botgma kept in
+/// maquette.json.
+const OLDER_BRIEF: &str =
+    "## Brief (former Moodboard)\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n";
 
 /// Standard pages of a maquette: (kind, name, device size).
 pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
@@ -1073,25 +1075,18 @@ impl Store {
             return false;
         }
         let mut saved = crate::versions::saved(self, &p.id);
-        let mut texts: Vec<String> = vec![];
+        let doc = project_docs::file(self, &p.id, FILE).and_then(|f| std::fs::read_to_string(f).map_err(|e| e.to_string()));
+        let doc = doc.unwrap_or_default().replace("\r\n", "\n");
+        let mut sections: Vec<String> = vec![];
         for text in std::iter::once(&*p).chain(saved.iter().map(|(_, v)| v)).filter_map(|v| v.brief.older_text()) {
-            if !texts.contains(&text) {
-                texts.push(text);
+            let section = format!("{OLDER_BRIEF}{text}");
+            // Already there: another app moved it.
+            if !doc.contains(&section) && !sections.contains(&section) {
+                sections.push(section);
             }
         }
-        let doc = project_docs::list(self, &p.id)
-            .ok()
-            .and_then(|docs| docs.into_iter().find(|d| d.name == FILE))
-            .map(|d| d.text.replace("\r\n", "\n"))
-            .unwrap_or_default();
-        for text in texts {
-            let section = format!(
-                "## {OLDER_BRIEF_HEADING}\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n{text}"
-            );
-            // Already there: another app moved it.
-            if !doc.contains(&section) && project_docs::edit(self, &p.id, FILE, &section, Edit::Append).is_err() {
-                return false;
-            }
+        if !sections.is_empty() && project_docs::edit(self, &p.id, FILE, &sections.join("\n\n"), Edit::Append).is_err() {
+            return false;
         }
         for (id, v) in &mut saved {
             if v.brief.older_text().is_some() {
@@ -1665,9 +1660,10 @@ mod tests {
         assert_eq!(loaded.brief.references.len(), 1);
         assert!(loaded.brief.older.is_empty());
         let text = fs::read_to_string(&project_md).unwrap();
+        let intro = "## Brief (former Moodboard)\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n";
         assert_eq!(
             text,
-            format!("# Kwitzy\n\n## Goal\n\nFair splits.\n\n## {OLDER_BRIEF_HEADING}\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n- Goal: Split bills with friends\n- Keywords:\n  - warm\n  - fair\n\n## {OLDER_BRIEF_HEADING}\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n- Goal: Split rent\n")
+            format!("# Kwitzy\n\n## Goal\n\nFair splits.\n\n{intro}- Goal: Split bills with friends\n- Keywords:\n  - warm\n  - fair\n\n{intro}- Goal: Split rent\n")
         );
         // The alternative lost them too: switching to it later adds nothing.
         let saved: Value = serde_json::from_slice(&fs::read(versions.join("1.json")).unwrap()).unwrap();
