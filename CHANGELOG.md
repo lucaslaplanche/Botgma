@@ -46,6 +46,13 @@ the Homebrew tap and in the update manifest.
   becomes its Inspiration page, and the text of its brief is added once at the end of its
   `project.md` (**Brief (former Moodboard)**) for the agent to move into its sections.
 
+### Fixed
+
+- A note added in the Library goes on the page of the block it is in (Design system, Icons,
+  Inspiration), not on Components.
+- `variables` delete with one name written as text deletes that variable, not its whole
+  collection.
+
 ## [0.16.0] - 2026-12-04
 
 ### Added

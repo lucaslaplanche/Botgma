@@ -1056,7 +1056,7 @@ impl Store {
             next_id: meta.next_id,
         };
         p.migrate();
-        let m = if self.move_older_brief(&mut p) { mtime(&meta_path) } else { m };
+        let m = if self.move_older_brief(&mut p, m) { mtime(&meta_path) } else { m };
         let p = Arc::new(p);
         self.cache
             .lock()
@@ -1068,8 +1068,9 @@ impl Store {
     /// The brief fields an older Botgma kept in maquette.json (goal, flows, mood, colors…) go to
     /// the end of project.md, once, then leave maquette.json and the saved alternatives (so that
     /// switching to one later brings none back). When project.md cannot be written, they stay
-    /// where they are: nothing is lost. Returns whether maquette.json was rewritten.
-    fn move_older_brief(&self, p: &mut Project) -> bool {
+    /// where they are: nothing is lost; when maquette.json changed since it was read (at
+    /// `read_at`), it is not written over. Returns whether maquette.json was rewritten.
+    fn move_older_brief(&self, p: &mut Project, read_at: u128) -> bool {
         use crate::project_docs::{self, Edit, FILE};
         if p.brief.older_text().is_none() {
             return false;
@@ -1096,7 +1097,8 @@ impl Store {
             }
         }
         p.brief.clear_older();
-        self.write(p).is_ok()
+        // Saved meanwhile (another app): that save stays; the next load finds the section there.
+        mtime(&self.meta_path(&p.id)) == read_at && self.write(p).is_ok()
     }
 
     /// Editable copy of a project.

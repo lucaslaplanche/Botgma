@@ -894,6 +894,12 @@
   // Where a page sits on the canvas shown ([dx, dy]); null when it is not shown. The Library
   // moves the Design system and the Icons beside the Components, which keep their place.
   const offsetOf = (pageId) => (data && data.offsets && data.offsets[pageId]) || null;
+  // The page drawn at a spot of the canvas: in the Library, the block holding it (each block is
+  // a section frame with its page's id).
+  function pageAt(x, y) {
+    const block = data && data.frames.find((f) => f.kind === "section" && offsetOf(f.id) && x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h);
+    return block ? block.id : current.page;
+  }
   const pageLabel = (pg) => KIND_LABEL[pg.kind] || pg.name;
   function pagesOf(project, view) {
     const pages = project ? project.pages.filter((pg) => viewOf(pg) === view) : [];
@@ -1362,9 +1368,12 @@
     const el = layerAt(x, y, true);
     const target = el && el.closest('[data-name^="Choose direction "], [data-name="Another direction"]');
     if (!target) return false;
+    // Only the generated Inspiration page's: a layer of the user's may have the same name.
+    const [bx, by, bw] = boxOf(target);
+    const page = currentProject().pages.find((pg) => pg.id === pageAt(bx, by));
+    if (!page || page.kind !== "inspiration") return false;
     const name = target.getAttribute("data-name");
     if (name === "Another direction") {
-      const [bx, by, bw] = boxOf(target);
       openNote({ node: target.getAttribute("data-id"), name, x: bx + bw, y: by }, "Another direction: ");
       return true;
     }
@@ -2282,9 +2291,11 @@
       } else if (kind === "edit") {
         await app.invoke("update_annotation", { project: current.project, id: note.id, text });
       } else {
-        // Without a layer or a spot (a note on the whole maquette), the app keeps no page.
-        const [dx, dy] = offsetOf(current.page) || [0, 0];
-        const spot = at.general ? {} : { page: current.page, node: at.node || null, x: at.x - dx, y: at.y - dy };
+        // Without a layer or a spot (a note on the whole maquette), the app keeps no page; in the
+        // Library, the note goes on the page of the block it is in, at that page's coordinates.
+        const page = at.general ? null : pageAt(at.x, at.y);
+        const [dx, dy] = offsetOf(page) || [0, 0];
+        const spot = at.general ? {} : { page, node: at.node || null, x: at.x - dx, y: at.y - dy };
         added = await app.invoke("add_annotation", { project: current.project, nodeName: at.name || null, text, ...spot });
         if (!send) toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
       }

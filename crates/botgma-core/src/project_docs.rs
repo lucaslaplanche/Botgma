@@ -462,7 +462,8 @@ fn with_section(doc: &str, heading: &str, body: &str) -> Result<String, String> 
         }
     }
     let Some(at) = headings.iter().position(|(_, _, t)| t.eq_ignore_ascii_case(title)) else {
-        return Ok(format!("{}\n\n## {title}\n\n{body}\n", doc.trim_end()));
+        let before = if doc.trim().is_empty() { String::new() } else { format!("{}\n\n", doc.trim_end()) };
+        return Ok(format!("{before}## {title}\n\n{body}\n"));
     };
     let (start, level, _) = headings[at];
     if level == 1 {
@@ -586,6 +587,8 @@ mod tests {
         assert_eq!(with_section(doc, "A", "new"), Ok("## A\n\nnew\n\n## B\n".into()));
         // The heading repeated in the text is kept once.
         assert_eq!(with_section(doc, "A", "## A\n\nnew"), Ok("## A\n\nnew\n\n## B\n".into()));
+        // A document that is empty starts with the section.
+        assert_eq!(with_section("", "A", "new"), Ok("## A\n\nnew\n".into()));
         // The title's section is the whole document: refused, nothing written.
         let before = read(FILE);
         assert!(edit(&store, &p.id, FILE, "x", Edit::Section("Project")).unwrap_err().contains("document's title"));

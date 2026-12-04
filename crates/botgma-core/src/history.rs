@@ -82,6 +82,9 @@ pub fn apply(cur: &Project, patch: &Value) -> Project {
         // Patches recorded before briefs existed have none: the brief stays as it is.
         if let Some(Ok(v)) = m.get("brief").map(|b| serde_json::from_value(b.clone())) {
             out.brief = v;
+            // Fields an older Botgma kept moved to project.md when the maquette was opened: an
+            // undo does not bring them back.
+            out.brief.clear_older();
         }
         if let Some(n) = m.get("next_id").and_then(Value::as_u64) {
             out.next_id = n;
@@ -175,5 +178,15 @@ mod tests {
             serde_json::to_value(&new).unwrap()
         );
         assert!(diff(&old, &old).is_none());
+    }
+
+    #[test]
+    fn an_undo_recorded_by_an_older_botgma_leaves_its_brief_fields_out() {
+        let cur = project();
+        // As an older Botgma recorded it: the whole brief, goal included.
+        let patch = json!({"meta": {"brief": {"goal": "Split bills", "references": [{"id": "r1", "note": "Calm"}]}}});
+        let back = apply(&cur, &patch);
+        assert_eq!(back.brief.references.len(), 1);
+        assert!(back.brief.older.is_empty(), "{:?}", back.brief.older);
     }
 }

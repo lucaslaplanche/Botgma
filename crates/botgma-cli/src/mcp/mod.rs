@@ -49,7 +49,7 @@ fn reference(topics: &[String]) -> Result<String, String> {
         let list: Vec<&str> = sections.iter().map(|(_, s)| s.lines().next().unwrap_or("")).collect();
         return Ok(format!("reference topics (pass `topic`, several at once, or \"all\"):\n{}", list.join("\n")));
     }
-    if topics.contains(&"all") {
+    if topics.iter().any(|t| t.eq_ignore_ascii_case("all")) {
         return Ok(REFERENCE.to_string());
     }
     let names = || sections.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(", ");
@@ -383,8 +383,12 @@ fn s<'a>(a: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
 }
 
 /// The strings of array argument `k` (non-strings skipped); none when it is not an array.
+/// A list of strings; one string alone is a list of one (agents often send `"names": "a"`).
 fn strings(a: &Map<String, Value>, k: &str) -> Option<Vec<String>> {
-    a.get(k).and_then(Value::as_array).map(|v| v.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+    match a.get(k)? {
+        Value::String(one) => Some(vec![one.clone()]),
+        v => v.as_array().map(|v| v.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
+    }
 }
 
 fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
@@ -704,6 +708,9 @@ mod tests {
         let (missing, failed) = tool(&store, "variables", json!({"action": "delete", "names": ["color.b", "color.z"]}));
         assert!(failed && missing.contains("no variable color.z in any collection: nothing deleted"), "{missing}");
         assert!(store.load("demo").unwrap().variables[0].vars.contains_key("color.b"));
+        // One name as a string is that variable, never its whole collection.
+        assert!(!tool(&store, "variables", json!({"action": "delete", "collection": "Colors", "names": "color.b"})).1);
+        assert_eq!(store.load("demo").unwrap().variables.len(), 2);
         // A version described without its id: the current one.
         tool(&store, "versions", json!({"action": "create", "description": "Tabs"}));
         assert_eq!(tool(&store, "versions", json!({"action": "describe", "description": "Tabs on top"})).0, "described alternative 1");

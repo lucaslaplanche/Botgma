@@ -1363,14 +1363,13 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 return Err(format!("collection '{name}' not found"));
             }
             match strings(a, "names") {
-                // Without `collection`, each from the collection that holds it.
+                // Without `collection`, from every collection that holds it.
                 Some(names) => {
                     let mut missing = vec![];
                     for n in &names {
-                        let holder = p.variables.iter_mut().find(|c| collection.is_none_or(|w| c.name.eq_ignore_ascii_case(w)) && c.vars.contains_key(n));
-                        match holder {
-                            Some(c) => _ = c.vars.remove(n),
-                            None => missing.push(n.as_str()),
+                        let holders = p.variables.iter_mut().filter(|c| collection.is_none_or(|w| c.name.eq_ignore_ascii_case(w)));
+                        if holders.filter_map(|c| c.vars.remove(n)).count() == 0 {
+                            missing.push(n.as_str());
                         }
                     }
                     if !missing.is_empty() {
