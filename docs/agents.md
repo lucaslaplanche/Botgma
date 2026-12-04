@@ -15,7 +15,8 @@ full command). Most clients take a JSON config like this one (Cursor, Claude Des
 { "mcpServers": { "botgma": { "command": "botgma", "args": ["mcp"] } } }
 ```
 
-Claude Code, for example: `claude mcp add --scope user botgma -- botgma mcp`.
+Claude Code and other agents that write code well: use [code mode](#code-mode),
+`claude mcp add --scope user botgma -- botgma mcp --code-mode`.
 
 That is all: the workflows (skills) come through the server, nothing else to install
 ([Skills](#skills)).
@@ -44,10 +45,25 @@ arrow function:
 
 Claude Code: `claude mcp add --scope user botgma -- botgma mcp --code-mode`.
 
-Prefer it when the agent's context is tight or a task chains many calls (build a screen, read
-its tree and render it in one round trip): tools and instructions take about 2.7 kB instead of
-17 kB. Plain `botgma mcp` stays the default: each call shows on its own, and agents that write
-little code do better with it.
+Use it with Claude Code and other agents that write code well. Every tool call is a round trip
+that sends the whole conversation to the model again, and a long session of fixes makes
+hundreds of them: `execute` chains a task's calls (build a screen, read its tree and render
+it) and returns only what the agent asks for. A change to many layers reads them as JSON
+(`get_tree` `format: "json"`), filters them in the code and patches them in one `update`, with
+no file read and no batch copied back into the conversation:
+
+```js
+async () => {
+  const ups = [];
+  const walk = (n) => { if (n.of === "Button") ups.push({id: n.id, variant: {kind: "primary"}}); (n.children || []).forEach(walk); };
+  walk(JSON.parse(await botgma.get_tree({id: "n12", format: "json"})));
+  await botgma.update({updates: ups});
+  return ups.length;
+}
+```
+
+Tools and instructions also take about 3 kB instead of 22 kB. Plain `botgma mcp` suits agents
+that write little code: each call shows on its own.
 
 The code runs in QuickJS without its std/os modules: no file system, network, environment or
 timers, a fresh runtime per call, 10 s of JavaScript (time inside the tools not counted),
@@ -118,8 +134,8 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 
 ## Few tokens
 
-Every session pays for the server instructions and the tool list (about 17 k characters in
-all); the rest is paid only when used:
+Every session pays for the server instructions and the tool list (about 22 k characters in
+all, 3 k in [code mode](#code-mode)); the rest is paid only when used:
 
 - the prop syntax comes from `reference` by topic;
 - `get_tree` on a page lists its sections and screens; with a screen `id` it gives the layers

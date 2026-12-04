@@ -47,7 +47,7 @@ echo "→ MCP server"
 if claude mcp get botgma >/dev/null 2>&1; then
   echo "  already registered"
 else
-  claude mcp add --scope user botgma -- "$bin" mcp
+  claude mcp add --scope user botgma -- "$bin" mcp --code-mode
 fi
 
 echo "→ skills ($mode)"

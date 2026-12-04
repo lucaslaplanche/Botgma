@@ -32,17 +32,19 @@ request too.
 - Group notes by version first (fix all the notes of one version, then switch), then those
   that touch the same screen or component, and spot the ones that conflict or are unclear. Ask about those only (one short question each), and do the others meanwhile.
 
-## 2. One note at a time
+## 2. One screen at a time
 
-For each note (a note of the user, or the user's answer to yours: "yes" means do what you
-proposed, "no" means drop it, anything else says what to do instead):
+Take the notes of one screen (or one component) together: each render and each call costs the
+whole conversation again, so one `update` with every patch of the screen and one `render` of
+it, not one per note. For each note (a note of the user, or the user's answer to yours: "yes"
+means do what you proposed, "no" means drop it, anything else says what to do instead):
 
 1. Be on its version: a note about another version than the current one is fixed there:
    `versions` action=switch `id` first (the list says so under the note). Never fix it in
    another version: that would change a design the note is not about. A note about every
    version (older notes): fix it in the current version, and in the others only when it says so.
-   Then say you are on it: `annotations` action=start `ids:[id]` (the app rings its pin and shows
-   your name on it while you work). Then read the layer: `get_tree` with its id (a note on `n12/n4` is layer `n4` inside instance
+   Then say you are on them: `annotations` action=start `ids` with the notes of the screen (the
+   app rings their pins and shows your name on them while you work). Then read the layer: `get_tree` with its id (a note on `n12/n4` is layer `n4` inside instance
    `n12`: change the main component when the note is about every instance, the instance's
    props or variant when it is about this one: another look is a variant of the main). A note at a spot: `render` the screen around it.
 2. Decide where the change goes:
@@ -61,14 +63,16 @@ proposed, "no" means drop it, anything else says what to do instead):
    A note about the look ("cramped", "hard to read", "looks cheap") gets the Polish checks of
    the `botgma` skill, and a fix that applies to every screen goes in a variable, a text style
    or a main component.
-3. Check: `render` the screen (and run the project's tests when you changed code).
+3. Check, once the screen's notes are done: `render` the screen, once (and run the project's
+   tests when you changed code). Fix what it shows before you resolve.
 4. Write what it settled in `project.md` (`brief` action=write `section`, e.g. Decisions), only when it
    settles a choice: the user's answer to your proposal or question, an alternative kept or
    dropped, a rule, a platform, a change in the code's structure. One entry in Decisions
    (date, what and why, "note aN"), a question moved out of Open questions, the Code section
    when you changed where things are drawn. A tweak (more spacing, a color) needs none.
-5. Resolve it right away: `annotations` action=resolve `ids:[id]`. Not all at the end. A
-   proposal the user turned down is resolved too, with nothing changed.
+5. Resolve the screen's notes right away: `annotations` action=resolve `ids`, then the next
+   screen. Not all at the end: the user follows the pins going, screen by screen. A proposal the
+   user turned down is resolved too, with nothing changed.
 
 A note that needs the web (a logo, a reference): look it up, then draw it faithfully (an `svg`
 layer with the real paths rather than a lookalike shape).
@@ -82,3 +86,5 @@ layer with the real paths rather than a lookalike shape).
 - Tell the user, in a few lines, what each note became, and what you left open with why
   (left unresolved, with your question added by `annotations` action=reply `ids:[id]` when it
   needs their answer: they answer it in the app).
+- The notes and project.md hold everything the next round needs: say once that the next round
+  of notes can start in a new conversation, which costs far less than a long one carried on.

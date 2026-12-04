@@ -16,7 +16,8 @@ quarantine flag so Gatekeeper does not block it. The permissions you grant it (t
 folder, Accessibility) stay granted across updates ([Code signing identity](#code-signing-identity)).
 
 Then connect your agent to the MCP server, `botgma mcp` (stdio), with your agent's own
-command or settings: see [Botgma for agents](agents.md#setup).
+command or settings; Claude Code: `claude mcp add --scope user botgma -- botgma mcp --code-mode`
+(see [Botgma for agents](agents.md#setup)).
 
 Update: the app updates itself (below), or `brew upgrade --cask botgma`. Uninstall:
 `brew uninstall --cask botgma` (`--zap` also removes `~/.botgma` and the app's caches; your

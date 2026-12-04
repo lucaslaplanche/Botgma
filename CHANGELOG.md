@@ -26,6 +26,11 @@ the Homebrew tap and in the update manifest.
   only with `props: true`; `brief` action=files gives project.md and only the names of the
   other documents, and asks to move older decisions to docs/decisions.md once project.md
   passes 8,000 characters.
+- The `botgma-annotations` skill fixes the notes screen by screen: one `update` and one
+  `render` per screen, its notes resolved together once checked, and a word that the next
+  round of notes costs less in a new conversation.
+- Code mode (`botgma mcp --code-mode`) is the setup the docs give for Claude Code, and
+  `mise run install` registers it that way: a task's calls run in one round trip.
 - Arguments agents often get wrong are understood instead of failing the call: `id` where
   `ids` is expected (annotations, delete, move…), `variables` action=list, a variable deleted
   without its collection, `versions` describe without `id` (the current version), and a
