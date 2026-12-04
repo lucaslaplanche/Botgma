@@ -116,6 +116,20 @@ pub fn page_parts(store: &Store, p: &Project, page_idx: usize) -> PageParts {
     PageParts { bounds: (x, y, w.max(1.0), h.max(1.0)), frames, parts, offsets: vec![(p.pages[page_idx].id.clone(), (0.0, 0.0))] }
 }
 
+/// Boxes (x, y, w, h in page coordinates) of the layers `ids` of a page, from one layout pass.
+pub fn boxes(store: &Store, p: &Project, page_idx: usize, ids: &[&str]) -> Vec<(String, (f32, f32, f32, f32))> {
+    let ctx = ctx(store, p);
+    let (_, root) = page_tree(&ctx, p, page_idx);
+    let laid = layout::layout_page(&root, &ctx);
+    text::take_missing();
+    ids.iter()
+        .filter_map(|id| {
+            let (l, x, y, ..) = find_with_parent(&laid, id, 0.0, 0.0)?;
+            Some((id.to_string(), (x, y, l.w, l.h)))
+        })
+        .collect()
+}
+
 /// A page's layers (its own, or the generated ones) and the tree to lay out.
 fn page_tree<'a>(ctx: &Ctx, p: &'a Project, page_idx: usize) -> (std::borrow::Cow<'a, [Value]>, N) {
     let nodes = match layout::generated_nodes(p, page_idx) {

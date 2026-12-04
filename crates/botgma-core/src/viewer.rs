@@ -3,11 +3,12 @@
 //! updates (the app's events) come from [`Changes`].
 
 use crate::render;
-use crate::store::{Store, safe_name};
+use crate::store::{Project, Store, safe_name};
 use crate::svg::Mode;
 use crate::text;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
 use std::path::Path;
 use std::time::Duration;
 
@@ -139,7 +140,7 @@ pub fn handle(store: &Store, req: &Request) -> Response {
                     Err(e) => Response::error(404, &e),
                 },
                 // "annotations"
-                _ => Response::json(&json!({"annotations": crate::annotations::list(store, &project)})),
+                _ => annotations(store, &project),
             }
         }
         ["assets", project, file] => match (safe_name(project), q("w")) {
@@ -329,6 +330,58 @@ fn is_frame(v: &Value) -> bool {
     v.as_object().is_some_and(|o| {
         o.get("visible") != Some(&Value::Bool(false)) && matches!(crate::model::node_type(o).as_str(), "frame" | "section")
     })
+}
+
+/// The maquette's notes, each with the name of the screen it is on (`screen`), so the app says
+/// where a note is without opening its page.
+fn annotations(store: &Store, project: &str) -> Response {
+    let notes = crate::annotations::list(store, project);
+    let Ok(p) = store.load_shared(project) else {
+        return Response::json(&json!({"annotations": notes}));
+    };
+    let current = crate::versions::list(store, project).ok().map(|v| v.index.current);
+    let notes: Vec<Value> = notes
+        .iter()
+        .map(|n| {
+            let mut v = json!(n);
+            // A note about another version is on that version's layers, not on the ones loaded.
+            let here = n.version.is_none() || n.version == current;
+            if let Some(name) = here.then(|| screen_of(store, &p, n)).flatten() {
+                v["screen"] = json!(name);
+            }
+            v
+        })
+        .collect();
+    Response::json(&json!({"annotations": notes}))
+}
+
+/// Screen boxes of the pages with a note at a spot, kept while the maquette is the same (the
+/// store hands out the same `Arc` until it changes): the app asks for the notes after each edit.
+type ScreenBoxes = (Arc<Project>, HashMap<usize, Vec<(String, (f32, f32, f32, f32))>>);
+static SCREEN_BOXES: Mutex<Option<ScreenBoxes>> = Mutex::new(None);
+
+/// The screen a note is on: the one holding its layer, else the one under its pin.
+fn screen_of(store: &Store, p: &Arc<Project>, n: &crate::annotations::Annotation) -> Option<String> {
+    let idx = p.pages.iter().position(|pg| !n.general && n.page.as_deref() == Some(pg.id.as_str()))?;
+    let screens = crate::rules::page_screens(&p.pages[idx]);
+    let name = |s: &Value| s.get("name").and_then(Value::as_str).map(str::to_string);
+    // A layer of an instance ("n12/n3") is in the screen holding the instance.
+    if let Some(layer) = n.node.as_deref().map(|id| id.split('/').next().unwrap_or(id))
+        && let Some(s) = screens.iter().find(|s| crate::store::find_in(std::slice::from_ref(*s), layer).is_some())
+    {
+        return name(s);
+    }
+    let mut cache = SCREEN_BOXES.lock().unwrap_or_else(|e| e.into_inner());
+    if !cache.as_ref().is_some_and(|(q, _)| Arc::ptr_eq(q, p)) {
+        *cache = Some((p.clone(), HashMap::new()));
+    }
+    let boxes = cache.as_mut()?.1.entry(idx).or_insert_with(|| {
+        let ids: Vec<&str> = screens.iter().filter_map(|s| s.get("id").and_then(Value::as_str)).collect();
+        render::boxes(store, p, idx, &ids)
+    });
+    let (x, y) = (n.x as f32, n.y as f32);
+    let (id, _) = boxes.iter().find(|(_, (bx, by, w, h))| (*bx..=bx + w).contains(&x) && (*by..=by + h).contains(&y))?;
+    screens.iter().find(|s| s.get("id").and_then(Value::as_str) == Some(id)).and_then(|s| name(s))
 }
 
 /// The named frames of every page the agent draws (not the generated ones), for the viewer's
@@ -1003,6 +1056,8 @@ mod tests {
         assert_eq!(get(&store, "/api/versions", "project=nope").0, 404);
         assert_eq!(get(&store, "/api/versions", "").0, 400);
 
+        // The notes' screens come from the laid-out pages.
+        crate::text::init(&store.font_dirs());
         let mobile = store.load("demo").unwrap().page(Some("Mobile")).unwrap().id.clone();
         crate::annotations::add(&store, "demo", crate::annotations::Author::User, Some(&mobile), Some((screen.clone(), "Home".into())), "Bigger title", (Some(390.0), Some(0.0))).unwrap();
         let (_, notes) = get(&store, "/api/annotations", "project=demo");
@@ -1014,13 +1069,29 @@ mod tests {
         let (_, notes) = get(&store, "/api/annotations", "project=demo");
         let agent = &notes["annotations"][1];
         assert_eq!((agent["author"].as_str(), agent["general"].as_bool(), agent["page"].as_str()), (Some("agent"), Some(true), Some("")));
+        // Each note says the screen it is on: the one holding its layer, else the one under its
+        // pin; none for a note on the whole maquette or off every screen.
+        let mut p = store.load("demo").unwrap();
+        let mut settings = json!({"type": "frame", "name": "Settings", "x": 500, "w": 390, "h": 844, "children": [{"type": "text", "name": "Title", "text": "Settings"}]});
+        p.assign_ids(&mut settings, false);
+        let title = settings["children"][0]["id"].as_str().unwrap().to_string();
+        let at = p.page_index(Some("Mobile")).unwrap();
+        p.pages[at].children.push(settings);
+        store.save(&p).unwrap();
+        let note = |node: Option<(String, String)>, x: f64, y: f64| crate::annotations::add(&store, "demo", crate::annotations::Author::User, Some(&mobile), node, "Note", (Some(x), Some(y))).unwrap();
+        // A layer of Settings whose pin was left over Home: its layer wins.
+        note(Some((title, "Title".into())), 100.0, 100.0);
+        note(None, 600.0, 10.0);
+        note(None, 450.0, 10.0);
+        let (_, notes) = get(&store, "/api/annotations", "project=demo");
+        let screens: Vec<Option<&str>> = notes["annotations"].as_array().unwrap().iter().map(|n| n["screen"].as_str()).collect();
+        assert_eq!(screens, [Some("Home"), None, Some("Settings"), Some("Settings"), None]);
         assert_eq!((agent["replies"][0]["author"].as_str(), agent["replies"][0]["text"].as_str()), (Some("user"), Some("Go")));
         // Each project with its folder.
         let (_, list) = get(&store, "/api/projects", "");
         assert_eq!(list["projects"][0]["folder"]["label"], "workspace/demo");
 
         // Exports of the selection, in the theme shown.
-        crate::text::init(&store.font_dirs());
         for (format, magic) in [("png", &b"\x89PNG"[..]), ("webp", b"RIFF"), ("pdf", b"%PDF"), ("svg", b"<svg")] {
             let (name, bytes) = export_file(&store, "demo", Some(&screen), None, format, Some("dark")).unwrap();
             assert_eq!(name, format!("Demo - Home.{format}"));

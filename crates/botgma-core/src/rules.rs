@@ -933,8 +933,11 @@ impl Tally {
         let Some(o) = v.as_object() else { return };
         let id = o.get("id").and_then(Value::as_str).unwrap_or("?");
         self.layers += 1;
-        if let Some(of) = o.get("of").and_then(Value::as_str) {
+        if o.contains_key("of") {
             self.instances += 1;
+        }
+        // Inside a main component, an instance set to a look is how a variant is made.
+        if let Some(of) = o.get("of").and_then(Value::as_str).filter(|_| !in_main) {
             // The instance's own props, then each override ("Action/Label color"); a null
             // removes the prop, so the main's look stays.
             let overrides = o.get("overrides").and_then(Value::as_object).into_iter().flatten();
@@ -1117,7 +1120,8 @@ impl Drawn {
             let too_round = (0..4).find_map(|i| {
                 let (gx, gy) = gaps[i];
                 let gap = gx.max(gy);
-                (gx >= 0.0 && gy >= 0.0 && gap > 0.5 && gap < outer[i] && inner[i] > outer[i] - gap + 1.0).then_some((i, gap))
+                // Concentric only when it is in from both sides of the corner.
+                (gx.min(gy) > 0.5 && gap < outer[i] && inner[i] > outer[i] - gap + 1.0).then_some((i, gap))
             });
             if let Some((i, gap)) = too_round {
                 let line = format!(
@@ -1128,6 +1132,15 @@ impl Drawn {
             }
         }
     }
+}
+
+/// The screens of a page (`collect_screens`).
+pub(crate) fn page_screens(page: &crate::store::Page) -> Vec<&Value> {
+    let mut out = vec![];
+    for c in &page.children {
+        collect_screens(c, &mut out);
+    }
+    out
 }
 
 /// Screens of a device page: frames, looking through sections and through the unfilled rows
@@ -1288,13 +1301,15 @@ mod tests {
             {"id": "r5", "type": "rect", "radius": "0", "shadow": []},
             {"id": "r6", "type": "rect", "radius": "8 8 0 0"},
             {"id": "i4", "of": "Card", "shadow": null, "overrides": {"Icon": {"color": null}}},
+            // A variant made of an instance set to a look.
+            {"id": "m1", "type": "frame", "component": "Delete", "children": [{"id": "i5", "of": "Button", "fill": "$color.danger"}]},
         ]})])];
         let (dir, store) = temp_store("restyled");
         let report = audit(&store, &p);
         assert!(report.contains("Instances restyled instead of using a variant"), "{report}");
         assert!(report.contains("- Button i1 (fill)\n- Card i2 (Action/Label color)\n"), "{report}");
         assert!(!report.contains("i3"), "{report}");
-        assert!(!report.contains("i4"), "{report}");
+        assert!(!report.contains("i4") && !report.contains("i5"), "{report}");
         assert!(report.contains("Raw radii instead of $radius.* variables (2 uses): "), "{report}");
         assert!(report.contains("12 ×1") && report.contains("8 8 0 0 ×1"), "{report}");
         assert!(report.contains("Raw shadows instead of $shadow.* variables (1 uses): 0 4 12 0 #0002 ×1"), "{report}");
@@ -1320,6 +1335,9 @@ mod tests {
                 {"id": "c7", "type": "rect", "name": "Photo", "w": 100, "h": 60, "radius": 8, "fill": "#ccc"},
                 // A pill keeps its shape.
                 {"id": "c9", "type": "rect", "name": "Chip", "w": 80, "h": 40, "radius": "full", "fill": "#ccc"}]},
+            // Flush against the sides, 8 px from the top: its corners are not concentric anyway.
+            {"id": "panel3", "type": "frame", "name": "Panel", "layout": "column", "padding": [8, 0], "radius": 16, "fill": "#eee", "children": [
+                {"id": "c15", "type": "rect", "name": "Photo", "w": 100, "h": 60, "radius": 16, "fill": "#ccc"}]},
             // A sheet cutting its list on purpose (it scrolls).
             {"id": "sheet", "type": "frame", "name": "Sheet", "h": 60, "layout": "column", "children": [card("c10"), card("c11")]},
         ]});
@@ -1337,7 +1355,7 @@ mod tests {
         assert!(report.contains("- Card c2 by Carousel row, 16 px"), "{report}");
         assert!(report.contains("- Raised c5 by List list, 32 px"), "{report}");
         assert!(report.contains("- Photo c6 radius 16 in Panel panel radius 16, 8 px in: use 8"), "{report}");
-        for kept in ["c1", "c3", "c4", "c7", "c8", "c9", "c10", "c11", "c12", "c13"] {
+        for kept in ["c1", "c3", "c4", "c7", "c8", "c9", "c10", "c11", "c12", "c13", "c15"] {
             assert!(!report.contains(&format!(" {kept} ")), "{kept}: {report}");
         }
         let _ = std::fs::remove_dir_all(dir);

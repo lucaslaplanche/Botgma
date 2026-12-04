@@ -73,7 +73,9 @@ agent's for you (a proposal, a question), which you answer.
   page is open.
 - The panel lists every note, numbered like its pin. Each one says who wrote it: **You**, with
   a yellow number, or the AI agent (named after it, e.g. **Claude**), with a lavender one like
-  its pin. It does not say where the note is: **Show** goes there.
+  its pin. Under that, where the note is: its layer, the screen holding it and the page ("On
+  Title, in Home (Mobile)", "In Home (Mobile)" for a spot, "On the whole mockup"); **Show**
+  goes there. A pin's bubble says the same.
   - Yours have **Show** (goes to it), **Edit** and **Delete**.
   - The agent's (a proposal, a question) have **Reply**, which sends it your answer: the agent
     reads it with the MCP tool `annotations` and acts on it. The replies show under each note
@@ -148,7 +150,9 @@ Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed, or the name its MCP client
 what it is doing, down to the screen its last call targets: "Claude Code · editing Expenses in
 Mobile", "checking Profile in Mobile", "fixing note 2 on Expenses", "writing project.md",
 "working". Its dot pulses. It hides 10 seconds after the agent's last call. Click it to open
-the activity panel: what the agent edited or suggested, with a link to go there.
+the activity panel: what the agent edited or suggested, with a link to go there. It stops
+before the Mobile / Tablet / Desktop bar, what the agent does cut short with "…"; in a
+window too narrow to leave it 240 px there, that bar moves to the top, under the top bars.
 
 ## Versions
 
