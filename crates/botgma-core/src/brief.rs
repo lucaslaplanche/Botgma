@@ -1,49 +1,25 @@
-//! The maquette's brief: what the app is for, who uses it, its key flows and rules, and the
-//! design direction (mood, palette, fonts, inspiration images). It lives in `maquette.json`,
-//! the generated Moodboard page shows it, and agents read and write it with the `brief` MCP
-//! tool, so the intent behind the screens travels with the maquette.
+//! What the maquette proposes and gathers for its look, in `maquette.json`: the graphic
+//! directions the user chooses from and the inspiration images. The generated Inspiration page
+//! of the Library shows them, and agents read and write them with the `brief` MCP tool. What
+//! the project is for lives in project.md ([`crate::project_docs`]).
 
-use crate::model::parse_color;
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
 pub struct Brief {
-    /// What the app is for: the problem it solves, its promise.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub goal: String,
-    /// Who uses it, in which context.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub audience: String,
-    /// Key user journeys, in order of importance.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub flows: Vec<String>,
-    /// Business rules and behaviours the screens must follow.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub rules: Vec<String>,
-    /// Design direction: tone, mood, what the design should feel like.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub direction: String,
-    /// Mood words.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub keywords: Vec<String>,
-    /// What the design must avoid.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub avoid: Vec<String>,
-    /// Palette ideas (not variables yet: the design system turns them into variables).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub colors: Vec<Swatch>,
-    /// Font ideas with their role.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub fonts: Vec<FontPick>,
     /// Inspiration: images (screens, photos, textures, illustrations…) or links.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<Reference>,
     /// Graphic directions the agent proposes at the start (at least three): each a type screen
-    /// of the project; the user ticks one in the Moodboard, the design system follows it.
+    /// of the project; the user ticks one in the Library, the design system follows it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub directions: Vec<Direction>,
+    /// Fields an older Botgma kept here (goal, audience, flows, rules, mood, keywords, avoid,
+    /// colors, fonts), kept as written until [`Brief::older_text`] has moved them to project.md.
+    #[serde(flatten)]
+    pub older: Map<String, Value>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
@@ -59,24 +35,9 @@ pub struct Direction {
     /// (titles, text, numbers, badges, cards, a field, buttons, navigation), as nodes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen: Option<Value>,
-    /// Ticked by the user in the Moodboard (one at most).
+    /// Ticked by the user in the Library (one at most).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chosen: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
-pub struct Swatch {
-    pub color: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
-pub struct FontPick {
-    pub family: String,
-    /// What it is for: titles, body, numbers…
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub role: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
@@ -98,8 +59,19 @@ pub struct Reference {
 }
 
 /// Fields `set` accepts.
-pub const FIELDS: &[&str] = &[
-    "goal", "audience", "flows", "rules", "direction", "keywords", "avoid", "colors", "fonts", "references", "directions",
+pub const FIELDS: &[&str] = &["references", "directions"];
+
+/// The fields an older Botgma kept, in the order project.md gets them, with their label.
+const OLDER_FIELDS: &[(&str, &str)] = &[
+    ("goal", "Goal"),
+    ("audience", "Audience"),
+    ("flows", "Key flows"),
+    ("rules", "Rules"),
+    ("direction", "Mood"),
+    ("keywords", "Keywords"),
+    ("avoid", "Avoid"),
+    ("colors", "Colors"),
+    ("fonts", "Fonts"),
 ];
 
 impl Brief {
@@ -109,37 +81,21 @@ impl Brief {
 
     /// Merge fields from `o`: each given field replaces the current one, null clears it.
     /// Reference images must already be imported (see [`import_references`]). Returns
-    /// warnings (bad colors, unknown fields).
+    /// warnings (unknown fields).
     pub fn set(&mut self, o: &Map<String, Value>) -> Result<Vec<String>, String> {
         self.apply(o, false)
     }
 
-    /// Like [`Brief::set`], but list fields (flows, rules, keywords, avoid, colors, fonts,
-    /// references) get the given items appended instead of replaced.
+    /// Like [`Brief::set`], but the given references and directions are appended.
     pub fn add(&mut self, o: &Map<String, Value>) -> Result<Vec<String>, String> {
         self.apply(o, true)
     }
 
     fn apply(&mut self, o: &Map<String, Value>, append: bool) -> Result<Vec<String>, String> {
-        fn put<T>(field: &mut Vec<T>, items: Vec<T>, append: bool) {
-            if !append {
-                field.clear();
-            }
-            field.extend(items);
-        }
         let mut warnings = vec![];
         for (k, v) in o {
             let v = if v.is_null() { None } else { Some(v) };
             match k.as_str() {
-                "goal" => self.goal = text(v, k)?,
-                "audience" => self.audience = text(v, k)?,
-                "direction" => self.direction = text(v, k)?,
-                "flows" => put(&mut self.flows, lines(v, k)?, append),
-                "rules" => put(&mut self.rules, lines(v, k)?, append),
-                "keywords" => put(&mut self.keywords, lines(v, k)?, append),
-                "avoid" => put(&mut self.avoid, lines(v, k)?, append),
-                "colors" => put(&mut self.colors, list(v, k, |x| swatch(x, &mut warnings))?, append),
-                "fonts" => put(&mut self.fonts, list(v, k, font)?, append),
                 "references" => {
                     if !append {
                         self.references.clear();
@@ -156,6 +112,9 @@ impl Brief {
                     }
                 }
                 _ if ["project", "action", "ids"].contains(&k.as_str()) => {}
+                other if OLDER_FIELDS.iter().any(|(f, _)| *f == other) => warnings.push(format!(
+                    "'{other}' is not kept here: what the project is for, its flows and its look go in project.md (`brief` action=write)"
+                )),
                 other => warnings.push(format!("unknown brief field '{other}' (fields: {})", FIELDS.join(", "))),
             }
         }
@@ -183,7 +142,7 @@ impl Brief {
         before - self.references.len() - self.directions.len()
     }
 
-    /// Ticks a direction (the user's choice in the Moodboard; the others stay, unticked).
+    /// Ticks a direction (the user's choice in the Library; the others stay, unticked).
     /// Returns its name.
     pub fn choose(&mut self, id: &str) -> Result<String, String> {
         let name = self.directions.iter().find(|d| d.id == id).map(|d| d.name.clone()).ok_or_else(|| format!("no direction {id}"))?;
@@ -193,43 +152,43 @@ impl Brief {
         Ok(name)
     }
 
-    /// Compact text for agents: one line per field, lists inline when short.
+    /// The fields an older Botgma kept, as Markdown for project.md (none when there are none).
+    pub fn older_text(&self) -> Option<String> {
+        fn item(v: &Value) -> String {
+            match v {
+                Value::String(s) => s.trim().to_string(),
+                // A color {name, color} or a font {family, role}: its words.
+                Value::Object(o) => {
+                    let get = |k: &str| o.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+                    match (get("name").or(get("family")), get("color").or(get("role"))) {
+                        (Some(a), Some(b)) if o.contains_key("role") => format!("{a} ({b})"),
+                        (Some(a), Some(b)) => format!("{a} {b}"),
+                        (a, b) => a.or(b).map(str::to_string).unwrap_or_else(|| v.to_string()),
+                    }
+                }
+                other => other.to_string(),
+            }
+        }
+        let labels = OLDER_FIELDS.iter().map(|(k, l)| (k.to_string(), l.to_string()));
+        let others = self.older.keys().filter(|k| !OLDER_FIELDS.iter().any(|(f, _)| f == k)).map(|k| (k.clone(), k.clone()));
+        let mut out = vec![];
+        for (key, label) in labels.chain(others) {
+            match self.older.get(&key) {
+                Some(Value::Array(items)) if !items.is_empty() => {
+                    out.push(format!("- {label}:"));
+                    out.extend(items.iter().map(|i| format!("  - {}", item(i))));
+                }
+                Some(Value::Array(_) | Value::Null) | None => {}
+                Some(v) if item(v).is_empty() => {}
+                Some(v) => out.push(format!("- {label}: {}", item(v))),
+            }
+        }
+        (!out.is_empty()).then(|| out.join("\n"))
+    }
+
+    /// Compact text for agents: the directions, then the references.
     pub fn summary(&self) -> String {
         let mut out = String::new();
-        let mut line = |label: &str, value: String| {
-            if !value.is_empty() {
-                out += &format!("{label}: {value}\n");
-            }
-        };
-        line("Goal", self.goal.clone());
-        line("Audience", self.audience.clone());
-        line("Flows", numbered(&self.flows));
-        line("Rules", bulleted(&self.rules));
-        line("Direction", self.direction.clone());
-        line("Keywords", self.keywords.join(", "));
-        line("Avoid", self.avoid.join("; "));
-        line(
-            "Colors",
-            self.colors
-                .iter()
-                .map(|c| match &c.name {
-                    Some(n) => format!("{n} {}", c.color),
-                    None => c.color.clone(),
-                })
-                .collect::<Vec<_>>()
-                .join(", "),
-        );
-        line(
-            "Fonts",
-            self.fonts
-                .iter()
-                .map(|f| match &f.role {
-                    Some(r) => format!("{} ({r})", f.family),
-                    None => f.family.clone(),
-                })
-                .collect::<Vec<_>>()
-                .join(", "),
-        );
         if !self.directions.is_empty() {
             out += &format!("Directions ({}):\n", self.directions.len());
             for d in &self.directions {
@@ -290,41 +249,6 @@ pub fn import_references(store: &Store, project: &str, refs: &mut [Reference]) -
     warnings
 }
 
-fn numbered(items: &[String]) -> String {
-    items.iter().enumerate().map(|(i, s)| format!("{}. {s}", i + 1)).collect::<Vec<_>>().join(" ")
-}
-
-fn bulleted(items: &[String]) -> String {
-    items.join("; ")
-}
-
-fn text(v: Option<&Value>, k: &str) -> Result<String, String> {
-    match v {
-        None => Ok(String::new()),
-        Some(Value::String(s)) => Ok(s.trim().to_string()),
-        Some(Value::Array(a)) => Ok(lines(Some(&Value::Array(a.clone())), k)?.join("\n")),
-        Some(other) => Err(format!("'{k}' must be text, got {other}")),
-    }
-}
-
-/// A list of strings: an array, or one string with one item per line.
-fn lines(v: Option<&Value>, k: &str) -> Result<Vec<String>, String> {
-    let items: Vec<String> = match v {
-        None => vec![],
-        Some(Value::String(s)) => s.lines().map(str::to_string).collect(),
-        Some(Value::Array(a)) => a
-            .iter()
-            .map(|x| x.as_str().map(str::to_string).ok_or_else(|| format!("'{k}' items must be text, got {x}")))
-            .collect::<Result<_, _>>()?,
-        Some(other) => return Err(format!("'{k}' must be a list of text, got {other}")),
-    };
-    Ok(items
-        .into_iter()
-        .map(|s| s.trim().trim_start_matches(['-', '•', '*']).trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect())
-}
-
 fn list<T>(v: Option<&Value>, k: &str, mut item: impl FnMut(&Value) -> Result<T, String>) -> Result<Vec<T>, String> {
     match v {
         None => Ok(vec![]),
@@ -338,46 +262,6 @@ fn opt(o: &Map<String, Value>, k: &str) -> Option<String> {
     o.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
 }
 
-/// "#c2410c", "Terracotta #c2410c" or {"color", "name"}.
-fn swatch(v: &Value, warnings: &mut Vec<String>) -> Result<Swatch, String> {
-    let s = match v {
-        Value::String(s) => {
-            let s = s.trim();
-            match s.rsplit_once(char::is_whitespace) {
-                Some((name, color)) if parse_color(color).is_ok() => {
-                    Swatch { color: color.to_string(), name: Some(name.trim().to_string()) }
-                }
-                _ => Swatch { color: s.to_string(), name: None },
-            }
-        }
-        Value::Object(o) => Swatch {
-            color: opt(o, "color").ok_or("each color needs a 'color'")?,
-            name: opt(o, "name"),
-        },
-        other => return Err(format!("bad color {other}: use \"#c2410c\", \"Terracotta #c2410c\" or {{\"color\",\"name\"}}")),
-    };
-    if parse_color(&s.color).is_err() {
-        warnings.push(format!("'{}' is not a color (#rgb, #rrggbb, rgb(), hsl() or a CSS name)", s.color));
-    }
-    Ok(s)
-}
-
-/// "Inter", "Fraunces (titles)" or {"family", "role"}.
-fn font(v: &Value) -> Result<FontPick, String> {
-    match v {
-        Value::String(s) => {
-            let s = s.trim();
-            Ok(match s.strip_suffix(')').and_then(|r| r.split_once(" (")) {
-                Some((family, role)) => FontPick { family: family.trim().into(), role: Some(role.trim().into()) },
-                None => FontPick { family: s.into(), role: None },
-            })
-        }
-        Value::Object(o) => Ok(FontPick { family: opt(o, "family").ok_or("each font needs a 'family'")?, role: opt(o, "role") }),
-        other => Err(format!("bad font {other}: use \"Inter\", \"Fraunces (titles)\" or {{\"family\",\"role\"}}")),
-    }
-}
-
-/// References given to `set` / `add`: one or a list (see [`reference`]).
 /// A direction from an agent: `{"name", "note"?, "screen"?: {node}}`.
 fn direction(v: &Value) -> Result<Direction, String> {
     let o = v.as_object().ok_or("a direction is an object: {\"name\", \"note\", \"screen\": {node}}")?;
@@ -396,6 +280,7 @@ fn direction(v: &Value) -> Result<Direction, String> {
     })
 }
 
+/// References given to `set` / `add`: one or a list (see [`reference`]).
 pub fn references(v: Option<&Value>) -> Result<Vec<Reference>, String> {
     list(v, "references", reference)
 }
@@ -454,31 +339,31 @@ mod tests {
     }
 
     #[test]
-    fn set_merges_and_parses_short_forms() {
-        let mut b = Brief::default();
-        let w = set(&mut b, json!({
+    fn fields_of_an_older_brief_become_markdown_for_project_md() {
+        // As an older Botgma wrote maquette.json: they are kept until moved.
+        let b: Brief = serde_json::from_value(json!({
             "goal": "Split expenses between friends",
-            "flows": "- Add an expense\n- Settle up",
-            "colors": ["Terracotta #c2410c", "#f5e6d3", {"color": "nope"}],
-            "fonts": ["Fraunces (titles)", "Inter"],
-            "keywords": ["warm", "playful"],
-        }));
-        assert_eq!(b.flows, ["Add an expense", "Settle up"]);
-        assert_eq!(b.colors[0], Swatch { color: "#c2410c".into(), name: Some("Terracotta".into()) });
-        assert_eq!(b.colors[1].name, None);
-        assert_eq!(b.fonts[0], FontPick { family: "Fraunces".into(), role: Some("titles".into()) });
-        assert_eq!(w.len(), 1, "{w:?}");
-        assert!(w[0].contains("'nope' is not a color"));
-
-        // Given fields replace, others stay; null clears.
-        set(&mut b, json!({"goal": null, "audience": "Students"}));
-        assert_eq!((b.goal.as_str(), b.audience.as_str(), b.keywords.len()), ("", "Students", 2));
-        assert!(set(&mut b, json!({"mood": "x"}))[0].contains("unknown brief field 'mood'"));
-        assert!(b.set(json!({"flows": 3}).as_object().unwrap()).is_err());
-
-        // add appends to lists and still replaces text.
-        b.add(json!({"keywords": "calm", "audience": "Couples"}).as_object().unwrap()).unwrap();
-        assert_eq!((b.keywords.join(","), b.audience.as_str()), ("warm,playful,calm".into(), "Couples"));
+            "flows": ["Add an expense", "Settle up"],
+            "avoid": [],
+            "colors": [{"color": "#c2410c", "name": "Terracotta"}, {"color": "#f5e6d3"}],
+            "fonts": [{"family": "Fraunces", "role": "titles"}, {"family": "Inter"}],
+            "direction": "Warm, playful",
+            "references": [{"id": "r1", "note": "Calm"}]
+        }))
+        .unwrap();
+        assert_eq!(b.references.len(), 1);
+        assert_eq!(
+            b.older_text().unwrap(),
+            "- Goal: Split expenses between friends\n- Key flows:\n  - Add an expense\n  - Settle up\n- Mood: Warm, playful\n- Colors:\n  - Terracotta #c2410c\n  - #f5e6d3\n- Fonts:\n  - Fraunces (titles)\n  - Inter"
+        );
+        // Written back as they were, until moved.
+        assert_eq!(serde_json::to_value(&b).unwrap()["goal"], "Split expenses between friends");
+        assert_eq!(Brief::default().older_text(), None);
+        // A new brief only keeps directions and references: the rest goes to project.md.
+        let mut b = Brief::default();
+        let w = set(&mut b, json!({"goal": "G", "mood": "x"}));
+        assert!(w[0].contains("'goal' is not kept here") && w[1].contains("unknown brief field 'mood'"), "{w:?}");
+        assert!(b.is_empty());
     }
 
     #[test]
@@ -491,13 +376,5 @@ mod tests {
         assert!(reference(&json!({"tag": "layout"})).is_err());
         let text = b.summary();
         assert!(text.contains("References (2):\n  r2 (link) Bold\n  r3 (link) Dup"), "{text}");
-    }
-
-    #[test]
-    fn summary_skips_empty_fields() {
-        let mut b = Brief::default();
-        assert_eq!(b.summary(), "");
-        set(&mut b, json!({"goal": "G", "flows": ["A", "B"], "fonts": ["Inter (body)"]}));
-        assert_eq!(b.summary(), "Goal: G\nFlows: 1. A 2. B\nFonts: Inter (body)\n");
     }
 }

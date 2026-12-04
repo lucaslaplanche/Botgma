@@ -101,7 +101,7 @@ fn drops_root() -> PathBuf {
 }
 
 /// Deletes the dropped files among `paths` once imported or added (the import and the
-/// Moodboard keep their own copies).
+/// references keep their own copies).
 fn forget_dropped<'a>(paths: impl IntoIterator<Item = &'a str>) {
     let root = drops_root();
     for path in paths {
@@ -372,7 +372,7 @@ impl Shell {
                 return self.later(cx, id, "opening the thread", move |_| agent_apps::open_link(&link), |_, _, _| Ok(Value::Null));
             }
             "cli_command" => Ok(json!(cli_command())),
-            // A direction ticked in the Moodboard: the agent builds the design system from it (off
+            // A direction ticked in the Library: the agent builds the design system from it (off
             // the main thread: saving a large maquette takes a moment).
             "choose_direction" => {
                 let (project, direction) = (need("project"), need("id"));

@@ -54,7 +54,7 @@ pub struct Page {
     /// Variable modes for the whole page: {collection: mode}.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub modes: BTreeMap<String, String>,
-    /// Standard page role: components, design-system, icons, mobile, tablet, desktop, moodboard.
+    /// Standard page role: components, design-system, icons, mobile, tablet, desktop, inspiration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     /// Screen size (w, h) of a device page; every screen of the page gets this width.
@@ -64,6 +64,12 @@ pub struct Page {
     pub children: Vec<Value>,
 }
 
+/// The kind (and standard name) of the page that showed the whole brief in an older Botgma.
+const OLDER_MOODBOARD: &str = "moodboard";
+
+/// The heading project.md gets for the brief fields an older Botgma kept in maquette.json.
+pub const OLDER_BRIEF_HEADING: &str = "Brief (former Moodboard)";
+
 /// Standard pages of a maquette: (kind, name, device size).
 pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
     ("components", "Components", None),
@@ -72,7 +78,7 @@ pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
     ("mobile", "Mobile", Some((390.0, 844.0))),
     ("tablet", "Tablet", Some((768.0, 1024.0))),
     ("desktop", "Desktop", Some((1440.0, 900.0))),
-    ("moodboard", "Moodboard", None),
+    ("inspiration", "Inspiration", None),
 ];
 
 /// Name and device size of the standard page of `kind`.
@@ -95,7 +101,7 @@ impl Page {
 
     /// Pages computed from the maquette's data (variables, icons, brief): not editable.
     pub fn generated(&self) -> bool {
-        matches!(self.kind.as_deref(), Some("design-system") | Some("icons") | Some("moodboard"))
+        matches!(self.kind.as_deref(), Some("design-system") | Some("icons") | Some("inspiration"))
     }
 
     pub fn is_device(&self) -> bool {
@@ -209,7 +215,8 @@ pub struct Project {
     pub variables: Vec<Collection>,
     #[serde(default)]
     pub styles: Styles,
-    /// What the app is for and the design direction (Moodboard page, `brief` tool).
+    /// The graphic directions and the inspiration images (the Library's Inspiration page, the
+    /// `brief` tool).
     #[serde(default, skip_serializing_if = "Brief::is_empty")]
     pub brief: Brief,
     #[serde(default, skip_serializing)]
@@ -239,8 +246,15 @@ impl Project {
 
     /// Bring a maquette an older Botgma wrote up to date: v1 tokens (colors + typography) become
     /// a variable collection and text styles; component sets lose the purple dashed border Botgma
-    /// drew around them (`rules::group_sets` no longer adds it); a stroke given to a set stays.
+    /// drew around them (`rules::group_sets` no longer adds it); a stroke given to a set stays;
+    /// the Moodboard page becomes the Library's Inspiration page (same id: its notes stay).
     pub fn migrate(&mut self) {
+        for pg in self.pages.iter_mut().filter(|pg| pg.kind.as_deref() == Some(OLDER_MOODBOARD)) {
+            pg.kind = Some("inspiration".into());
+            if pg.name.eq_ignore_ascii_case(OLDER_MOODBOARD) {
+                pg.name = "Inspiration".into();
+            }
+        }
         for set in self.pages.iter_mut().flat_map(Page::screens_mut).filter_map(Value::as_object_mut) {
             if set.contains_key("set") && set.get("stroke").is_some_and(|s| s["color"] == "#9747ff") {
                 set.remove("stroke");
@@ -1039,12 +1053,34 @@ impl Store {
             next_id: meta.next_id,
         };
         p.migrate();
+        let m = if self.move_older_brief(&mut p) { mtime(&meta_path) } else { m };
         let p = Arc::new(p);
         self.cache
             .lock()
             .unwrap()
             .insert(id.to_string(), (m, p.clone()));
         Ok(p)
+    }
+
+    /// The brief fields an older Botgma kept in maquette.json (goal, flows, mood, colors…) go to
+    /// the end of project.md, once, then leave maquette.json. When project.md cannot be written,
+    /// they stay where they are: nothing is lost. Returns whether maquette.json was rewritten.
+    fn move_older_brief(&self, p: &mut Project) -> bool {
+        use crate::project_docs::{self, Edit, FILE};
+        let Some(text) = p.brief.older_text() else { return false };
+        let section = format!(
+            "## {OLDER_BRIEF_HEADING}\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n{text}"
+        );
+        // Already there (another app moved it, or an alternative of the maquette held the same).
+        let there = project_docs::list(self, &p.id)
+            .ok()
+            .and_then(|docs| docs.into_iter().find(|d| d.name == FILE))
+            .is_some_and(|d| d.text.replace("\r\n", "\n").contains(&section));
+        if !there && project_docs::edit(self, &p.id, FILE, &section, Edit::Append).is_err() {
+            return false;
+        }
+        p.brief.older.clear();
+        self.write(p).is_ok()
     }
 
     /// Editable copy of a project.
@@ -1573,6 +1609,51 @@ mod tests {
         assert!(sets[0].get("stroke").is_none() && sets[1]["children"][0].get("stroke").is_none(), "{sets:?}");
         assert_eq!(sets[2]["stroke"], old, "only sets lose it");
         assert_eq!(sets[3]["stroke"], "1 $color.line", "a stroke given to a set stays");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_older_moodboard_becomes_inspiration_and_its_brief_moves_to_project_md() {
+        let dir = std::env::temp_dir().join(format!("botgma-older-brief-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let p = store.create("Kwitzy").unwrap();
+        // maquette.json as an older Botgma wrote it: its Moodboard page and the whole brief.
+        let meta = store.meta_path(&p.id);
+        let mut older: Value = serde_json::from_slice(&fs::read(&meta).unwrap()).unwrap();
+        let page = older["pages"].as_array_mut().unwrap().iter_mut().find(|pg| pg["kind"] == "inspiration").unwrap();
+        (page["kind"], page["name"]) = (json!("moodboard"), json!("Moodboard"));
+        let page_id = page["id"].clone();
+        older["brief"] = json!({"goal": "Split bills with friends", "keywords": ["warm", "fair"], "references": [{"id": "r1", "note": "Calm"}]});
+        fs::write(&meta, serde_json::to_vec(&older).unwrap()).unwrap();
+        let project_md = store.project_dir(&p.id).join("project.md");
+        fs::write(&project_md, "# Kwitzy\n\n## Goal\n\nFair splits.\n").unwrap();
+
+        // As an app opening the maquette later reads it.
+        let open = || Store::open_at(dir.join("machine"), dir.join("workspace")).load(&p.id).unwrap();
+        let loaded = open();
+        let page = loaded.pages.iter().find(|pg| pg.id == page_id).unwrap();
+        assert_eq!((page.kind.as_deref(), page.name.as_str()), (Some("inspiration"), "Inspiration"));
+        assert!(page.generated());
+        assert_eq!(loaded.brief.references.len(), 1);
+        assert!(loaded.brief.older.is_empty());
+        let text = fs::read_to_string(&project_md).unwrap();
+        assert_eq!(
+            text,
+            format!("# Kwitzy\n\n## Goal\n\nFair splits.\n\n## {OLDER_BRIEF_HEADING}\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n- Goal: Split bills with friends\n- Keywords:\n  - warm\n  - fair\n")
+        );
+        // maquette.json keeps only what the Library shows; a second opening adds nothing.
+        let written: Value = serde_json::from_slice(&fs::read(&meta).unwrap()).unwrap();
+        assert_eq!(written["brief"], json!({"references": [{"id": "r1", "note": "Calm"}]}));
+        open();
+        assert_eq!(fs::read_to_string(&project_md).unwrap(), text);
+
+        // project.md that cannot be written: the fields stay in maquette.json.
+        fs::write(&meta, serde_json::to_vec(&older).unwrap()).unwrap();
+        fs::write(&project_md, [0xff, 0xfe]).unwrap();
+        assert_eq!(open().brief.older["goal"], "Split bills with friends");
+        let kept: Value = serde_json::from_slice(&fs::read(&meta).unwrap()).unwrap();
+        assert_eq!(kept["brief"]["goal"], "Split bills with friends");
         let _ = fs::remove_dir_all(dir);
     }
 }

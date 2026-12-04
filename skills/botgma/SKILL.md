@@ -16,8 +16,8 @@ editor): what the project is for and for whom, its key flows and their screens, 
 platforms, look, its code, what must keep working, the decisions taken and the open questions.
 Other documents go in `botgma/docs/`. Read it before you design, code, improve or fix
 (`brief {action: "files"}`, which also says what to do with it now, the maquette's alternatives
-and the code that draws it), and again when the user says they changed it. It wins: when the
-structured brief or a screen disagrees with it, follow it and say so.
+and the code that draws it), and again when the user says they changed it. It wins: when a
+screen disagrees with it, follow it and say so.
 
 Keep it true as you work, not at the end (`brief {action: "write", name: "project.md",
 section: "Decisions", text}`: one section, or `append: true`; never the whole text for one
@@ -25,7 +25,7 @@ change), and short: the current state, the older decisions in `docs/decisions.md
 
 - A decision as soon as it is made, newest first: the date, what and why, the options left
   aside, and where it was settled (a note and its answer, an alternative kept or dropped, the
-  direction ticked on the Moodboard, the chat).
+  direction ticked in the Library, the chat).
 - Open questions, one `- ` item each, moved to Decisions once answered.
 - Code when you find or change it: the files that draw the screens and components, the stack,
   how to run, test and release.
@@ -46,16 +46,16 @@ steps (the maquette shows what is done).
    error and confirmation states included) on the devices it needs, scope, rules, platforms,
    code, constraints. Give them its path (`botgma/project.md`) and ask them to check it before
    you design.
-3. **Moodboard**: fill the structured brief from `project.md` (`brief {action: "set"}`) and
-   gather inspiration (`brief {action: "add", references}`).
+3. **Inspiration**: gather references for what `project.md` says of the look
+   (`brief {action: "add", references}`); the Library shows them.
 4. **Directions** (new project): propose at least three graphic directions
    (`brief {action: "add", directions: [{name, note, screen}]}`), more when the user asks
-   ("Another direction: …" annotation on the Moodboard). For each, first a compact plan —
+   ("Another direction: …" annotation in the Library). For each, first a compact plan —
    4–6 named colors, the fonts and their roles, the layout idea, the one bold element — then
    check it against `project.md`: anything you would draw for any similar app is a default,
    not a choice; change it. The `screen` is the project's key screen in that style, with real
    content and every kind of element (titles, text, numbers, badges, a card, a field, buttons,
-   navigation). The user ticks one in the Moodboard (`brief {action: "get"}` says which; write
+   navigation). The user ticks one in the Library (`brief {action: "get"}` says which; write
    the choice in Decisions); the others stay, so they can switch.
 5. **Foundations**: from the chosen direction, variables (light/dark), text styles and
    components with every state: the `botgma-design-system` skill.
@@ -122,7 +122,7 @@ look of a maquette.
 - **Scope**: the look only: typography, spacing, hierarchy, contrast, radius, borders, color,
   light / dark. No new screen, feature or copy while polishing; add those to the open questions of `project.md`.
 - **The bar**: two to four best-in-class products of the same domain, audience and language:
-  the Moodboard's references, or ones you propose and the user confirms (then add them with
+  the Library's references, or ones you propose and the user confirms (then add them with
   `brief {action: "add", references}`). The goal is to beat each of them in every category,
   not to be better than before.
 - **Look**: `render` each screen in each mode (`mode: "dark"`) and on each device it has, and

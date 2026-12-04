@@ -17,6 +17,10 @@ the Homebrew tap and in the update manifest.
 
 ### Changed
 
+- The Library shows the graphic directions to choose from and the inspiration images, on its
+  new Inspiration page, next to the design system, icons and components. A new project opens
+  on the Library, with its **Describe the project** card; images dropped on a mockup become
+  references there.
 - Agents spend fewer tokens: an `update` of more than 3 layers answers in one line
   (`outline: true` lists them); `get_tree` on a layer gives names, texts and sizes, its props
   only with `props: true`; `brief` action=files gives project.md and only the names of the
@@ -26,6 +30,13 @@ the Homebrew tap and in the update manifest.
   `ids` is expected (annotations, delete, move…), `variables` action=list, a variable deleted
   without its collection, `versions` describe without `id` (the current version), and a
   `reference` topic by another word (the topic that says it most).
+
+### Removed
+
+- The Moodboard view and the brief fields it showed (goal, audience, flows, rules, mood,
+  keywords, avoid, palette and fonts): `project.md` holds them. An older mockup's Moodboard
+  becomes its Inspiration page, and the text of its brief is added once at the end of its
+  `project.md` (**Brief (former Moodboard)**) for the agent to move into its sections.
 
 ## [0.16.0] - 2026-12-04
 

@@ -31,7 +31,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "brief",
-            "description": "The project and its brief. project.md (botgma/project.md, written with the user: goal, flows, scope, rules, platforms, look, code, constraints, decisions, open questions; read it before you design, code, improve or fix, and keep it current: each decision as soon as it is made, the code you find or change) and other documents in botgma/docs/ (folders allowed): files (all, or `name`; also says what to do with project.md now, the maquette's alternatives and the code that draws it); write (`name`, `text`: the whole document). Structured brief, shown on the Moodboard, fill it from project.md: get; set (replaces the given fields, null clears); add (appends to lists, e.g. inspiration `references` or graphic `directions`); remove (references and directions `ids`). Fields: goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references, directions (at the start: at least three, each a type screen the user ticks in the Moodboard). Syntax: `reference` topic=brief.",
+            "description": "The project's documents and its graphic directions. project.md (botgma/project.md, written with the user: goal, flows, scope, rules, platforms, look, code, constraints, decisions, open questions; read it before you design, code, improve or fix, and keep it current: each decision as soon as it is made, the code you find or change) and other documents in botgma/docs/ (folders allowed): files (project.md, then what to do with it now, the maquette's alternatives, the code that draws it and the names of the other documents; `name` reads one); write (`name`, `text`; `section` or `append` changes part of it). Graphic directions and inspiration, shown in the Library (Inspiration page): get; set (replaces the given lists, null clears); add (appends: `directions`, at the start at least three, each a type screen the user ticks; inspiration `references`); remove (`ids`). Syntax: `reference` topic=brief.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["files", "write", "get", "set", "add", "remove"]},
                 "name": {"type": "string", "description": "files, write: project.md, or a document in docs/, e.g. research.md or research/notes.md (folders made when missing)"},
@@ -39,13 +39,6 @@ pub(super) fn tools() -> Value {
                 "section": {"type": "string", "description": "write: the heading whose section `text` replaces (e.g. Decisions; added at the end when missing)"},
                 "append": {"type": "boolean", "description": "write: add `text` at the end"},
                 "project": project,
-                "goal": {"type": "string"}, "audience": {"type": "string"}, "direction": {"type": "string"},
-                "flows": {"type": "array", "items": {"type": "string"}},
-                "rules": {"type": "array", "items": {"type": "string"}},
-                "keywords": {"type": "array", "items": {"type": "string"}},
-                "avoid": {"type": "array", "items": {"type": "string"}},
-                "colors": {"type": "array", "description": "\"Name #hex\""},
-                "fonts": {"type": "array", "description": "\"Family (role)\""},
                 "references": {"type": "array", "description": "{src, note, tag, source}"},
                 "directions": {"type": "array", "description": "{name, note, screen: node} — screen: the project's key screen in that style, showing every kind of element"},
                 "ids": ids

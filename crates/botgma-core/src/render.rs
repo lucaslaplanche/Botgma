@@ -143,13 +143,13 @@ fn page_tree<'a>(ctx: &Ctx, p: &'a Project, page_idx: usize) -> (std::borrow::Co
 }
 
 /// The pages the app shows together in its Library view, by kind.
-pub const LIBRARY: [&str; 3] = ["design-system", "icons", "components"];
+pub const LIBRARY: [&str; 4] = ["inspiration", "design-system", "icons", "components"];
 
 /// Space between the pages of the Library, in canvas units.
 const LIBRARY_GAP: f32 = 240.0;
 
-/// The app's Library view: the Design system, the Icons and the Components on one row, tops
-/// aligned, each titled with its page's name; a page the maquette lacks is left out. The
+/// The app's Library view: the Inspiration, the Design system, the Icons and the Components on
+/// one row, tops aligned, each titled with its page's name; a page the maquette lacks is left out. The
 /// Components page keeps its place, so that its layers, annotations and `show` bounds need no
 /// change; `offsets` says how far the others moved.
 pub fn library_parts(store: &Store, p: &Project) -> PageParts {

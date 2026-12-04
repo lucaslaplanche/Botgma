@@ -42,7 +42,7 @@ On a 429 error, tell the user how long Figma asks to wait and suggest the .fig r
 5. Pages named after a device (Mobile, Tablet, Desktop) become device pages; the components
    found on them move to the Components page: the section of the device they are specific to,
    else Shared (outside the sections) when several devices use them. The other Figma pages
-   are kept as they are, and the missing standard pages are added: Moodboard, Design system and
+   are kept as they are, and the missing standard pages are added: Inspiration, Design system and
    Icons (generated), Mobile / Tablet / Desktop. An import has screens, not their purpose:
    write `project.md` with the user (`brief {action: "write"}`), its key flows naming the
    imported screens, and the import in Decisions (the file, the date). Do not move Figma

@@ -73,7 +73,7 @@ act as in plain mode (`export` still writes its file).
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Describe the project (the card of a new project), `project.md` | `brief` files / write (`project.md`, and documents in `docs/`) |
 | Versions: the default one and alternatives to compare | `versions` list / create (from a version, with a description) / switch / describe any version (no titles: Default, then numbers; the agent writes the descriptions, the user edits them); the agent edits the current version, and its `history` starts over at each switch |
-| Moodboard (drop images, tick a direction) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references, directions) |
+| Library's Inspiration (drop images, tick a direction) | `brief` get / set / add / remove (directions, references) |
 | — (no undo in the app) | `history` undo / redo |
 
 The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `variables`, `styles`,
@@ -84,17 +84,18 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 - **project.md**: the user says what the project is for and how it will be made, in the chat
   or in `botgma/project.md` (in their editor). Every agent reads it first (`brief`
   action=files, which names the other documents without their text) and keeps it current
-  (action=write with `section`, e.g. Decisions, or `append`), short (older decisions in
-  `docs/decisions.md`; past 8,000 characters `files` asks to move them): the decisions as they are made (the
-  user's answer to a note, a direction ticked, an alternative kept or dropped), the open
+  (action=write with `section`, e.g. Decisions, or `append`) and short (older decisions in
+  `docs/decisions.md`; past 8,000 characters `files` asks to move them): the decisions as
+  they are made (the user's answer to a note, a direction ticked, an alternative kept or
+  dropped), the open
   questions, and the Code section (where the screens and components are drawn, how to run and
   test), so a design agent and a coding agent pick up where the other stopped, and a later one
   can improve or fix the project. After project.md, `files` says what to do with it now (the
   template to fill, older documents to reorganize), the maquette's alternatives and the
-  project files that draw its layers. The agent then fills the structured brief (goal,
-  audience, key flows, business rules, design direction, colors, fonts, references), shown on
-  the Moodboard, and keeps the screens in line with both. `projects` action=open lists the
-  documents and returns the structured brief.
+  project files that draw its layers. The agent then proposes graphic directions (`brief`
+  action=add), shown in the Library next to the inspiration images, and keeps the screens in
+  line with project.md and the direction the user ticked. `projects` action=open lists the
+  documents and returns the directions and references.
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
   change, and resolve it (`annotations` action=resolve) as soon as it is done, not all at the

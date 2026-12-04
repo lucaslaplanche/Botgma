@@ -1,8 +1,8 @@
 //! A maquette's project document, `<maquette>/project.md`: what the project is for, how it is made
 //! (platforms, code, what must keep working) and the choices made along the way. The user writes
 //! it with their agent (or in their editor); the agent reads it before it designs, codes, improves
-//! or fixes anything, keeps its decisions and questions current, and fills the Moodboard's
-//! structured brief from it. Other documents go in `<maquette>/docs/` (folders allowed).
+//! or fixes anything, and keeps its decisions and questions current. Other documents go in
+//! `<maquette>/docs/` (folders allowed).
 //!
 //! An older maquette kept `brief/brief.md` and `brief/plan.md` instead: on first use, Botgma
 //! merges them, word for word, into `project.md` (marked for the agent to reorganize), and moves
@@ -41,7 +41,8 @@ pub const TEMPLATE: &str = "# Project\n\n\
     ## Platforms\n\n\
     Devices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n\
     ## Look and feel\n\n\
-    Brand, references, mood, keywords, what to avoid. The Moodboard shows the direction chosen.\n\n\
+    Brand, references, mood, keywords, what to avoid. The Library shows the graphic directions\n\
+    to choose from and the inspiration images.\n\n\
     ## Code\n\n\
     How it is built and where: the folders and files that draw the screens and components (each\n\
     layer's `source` names its file), framework, styling (the tokens exported from the mockup),\n\
@@ -51,9 +52,19 @@ pub const TEMPLATE: &str = "# Project\n\n\
     already installed; deadlines, budget, legal.\n\n\
     ## Decisions\n\n\
     Newest first, one per choice: the date, what was decided and why, the options left aside, and\n\
-    where it was settled (a note, an alternative of the mockup, the Moodboard, the chat).\n\n\
+    where it was settled (a note, an alternative of the mockup, a direction ticked, the chat).\n\n\
     ## Open questions\n\n\
     One `- ` item per question for you; once answered, it moves to Decisions.\n";
+
+/// The template of Botgma 0.16 and earlier, which named the Moodboard: such a project.md says
+/// nothing yet either.
+const OLDER_TEMPLATE: [(&str, &str); 2] = [
+    (
+        "The Library shows the graphic directions\nto choose from and the inspiration images.",
+        "The Moodboard shows the direction chosen.",
+    ),
+    ("a direction ticked, the chat", "the Moodboard, the chat"),
+];
 
 /// The first line under the title of a `project.md` merged from older documents: the agent
 /// reorganizes it into the template's sections, then removes the line.
@@ -497,7 +508,8 @@ pub fn file(store: &Store, project: &str, name: &str) -> Result<PathBuf, String>
 /// had no documents.
 pub fn untouched(store: &Store, project: &str) -> Result<bool, String> {
     let root = ready(store, project)?;
-    Ok(std::fs::read_to_string(root.join(FILE)).is_ok_and(|text| same(&text, "") || same(&text, TEMPLATE)))
+    let older = OLDER_TEMPLATE.iter().fold(TEMPLATE.to_string(), |t, (now, then)| t.replace(now, then));
+    Ok(std::fs::read_to_string(root.join(FILE)).is_ok_and(|text| same(&text, "") || same(&text, TEMPLATE) || same(&text, &older)))
 }
 
 #[cfg(test)]
@@ -512,6 +524,23 @@ mod tests {
     }
     fn names(docs: &[Doc]) -> Vec<&str> {
         docs.iter().map(|d| d.name.as_str()).collect()
+    }
+
+    #[test]
+    fn the_template_of_an_older_botgma_says_nothing_yet() {
+        let (dir, store) = store("older-template");
+        let p = store.create("Demo").unwrap();
+        assert!(untouched(&store, &p.id).unwrap());
+        // project.md as Botgma 0.16 wrote it for a new maquette.
+        let older = TEMPLATE
+            .replace("The Library shows the graphic directions\nto choose from and the inspiration images.", "The Moodboard shows the direction chosen.")
+            .replace("a direction ticked, the chat", "the Moodboard, the chat");
+        assert_ne!(older, TEMPLATE);
+        std::fs::write(store.project_dir(&p.id).join(FILE), older.replace('\n', "\r\n")).unwrap();
+        assert!(untouched(&store, &p.id).unwrap());
+        std::fs::write(store.project_dir(&p.id).join(FILE), older + "\nSplit bills.\n").unwrap();
+        assert!(!untouched(&store, &p.id).unwrap());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

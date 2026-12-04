@@ -181,15 +181,16 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
 }
 
-/// The brief as the agent reads it (also shown when a maquette is opened).
+/// The graphic directions and references as the agent reads them (also when a maquette is
+/// opened).
 pub(super) fn brief_text(p: &Project) -> String {
-    if p.brief.is_empty() {
+    if p.brief.directions.is_empty() && p.brief.references.is_empty() {
         return format!(
-            "no brief for {} yet: fill it from project.md with brief action=set {{goal, audience, flows, rules, direction, keywords, avoid, colors, fonts}}, inspiration with brief action=add {{references:[{{src, note, tag}}]}}",
+            "no graphic directions or references for {} yet: once project.md says what the project is for, propose directions with brief action=add {{directions:[{{name, note, screen}}]}}",
             p.id
         );
     }
-    format!("brief of {} (Moodboard page):\n{}", p.id, p.brief.summary())
+    format!("directions and references of {} (Library, Inspiration):\n{}", p.id, p.brief.summary())
 }
 
 /// The maquette's documents (project.md, docs/): their paths, then the project's own Markdown files.
@@ -373,19 +374,12 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if !new_refs.is_empty() {
         done.push(format!("new references {}", new_refs.join(", ")));
     }
-    // Older maquettes get their Moodboard page with their first brief.
-    if let Some(change) = p.ensure_page("moodboard") {
+    // A maquette without the page gets it with its first direction or reference.
+    if let Some(change) = p.ensure_page("inspiration") {
         done.push(format!("{change} page"));
     }
     store.save(&p)?;
-    // Fonts of the brief that are not installed (the Moodboard shows them with a fallback).
-    if fields.contains_key("fonts")
-        && let Some(idx) = p.pages.iter().position(|pg| pg.kind.as_deref() == Some("moodboard"))
-    {
-        let r = render::page(store, &p, idx, Mode::Web, 0.0, false);
-        warnings.extend(r.warnings.into_iter().filter(|w| w.starts_with("font '")));
-    }
-    let mut text = format!("brief of {} saved: {} (shown on the Moodboard page)", p.id, done.join("; "));
+    let mut text = format!("brief of {} saved: {} (shown in the Library, on the Inspiration page)", p.id, done.join("; "));
     append_warnings(&mut text, &warnings);
     Ok(vec![Content::Text(text)])
 }
@@ -518,7 +512,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then fill the structured brief (action=set: goal, audience, flows, rules, design direction; inspiration with action=add references). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Moodboard, Design system and Icons are generated.",
+                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then propose graphic directions (action=add directions). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated (the Library).",
                 p.id,
                 store.project_dir(&p.id).display(),
                 pages.join(", ")
@@ -1430,7 +1424,7 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     n += rename_refs(c, &old, &new);
                 }
             }
-            // The Moodboard's type screens use the variables too.
+            // The directions' type screens use the variables too.
             for screen in p.brief.directions.iter_mut().filter_map(|d| d.screen.as_mut()) {
                 n += rename_refs(screen, &old, &new);
             }

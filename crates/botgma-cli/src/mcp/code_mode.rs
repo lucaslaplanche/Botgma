@@ -37,6 +37,7 @@ Code mode: two tools take `code`, a JavaScript async arrow function run in a san
    async () => api.filter(t => /variable|style/.test(t.name)).map(t => ({name: t.name, params: t.inputSchema.properties}))
 2. `execute` calls them: `await botgma.<name>({...args})` returns the tool's text and throws on error; images (render, render:true) are attached to the result. Chain the calls and return only what you need.
    async () => { await botgma.projects({action: "create", name: "Demo"}); return await botgma.add({page: "Mobile", nodes: [{name: "Home", w: 390, h: 844, layout: "column", children: [{text: "Hello"}]}], render: true}); }
+   Many layers: get_tree({id, format: "json"}) gives the authored nodes (`type` only if given); filter them, one update, return a count.
 Before changing a maquette the user is looking at, read project.md (botgma.brief({action: "files"})), botgma.selection() and botgma.annotations()."#;
 
 pub(super) fn tools() -> Value {
@@ -438,6 +439,27 @@ mod tests {
             "async (api, reference) => reference.split(\"\\n## \").length > 5",
         );
         assert_eq!(out, "true");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn many_layers_patched_from_json_in_one_call() {
+        let (dir, store) = store("json");
+        let code = r##"async () => {
+            await botgma.projects({action: "create", name: "Demo"});
+            await botgma.add({page: "Mobile", nodes: [{type: "frame", name: "Home", w: 390, h: 844, layout: "column", children: [{text: "A"}, {text: "B"}, {type: "frame", name: "Row", children: [{text: "C"}]}]}]});
+            const home = JSON.parse(await botgma.get_tree({page: "Mobile", format: "json"}))[0];
+            const walk = (n, f) => { f(n); (n.children || []).forEach(c => walk(c, f)); };
+            const ups = [];
+            walk(home, n => { if ("text" in n) ups.push({id: n.id, color: "#ff0000"}); });
+            const answer = await botgma.update({updates: ups});
+            return {patched: ups.length, answer: answer.length};
+        }"##;
+        let (out, failed) = text(&store, "execute", code);
+        assert!(!failed && out.starts_with("{\"patched\":3,"), "{out}");
+        let p = store.load("demo").unwrap();
+        let home = &p.page(Some("Mobile")).unwrap().children[0];
+        assert_eq!((home["children"][0]["color"].as_str(), home["children"][2]["children"][0]["color"].as_str()), (Some("#ff0000"), Some("#ff0000")));
         let _ = std::fs::remove_dir_all(dir);
     }
 

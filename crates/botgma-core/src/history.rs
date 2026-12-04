@@ -159,7 +159,7 @@ mod tests {
         new.pages[0].children.push(json!({"id": "n3"}));
         new.pages.push(Page::new("p9", "Two"));
         new.name = "Renamed".into();
-        new.brief.goal = "Split expenses".into();
+        new.brief.add_references(vec![crate::brief::reference(&json!({"note": "Calm"})).unwrap()]);
         let patch = diff(&old, &new).unwrap();
         // Only the changed top-level node is stored.
         assert_eq!(patch["pages"]["p1"]["nodes"].as_object().unwrap().len(), 1);

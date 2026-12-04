@@ -419,8 +419,8 @@ fn page_idx(store: &Store, p: &Project, a: &Map<String, Value>) -> Result<usize,
 }
 
 /// A view the app no longer has, which older agents and skills still show: `all` (the overview
-/// of every screen) is the first device page with screens, `brief` (the documents' view) the
-/// Moodboard, where the structured brief is.
+/// of every screen) is the first device page with screens; `brief` (the documents' view) and
+/// `moodboard` (the whole brief) are the Inspiration page, in the Library.
 fn removed_view(p: &Project, name: &str) -> Option<usize> {
     match name.to_ascii_lowercase().as_str() {
         "all" => p
@@ -429,7 +429,7 @@ fn removed_view(p: &Project, name: &str) -> Option<usize> {
             .position(|pg| pg.device.is_some() && !pg.children.is_empty())
             .or_else(|| p.pages.iter().position(|pg| pg.device.is_some()))
             .or(Some(0)),
-        "brief" => p.pages.iter().position(|pg| pg.kind.as_deref() == Some("moodboard")).or(Some(0)),
+        "brief" | "moodboard" => p.pages.iter().position(|pg| pg.kind.as_deref() == Some("inspiration")).or(Some(0)),
         _ => None,
     }
 }
@@ -784,12 +784,12 @@ mod tests {
     const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHxkz4BAAAOS3D/FW93wHAAAAAElFTkSuQmCC";
 
     #[test]
-    fn brief_and_moodboard() {
+    fn project_md_directions_and_references() {
         let (dir, store) = store("brief");
         let (created, _) = tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
         assert!(created.contains("Start with project.md"), "{created}");
-        assert!(store.load("demo").unwrap().page(Some("Moodboard")).is_ok());
-        assert!(tool(&store, "brief", json!({})).0.contains("no brief for demo yet"));
+        assert!(store.load("demo").unwrap().page(Some("Inspiration")).is_ok());
+        assert!(tool(&store, "brief", json!({})).0.contains("no graphic directions or references for demo yet"));
 
         // project.md: its template first, with what to do with it.
         let (files, failed) = tool(&store, "brief", json!({"action": "files"}));
@@ -857,16 +857,16 @@ mod tests {
         assert!(!failed && files.starts_with("no project.md yet in older") && files.ends_with("One `- ` item per question for you; once answered, it moves to Decisions."), "{files}");
         tool(&store, "projects", json!({"action": "open", "project": "demo"}));
 
-        let (set, failed) = tool(&store, "brief", json!({"action": "set", "goal": "Split expenses", "flows": ["Add an expense", "Settle up"],
-            "colors": ["Terracotta #c2410c"], "fonts": ["Inter (body)"]}));
-        assert!(!failed && set.contains("set colors, flows, fonts, goal"), "{set}");
-        let (added, _) = tool(&store, "brief", json!({"action": "add", "keywords": ["warm"],
+        // What the project is for goes in project.md, not in the brief.
+        let (set, failed) = tool(&store, "brief", json!({"action": "set", "goal": "Split expenses"}));
+        assert!(!failed && set.contains("'goal' is not kept here: what the project is for, its flows and its look go in project.md"), "{set}");
+        let (added, _) = tool(&store, "brief", json!({"action": "add",
             "references": [{"src": PNG, "note": "Soft cards", "tag": "layout"}, {"source": "https://example.com", "note": "Tone"}]}));
-        assert!(added.contains("new references r1, r2"), "{added}");
+        assert!(added.contains("new references r1, r2") && added.contains("(shown in the Library, on the Inspiration page)"), "{added}");
         let p = store.load("demo").unwrap();
         assert!(p.brief.references[0].src.starts_with("asset:"), "the image is copied into the maquette");
 
-        // Graphic directions: the agent proposes, the user ticks one in the Moodboard.
+        // Graphic directions: the agent proposes, the user ticks one in the Library.
         let (added, failed) = tool(&store, "brief", json!({"action": "add", "directions": [
             {"name": "A · Neo-brutal", "note": "ink and lime", "screen": {"type": "frame", "w": 240, "h": 520, "children": [{"text": "Expenses"}]}},
             {"name": "B · Soft"}, {"name": "C · Pastel"}]}));
@@ -875,20 +875,19 @@ mod tests {
         p.brief.choose("d2").unwrap();
         store.save(&p).unwrap();
         let (dirs, _) = tool(&store, "brief", json!({"action": "get"}));
-        assert!(dirs.contains("d2 B · Soft (chosen by the user"), "{dirs}");
+        assert!(dirs.starts_with("directions and references of demo (Library, Inspiration):\nDirections (3):") && dirs.contains("d2 B · Soft (chosen by the user"), "{dirs}");
         assert!(tool(&store, "brief", json!({"action": "remove", "ids": ["d3"]})).0.contains("removed 1"));
         let (brief, _) = tool(&store, "brief", json!({"action": "get"}));
-        assert!(brief.contains("Goal: Split expenses\nFlows: 1. Add an expense 2. Settle up\nKeywords: warm"), "{brief}");
         assert!(brief.contains("r1 [layout] Soft cards") && brief.contains("r2 (link) Tone — https://example.com"), "{brief}");
-        // Opening the maquette gives the agent its brief.
-        assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("Goal: Split expenses"));
+        // Opening the maquette gives the agent its directions.
+        assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("d1 A · Neo-brutal"));
 
-        // The Moodboard page is generated from the brief: it renders, it cannot be edited.
-        let (_, failed) = tool(&store, "render", json!({"page": "Moodboard"}));
+        // The Inspiration page is generated: it renders, it cannot be edited.
+        let (_, failed) = tool(&store, "render", json!({"page": "Inspiration"}));
         assert!(!failed);
-        let (tree, _) = tool(&store, "get_tree", json!({"page": "Moodboard"}));
-        assert!(tree.contains("\"Brief\"") && tree.contains("\"References\""), "{tree}");
-        assert!(tool(&store, "add", json!({"page": "Moodboard", "nodes": [{"text": "x"}]})).1);
+        let (tree, _) = tool(&store, "get_tree", json!({"page": "Inspiration"}));
+        assert!(tree.contains("\"Directions\"") && tree.contains("\"References\""), "{tree}");
+        assert!(tool(&store, "add", json!({"page": "Inspiration", "nodes": [{"text": "x"}]})).1);
 
         let (missing, failed) = tool(&store, "brief", json!({"action": "add", "references": ["/nope/shot.png"]}));
         assert!(!failed && missing.contains("cannot read image"), "{missing}");
@@ -900,13 +899,13 @@ mod tests {
         tool(&store, "history", json!({"action": "undo"}));
         assert_eq!(store.load("demo").unwrap().brief.references.len(), 2);
 
-        // A maquette made before the Moodboard gets its page with its first brief.
+        // A maquette without the Inspiration page gets it with its first direction.
         let mut old = store.load("demo").unwrap();
-        old.pages.retain(|pg| pg.kind.as_deref() != Some("moodboard"));
+        old.pages.retain(|pg| pg.kind.as_deref() != Some("inspiration"));
         old.brief = Default::default();
         store.save(&old).unwrap();
-        let (set, _) = tool(&store, "brief", json!({"action": "set", "goal": "G"}));
-        assert!(set.contains("added \"Moodboard\" page"), "{set}");
+        let (set, _) = tool(&store, "brief", json!({"action": "add", "directions": [{"name": "A"}]}));
+        assert!(set.contains("added \"Inspiration\" page"), "{set}");
         // An existing code project: its maquette goes in its botgma/ folder, its own Markdown
         // files are listed for context and never changed.
         let code = dir.join("code-app");
@@ -984,7 +983,7 @@ mod tests {
 
         // The reference comes by topic.
         let (topics, _) = tool(&store, "reference", json!({}));
-        assert!(topics.contains("brief — project.md, brief and moodboard"), "{topics}");
+        assert!(topics.contains("brief — project.md, graphic directions and references"), "{topics}");
         let (layout, _) = tool(&store, "reference", json!({"topic": "layout, brief"}));
         assert!(layout.starts_with("## layout") && layout.contains("## brief") && !layout.contains("## figma"), "{layout}");
         assert!(tool(&store, "reference", json!({"topic": "nope"})).1);
@@ -1100,11 +1099,13 @@ mod tests {
         assert!(tool(&store, "history", json!({"project": "demo"})).0.contains("undid 1"));
         assert!(store.load("demo").unwrap().find(&id).is_none());
 
-        // The removed Brief view falls back to the Moodboard, where the structured brief is.
-        assert!(!tool(&store, "show", json!({"page": "brief"})).1);
-        let moodboard = store.load("demo").unwrap().pages.iter().find(|pg| pg.kind.as_deref() == Some("moodboard")).map(|pg| pg.id.clone());
-        assert!(moodboard.is_some());
-        assert_eq!(store.state()["show"]["page"].as_str(), moodboard.as_deref());
+        // The removed Brief and Moodboard views fall back to the Inspiration page, in the Library.
+        let inspiration = store.load("demo").unwrap().pages.iter().find(|pg| pg.kind.as_deref() == Some("inspiration")).map(|pg| pg.id.clone());
+        assert!(inspiration.is_some());
+        for view in ["brief", "Moodboard"] {
+            assert!(!tool(&store, "show", json!({"page": view})).1);
+            assert_eq!(store.state()["show"]["page"].as_str(), inspiration.as_deref(), "{view}");
+        }
         // The removed overview of every screen falls back to the device page with screens.
         assert!(!tool(&store, "show", json!({"page": "all"})).1);
         assert_eq!(store.state()["show"]["page"], mobile.id.as_str());

@@ -113,7 +113,6 @@
   /* Settings (the logo's menu): thin, lighter borders (default), smaller buttons. */
   body.thin { --edge-w: 1px; --line: var(--line-soft); --focus-w: var(--edge-w); }
   body.compact { --bar-h: 32px; --pad: 9px; --round: 11px; font-size: 11px; }
-  body[data-view="moodboard"] { --view: var(--orange); }
   body[data-view="library"] { --view: var(--lavender); }
   /* Titles and backdrops on the canvas follow the page's background (data-page, set per page). */
   body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dash: rgba(0, 0, 0, 0.3); }
@@ -533,7 +532,7 @@
   #welcome { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
   #welcome.on { display: flex; }
   #welcome .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
-  /* A new project's first step, on its Moodboard: what to tell the agent. */
+  /* A new project's first step, in its Library: what to tell the agent. */
   #start { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
   #start.on { display: flex; }
   #start .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
@@ -701,7 +700,7 @@
   </header>
   <div id="cards-scroll"><div class="cards" id="cards"></div><p id="picker-none" hidden>No mockup with that name.</p></div>
 </div>
-<div id="drop" aria-hidden="true">Drop a .fig file to import it, or images to add them to the Moodboard</div>
+<div id="drop" aria-hidden="true">Drop a .fig file to import it, or images to add them to the Library's references</div>
 <div id="toast"><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
 <div id="activity-wrap" class="float" hidden>
   <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
@@ -758,7 +757,7 @@
   <section class="panel" aria-labelledby="start-title">
     <header><h2 id="start-title">Describe the project</h2><button id="start-close" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
     <div class="start-body">
-      <p>Tell your agent what this project is for and how it will be made. It writes it in <strong>botgma/project.md</strong>, keeps the decisions there, then proposes three graphic directions here, on the Moodboard.</p>
+      <p>Tell your agent what this project is for and how it will be made. It writes it in <strong>botgma/project.md</strong>, keeps the decisions there, then proposes three graphic directions here, in the Library.</p>
       <p id="start-prompt">Ask me what this project is for and how it will be made, write it in botgma/project.md, and propose three graphic directions.</p>
       <div class="row"><button id="start-copy" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy the prompt</button><button id="start-open" class="outline"><svg aria-hidden="true" focusable="false"><use href="#icon-external-link"/></svg>Open project.md</button></div>
     </div>
@@ -885,7 +884,7 @@
     },
     // File drops (the app gets file paths). h: { over(on), drop(names, importer),
     // dropImages(names, adder) } where importer() resolves to { project } and
-    // adder(project) to { page } (the Moodboard page the images were added to).
+    // adder(project) to { page } (the Library page the images were added to).
     listenDrops(h) {
       const name = (p) => p.split(/[\\/]/).pop();
       app.onDrop(({ type, paths }) => {
@@ -919,10 +918,9 @@
   let svgEl = null;
   let commitTimer = null;
 
-  // --- views, in the order a design is built: Moodboard · Library (Design system, Icons and
-  // Components on one canvas) · Screens ------------------------------------------------------
+  // --- views, in the order a design is built: Library (Inspiration, Design system, Icons and
+  // Components on one canvas) · Screens ----------------------------------------------------
   const VIEWS = [
-    { id: "moodboard", label: "Moodboard" },
     { id: "library", label: "Library" },
     { id: "screens", label: "Screens" },
   ];
@@ -932,10 +930,10 @@
     const ids = (store.get("ui:hidden-views") || []).filter((id) => VIEWS.some((v) => v.id === id));
     return ids.length < VIEWS.length ? ids : [];
   }
-  const KIND_LABEL = { moodboard: "Moodboard", components: "Components", "design-system": "Design system", icons: "Icons", mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
+  const KIND_LABEL = { inspiration: "Inspiration", components: "Components", "design-system": "Design system", icons: "Icons", mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
   const MEDIA = ["mobile", "tablet", "desktop"];
-  const LIBRARY = ["design-system", "icons", "components"];
-  const viewOf = (pg) => (pg.kind === "moodboard" ? "moodboard" : LIBRARY.includes(pg.kind) ? "library" : "screens");
+  const LIBRARY = ["inspiration", "design-system", "icons", "components"];
+  const viewOf = (pg) => (LIBRARY.includes(pg.kind) ? "library" : "screens");
   // Where a page sits on the canvas shown ([dx, dy]); null when it is not shown. The Library
   // moves the Design system and the Icons beside the Components, which keep their place.
   const offsetOf = (pageId) => (data && data.offsets && data.offsets[pageId]) || null;
@@ -1320,7 +1318,7 @@
   const end = (e) => {
     // A click (no drag) selects the layer under the pointer.
     if (e.type === "pointerup" && press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4 && pointers.size === 1) {
-      if (!annotating && moodboardAction(e.clientX, e.clientY)) { /* handled */ }
+      if (!annotating && directionAction(e.clientX, e.clientY)) { /* handled */ }
       else if (annotating) annotateAt(e.clientX, e.clientY, e.altKey, e.shiftKey);
       else selectAt(e.clientX, e.clientY, e.metaKey || e.altKey);
     }
@@ -1397,12 +1395,11 @@
     shareTimer = setTimeout(() => app.invoke("set_selection", { selection: sel }).catch(() => {}), 150);
   }
   function selectAt(x, y, deep) { setSelection(layerAt(x, y, deep)); }
-  // The Moodboard's directions: a click on a direction's checkbox or name chooses it (the agent
+  // The Library's directions: a click on a direction's checkbox or name chooses it (the agent
   // builds the design system from it); a click on "Another direction" pins a note asking the
   // agent for one more. False for any other click.
-  function moodboardAction(x, y) {
-    const page = currentPage();
-    if (!page || page.kind !== "moodboard") return false;
+  function directionAction(x, y) {
+    if (currentView() !== "library") return false;
     const el = layerAt(x, y, true);
     const target = el && el.closest('[data-name^="Choose direction "], [data-name="Another direction"]');
     if (!target) return false;
@@ -1664,10 +1661,11 @@
     openPicker(false);
     showWelcome(false);
     await loadProjects();
-    // On its Moodboard, where the brief shows (and the first step while it is empty).
+    // In its Library, where the directions to choose from show (and the first step while
+    // project.md is empty).
     const p = projects.find((x) => x.id === project);
-    const moodboard = p && p.pages.find((pg) => pg.kind === "moodboard");
-    await select(project, moodboard ? moodboard.id : null);
+    const library = p && p.pages.find((pg) => LIBRARY.includes(pg.kind));
+    await select(project, library ? library.id : null);
     toast("Botgma keeps this project's mockups in its botgma/ folder, with project.md for your agent.", 6000);
   }
   // Moved to Botgma's trash (the agent's `projects` delete does the same), after a confirmation.
@@ -2703,11 +2701,11 @@
     if (project === current.project) loadVersions();
   };
 
-  // --- a new project's first step, on its Moodboard, while project.md is the template -------
+  // --- a new project's first step, in its Library, while project.md is the template ---------
   let startSeq = 0;
   async function checkStart() {
     const project = current.project, seq = ++startSeq;
-    const wanted = !!project && currentView() === "moodboard" && !store.get(`start:closed:${project}`);
+    const wanted = !!project && currentView() === "library" && !store.get(`start:closed:${project}`);
     if (!wanted) return $("start").classList.remove("on");
     // No card when project.md cannot be read.
     const untouched = await fetch(`/api/start?project=${encodeURIComponent(project)}`)
@@ -2920,16 +2918,16 @@
       fail(`Import failed: ${err.message || err}`);
     }
   }
-  // Images dropped on a maquette become references of its brief, shown on its Moodboard.
+  // Images dropped on a maquette become its references, shown in its Library.
   async function addDroppedImages(names, adder) {
     if (!current.project) { toast("Open a mockup first, then drop images on it."); return; }
     const project = current.project;
-    toast(`Adding ${names.length} image${names.length > 1 ? "s" : ""} to the Moodboard…`, 0);
+    toast(`Adding ${names.length} image${names.length > 1 ? "s" : ""} to the references…`, 0);
     try {
       const j = await adder(project);
       await loadProjects();
       await select(project, j.page);
-      toast(`Added to the Moodboard: ${j.ids.join(", ")}. Tell your agent what to take from ${names.length > 1 ? "them" : "it"}.`, 6000);
+      toast(`Added to the references in the Library: ${j.ids.join(", ")}. Tell your agent what to take from ${names.length > 1 ? "them" : "it"}.`, 6000);
     } catch (err) {
       fail(`Could not add the images: ${err.message || err}`);
     }
@@ -2976,7 +2974,7 @@
     if (tool === "brief") {
       if (action === "write") return `writing ${doc || "project.md"}`;
       if (action === "files") return `reading ${doc || "the project's documents"}`;
-      return action && action !== "get" ? "editing the brief" : "reading the brief";
+      return action && action !== "get" ? "editing the directions" : "reading the directions";
     }
     if (tool === "history") return action === "redo" ? "redoing" : "undoing";
     const verb = Object.keys(VERBS).find((v) => VERBS[v].includes(tool));

@@ -35,7 +35,7 @@ agent makes opens on the page it edited.
 - **File › Import .fig File…** (⌘O) or drop a `.fig` file on the window to import a Figma file.
   The agent can import too (`import_figma`, or a file dropped in `~/.botgma/inbox`).
 - Drop images (PNG, JPEG, GIF, WebP, SVG) on an open mockup: they are added to its
-  **Moodboard** as references (r1, r2…). Tell the agent what to take from each one.
+  references (r1, r2…), in the **Library**. Tell the agent what to take from each one.
 
 ## Views
 
@@ -43,8 +43,7 @@ In the order a design is built:
 
 | View | Shows |
 | --- | --- |
-| **Moodboard** | the graphic directions to choose from, then on one row the brief (goal, audience, key flows, rules), the design direction (mood, keywords, what to avoid), palette, fonts and the inspiration images (generated from the brief) |
-| **Library** | one canvas, its blocks side by side: the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their three pages side by side |
+| **Library** | one canvas, its blocks side by side: the **Inspiration** (the graphic directions to choose from, then the inspiration images, generated), the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side |
 | **Screens** | the Mobile, Tablet or Desktop page (bar at the bottom) |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
@@ -119,12 +118,11 @@ agent's for you (a proposal, a question), which you answer.
 key flows (with their screens), scope, content and rules, platforms, look and feel, its code
 (where the screens and components are drawn, how to run, test and release it), its
 constraints (what must keep working), the decisions taken (when, why, the options left aside,
-and where: a note, an alternative, the Moodboard) and the open questions. Your agent reads it
+and where: a note, an alternative, a direction ticked) and the open questions. Your agent reads it
 before it designs, codes, improves or fixes anything and keeps it current as you decide; edit
 it in your editor whenever you like. Other documents go in `botgma/docs/` (folders allowed).
-The **Moodboard** shows the brief it leads to.
 
-A new project opens on its **Moodboard**. While `project.md` is still the template, a
+A new project opens on its **Library**. While `project.md` is still the template, a
 **Describe the project** card there gives the prompt to give your agent (**Copy the prompt**)
 and **Open project.md** (in the system's app for Markdown files); × hides it for that project.
 
@@ -132,12 +130,15 @@ A mockup made by an earlier Botgma kept `botgma/brief/brief.md` and `plan.md`: t
 it is opened, Botgma merges them word for word into `project.md` (your agent then reorganizes
 it into its sections) and moves the other documents of `brief/` to `docs/`. A file it cannot
 merge or move (not readable as text, or already in `docs/`) stays in `brief/`, and your agent
-is told to look at it: nothing is lost.
+is told to look at it: nothing is lost. The goal, audience, flows, rules, mood, palette and
+fonts that an earlier Botgma kept in its Moodboard are added once at the end of `project.md`
+(**Brief (former Moodboard)**), for your agent to move into its sections; the Moodboard's
+directions and images move to the Library.
 
 ## Graphic directions
 
-At the start of a project, your agent proposes at least three graphic directions at the top of
-the Moodboard, each as a type screen of your app (titles, text, numbers, badges, a card, a field,
+At the start of a project, your agent proposes at least three graphic directions in the
+Library (Inspiration, above the inspiration images), each as a type screen of your app (titles, text, numbers, badges, a card, a field,
 buttons, navigation in that style). Tick the box above one to choose it: your agent builds the
 design system from it; the others stay, so you can switch. **Another direction** opens a note
 for your agent: describe a style or a reference, or leave it as is to get its own idea.
@@ -223,7 +224,7 @@ A click on the logo opens its menu, kept on this Mac:
 - **Thin borders** (on by default): 1 px, lighter outlines; off, 1.5 px ink outlines.
 - **Hide the buttons**: only the logo stays, for the mockup alone; uncheck it in its menu to
   bring the buttons back. Keyboard shortcuts keep working.
-- **Views in the bar**: uncheck a view (Moodboard, Library, Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
+- **Views in the bar**: uncheck a view (Library, Screens) to take it out of the bar; the view on screen stays in the bar while it is shown
   (from search or a suggestion of the agent), and one view at least stays.
 - **Theme**: the app's colors, the logo's included. **Botgma** (the default), **Minimal**
   (black, white and greys), and four from VS Code themes that have a light and a dark variant:

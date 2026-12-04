@@ -1210,13 +1210,13 @@ fn starts(sizes: &[f32], gap: f32) -> Vec<f32> {
         .collect()
 }
 
-/// Layers of a generated page (Design system, Icons), built from the maquette's data at
+/// Layers of a generated page (Inspiration, Design system, Icons), built from the maquette's data at
 /// render time; None for a page with its own layers.
 pub fn generated_nodes(p: &Project, page_idx: usize) -> Option<Vec<Value>> {
     match p.pages[page_idx].kind.as_deref() {
         Some("design-system") => Some(crate::docs::design_system(p)),
         Some("icons") => Some(crate::docs::icons(p)),
-        Some("moodboard") => Some(crate::docs::moodboard(p)),
+        Some("inspiration") => Some(crate::docs::inspiration(p)),
         _ => None,
     }
 }
