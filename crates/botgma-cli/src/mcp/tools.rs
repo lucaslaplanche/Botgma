@@ -700,8 +700,12 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         other => return Err(format!("unknown action '{other}'")),
     };
-    store.save(&p)?;
-    Ok(vec![Content::Text(msg)])
+    // A new device size (set_device) resizes the page's screens.
+    let mut notes = vec![];
+    save_edit(store, &mut p, &mut notes)?;
+    let mut text = msg;
+    append_warnings(&mut text, &notes);
+    Ok(vec![Content::Text(text)])
 }
 
 /// Import image sources found anywhere in a node tree into the assets dir.
@@ -737,6 +741,15 @@ pub(super) fn append_warnings(text: &mut String, warnings: &[String]) {
     if !warnings.is_empty() {
         text.push_str(&format!("\nWarnings:\n- {}", warnings.join("\n- ")));
     }
+}
+
+/// Save an edit to the layers, after moving apart the top-level layers it made overlap (a
+/// screen grown into the scenario below it); `notes` gets what moved.
+fn save_edit(store: &Store, p: &mut Project, notes: &mut Vec<String>) -> Result<(), String> {
+    if let Ok(before) = store.load_shared(&p.id) {
+        notes.extend(botgma_core::rules::keep_apart(store, &before, p));
+    }
+    store.save(p)
 }
 
 /// Props of node `o` (named `who` in the warnings) that are unknown or have a bad value.
@@ -920,7 +933,7 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
             warnings.push("main components belong on the Components page, in the section of their media when they are specific to one (components are arranged there in sets with all their variants)".into());
         }
     }
-    store.save(&p)?;
+    save_edit(store, &mut p, &mut warnings)?;
     if let Some(idx) = ids.first().and_then(|id| p.page_of(id)) {
         store.set_active(&p.id, Some(&p.pages[idx].id));
     }
@@ -998,7 +1011,7 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
         key_warnings(&id, obj, &mut warnings);
         ids.push(id);
     }
-    store.save(&p)?;
+    save_edit(store, &mut p, &mut warnings)?;
     report(
         store,
         &p,
@@ -1038,8 +1051,11 @@ pub(super) fn move_nodes(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         msgs.push(format!("{id} → {parent}[{at}]"));
     }
-    store.save(&p)?;
-    Ok(vec![Content::Text(format!("moved {}", msgs.join(", ")))])
+    let mut notes = vec![];
+    save_edit(store, &mut p, &mut notes)?;
+    let mut text = format!("moved {}", msgs.join(", "));
+    append_warnings(&mut text, &notes);
+    Ok(vec![Content::Text(text)])
 }
 
 pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -1092,8 +1108,9 @@ pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
         list.insert(pos, copy);
         new_ids.push(new_id);
     }
-    store.save(&p)?;
-    report(store, &p, &new_ids, vec![], false, 1)
+    let mut notes = vec![];
+    save_edit(store, &mut p, &mut notes)?;
+    report(store, &p, &new_ids, notes, false, 1)
 }
 
 /// The maquette in the variable mode asked (`mode`: light, dark…), like the app's theme switch.
@@ -1300,7 +1317,7 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
             for u in unknown {
                 warnings.push(format!("alias to unknown variable '${u}'"));
             }
-            store.save(&p)?;
+            save_edit(store, &mut p, &mut warnings)?;
             let mut text = variables_summary(&p);
             append_warnings(&mut text, &warnings);
             Ok(vec![Content::Text(text)])
@@ -1393,7 +1410,7 @@ pub(super) fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 return Err(format!("text style '{k}' must be an object"));
             }
         }
-        store.save(&p)?;
+        save_edit(store, &mut p, &mut warnings)?;
     }
     let mut text = serde_json::to_string(&p.styles.text).unwrap_or_default();
     append_warnings(&mut text, &warnings);

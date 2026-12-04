@@ -914,6 +914,25 @@ mod tests {
     }
 
     #[test]
+    fn a_screen_grown_taller_moves_the_scenarios_below_it() {
+        let (dir, store) = store("apart");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let scenario = |name: &str| json!({"type": "section", "name": name, "children": [{"type": "frame", "name": name, "h": 900}]});
+        tool(&store, "add", json!({"page": "Desktop", "nodes": [scenario("First"), scenario("Second"), scenario("Third")]}));
+        let top = |i: usize| store.load("demo").unwrap().page(Some("Desktop")).unwrap().children[i].clone();
+        // Stacked 160 px apart.
+        assert_eq!([top(1)["y"].as_f64(), top(2)["y"].as_f64()], [Some(1060.0), Some(2120.0)]);
+        let first = top(0)["children"][0]["id"].as_str().unwrap().to_string();
+        let (text, failed) = tool(&store, "update", json!({"updates": [{"id": first, "h": 1300}]}));
+        assert!(!failed && text.contains("moved Second, Third on page Desktop so they no longer overlap"), "{text}");
+        assert_eq!([top(1)["y"].as_f64(), top(2)["y"].as_f64()], [Some(1460.0), Some(2520.0)]);
+        // One step undoes the edit and the move together.
+        tool(&store, "history", json!({"action": "undo"}));
+        assert_eq!([top(1)["y"].as_f64(), top(2)["y"].as_f64()], [Some(1060.0), Some(2120.0)]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn styles_warn_about_bad_device_values() {
         let (dir, store) = store("styles");
         assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);

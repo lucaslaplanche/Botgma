@@ -2,6 +2,7 @@
 //! - device pages (Mobile / Tablet / Desktop): every screen has the page's width and at
 //!   least its height; scenarios are sections laying their screens out in a row;
 //! - new top-level nodes without a position are stacked below the page's content;
+//! - top-level layers an edit made overlap are moved apart;
 //! - all main components live on the Components page, in one section per media (Mobile,
 //!   Tablet, Desktop) when they are specific to one; each component's variants are grouped
 //!   in a "set" frame, its variants in a grid;
@@ -126,6 +127,100 @@ pub fn place_new(store: &Store, p: &mut Project, page_idx: usize, new_ids: &[Str
             y += sizes.get(&id).map(|s| s.1 as f64).unwrap_or(0.0) + SCENARIO_GAP;
         }
     }
+}
+
+/// After an edit, move apart the top-level layers it made overlap on each page (a screen grown
+/// into the scenario below it, a set grown into its neighbour): the layer it ran into moves down
+/// with everything below, or right with everything beside, keeping the gap they had
+/// (`SCENARIO_GAP` for a new layer). Layers that overlapped before the edit stay as they are.
+/// Returns what moved.
+pub fn keep_apart(store: &Store, before: &Project, p: &mut Project) -> Vec<String> {
+    let mut moved = vec![];
+    for idx in 0..p.pages.len() {
+        if p.pages[idx].generated() {
+            continue;
+        }
+        let boxes = top_boxes(store, p, idx);
+        if !boxes.iter().enumerate().any(|(i, a)| boxes[i + 1..].iter().any(|b| overlaps(a.1, b.1))) {
+            continue;
+        }
+        let old = before.pages.iter().position(|pg| pg.id == p.pages[idx].id).map(|i| top_boxes(store, before, i)).unwrap_or_default();
+        let names = push_apart(&mut p.pages[idx].children, boxes, &old.into_iter().collect());
+        if !names.is_empty() {
+            moved.push(format!("moved {} on page {} so they no longer overlap", names.join(", "), p.pages[idx].name));
+        }
+    }
+    moved
+}
+
+/// The boxes of a page's top-level layers placed by x/y (not anchored to the right or bottom).
+fn top_boxes(store: &Store, p: &Project, page_idx: usize) -> Vec<(String, Rect)> {
+    let ids: Vec<&str> = p.pages[page_idx]
+        .children
+        .iter()
+        .filter(|c| c.get("right").is_none() && c.get("bottom").is_none())
+        .filter_map(|c| c.get("id").and_then(Value::as_str))
+        .collect();
+    render::boxes(store, p, page_idx, &ids).into_iter().map(|(id, (x, y, w, h))| (id, [x, y, x + w, y + h])).collect()
+}
+
+fn overlaps(a: Rect, b: Rect) -> bool {
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+}
+
+/// Resolve the overlaps between `boxes` (of top-level `layers`) that `old` did not have, the
+/// highest first; returns the names of the layers moved.
+fn push_apart(layers: &mut [Value], mut boxes: Vec<(String, Rect)>, old: &HashMap<String, Rect>) -> Vec<String> {
+    let mut names: Vec<String> = vec![];
+    let n = boxes.len();
+    let was = |a: &str, b: &str| old.get(a).zip(old.get(b)).is_some_and(|(a, b)| overlaps(*a, *b));
+    // Of two layers, the one already there (then the higher, then the more to the left) stays.
+    let key = |b: &(String, Rect)| (!old.contains_key(&b.0), b.1[1], b.1[0]);
+    for _ in 0..4 * n * n {
+        let Some((i, j)) = (0..n)
+            .flat_map(|i| (0..n).map(move |j| (i, j)))
+            .filter(|&(i, j)| i != j && key(&boxes[i]) < key(&boxes[j]) && overlaps(boxes[i].1, boxes[j].1) && !was(&boxes[i].0, &boxes[j].0))
+            .min_by(|&(_, j), &(_, k)| key(&boxes[j]).partial_cmp(&key(&boxes[k])).unwrap_or(std::cmp::Ordering::Equal))
+        else {
+            break;
+        };
+        let (a, b) = (boxes[i].1, boxes[j].1);
+        let before = old.get(&boxes[i].0).zip(old.get(&boxes[j].0));
+        let gap = |axis: usize| before.map(|(oa, ob)| ob[axis] - oa[axis + 2]).filter(|g| *g > 0.0).unwrap_or(SCENARIO_GAP as f32);
+        // How far `b` moves to clear `a` on an axis: past it, or (a new layer) before it.
+        let past = |axis: usize| (axis, a[axis + 2] + gap(axis) - b[axis]);
+        let ahead = |axis: usize| (axis, a[axis] - gap(axis) - b[axis + 2]);
+        let (axis, d) = match before {
+            // Two layers already there: the way they were apart, right else down.
+            Some((oa, ob)) if oa[2] <= ob[0] => past(0),
+            Some(_) => past(1),
+            // A new layer: the shortest way out.
+            None => [past(0), past(1), ahead(0), ahead(1)].into_iter().min_by(|x, y| x.1.abs().total_cmp(&y.1.abs())).unwrap_or(past(1)),
+        };
+        // A new layer moves alone; one already there moves with what follows it (everything below
+        // it, or everything level with the two and to its right), so rows and gaps stay.
+        let (top, bottom) = (a[1].min(b[1]), a[3].max(b[3]));
+        let follows = |k: usize, r: &Rect| {
+            k == j || (before.is_some() && k != i && r[axis] >= b[axis] - 0.5 && (axis == 1 || (r[1] < bottom && r[3] > top)))
+        };
+        for (k, (id, r)) in boxes.iter_mut().enumerate() {
+            if !follows(k, r) {
+                continue;
+            }
+            r[axis] += d;
+            r[axis + 2] += d;
+            let Some(o) = layers.iter_mut().find(|c| c.get("id").and_then(Value::as_str) == Some(id.as_str())).and_then(Value::as_object_mut) else {
+                continue;
+            };
+            // A top-level layer's laid-out position is its x / y (written as a number).
+            o.insert(["x", "y"][axis].into(), json!(r[axis]));
+            let name = o.get("name").and_then(Value::as_str).unwrap_or(id).to_string();
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    names
 }
 
 /// Whether a layer is or holds a main component.
@@ -1358,6 +1453,53 @@ mod tests {
         for kept in ["c1", "c3", "c4", "c7", "c8", "c9", "c10", "c11", "c12", "c13", "c15"] {
             assert!(!report.contains(&format!(" {kept} ")), "{kept}: {report}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn edits_move_apart_the_layers_they_make_overlap() {
+        let section = |id: &str, y: f64, screen: &str| {
+            json!({"id": id, "type": "section", "name": id, "x": 0, "y": y, "layout": "row", "padding": 0, "children": [
+                {"id": screen, "type": "frame", "name": screen, "w": 1440, "h": 900}]})
+        };
+        let set = |id: &str, x: f64| json!({"id": id, "type": "frame", "name": id, "x": x, "y": 0, "w": 300, "h": 200});
+        let mut p = Project::new("demo", "Demo");
+        p.pages = vec![
+            device("p1", "desktop", "Desktop", (1440.0, 900.0), vec![
+                section("Mockups", 0.0, "s1"),
+                section("Views", 1060.0, "s2"),
+                section("Annotate", 2120.0, "s3"),
+                // Over the first scenario on purpose before the edit: it stays there.
+                json!({"id": "note", "type": "frame", "name": "Note", "x": 1000, "y": 100, "w": 200, "h": 100}),
+                // Placed with a string: moved with the rest all the same.
+                json!({"id": "far", "type": "frame", "name": "Far", "x": 0, "y": "3500", "w": 100, "h": 100}),
+            ]),
+            Page { kind: Some("components".into()), children: vec![set("A", 0.0), set("B", 420.0), set("C", 0.0)], ..Page::new("p2", "Components") },
+        ];
+        // B a little lower than A: still beside it.
+        p.pages[1].children[1]["y"] = json!(40);
+        p.pages[1].children[2]["y"] = json!(320);
+        let (dir, store) = temp_store("apart");
+        let before = p.clone();
+        // A screen 300 px taller, a set 200 px wider, and a new screen dropped on another.
+        p.find_mut("s1").unwrap()["h"] = json!(1200);
+        p.find_mut("A").unwrap()["w"] = json!(500);
+        p.pages[0].children.push(json!({"id": "new", "type": "frame", "name": "New", "x": 1000, "y": 2120, "w": 1440, "h": 900}));
+        // A new title over the top of the first scenario goes up out of it, alone.
+        p.pages[0].children.push(json!({"id": "title", "type": "text", "name": "Title", "x": 0, "y": -40, "w": 300, "h": 48, "text": "Flows"}));
+        let moved = keep_apart(&store, &before, &mut p);
+        let at = |id: &str| (p.find(id).unwrap()["x"].as_f64().unwrap(), p.find(id).unwrap()["y"].as_f64().unwrap());
+        // Each keeps the gap it had: 160 below the scenarios, 120 beside the sets; the new screen
+        // goes 160 px to the right of the one it covered, the shortest way.
+        assert_eq!(
+            [at("Mockups"), at("Views"), at("Annotate"), at("note"), at("far"), at("new"), at("title")],
+            [(0.0, 0.0), (0.0, 1360.0), (0.0, 2420.0), (1000.0, 100.0), (0.0, 3800.0), (1600.0, 2420.0), (0.0, -208.0)]
+        );
+        assert_eq!([at("A"), at("B"), at("C")], [(0.0, 0.0), (620.0, 40.0), (0.0, 320.0)]);
+        assert_eq!(moved, ["moved Views, Annotate, Far, New, Title on page Desktop so they no longer overlap", "moved B on page Components so they no longer overlap"]);
+        // Nothing overlapping: nothing moves.
+        let again = p.clone();
+        assert!(keep_apart(&store, &again, &mut p).is_empty());
         let _ = std::fs::remove_dir_all(dir);
     }
 

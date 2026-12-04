@@ -28,6 +28,9 @@ the Homebrew tap and in the update manifest.
 - The agent activity button at the bottom left no longer runs under the Mobile / Tablet /
   Desktop bar: it stops before it, what the agent does cut short; in a narrow window the bar
   moves to the top.
+- Screens no longer end up under one another when an agent edits them: a screen, section or
+  component set that grows into its neighbour pushes it (and what follows it) down or to the
+  right, keeping the gap they had; the agent is told what moved.
 
 ## [0.15.0] - 2026-12-04
 
