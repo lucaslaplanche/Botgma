@@ -376,22 +376,28 @@
   #toast-text { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
   #toast button { flex: none; min-height: 24px; padding: 3px 10px; border: var(--edge); border-radius: 8px; font-weight: 700; }
   #toast #toast-close { border: 0; min-width: 24px; padding: 3px 6px; }
-  body.has-media-nav #toast { bottom: 68px; }
+  body.has-media-nav:not(.media-top) #toast { bottom: 68px; }
 
   /* Agent activity: a block at the bottom left [status | mockup | robot, name and what it does],
      shown while an agent works (and while its panel is open); the panel lists what agents did. */
   #activity-wrap { bottom: 12px; left: 12px; }
   #activity-wrap[hidden] { display: none; }
   #activity .agent-icon { width: 16px; height: 16px; flex: none; }
-  #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: stretch; }
+  /* As wide as the room before the media selector (placeBottomBars): what the agent does is cut
+     short; the mockup's name keeps its width, up to 160 px. */
+  #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: stretch; max-width: 100%; }
   #activity > span { display: flex; align-items: center; gap: 8px; }
-  #activity .status { width: calc(var(--bar-h) - 4px); justify-content: center; background: var(--subtle); }
+  #activity .status { flex: none; width: calc(var(--bar-h) - 4px); justify-content: center; background: var(--subtle); }
   #activity .dot { width: 9px; height: 9px; border-radius: 50%; background: #9ca3af; border: 1.5px solid var(--fixed-ink); flex: none; }
   #activity.working .status { background: var(--lime); }
   #activity.working .dot { background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
   @media (prefers-reduced-motion: reduce) { #activity.working .dot { animation: none; } }
   #activity :is(.info, .project) { padding: 0 12px; color: var(--muted); white-space: nowrap; }
+  #activity .info { min-width: 0; }
+  #activity .project { flex: none; }
+  #activity :is(#activity-text, #activity-project-name) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #activity-project-name { max-width: 160px; }
   #activity .project svg { width: 14px; height: 14px; flex: none; }
   #activity.working :is(.info, .project) { color: var(--ink); }
   .count { border-radius: 4px; padding: 0 5px; font-size: 11px; line-height: 15px; font-weight: 700; background: var(--fixed-ink); color: var(--handle); }
@@ -462,6 +468,8 @@
      it was written. */
   .note-by .version-tag { margin-left: auto; font-size: 11px; }
   .note-by .version-tag svg { width: 12px; height: 12px; }
+  /* Under the author: the layer, screen and page the note is on. */
+  #notes-list .note-on { font-weight: 400; overflow-wrap: anywhere; }
   /* The replies under a note: full-width message bubbles, each with who wrote it (the agent
      after a robot); the user's on the panel's color. */
   .thread { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -472,6 +480,8 @@
 
   /* Media of the Screens view: a block at the bottom center. */
   #media-nav { bottom: 12px; left: 50%; transform: translateX(-50%); }
+  /* Too little room beside the agent's activity: the selector goes under the top bars. */
+  body.media-top #media-nav { bottom: auto; top: calc(12px + var(--bar-h) + 10px); }
   #media-nav button { color: var(--muted); padding: 6px calc(var(--pad) + 2px); }
   #media-nav button[aria-pressed="true"] { color: var(--on-pastel); }
 
@@ -998,6 +1008,7 @@
     }
     bar.hidden = bar.children.length < 2;
     document.body.classList.toggle("has-media-nav", !bar.hidden);
+    placeBottomBars();
   }
 
   const visibleBounds = () => data && data.bounds;
@@ -2214,11 +2225,20 @@
       b.style.top = (n.y + off[1] - cam.y) * cam.z + "px";
     }
   }
+  // Where a note is: its layer, the screen holding it and its page ("On Title, in Home
+  // (Mobile)"; the server says the screen).
+  function notePlace(n) {
+    if (n.general) return "On the whole mockup";
+    const p = currentProject(), pg = p && p.pages.find((x) => x.id === n.page);
+    let place = n.node_name ? `On ${n.node_name}` : n.screen ? `In ${n.screen}` : "On the canvas";
+    if (n.node_name && n.screen && n.screen !== n.node_name) place += `, in ${n.screen}`;
+    return pg ? `${place} (${pageLabel(pg)})` : place;
+  }
   let openNoteId = null;
   function openPin(n, b) {
     openNoteId = n.id;
-    const on = n.node_name ? `on ${n.node_name}` : "on the canvas";
-    $("pin-on").textContent = byAgent(n) ? `${agentName()}, ${on}` : n.node_name ? `On ${n.node_name}` : "On the canvas";
+    const place = notePlace(n);
+    $("pin-on").textContent = byAgent(n) ? `${agentName()}, ${place[0].toLowerCase()}${place.slice(1)}` : place;
     mdText(n.text, $("pin-text"));
     fillThread($("pin-replies"), n.replies || []);
     // The agent's notes are answered, the user's edited (and answered once the agent replied).
@@ -2398,13 +2418,16 @@
     }
     for (const [i, n] of notes.entries()) {
       const li = document.createElement("li");
-      // Who wrote it (no place: Show goes there), and its version.
+      // Who wrote it and its version, then where it is.
       const by = document.createElement("div");
       by.className = `note-by${byAgent(n) ? " agent" : ""}`;
       by.append(document.createElement("b"), document.createElement("strong"));
       by.children[0].textContent = i + 1;
       by.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
       if (hasAlternatives()) by.appendChild(noteVersion(n));
+      const place = document.createElement("small");
+      place.className = "note-on";
+      place.textContent = notePlace(n);
       const text = mdText(n.text);
       if (onIt(n)) {
         const status = document.createElement("small");
@@ -2413,7 +2436,7 @@
         status.querySelector("span").textContent = `${n.working} is on it`;
         li.appendChild(status);
       }
-      li.append(by, text);
+      li.append(by, place, text);
       const replies = n.replies || [];
       if (replies.length) {
         const thread = document.createElement("ol");
@@ -2962,6 +2985,22 @@
     const what = { components: "the components", variables: "the variables", styles: "the styles", pages: "the pages" }[tool];
     return where ? `${verb} ${where}` : what ? `${verb} ${what}` : verb === "checking" ? "checking the design" : "editing";
   }
+  // The activity block (bottom left) stops before the media selector (bottom center), what the
+  // agent does cut short; without room there for its fixed parts and ACTIVITY_TEXT px of text,
+  // the selector goes to the top.
+  const ACTIVITY_TEXT = 80;
+  function placeBottomBars() {
+    const wrap = $("activity-wrap"), edge = 12 + 10; // the window margin, and the gap between bars
+    // The left of a bar, or the window's right edge when it is not shown.
+    const leftOf = (el) => { const r = el.getBoundingClientRect(); return r.width ? r.left : window.innerWidth; };
+    // The text is the only part that shrinks: the rest of the block keeps its width.
+    const btn = $("activity"), text = $("activity-text");
+    const need = btn.scrollWidth - text.clientWidth + Math.min(text.scrollWidth, ACTIVITY_TEXT);
+    const top = !wrap.hidden && leftOf($("media-nav")) - edge < need;
+    document.body.classList.toggle("media-top", top);
+    wrap.style.maxWidth = `${Math.max(0, leftOf($(top ? "corner" : "media-nav")) - edge)}px`;
+  }
+  window.addEventListener("resize", placeBottomBars);
   function renderActivity() {
     clearTimeout(activityTimer);
     const working = agent.t && Date.now() - agent.t < 10000;
@@ -2980,6 +3019,7 @@
     // Pins of the note being fixed ring only while the agent works.
     if (!!working !== pinsWorking) { pinsWorking = !!working; renderPins(); }
     setCount($("activity-count"), unseen);
+    placeBottomBars();
     if (working || open) activityTimer = setTimeout(renderActivity, working ? agent.t + 10000 - Date.now() + 50 : 30000);
     // The list is built when the panel opens (openActivity redraws).
     if (!open) return;

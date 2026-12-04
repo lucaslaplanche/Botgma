@@ -44,7 +44,7 @@ proposed, "no" means drop it, anything else says what to do instead):
    Then say you are on it: `annotations` action=start `ids:[id]` (the app rings its pin and shows
    your name on it while you work). Then read the layer: `get_tree` with its id (a note on `n12/n4` is layer `n4` inside instance
    `n12`: change the main component when the note is about every instance, the instance's
-   overrides when it is about this one). A note at a spot: `render` the screen around it.
+   props or variant when it is about this one: another look is a variant of the main). A note at a spot: `render` the screen around it.
 2. Decide where the change goes:
    - the maquette (most notes): `update` / `add`, on the main component when it is shared;
    - the code, when the note says so ("in the code", "the app does not match") or when the

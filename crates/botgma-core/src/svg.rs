@@ -279,10 +279,14 @@ pub fn smoothing(n: &N) -> f32 {
         .clamp(0.0, 1.0)
 }
 
+/// The radius of a pill (`full`, `pill`, `round`, a percentage): larger than any box, so the
+/// drawing rounds it to half the shorter side.
+pub const FULL: f32 = 1e6;
+
 pub fn radii(n: &N) -> [f32; 4] {
     match n.p.get("radius") {
-        Some(Value::String(s)) if s == "full" || s == "pill" || s == "round" => [1e6; 4],
-        Some(Value::String(s)) if s.ends_with('%') => [1e6; 4],
+        Some(Value::String(s)) if s == "full" || s == "pill" || s == "round" => [FULL; 4],
+        Some(Value::String(s)) if s.ends_with('%') => [FULL; 4],
         v => parse_box(v),
     }
 }
@@ -1695,7 +1699,7 @@ pub fn document(
     )
 }
 /// Whether a layer clips its content: frames do unless `clip` is false.
-fn clips(l: &Laid) -> bool {
+pub(crate) fn clips(l: &Laid) -> bool {
     l.n.ty == crate::model::Ty::Frame && l.n.p.get("clip").and_then(Value::as_bool).unwrap_or(true)
 }
 

@@ -20,7 +20,7 @@ and shadow from the chosen direction, never from these examples.
 
 Polishing the look (`botgma` skill, Polish) changes this system first: a fix that applies to
 more than one screen is a variable, a text style or a main component, never the same override
-repeated on each screen.
+repeated on each screen. The rules that keep it consistent are in [4. Consistency](#4-consistency).
 
 ## 1. Variables
 
@@ -44,7 +44,10 @@ variables {action: "set", collection: "Theme", modes: ["light", "dark"], vars: {
   "color.text":    {"light": "$gray.900", "dark": "$gray.50"},
   "color.muted":   {"light": "$gray.500", "dark": "#9ca3af"},
   "color.border":  {"light": "#e5e7eb",   "dark": "#374151"},
-  "color.primary": "$brand.600", "color.on-primary": "#ffffff", "color.danger": "$red.600"}}
+  "color.primary": "$brand.600", "color.on-primary": "#ffffff",
+  "color.danger":  "$red.600",   "color.on-danger":  "#ffffff",
+  "radius.control": "$radius.md", "radius.card": "$radius.lg", "radius.card-inner": "$radius.sm",
+  "shadow.raised": "$shadow.card", "shadow.overlay": "$shadow.xl"}}
 ```
 
 When the maquette has several device pages (Mobile, Tablet, Desktop), make what changes with
@@ -98,12 +101,59 @@ main per variant, sharing the component name; props declared on the main and use
   buttons default/hover/pressed/focus/disabled, inputs default/hover/focus/filled/error/disabled,
   toggles and checkboxes off/on/disabled. Other axes (kind, size) only for the combinations
   that are used. `components {action: "states"}` lists missing combinations and states.
-- Compose bigger components from instances (a Card containing a Button instance); override
-  nested layers with paths: `"overrides": {"Action/Label": {"color": "$color.danger"}}`.
+- Compose bigger components from instances (a Card containing a Button instance); set nested
+  instances with paths: `"overrides": {"Action": {"props": {"label": "Delete"}, "variant": {"kind": "danger"}}}`.
 - `components {action: "list"}` to review; render the Components page and check every variant.
 - The **Design system** and **Icons** pages are generated: never add nodes there.
 
-## 4. Modes and export
+## 4. Consistency
+
+Each look is decided once, in a variable or a main component, and everything else points to
+it: change `color.danger` and every delete button, error text and error border follows;
+change the Button main and every screen follows.
+
+- **Colors by role**: components and screens use the semantic tokens (`color.primary`,
+  `color.on-primary`, `color.surface`, `color.border`, `color.danger`…), never a primitive or a
+  hex; raw values live only in Primitives.
+- **Buttons by action**: one `kind` per type of action, each with its pair of tokens (fill, and
+  text on it), all with the same shape and sizes:
+  - `primary`: the main action of the screen, one per screen (Save, Pay): `color.primary`;
+  - `secondary`: the other actions (Cancel, Edit): the surface with a border;
+  - `ghost`: light actions in toolbars, lists and cards: the text only;
+  - `danger`: what destroys or cannot be undone (Delete, Leave): `color.danger`, set apart
+    from the primary action.
+
+  Another kind (`success`…) only when `project.md` needs it. Links, focus rings, selected tabs
+  and checked controls reuse `color.primary`; errors reuse `color.danger`: one action color,
+  and the status colors only for states.
+- **Radius by role**: a few named radii (`radius.control` for buttons, fields and chips,
+  `radius.card`, `radius.sheet` for dialogs and sheets), each an alias of the scale; every
+  layer takes one of them. A pill (`full`) only when the direction asks for it, then on every
+  control of that kind.
+- **Nested corners**: a rounded layer near the corner of a rounded one has the outer radius
+  minus the space between them, never the same value: a card of 16 with 8 of padding holds
+  corners of 8; with padding as large as the radius, any small radius (0 to 4). Make it a token
+  (`radius.card-inner`) rather than a value on each screen.
+- **Elevation**: two or three shadows by role (`shadow.raised` for what lifts off the page,
+  `shadow.overlay` for menus, sheets and dialogs), with the same light direction; in dark
+  mode, lighter surfaces or borders instead.
+- **One look per component**: an instance changes its content (props, text, icon, image,
+  which variant, its size), never its look (fill, stroke, radius, shadow, text color): another
+  look is a variant of the main (`kind: "danger"`), so the component looks the same on every
+  screen and follows the main. A component with several looks has them as variants, each drawn
+  on the Components page.
+- **Room for what overflows**: a frame clips its content, the shadows of its children
+  included.
+  - Shadows: the frame around a shadowed layer gets padding at least as wide as the shadow
+    (offset + blur + spread) on the sides it reaches, or `clip: false`.
+  - Carousels: the row of cards and its parents up to the screen get `clip: false`, so the
+    cards run to the screen's edge and only the screen cuts them; the row's padding is the
+    screen margin, so the first card lines up with the content above it.
+
+`audit` lists what breaks these rules: restyled instances, raw colors, radii and shadows,
+layers and shadows cut by a container, and nested corners as round as the outer one.
+
+## 5. Modes and export
 
 - Dark on a screen: duplicate it with `"modes": {"Theme": "dark"}` (or `pages {action:
   "set_modes"}` for a page); `render {mode: "dark"}` checks a mode.

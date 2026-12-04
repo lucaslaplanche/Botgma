@@ -2,17 +2,20 @@
 //! - device pages (Mobile / Tablet / Desktop): every screen has the page's width and at
 //!   least its height; scenarios are sections laying their screens out in a row;
 //! - new top-level nodes without a position are stacked below the page's content;
+//! - top-level layers an edit made overlap are moved apart;
 //! - all main components live on the Components page, in one section per media (Mobile,
 //!   Tablet, Desktop) when they are specific to one; each component's variants are grouped
 //!   in a "set" frame, its variants in a grid;
 //! - audits: missing component states, repeated structures that should be components,
-//!   raw colors and text sizes that should be variables / text styles.
+//!   raw colors, radii, shadows and text sizes that should be variables / text styles,
+//!   restyled instances, and what the laid-out screens cut or round twice.
 
-use crate::model::node_type;
+use crate::layout::{self, Laid};
+use crate::model::{Ty, node_type, parse_box, parse_shadows};
 use crate::render;
 use crate::store::{Project, Store, media_label};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const SCENARIO_GAP: f64 = 160.0;
 
@@ -124,6 +127,143 @@ pub fn place_new(store: &Store, p: &mut Project, page_idx: usize, new_ids: &[Str
             y += sizes.get(&id).map(|s| s.1 as f64).unwrap_or(0.0) + SCENARIO_GAP;
         }
     }
+}
+
+/// After an edit, move apart the top-level layers it made overlap on each page (a screen grown
+/// into the scenario below it): the layer it ran into moves down with everything below, or right
+/// with everything beside, keeping the gap they had (`SCENARIO_GAP` for a new layer); the
+/// Components page is arranged again instead. Layers that overlapped before the edit stay as
+/// they are. Returns what moved.
+pub fn keep_apart(store: &Store, before: &Project, p: &mut Project) -> Vec<String> {
+    // Variables, styles and main components size the layers of every page; otherwise only the
+    // pages whose layers changed can have moved.
+    fn mains(q: &Project) -> Option<&Vec<Value>> {
+        components_page(q).map(|i| &q.pages[i].children)
+    }
+    let shared = before.variables == p.variables && before.styles == p.styles && mains(before) == mains(p);
+    let (mut ctx, mut old_ctx) = (None, None);
+    let mut moved = vec![];
+    for idx in 0..p.pages.len() {
+        let old_idx = before.pages.iter().position(|pg| pg.id == p.pages[idx].id);
+        if p.pages[idx].generated() || (shared && old_idx.is_some_and(|i| before.pages[i].children == p.pages[idx].children)) {
+            continue;
+        }
+        let boxes = top_boxes(ctx.get_or_insert_with(|| render::ctx(store, p)), p, idx);
+        if !boxes.iter().enumerate().any(|(i, a)| boxes[i + 1..].iter().any(|b| overlaps(a.1, b.1))) {
+            continue;
+        }
+        let old: HashMap<String, Rect> =
+            old_idx.map(|i| top_boxes(old_ctx.get_or_insert_with(|| render::ctx(store, before)), before, i)).unwrap_or_default().into_iter().collect();
+        if !boxes.iter().enumerate().any(|(i, a)| boxes[i + 1..].iter().any(|b| overlaps_anew(&old, a, b))) {
+            continue;
+        }
+        let page = p.pages[idx].name.clone();
+        if p.pages[idx].kind.as_deref() == Some("components") {
+            arrange_components(store, p, idx);
+            moved.push(format!("arranged page {page} again so its sets no longer overlap"));
+            continue;
+        }
+        let names = push_apart(&mut p.pages[idx].children, boxes, &old);
+        if !names.is_empty() {
+            moved.push(format!("moved {} on page {page} so they no longer overlap", names.join(", ")));
+        }
+    }
+    moved
+}
+
+/// The boxes of a page's top-level layers placed by x/y (not anchored to the right or bottom).
+fn top_boxes(ctx: &layout::Ctx, p: &Project, page_idx: usize) -> Vec<(String, Rect)> {
+    let ids: Vec<&str> = p.pages[page_idx]
+        .children
+        .iter()
+        .filter(|c| c.get("right").is_none() && c.get("bottom").is_none())
+        .filter_map(|c| c.get("id").and_then(Value::as_str))
+        .collect();
+    render::boxes(ctx, p, page_idx, &ids).into_iter().map(|(id, (x, y, w, h))| (id, [x, y, x + w, y + h])).collect()
+}
+
+fn overlaps(a: Rect, b: Rect) -> bool {
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+}
+
+/// Whether two layers overlap and did not in `old` (a new layer did not).
+fn overlaps_anew(old: &HashMap<String, Rect>, (ia, a): &(String, Rect), (ib, b): &(String, Rect)) -> bool {
+    overlaps(*a, *b) && !old.get(ia).zip(old.get(ib)).is_some_and(|(oa, ob)| overlaps(*oa, *ob))
+}
+
+/// Resolve the overlaps between `boxes` (of top-level `layers`) that `old` did not have, the
+/// highest first; returns the names of the layers moved.
+fn push_apart(layers: &mut [Value], mut boxes: Vec<(String, Rect)>, old: &HashMap<String, Rect>) -> Vec<String> {
+    let mut names: Vec<String> = vec![];
+    let n = boxes.len();
+    // How `boxes[j]` moves off `boxes[i]`: on which axis and how far, or None when it is `i`
+    // that moves (or they do not overlap anew).
+    let plan = |boxes: &[(String, Rect)], i: usize, j: usize| -> Option<(usize, f32)> {
+        let ((ia, a), (ib, b)) = (&boxes[i], &boxes[j]);
+        if i == j || !overlaps_anew(old, &boxes[i], &boxes[j]) {
+            return None;
+        }
+        let before = (old.get(ia), old.get(ib));
+        // The gap they had on that axis (none for a new layer).
+        let gap = |axis: usize| match before {
+            (Some(oa), Some(ob)) if ob[axis] >= oa[axis + 2] => ob[axis] - oa[axis + 2],
+            _ => SCENARIO_GAP as f32,
+        };
+        let past = |axis: usize| (axis, a[axis + 2] + gap(axis) - b[axis]);
+        let ahead = |axis: usize| (axis, a[axis] - gap(axis) - b[axis + 2]);
+        let shortest = |ways: &[(usize, f32)]| ways.iter().copied().min_by(|x, y| x.1.abs().total_cmp(&y.1.abs()));
+        match before {
+            // Two layers already there: the one that was to the right moves right, the one that
+            // was below moves down.
+            (Some(oa), Some(ob)) => match (oa[2] <= ob[0], oa[3] <= ob[1]) {
+                (true, true) => shortest(&[past(0), past(1)]),
+                (true, false) => Some(past(0)),
+                (false, true) => Some(past(1)),
+                (false, false) => None,
+            },
+            // A new layer on one already there: the new one, the shortest way out.
+            (Some(_), None) => shortest(&[past(0), past(1), ahead(0), ahead(1)]),
+            (None, Some(_)) => None,
+            // Two new layers: the lower (then the more to the right).
+            (None, None) => ((a[1], a[0]) < (b[1], b[0])).then(|| shortest(&[past(0), past(1), ahead(0), ahead(1)])).flatten(),
+        }
+    };
+    // The layers already there first, then the highest, then the leftmost.
+    let key = |b: &(String, Rect)| (!old.contains_key(&b.0), b.1[1], b.1[0]);
+    for _ in 0..4 * n * n {
+        let Some((i, j, (axis, d))) = (0..n)
+            .flat_map(|i| (0..n).map(move |j| (i, j)))
+            .filter_map(|(i, j)| Some((i, j, plan(&boxes, i, j)?)))
+            .min_by(|x, y| key(&boxes[x.1]).partial_cmp(&key(&boxes[y.1])).unwrap_or(std::cmp::Ordering::Equal))
+        else {
+            break;
+        };
+        let (a, b) = (boxes[i].1, boxes[j].1);
+        // A new layer moves alone; one already there moves with what follows it (everything below
+        // it, or everything level with the two and to its right), so rows and gaps stay.
+        let block = old.contains_key(&boxes[j].0);
+        let (top, bottom) = (a[1].min(b[1]), a[3].max(b[3]));
+        let follows = |k: usize, r: &Rect| {
+            k == j || (block && k != i && r[axis] >= b[axis] - 0.5 && (axis == 1 || (r[1] < bottom && r[3] > top)))
+        };
+        for (k, (id, r)) in boxes.iter_mut().enumerate() {
+            if !follows(k, r) {
+                continue;
+            }
+            r[axis] += d;
+            r[axis + 2] += d;
+            let Some(o) = layers.iter_mut().find(|c| c.get("id").and_then(Value::as_str) == Some(id.as_str())).and_then(Value::as_object_mut) else {
+                continue;
+            };
+            // A top-level layer's laid-out position is its x / y (written as a number).
+            o.insert(["x", "y"][axis].into(), json!(r[axis]));
+            let name = o.get("name").and_then(Value::as_str).unwrap_or(id).to_string();
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    names
 }
 
 /// Whether a layer is or holds a main component.
@@ -638,7 +778,7 @@ fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) 
         let mut props: Vec<(String, Vec<String>)> = vec![];
         for m in &mains {
             for (k, v) in m.get("variant").and_then(Value::as_object).into_iter().flatten() {
-                let v = v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+                let v = written(v);
                 match props.iter_mut().find(|(n, _)| n == k) {
                     Some((_, vals)) if !vals.contains(&v) => vals.push(v),
                     Some(_) => {}
@@ -650,7 +790,7 @@ fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) 
             props
                 .iter()
                 .map(|(k, vals)| {
-                    let v = m.get("variant").and_then(|v| v.get(k)).map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()));
+                    let v = m.get("variant").and_then(|v| v.get(k)).map(written);
                     v.and_then(|v| vals.iter().position(|x| *x == v)).unwrap_or(usize::MAX)
                 })
                 .collect()
@@ -806,7 +946,7 @@ pub fn states_report(p: &Project) -> String {
         for m in mains {
             let mut c = BTreeMap::new();
             for (k, v) in m.get("variant").and_then(Value::as_object).into_iter().flatten() {
-                let v = v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+                let v = written(v);
                 let vals = props.entry(k.clone()).or_default();
                 if !vals.contains(&v) {
                     vals.push(v.clone());
@@ -882,31 +1022,82 @@ fn signature(v: &Value, depth: usize) -> String {
 /// the middle of its box (a ✓ in a checkbox looks off-center). The audit asks for icons.
 const ICON_GLYPHS: &str = "✓✔✗✘×✕✖+−→←↑↓↗↘↖↙⇄⇆★☆♥♡⋯…≡☰⌘⏎↩⊕⊖●○◉▶◀▲▼▸◂▴▾›‹»«";
 
-pub fn audit(p: &Project) -> String {
-    let mut out = String::new();
-    let mut glyphs: Vec<String> = vec![];
-    let mut raw_colors: HashMap<String, usize> = HashMap::new();
-    let mut raw_text = 0;
-    let mut texts = 0;
-    let mut instances = 0;
-    let mut layers = 0;
-    let mut repeated: HashMap<String, Vec<String>> = HashMap::new();
+/// What the raw maquette shows: counts, repeated structures, values written by hand instead of
+/// variables, symbols written as text and instances restyled instead of using a variant.
+#[derive(Default)]
+struct Tally {
+    layers: usize,
+    instances: usize,
+    texts: usize,
+    raw_text: usize,
+    /// Raw value → uses.
+    colors: HashMap<String, usize>,
+    radii: HashMap<String, usize>,
+    shadows: HashMap<String, usize>,
+    repeated: HashMap<String, Vec<String>>,
+    glyphs: Vec<String>,
+    restyled: Vec<String>,
+}
 
-    fn walk(
-        v: &Value,
-        in_main: bool,
-        colors: &mut HashMap<String, usize>,
-        raw_text: &mut usize,
-        texts: &mut usize,
-        instances: &mut usize,
-        layers: &mut usize,
-        repeated: &mut HashMap<String, Vec<String>>,
-        glyphs: &mut Vec<String>,
-    ) {
+/// Props that set how a component looks: an instance changing them is another look of the
+/// component, which belongs in a variant of the main.
+const LOOK: [&str; 5] = ["fill", "stroke", "radius", "shadow", "color"];
+
+/// How many items of a list the audit names.
+const SHOWN: usize = 12;
+
+fn collect_strings(v: Option<&Value>, out: &mut Vec<String>) {
+    match v {
+        Some(Value::String(s)) => out.push(s.clone()),
+        Some(Value::Array(a)) => a.iter().for_each(|x| collect_strings(Some(x), out)),
+        Some(Value::Object(o)) => o.values().for_each(|x| collect_strings(Some(x), out)),
+        _ => {}
+    }
+}
+
+/// A value typed by hand: none of its texts names a variable (`$`) or a component prop
+/// (`{label}`).
+fn is_raw(v: &Value) -> bool {
+    let mut strings = vec![];
+    collect_strings(Some(v), &mut strings);
+    !strings.iter().any(|s| s.contains('$') || s.contains('{'))
+}
+
+/// An image paint (or a list of them): an instance showing another image changes its content.
+fn is_image(v: &Value) -> bool {
+    match v {
+        Value::Array(a) => !a.is_empty() && a.iter().all(is_image),
+        _ => v.get("type").and_then(Value::as_str) == Some("image"),
+    }
+}
+
+/// A prop value as written: a string without its quotes.
+fn written(v: &Value) -> String {
+    v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())
+}
+
+impl Tally {
+    fn walk(&mut self, v: &Value, in_main: bool) {
         let Some(o) = v.as_object() else { return };
-        *layers += 1;
+        let id = o.get("id").and_then(Value::as_str).unwrap_or("?");
+        self.layers += 1;
         if o.contains_key("of") {
-            *instances += 1;
+            self.instances += 1;
+        }
+        // Inside a main component, an instance set to a look is how a variant is made.
+        if let Some(of) = o.get("of").and_then(Value::as_str).filter(|_| !in_main) {
+            // The instance's own props, then each override ("Action/Label color"); a null
+            // removes the prop, so the main's look stays.
+            let overrides = o.get("overrides").and_then(Value::as_object).into_iter().flatten();
+            let changed: Vec<String> = std::iter::once((String::new(), o))
+                .chain(overrides.filter_map(|(path, ov)| Some((format!("{path} "), ov.as_object()?))))
+                .flat_map(|(path, m)| {
+                    LOOK.iter().filter(|k| m.get(**k).is_some_and(|v| !v.is_null() && !(**k == "fill" && is_image(v)))).map(move |k| format!("{path}{k}"))
+                })
+                .collect();
+            if !changed.is_empty() {
+                self.restyled.push(format!("{of} {id} ({})", changed.join(", ")));
+            }
         }
         for k in ["fill", "color", "stroke"] {
             let mut strings = vec![];
@@ -915,85 +1106,253 @@ pub fn audit(p: &Project) -> String {
                 let s = s.trim();
                 if (s.contains('#') || s.starts_with("rgb") || s.starts_with("hsl")) && !s.contains('$') {
                     let key = s.split_whitespace().find(|w| w.starts_with('#') || w.starts_with("rgb") || w.starts_with("hsl")).unwrap_or(s);
-                    *colors.entry(key.to_lowercase()).or_default() += 1;
+                    *self.colors.entry(key.to_lowercase()).or_default() += 1;
                 }
             }
         }
+        // A component set's frame is Botgma's own, not the designer's. Only what draws something
+        // counts: "full" or "50%" is a shape and 0 no radius, an empty list no shadow.
+        if !o.contains_key("set") {
+            if let Some(r) = o.get("radius").filter(|r| is_raw(r) && parse_box(Some(r)).iter().any(|v| *v > 0.0)) {
+                *self.radii.entry(written(r)).or_default() += 1;
+            }
+            let draws = |s: &Value| s.as_str() != Some("none") && parse_shadows(s).is_ok_and(|v| !v.is_empty());
+            if let Some(s) = o.get("shadow").filter(|s| is_raw(s) && draws(s)) {
+                *self.shadows.entry(written(s)).or_default() += 1;
+            }
+        }
         if node_type(o) == "text" {
-            *texts += 1;
+            self.texts += 1;
             let text = o.get("text").and_then(Value::as_str).unwrap_or("").trim();
             if !text.is_empty() && text.chars().count() <= 2 && text.chars().all(|c| ICON_GLYPHS.contains(c)) {
-                glyphs.push(format!("{text} {}", o.get("id").and_then(Value::as_str).unwrap_or("?")));
+                self.glyphs.push(format!("{text} {id}"));
             }
             if !o.contains_key("textStyle") && o.contains_key("size") {
-                *raw_text += 1;
+                self.raw_text += 1;
             }
         }
         let is_main = in_main || o.contains_key("component");
         if !is_main && node_type(o) == "frame" && o.get("children").and_then(Value::as_array).map(|k| k.len() >= 2).unwrap_or(false) {
-            let id = o.get("id").and_then(Value::as_str).unwrap_or("?");
             let name = o.get("name").and_then(Value::as_str).unwrap_or("");
-            repeated.entry(signature(v, 0)).or_default().push(format!("{id} {name}").trim().to_string());
+            self.repeated.entry(signature(v, 0)).or_default().push(format!("{id} {name}").trim().to_string());
         }
         for k in o.get("children").and_then(Value::as_array).into_iter().flatten() {
-            walk(k, is_main, colors, raw_text, texts, instances, layers, repeated, glyphs);
+            self.walk(k, is_main);
         }
     }
-    fn collect_strings(v: Option<&Value>, out: &mut Vec<String>) {
-        match v {
-            Some(Value::String(s)) => out.push(s.clone()),
-            Some(Value::Array(a)) => a.iter().for_each(|x| collect_strings(Some(x), out)),
-            Some(Value::Object(o)) => o.values().for_each(|x| collect_strings(Some(x), out)),
-            _ => {}
+}
+
+/// The first items of a list, one per line, then how many more.
+fn bullets(items: &[String]) -> String {
+    let more = items.len().saturating_sub(SHOWN);
+    let list = items.iter().take(SHOWN).cloned().collect::<Vec<_>>().join("\n- ");
+    if more > 0 { format!("- {list}\n- … and {more} more") } else { format!("- {list}") }
+}
+
+/// Box (x0, y0, x1, y1) in page coordinates.
+type Rect = [f32; 4];
+
+/// How far `r` goes past `c`, in px (0 when inside).
+fn overflow(r: Rect, c: Rect) -> f32 {
+    [c[0] - r[0], c[1] - r[1], r[2] - c[2], r[3] - c[3]].into_iter().fold(0.0, f32::max)
+}
+
+/// How far `r` goes past the left or right side of `c`.
+fn sideways(r: Rect, c: Rect) -> f32 {
+    (c[0] - r[0]).max(r[2] - c[2]).max(0.0)
+}
+
+/// The box a layer's drop shadows paint, None without one.
+fn shadow_box(n: &layout::N, r: Rect) -> Option<Rect> {
+    let shadows = n.p.get("shadow").and_then(|v| parse_shadows(v).ok())?;
+    shadows.iter().filter(|s| !s.inset).map(|s| {
+        let reach = s.blur + s.spread;
+        [r[0] + s.x - reach, r[1] + s.y - reach, r[2] + s.x + reach, r[3] + s.y + reach]
+    }).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
+}
+
+/// Corner radii as drawn (top-left, top-right, bottom-right, bottom-left): never more than half
+/// the shorter side. None for a pill, which keeps its shape whatever the corner around it.
+fn corners(l: &Laid) -> Option<[f32; 4]> {
+    let radii = crate::svg::radii(l.n);
+    if radii.contains(&crate::svg::FULL) {
+        return None;
+    }
+    let half = (l.w.min(l.h) / 2.0).max(0.0);
+    Some(radii.map(|r| r.clamp(0.0, half)))
+}
+
+/// A layer whose corners can be seen: a fill, a border, a shadow or an image.
+fn shows_corners(l: &Laid) -> bool {
+    l.n.ty == Ty::Image || ["fill", "stroke", "shadow", "src"].iter().any(|k| l.n.p.get(*k).is_some_and(|v| !v.is_null()))
+}
+
+/// A layer's name and id; a layer drawn by an instance ("n12/n3") goes by the id in its main
+/// component ("n3"), where it is fixed once for every instance.
+fn label(l: &Laid) -> String {
+    let id = l.n.id.rsplit('/').next().unwrap_or(&l.n.id);
+    format!("{} {id}", l.n.name()).trim().to_string()
+}
+
+/// Adds a finding once (every instance of a main repeats it), up to 200.
+fn note(found: &mut Vec<String>, line: String) {
+    if found.len() < 200 && !found.contains(&line) {
+        found.push(line);
+    }
+}
+
+/// What the laid-out screens show: layers and shadows cut by a container, and rounded layers
+/// as round as the corner around them.
+#[derive(Default)]
+struct Drawn {
+    /// Ids of the device pages' screens (`collect_screens`).
+    screens: HashSet<String>,
+    cut: Vec<String>,
+    shadows: Vec<String>,
+    corners: Vec<String>,
+}
+
+impl Drawn {
+    /// `clips`: the clipping frames around `l`, outermost first. The outermost is the screen (or
+    /// a main component on its own): what it cuts is off screen. A frame inside it that clips
+    /// cuts a shadow, or the cards of a row that should run to the screen's edge (a carousel):
+    /// only layers of a row (`in_row`) count as cut, and only sideways, since a frame cutting a
+    /// column (a list in a sheet) or a layer placed by hand usually does it on purpose.
+    fn walk<'b, 'a>(&mut self, l: &'b Laid<'a>, origin: (f32, f32), in_row: bool, clips: &mut Vec<(&'b Laid<'a>, Rect)>) {
+        if !l.n.visible() {
+            return;
+        }
+        // A screen inside a frame that lines screens up starts over: only the screen cuts.
+        if !clips.is_empty() && self.screens.contains(&l.n.id) {
+            return self.walk(l, origin, in_row, &mut vec![]);
+        }
+        let (x, y) = (origin.0 + l.x, origin.1 + l.y);
+        let past = |r: Rect, measure: fn(Rect, Rect) -> f32| {
+            let screen = clips.first()?.1;
+            // Only the part the screen would show counts.
+            let shown = [r[0].max(screen[0]), r[1].max(screen[1]), r[2].min(screen[2]), r[3].min(screen[3])];
+            if shown[0] >= shown[2] || shown[1] >= shown[3] {
+                return None;
+            }
+            clips[1..].iter().rev().map(|(by, c)| (label(by), measure(shown, *c))).find(|(_, o)| *o > 1.0)
+        };
+        let rect = [x, y, x + l.w, y + l.h];
+        if in_row && let Some((by, px)) = past(rect, sideways) {
+            note(&mut self.cut, format!("{} by {by}, {} px", label(l), px.round()));
+            return;
+        }
+        if let Some((by, px)) = shadow_box(l.n, rect).and_then(|r| past(r, overflow)) {
+            note(&mut self.shadows, format!("{} by {by}, {} px", label(l), px.round()));
+        }
+        self.nested_corners(l);
+        let clipping = crate::svg::clips(l);
+        if clipping {
+            clips.push((l, rect));
+        }
+        let row = l.n.layout_kind() == Some("row");
+        for c in l.children.iter() {
+            self.walk(c, (x, y), row && !c.n.bool("absolute"), clips);
+        }
+        if clipping {
+            clips.pop();
         }
     }
 
-    let mut screens = vec![];
-    for pg in p.pages.iter().filter(|pg| !pg.generated()) {
-        for c in &pg.children {
-            walk(c, false, &mut raw_colors, &mut raw_text, &mut texts, &mut instances, &mut layers, &mut repeated, &mut glyphs);
-            if pg.is_device() {
-                let mut kids = vec![];
-                collect_screens(c, &mut kids);
-                for s in kids {
-                    let mut n = 0;
-                    count_instances(s, &mut n);
-                    let name = s.get("name").and_then(Value::as_str).unwrap_or("?");
-                    if n == 0 {
-                        screens.push(format!("{} ({}, page {})", name, s.get("id").and_then(Value::as_str).unwrap_or("?"), pg.name));
-                    }
-                }
+    /// A rounded child near a rounded corner of `p` draws concentric corners when its radius is
+    /// the outer one minus the space between them; as round as the outer one (or more), the
+    /// band between them is thicker at the corner.
+    fn nested_corners(&mut self, p: &Laid) {
+        let Some(outer) = corners(p).filter(|o| o.iter().any(|r| *r >= 0.5) && shows_corners(p)) else { return };
+        for c in p.children.iter().filter(|c| c.n.visible() && shows_corners(c)) {
+            let Some(inner) = corners(c) else { continue };
+            let (left, top, right, bottom) = (c.x, c.y, p.w - c.x - c.w, p.h - c.y - c.h);
+            let gaps = [(left, top), (right, top), (right, bottom), (left, bottom)];
+            let too_round = (0..4).find_map(|i| {
+                let (gx, gy) = gaps[i];
+                let gap = gx.max(gy);
+                // Concentric only when it is in from both sides of the corner.
+                (gx.min(gy) > 0.5 && gap < outer[i] && inner[i] > outer[i] - gap + 1.0).then_some((i, gap))
+            });
+            if let Some((i, gap)) = too_round {
+                let line = format!(
+                    "{} radius {} in {} radius {}, {} px in: use {}",
+                    label(c), inner[i].round(), label(p), outer[i].round(), gap.round(), (outer[i] - gap).round()
+                );
+                note(&mut self.corners, line);
             }
         }
     }
-    /// Screens of a device page: frames, looking through sections and through the
-    /// unfilled rows that only line screens up (as in Figma files).
-    fn collect_screens<'v>(v: &'v Value, out: &mut Vec<&'v Value>) {
-        let kids = v.get("children").and_then(Value::as_array);
-        let is_section = v.get("type").and_then(Value::as_str) == Some("section");
-        let is_row = v.get("fill").is_none()
-            && kids.map(|k| !k.is_empty() && k.iter().all(|c| c.get("children").is_some())).unwrap_or(false);
-        if is_section || (is_row && is_screen_candidate(v)) {
-            kids.into_iter().flatten().for_each(|k| collect_screens(k, out));
-        } else if is_screen_candidate(v) {
-            out.push(v);
-        }
+}
+
+/// The screens of a page (`collect_screens`).
+fn page_screens(page: &crate::store::Page) -> Vec<&Value> {
+    let mut out = vec![];
+    for c in &page.children {
+        collect_screens(c, &mut out);
     }
-    fn count_instances(v: &Value, n: &mut usize) {
-        if v.get("of").is_some() {
-            *n += 1;
+    out
+}
+
+/// Screens of a device page: frames, looking through sections and through the unfilled rows
+/// that only line screens up (as in Figma files).
+fn collect_screens<'v>(v: &'v Value, out: &mut Vec<&'v Value>) {
+    let kids = v.get("children").and_then(Value::as_array);
+    let is_section = v.get("type").and_then(Value::as_str) == Some("section");
+    let is_row = v.get("fill").is_none()
+        && kids.map(|k| !k.is_empty() && k.iter().all(|c| c.get("children").is_some())).unwrap_or(false);
+    if is_section || (is_row && is_screen_candidate(v)) {
+        kids.into_iter().flatten().for_each(|k| collect_screens(k, out));
+    } else if is_screen_candidate(v) {
+        out.push(v);
+    }
+}
+
+fn count_instances(v: &Value, n: &mut usize) {
+    if v.get("of").is_some() {
+        *n += 1;
+    }
+    for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
+        count_instances(k, n);
+    }
+}
+
+/// Up to `SHOWN` raw values, most used first, with the number of uses.
+fn most_used(values: &HashMap<String, usize>) -> String {
+    let mut values: Vec<(&String, &usize)> = values.iter().collect();
+    values.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
+    let uses: usize = values.iter().map(|(_, n)| **n).sum();
+    let list = values.iter().take(SHOWN).map(|(c, n)| format!("{c} ×{n}")).collect::<Vec<_>>().join(", ");
+    format!("({uses} uses): {list}")
+}
+
+pub fn audit(store: &Store, p: &Project) -> String {
+    let mut out = String::new();
+    let mut t = Tally::default();
+    let mut drawn = Drawn::default();
+    let mut screens = vec![];
+    for pg in p.pages.iter().filter(|pg| !pg.generated()) {
+        for c in &pg.children {
+            t.walk(c, false);
         }
-        for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
-            count_instances(k, n);
+        for s in page_screens(pg).into_iter().filter(|_| pg.is_device()) {
+            let mut n = 0;
+            count_instances(s, &mut n);
+            let id = s.get("id").and_then(Value::as_str).unwrap_or("?");
+            drawn.screens.insert(id.to_string());
+            if n == 0 {
+                let name = s.get("name").and_then(Value::as_str).unwrap_or("?");
+                screens.push(format!("{name} ({id}, page {})", pg.name));
+            }
         }
     }
 
-    let comps = p.components().iter().filter(|(k, m)| m[0].get("component").and_then(Value::as_str) == Some(k.as_str())).count();
-    out += &format!("{layers} layers, {comps} components, {instances} instances\n");
+    let ctx = render::ctx(store, p);
+    let comps = ctx.components.iter().filter(|(k, m)| m[0].get("component").and_then(Value::as_str) == Some(k.as_str())).count();
+    out += &format!("{} layers, {comps} components, {} instances\n", t.layers, t.instances);
     if !screens.is_empty() {
         out += &format!("\nScreens without any component instance ({}):\n- {}\n", screens.len(), screens.join("\n- "));
     }
-    let mut reps: Vec<(&String, &Vec<String>)> = repeated.iter().filter(|(_, v)| v.len() >= 3).collect();
+    let mut reps: Vec<(&String, &Vec<String>)> = t.repeated.iter().filter(|(_, v)| v.len() >= 3).collect();
     reps.sort_by_key(|(_, v)| std::cmp::Reverse(v.len()));
     if !reps.is_empty() {
         out += "\nRepeated structures that should be components (same layout and children):\n";
@@ -1001,23 +1360,35 @@ pub fn audit(p: &Project) -> String {
             out += &format!("- {}× e.g. {}\n", v.len(), v.iter().take(4).cloned().collect::<Vec<_>>().join(", "));
         }
     }
-    let mut colors: Vec<(&String, &usize)> = raw_colors.iter().collect();
-    colors.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
-    if !colors.is_empty() {
-        out += &format!(
-            "\nRaw colors instead of variables ({} uses): {}\n",
-            colors.iter().map(|(_, n)| **n).sum::<usize>(),
-            colors.iter().take(12).map(|(c, n)| format!("{c} ×{n}")).collect::<Vec<_>>().join(", ")
-        );
+    for (values, title) in [(&t.colors, "colors instead of variables"), (&t.radii, "radii instead of $radius.* variables"), (&t.shadows, "shadows instead of $shadow.* variables")] {
+        if !values.is_empty() {
+            out += &format!("\nRaw {title} {}\n", most_used(values));
+        }
     }
-    if raw_text > 0 {
-        out += &format!("\nTexts with a size but no textStyle: {raw_text} of {texts}\n");
+    if t.raw_text > 0 {
+        out += &format!("\nTexts with a size but no textStyle: {} of {}\n", t.raw_text, t.texts);
     }
-    if !glyphs.is_empty() {
+    if !t.glyphs.is_empty() {
         out += &format!(
             "\nSymbols written as text, not centered in their box: use an icon ({{\"icon\": \"check\"}}, x, plus, chevron-right…): {}\n",
-            glyphs.iter().take(12).cloned().collect::<Vec<_>>().join(", ")
+            t.glyphs.iter().take(SHOWN).cloned().collect::<Vec<_>>().join(", ")
         );
+    }
+
+    for i in (0..p.pages.len()).filter(|&i| !p.pages[i].generated()) {
+        let root = layout::page_root(p, i, &ctx);
+        drawn.walk(&layout::layout_page(&root, &ctx), (0.0, 0.0), false, &mut vec![]);
+    }
+    let _ = crate::text::take_missing();
+    for (found, title) in [
+        (&t.restyled, "Instances restyled instead of using a variant (a component looks the same everywhere: change the main, or add a variant for another look, e.g. kind=danger)"),
+        (&drawn.cut, "Layers cut by a container inside the screen (a carousel or a row runs to the screen's edge: clip:false on that container and its parents up to the screen)"),
+        (&drawn.shadows, "Shadows cut by a container (give it padding as wide as the shadow, offset + blur + spread, or clip:false)"),
+        (&drawn.corners, "Nested corners as round as the corner around them (inner radius = outer radius − the space between them)"),
+    ] {
+        if !found.is_empty() {
+            out += &format!("\n{title}:\n{}\n", bullets(found));
+        }
     }
     out += &format!("\nComponent states:\n{}", states_report(p));
     out
@@ -1052,12 +1423,157 @@ mod tests {
             {"id": "t4", "type": "text", "text": "+ Add"},
             {"id": "t5", "type": "text", "text": "🛒"},
         ]})];
-        let report = audit(&p);
+        let (dir, store) = temp_store("glyphs");
+        let report = audit(&store, &p);
         assert!(report.contains("Symbols written as text"), "{report}");
         assert!(report.contains("✓ t1, × t2"), "{report}");
         for kept in ["t3", "t4", "t5"] {
             assert!(!report.contains(&format!(" {kept}")), "{kept}: {report}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn audit_flags_restyled_instances_and_raw_radii_and_shadows() {
+        let mut p = Project::new("demo", "Demo");
+        p.pages = vec![device("p1", "mobile", "Mobile", (390.0, 844.0), vec![json!({"id": "f1", "type": "frame", "name": "Home", "children": [
+            {"id": "i1", "of": "Button", "fill": "$color.danger"},
+            {"id": "i2", "of": "Card", "overrides": {"Action/Label": {"color": "$color.danger"}, "Title": "Hi"}},
+            {"id": "i3", "of": "Button", "props": {"label": "Save"}, "variant": {"kind": "danger"}, "w": "fill"},
+            {"id": "r1", "type": "rect", "radius": 12, "shadow": "0 4 12 0 #0002"},
+            {"id": "r2", "type": "rect", "radius": "$radius.md", "shadow": "$shadow.md"},
+            {"id": "r3", "type": "rect", "radius": "full"},
+            {"id": "r4", "type": "rect", "radius": "50%"},
+            {"id": "r5", "type": "rect", "radius": "0", "shadow": []},
+            {"id": "r6", "type": "rect", "radius": "8 8 0 0"},
+            {"id": "i4", "of": "Card", "shadow": null, "overrides": {"Icon": {"color": null}}},
+            // A variant made of an instance set to a look.
+            {"id": "m1", "type": "frame", "component": "Delete", "children": [{"id": "i5", "of": "Button", "fill": "$color.danger"}]},
+            // Another photo is content, not a look.
+            {"id": "i6", "of": "Card", "fill": {"type": "image", "src": "photo2.jpg"}},
+            // Shadows written as objects: raw, and from a variable.
+            {"id": "r7", "type": "rect", "shadow": {"x": 0, "y": 4, "blur": 12, "color": "#0002"}},
+            {"id": "r8", "type": "rect", "shadow": [{"x": 0, "y": 4, "blur": 12, "color": "$color.shadow"}]},
+        ]})])];
+        let (dir, store) = temp_store("restyled");
+        let report = audit(&store, &p);
+        assert!(report.contains("Instances restyled instead of using a variant"), "{report}");
+        assert!(report.contains("- Button i1 (fill)\n- Card i2 (Action/Label color)\n"), "{report}");
+        assert!(!report.contains("i3"), "{report}");
+        assert!(!report.contains("i4") && !report.contains("i5") && !report.contains("i6"), "{report}");
+        assert!(report.contains("Raw radii instead of $radius.* variables (2 uses): "), "{report}");
+        assert!(report.contains("12 ×1") && report.contains("8 8 0 0 ×1"), "{report}");
+        assert!(report.contains("Raw shadows instead of $shadow.* variables (2 uses): "), "{report}");
+        assert!(report.contains("0 4 12 0 #0002 ×1") && report.contains("\"blur\":12") && !report.contains("$color.shadow"), "{report}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn audit_flags_what_containers_cut_and_nested_corners() {
+        let card = |id: &str| json!({"id": id, "type": "rect", "name": "Card", "w": 200, "h": 120, "fill": "#fff"});
+        let screen = json!({"id": "s1", "type": "frame", "name": "Home", "w": 390, "h": 844, "fill": "#fff", "layout": "column", "padding": 16, "gap": 16, "children": [
+            // A carousel stopping at the screen's padding: its row clips.
+            // c8 is off the screen, which cuts it anyway.
+            {"id": "row", "type": "frame", "name": "Carousel", "w": "fill", "layout": "row", "gap": 12, "children": [card("c1"), card("c2"), card("c8")]},
+            // The same carousel running to the screen's edge, cut by the screen only.
+            {"id": "row2", "type": "frame", "name": "Free", "w": "fill", "layout": "row", "gap": 12, "clip": false, "children": [card("c3"), card("c4")]},
+            // A list without room for its card's shadow (blur 24, y 8): 24 px past each side, 32 below.
+            {"id": "list", "type": "frame", "name": "List", "layout": "column", "children": [
+                {"id": "c5", "type": "rect", "name": "Raised", "w": 100, "h": 50, "fill": "#fff", "shadow": "0 8 24 0 #0002"}]},
+            // 8 px between the corners: an inner radius of 16 should be 16 - 8 = 8.
+            {"id": "panel", "type": "frame", "name": "Panel", "layout": "column", "padding": 8, "radius": 16, "fill": "#eee", "children": [
+                {"id": "c6", "type": "rect", "name": "Photo", "w": 100, "h": 60, "radius": 16, "fill": "#ccc"}]},
+            {"id": "panel2", "type": "frame", "name": "Panel", "layout": "column", "padding": 8, "radius": 16, "fill": "#eee", "children": [
+                {"id": "c7", "type": "rect", "name": "Photo", "w": 100, "h": 60, "radius": 8, "fill": "#ccc"},
+                // A pill keeps its shape.
+                {"id": "c9", "type": "rect", "name": "Chip", "w": 80, "h": 40, "radius": "full", "fill": "#ccc"}]},
+            // Flush against the sides, 8 px from the top: its corners are not concentric anyway.
+            {"id": "panel3", "type": "frame", "name": "Panel", "layout": "column", "padding": [8, 0], "radius": 16, "fill": "#eee", "children": [
+                {"id": "c15", "type": "rect", "name": "Photo", "w": 100, "h": 60, "radius": 16, "fill": "#ccc"}]},
+            // A sheet cutting its list on purpose (it scrolls).
+            {"id": "sheet", "type": "frame", "name": "Sheet", "h": 60, "layout": "column", "children": [card("c10"), card("c11")]},
+        ]});
+        let mut p = Project::new("demo", "Demo");
+        // An unfilled row lining screens up, as in Figma files: the screen inside it is the one
+        // that cuts its free carousel.
+        let lined_up = json!({"id": "w1", "type": "frame", "name": "Flow", "layout": "row", "children": [
+            {"id": "s2", "type": "frame", "name": "Home 2", "w": 390, "h": 844, "fill": "#fff", "layout": "column", "padding": 16, "children": [
+                {"id": "row3", "type": "frame", "name": "Free", "w": "fill", "layout": "row", "gap": 12, "clip": false, "children": [card("c12"), card("c13")]}]},
+            {"id": "s3", "type": "frame", "name": "Settings", "w": 390, "h": 844, "fill": "#fff", "children": [card("c14")]}]});
+        p.pages = vec![device("p1", "mobile", "Mobile", (390.0, 844.0), vec![screen, lined_up])];
+        let (dir, store) = temp_store("cut");
+        let report = audit(&store, &p);
+        // c2 runs from 16 + 200 + 12 = 228 to 428; the screen shows it to 390, the row to 374.
+        assert!(report.contains("- Card c2 by Carousel row, 16 px"), "{report}");
+        assert!(report.contains("- Raised c5 by List list, 32 px"), "{report}");
+        assert!(report.contains("- Photo c6 radius 16 in Panel panel radius 16, 8 px in: use 8"), "{report}");
+        for kept in ["c1", "c3", "c4", "c7", "c8", "c9", "c10", "c11", "c12", "c13", "c15"] {
+            assert!(!report.contains(&format!(" {kept} ")), "{kept}: {report}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn edits_move_apart_the_layers_they_make_overlap() {
+        let section = |id: &str, y: f64, screen: &str| {
+            json!({"id": id, "type": "section", "name": id, "x": 0, "y": y, "layout": "row", "padding": 0, "children": [
+                {"id": screen, "type": "frame", "name": screen, "w": 1440, "h": 900}]})
+        };
+        let frame = |id: &str, x: f64| json!({"id": id, "type": "frame", "name": id, "x": x, "y": 0, "w": 300, "h": 200});
+        let set = |id: &str, x: f64| {
+            json!({"id": format!("set{id}"), "type": "frame", "name": id, "set": id, "x": x, "y": 0, "children": [
+                {"id": id, "type": "frame", "name": id, "component": id, "w": 300, "h": 200}]})
+        };
+        let mut p = Project::new("demo", "Demo");
+        p.pages = vec![
+            device("p1", "desktop", "Desktop", (1440.0, 900.0), vec![
+                section("Mockups", 0.0, "s1"),
+                section("Views", 1060.0, "s2"),
+                section("Annotate", 2120.0, "s3"),
+                // Over the first scenario on purpose before the edit: it stays there.
+                json!({"id": "note", "type": "frame", "name": "Note", "x": 1000, "y": 100, "w": 200, "h": 100}),
+                // Placed with a string: moved with the rest all the same.
+                json!({"id": "far", "type": "frame", "name": "Far", "x": 0, "y": "3500", "w": 100, "h": 100}),
+            ]),
+            // B touches A (no gap), D is 120 px beside B.
+            device("p2", "tablet", "Tablet", (300.0, 200.0), vec![frame("A", 0.0), frame("B", 300.0), frame("C", 0.0), frame("D", 720.0)]),
+            Page { kind: Some("components".into()), children: vec![set("Card", 0.0), set("Chip", 420.0)], ..Page::new("p3", "Components") },
+        ];
+        // A a little lower than B: B is still the one beside it, so B moves right.
+        p.pages[1].children[0]["y"] = json!(40);
+        p.pages[1].children[2]["y"] = json!(320);
+        let (dir, store) = temp_store("apart");
+        let before = p.clone();
+        // A screen 300 px taller, another 200 px wider, a component too, and a new screen dropped
+        // on another.
+        p.find_mut("s1").unwrap()["h"] = json!(1200);
+        p.find_mut("A").unwrap()["w"] = json!(500);
+        p.find_mut("Card").unwrap()["w"] = json!(500);
+        p.pages[0].children.push(json!({"id": "new", "type": "frame", "name": "New", "x": 1000, "y": 2120, "w": 1440, "h": 900}));
+        // A new title over the top of the first scenario goes up out of it, alone.
+        p.pages[0].children.push(json!({"id": "title", "type": "text", "name": "Title", "x": 0, "y": -40, "w": 300, "h": 48, "text": "Flows"}));
+        let moved = keep_apart(&store, &before, &mut p);
+        let at = |id: &str| (p.find(id).unwrap()["x"].as_f64().unwrap(), p.find(id).unwrap()["y"].as_f64().unwrap());
+        // Each keeps the gap it had: 160 below the scenarios, none between the sets that touched,
+        // 120 to the next one; the new screen goes 160 px to the right of the one it covered, the
+        // shortest way.
+        assert_eq!(
+            [at("Mockups"), at("Views"), at("Annotate"), at("note"), at("far"), at("new"), at("title")],
+            [(0.0, 0.0), (0.0, 1360.0), (0.0, 2420.0), (1000.0, 100.0), (0.0, 3800.0), (1600.0, 2420.0), (0.0, -208.0)]
+        );
+        assert_eq!([at("A"), at("B"), at("C"), at("D")], [(0.0, 40.0), (500.0, 0.0), (0.0, 320.0), (920.0, 0.0)]);
+        assert_eq!(moved, [
+            "moved Views, Annotate, Far, New, Title on page Desktop so they no longer overlap",
+            "moved B, D on page Tablet so they no longer overlap",
+            "arranged page Components again so its sets no longer overlap",
+        ]);
+        // The Components page in its own order: sets side by side, none over another.
+        let sets = top_boxes(&render::ctx(&store, &p), &p, 2);
+        assert!(sets[0].1[2] < sets[1].1[0], "{sets:?}");
+        // Nothing overlapping: nothing moves.
+        let again = p.clone();
+        assert!(keep_apart(&store, &again, &mut p).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

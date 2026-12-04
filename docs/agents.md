@@ -137,7 +137,7 @@ always match its tools:
 | --- | --- | --- |
 | `botgma` | `design` | designing and changing screens, and polishing their look against reference products |
 | `botgma-annotations` | `annotations` | fixing every open annotation, resolving each one when done |
-| `botgma-design-system` | `design-system` | variables with modes, text styles, components, tokens |
+| `botgma-design-system` | `design-system` | variables with modes, text styles, components, tokens, and the rules that keep them consistent (button colors by action, radii and shadows by role, one look per component) |
 | `botgma-figma` | `figma` | importing a `.fig` file or a Figma link |
 | `botgma-from-code` | `from-code` | the maquette and project.md of an existing app |
 | `botgma-handoff` | `handoff` | turning screens into code with Tailwind |

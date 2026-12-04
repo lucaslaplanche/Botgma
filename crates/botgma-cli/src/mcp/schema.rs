@@ -238,7 +238,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "audit",
-            "description": "Check a maquette: screens without instances, repeated structures, raw colors, unstyled texts, missing component states.",
+            "description": "Check a maquette: screens without instances, repeated structures, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, missing component states.",
             "inputSchema": {"type": "object", "properties": {"project": project}}
         },
         {

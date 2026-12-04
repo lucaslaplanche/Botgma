@@ -277,11 +277,7 @@ fn focus(store: &Store, tool: &str, a: &Map<String, Value>) -> Map<String, Value
     let Some(pg) = idx.map(|i| &p.pages[i]) else { return out };
     out.insert("page".into(), pg.id.clone().into());
     let screen = match node.as_deref() {
-        // The screen holding the layer, or the layer itself when it is one.
-        Some(id) => pg.screens().find(|sc| {
-            sc.get("id").and_then(Value::as_str) == Some(id)
-                || sc.get("children").and_then(Value::as_array).is_some_and(|c| botgma_core::store::find_in(c, id).is_some())
-        }),
+        Some(id) => pg.screen_holding(id),
         // A screen added on the page.
         None if tool == "add" => first("nodes"),
         None => None,
@@ -463,8 +459,8 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
                     return Err(format!("node '{id}' not found"));
                 }
             }
-            store.save(&p)?;
-            Ok(vec![Content::Text(format!("deleted {}", done.join(", ")))])
+            // A main component deleted changes the size of its instances.
+            saved(store, &mut p, format!("deleted {}", done.join(", ")))
         }
         "move" => move_nodes(store, a),
         "duplicate" => duplicate(store, a),
@@ -553,7 +549,7 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
         }
         "audit" => {
             let p = load_project(store, a)?;
-            Ok(vec![Content::Text(botgma_core::rules::audit(&p))])
+            Ok(vec![Content::Text(botgma_core::rules::audit(store, &p))])
         }
         "skills" => skills(a),
         "annotations" => annotations(store, a),
@@ -910,6 +906,25 @@ mod tests {
         assert!(layout.starts_with("## layout") && layout.contains("## brief") && !layout.contains("## figma"), "{layout}");
         assert!(tool(&store, "reference", json!({"topic": "nope"})).1);
         assert!(cap("a\n".repeat(MAX_TEXT), "ask less").ends_with("cut: ask less"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_screen_grown_taller_moves_the_scenarios_below_it() {
+        let (dir, store) = store("apart");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let scenario = |name: &str| json!({"type": "section", "name": name, "children": [{"type": "frame", "name": name, "h": 900}]});
+        tool(&store, "add", json!({"page": "Desktop", "nodes": [scenario("First"), scenario("Second"), scenario("Third")]}));
+        let top = |i: usize| store.load("demo").unwrap().page(Some("Desktop")).unwrap().children[i].clone();
+        // Stacked 160 px apart.
+        assert_eq!([top(1)["y"].as_f64(), top(2)["y"].as_f64()], [Some(1060.0), Some(2120.0)]);
+        let first = top(0)["children"][0]["id"].as_str().unwrap().to_string();
+        let (text, failed) = tool(&store, "update", json!({"updates": [{"id": first, "h": 1300}]}));
+        assert!(!failed && text.contains("moved Second, Third on page Desktop so they no longer overlap"), "{text}");
+        assert_eq!([top(1)["y"].as_f64(), top(2)["y"].as_f64()], [Some(1460.0), Some(2520.0)]);
+        // One step undoes the edit and the move together.
+        tool(&store, "history", json!({"action": "undo"}));
+        assert_eq!([top(1)["y"].as_f64(), top(2)["y"].as_f64()], [Some(1060.0), Some(2120.0)]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -7,6 +7,32 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- `audit` also lists instances restyled instead of using a variant, radii and shadows typed
+  by hand instead of variables, layers and shadows cut by their container (a carousel that
+  stops at the padding, a clipped shadow), and rounded layers as round as the corner around
+  them, with the radius to use.
+- Each annotation says where it is under who wrote it, in the panel and in its pin's bubble:
+  its layer, the screen holding it and the page ("On Title, in Home (Mobile)").
+
+### Changed
+
+- The design skills keep a maquette consistent: buttons colored by the kind of action
+  (primary, secondary, ghost, danger), radii and shadows by role, inner corners that follow
+  the outer ones, one look per component on every screen, and room for shadows and
+  carousels. Their list of generated-looking defaults to avoid is longer.
+
+### Fixed
+
+- The agent activity button at the bottom left no longer runs under the Mobile / Tablet /
+  Desktop bar: it stops before it, what the agent does cut short; in a narrow window the bar
+  moves to the top.
+- Screens no longer end up under one another when an agent edits them: a screen, section or
+  component set that grows into its neighbour pushes it (and what follows it) down or to the
+  right, keeping the gap they had (the Components page is arranged again); the agent is told
+  what moved.
+
 ## [0.15.0] - 2026-12-04
 
 ### Added

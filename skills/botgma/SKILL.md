@@ -79,7 +79,8 @@ steps (the maquette shows what is done).
    `versions {action: "switch", id}` first), and switch back to the version the user was on
    when you are done.
 8. **Check**: `render` what you changed, fix it with one `update` carrying every patch, then
-   `audit` (missing instances, raw values, missing states, symbols written as text).
+   `audit` (missing instances, restyled instances, raw values, missing states, symbols written
+   as text, layers and shadows cut by a container, nested corners as round as the outer one).
 9. **Polish**: score the screens and raise them to the bar (below) before you hand them over.
 10. **Hand over**: `show` the screen and say what you made and where. Once the user validates
     the screens, the build follows (`botgma-handoff` skill).
@@ -92,7 +93,16 @@ steps (the maquette shows what is done).
   background with a terracotta accent, near-black with one acid accent, identical rounded
   cards with the same soft shadow, an uppercase label above every heading, meta joined with
   middle dots, a monospace face for small labels, "→" after button text, italic accent words
-  in headlines, numbered "01 / 02 / 03" section labels, pill-shaped buttons.
+  in headlines, numbered "01 / 02 / 03" section labels, pill-shaped buttons, a purple-to-blue
+  gradient, a card inside a card, an emoji as an icon, a tinted near-black (#111) standing in
+  for black, labels written "WORD — fragment".
+- Structure is information: borders, dividers, numbers and labels say how the content is
+  grouped or ordered; drop the ones that only decorate.
+- One of each, on every screen of a device: one primary button style, one content width, one
+  side margin, one radius per nesting level, one shadow per elevation. The design system
+  decides them once (`botgma-design-system` skill, Consistency): buttons colored by the kind
+  of action, radii and shadows by role, inner corners that follow the outer ones, one look per
+  component, room for shadows and carousels.
 - Spend boldness in one place; keep the rest quiet. Visible focus on everything interactive;
   the numbers (sizes, contrast, spacing) are under Polish.
 - Words are design: buttons say what happens ("Save changes", not "Submit"), one action keeps
@@ -119,8 +129,8 @@ look of a maquette.
 - **Score**: out of 10 per category, the screen and each reference alike, and list located
   fixes: screen, layer, current value → new value ("Price: 15 → 17 px, weight 600").
 - **Fix at the source**: a variable, a text style or a main component, so every screen
-  follows; an override only when one screen must differ. One `update` with every patch, then
-  `render` again.
+  follows; when one screen needs another look, a variant of the main, never a restyled
+  instance. One `update` with every patch, then `render` again.
 - **Loop** until every category scores 9 or more and above every reference. After three
   rounds without gain, stop and tell the user what blocks.
 - **Report** each change numbered and measured (1. body 15 → 16 px, 2. card radius 6 → 12,
@@ -136,10 +146,11 @@ What each category checks:
   largest or heaviest; blurred, the screen still shows its order.
 - **Contrast**: text ≥ 4.5:1 (≥ 3:1 from 24 px, or 19 px bold), icons, borders of fields and
   focus rings ≥ 3:1, checked in both modes.
-- **Radius and borders**: one radius family; a nested radius is the outer one minus the
-  padding between them; separate with space first, then a border or a shadow, not both.
-- **Color**: one accent for actions; red, orange and green only for states; large surfaces
-  stay neutral.
+- **Radius and borders**: radii by role; a nested radius is the outer one minus the padding
+  between them; separate with space first, then a border or a shadow, not both; no shadow cut
+  by its container.
+- **Color**: one accent for actions, buttons colored by the kind of action; red, orange and
+  green only for states; large surfaces stay neutral.
 - **Dark mode**: not an inversion: surfaces get lighter as they rise, accents a little less
   saturated, shadows replaced by lighter surfaces or borders; contrast checked again.
 - **Usability**: touch targets at least 44 × 44 on mobile; every state drawn (empty, loading,
