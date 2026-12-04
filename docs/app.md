@@ -79,6 +79,11 @@ agent's for you (a proposal, a question), which you answer.
     reads it with the MCP tool `annotations` and acts on it. The replies show under each note
     as full-width message bubbles, each with who wrote it (**You**, or the agent's name after
     a robot), and *Sent to …* once yours is the last.
+- Notes and replies are Markdown (**bold**, *italic*, `code`, links, `- ` items), shown rendered,
+  and the note dialog renders them as you type: a marker turns into its style once closed and
+  disappears, `- ` at the start of a line becomes a bullet (Enter goes on with the list, Enter
+  on an empty item or ⌫ at its start ends it). The text kept, the one agents read, is the
+  Markdown. Version descriptions work the same way.
 - Each note is about a version of the mockup ([Versions](#versions)): the one shown when it
   was written, for good. Once the mockup has alternatives, each note shows its version in a tag
   (**All** for a note written before versions, **Default** or the alternative's number). Only the

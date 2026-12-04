@@ -7,6 +7,11 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- Notes, replies and version descriptions show their Markdown rendered (bold, italic, code,
+  links, bullet lists), and the fields you type them in render it as you type.
+
 ### Changed
 
 - The activity button at the bottom left names the mockup the agent works on, even the one
@@ -16,6 +21,11 @@ the Homebrew tap and in the update manifest.
   notes, instead of their brand logos.
 - A focused button, field or menu shows it by its border, in the text color, instead of a blue
   ring.
+
+### Fixed
+
+- The "New or existing folder…" card in Mockups keeps its plus icon and its label on one
+  line at any window width.
 
 ## [0.14.0] - 2026-12-03
 

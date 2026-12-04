@@ -201,7 +201,7 @@
   /* Focus: the control's border turns to the text color, drawn over it by an outline as wide;
      a segment without a border of its own gets one inside. Thick borders already are the text
      color: the focused one is 1px wider. */
-  :is(select, button, .card, textarea, input):focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(-1 * var(--focus-w)); }
+  :is(select, button, .card, md-field, input):focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(-1 * var(--focus-w)); }
   /* Active segments take a color of the logo, with ink text in every theme. */
   button[aria-pressed="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
   button[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
@@ -285,7 +285,7 @@
   #version-list .version-options { display: flex; align-items: center; gap: 8px; padding: 0 10px 8px; border-top: none; }
   #version-list .version-action { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 28px; padding: 0 8px; border: var(--edge); border-radius: 8px; }
   #version-list .version-action.danger-icon { color: var(--bad); }
-  #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
+  #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.4; pointer-events: none; }
   #version-title { display: flex; align-items: center; gap: 8px; }
   #version-new-hint { margin: 0; color: var(--muted); }
   #version-dialog label:not([hidden]) { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
@@ -415,7 +415,7 @@
   .pin.agent { background: var(--lavender); }
   .pin.agent:hover, .pin.agent:focus-visible { background: #d8b4fe; }
   #pin-pop { position: fixed; width: 260px; z-index: 13; padding: 12px; gap: 8px; }
-  #pin-pop p { margin: 0; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+  #pin-text { user-select: text; -webkit-user-select: text; }
   #pin-pop small { color: var(--muted); }
   #pin-pop [hidden] { display: none; }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
@@ -450,7 +450,6 @@
   #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   #notes-list > li { padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
   #notes-list > li + li { border-top: var(--edge); }
-  #notes-list p { margin: 0; white-space: pre-wrap; }
   #notes-list small { color: var(--muted); font-weight: 600; }
   /* Who wrote the note: its pin's number and color (yellow for you, lavender for the agent),
      and a name, so the color is not the only cue. */
@@ -466,9 +465,9 @@
   /* The replies under a note: full-width message bubbles, each with who wrote it (the agent
      after a robot); the user's on the panel's color. */
   .thread { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .thread li { padding: 6px 9px; border: var(--edge); border-radius: 10px; background: var(--subtle); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .thread li { padding: 6px 9px; border: var(--edge); border-radius: 10px; background: var(--subtle); }
   .thread li.user { background: var(--ui); }
-  .thread .who { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 11px; font-weight: 700; white-space: normal; }
+  .thread .who { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 11px; font-weight: 700; }
   .thread .who svg { width: 14px; height: 14px; flex: none; }
 
   /* Media of the Screens view: a block at the bottom center. */
@@ -488,10 +487,19 @@
   body:has(.dialog.open) #scrim { display: block; }
   .dialog.open { display: flex; }
   .dialog h2 { font-size: 13px; margin: 0; }
-  .dialog textarea, .dialog input, .dialog select {
+  .dialog md-field, .dialog input, .dialog select {
     font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px;
-    padding: 9px 11px; resize: vertical; user-select: text; -webkit-user-select: text;
+    padding: 9px 11px; user-select: text; -webkit-user-select: text;
   }
+  /* A Markdown field: three lines high, then it scrolls; its placeholder while it is empty. */
+  md-field { display: block; position: relative; min-height: calc(3 * 1.35em + 18px); max-height: 40vh; overflow-y: auto; cursor: text; }
+  md-field.empty::before { content: attr(aria-placeholder); position: absolute; color: var(--muted); pointer-events: none; }
+  /* Markdown, rendered: a block per line, "- " lines with a bullet, `code` in the focus color. */
+  .md { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .md .li { position: relative; padding-left: 1.2em; }
+  .md .li::before { content: "•"; position: absolute; left: 0.3em; }
+  .md code { font: inherit; color: var(--focus); }
+  .md a { text-decoration: underline; }
   #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; border: var(--edge); border-radius: 10px; }
   #search-list:empty { display: none; }
   #search-list li { padding: 8px 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
@@ -505,7 +513,9 @@
   .card-delete { position: absolute; top: 6px; right: 6px; min-width: 28px; min-height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: var(--edge); border-radius: 8px; background: var(--ui); opacity: 0; }
   .card-wrap:hover .card-delete, .card-delete:focus-visible { opacity: 1; }
   .card.new { align-items: center; justify-content: center; gap: 6px; min-height: 120px; border-style: dashed; color: var(--muted); }
-  .card.new .plus { font-size: 26px; line-height: 1; }
+  .card.new svg { width: 24px; height: 24px; flex: none; }
+  /* One line at any card width, as the project cards' names. */
+  .card.new span { max-width: 100%; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .danger { background: var(--bad); color: var(--on-bad); font-weight: 700; border: var(--edge); border-radius: 10px; }
   .danger:hover { background: var(--bad); filter: brightness(0.95); }
 
@@ -693,15 +703,14 @@
 <span class="sr" id="update-status" role="status" aria-live="polite"></span>
 <div id="pin-pop" class="menu" role="dialog" aria-label="Annotation">
   <small id="pin-on"></small>
-  <p id="pin-text"></p>
+  <div id="pin-text"></div>
   <ol id="pin-replies" class="thread" aria-label="Replies" hidden></ol>
   <div class="row"><button id="pin-reply">Reply</button><button id="pin-edit">Edit</button><button id="pin-delete">Delete</button></div>
 </div>
 <div id="scrim" aria-hidden="true"></div>
 <div id="note-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="note-title">
   <h2 id="note-title">Annotation</h2>
-  <label class="sr" for="note-text">Note for the agent</label>
-  <textarea id="note-text" rows="3" placeholder="What should the agent change here?"></textarea>
+  <md-field id="note-text" aria-label="Note for the agent"></md-field>
   <div class="row"><button id="note-cancel">Cancel</button><button id="note-add-send" hidden></button><button id="note-save" class="primary"><span id="note-save-label">Add</span> <kbd data-key="↩"></kbd></button></div>
 </div>
 <div id="version-tip" aria-hidden="true" hidden></div>
@@ -709,7 +718,7 @@
   <h2 id="version-title"></h2>
   <label id="version-from-field">From<select id="version-from"></select></label>
   <p id="version-new-hint">Your agent describes it once it designs it. You can change the description any time, with Describe under it.</p>
-  <label id="version-text-field">Description<textarea id="version-text" rows="2" placeholder="What it tries: a darker header, a shorter sign-up…"></textarea></label>
+  <label id="version-text-field">Description<md-field id="version-text" aria-label="Description" aria-placeholder="What it tries: a darker header, a shorter sign-up…"></md-field></label>
   <div class="row"><button id="version-cancel">Cancel</button><button id="version-save" class="primary"><span id="version-save-label"></span> <kbd data-key="↩"></kbd></button></div>
 </div>
 <div id="confirm-dialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
@@ -1465,7 +1474,7 @@
     if (e.key === "Tab" && modal) {
       // Moved here, not left to the web view: macOS Tabs through buttons only with Full
       // Keyboard Access on.
-      const items = [...modal.querySelectorAll("button, input, select, textarea")].filter((el) => !el.disabled && el.offsetParent);
+      const items = [...modal.querySelectorAll("button, input, select, md-field")].filter((el) => !el.disabled && el.offsetParent);
       if (!items.length) return;
       const i = items.indexOf(document.activeElement);
       const next = i < 0 ? (e.shiftKey ? items.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length;
@@ -1476,7 +1485,7 @@
     if (e.target.closest && e.target.closest(".dialog")) return;
     // ⌘C / Ctrl+C copies the selection as PNG (Export has the other formats). Selected text (a
     // message) is copied as text.
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && selected && !e.target.closest("input, textarea, select, .menu") && !String(window.getSelection())) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && selected && !e.target.closest("input, md-field, select, .menu") && !String(window.getSelection())) {
       e.preventDefault();
       copySelection();
       return;
@@ -1588,7 +1597,8 @@
     // First, a card to open a project folder.
     const add = document.createElement("button");
     add.className = "card new";
-    add.innerHTML = '<span class="plus" aria-hidden="true">+</span><span>New or existing folder…</span>';
+    add.innerHTML = `${iconSvg("#icon-plus")}<span>New or existing folder…</span>`;
+    add.title = $("open-folder").title;
     add.onclick = openFolder;
     cards.appendChild(add);
     for (const p of shown) {
@@ -1977,6 +1987,186 @@
   $("notes-app").onchange = (e) => { chosenAppId = e.target.value; store.set("agentApp", chosenAppId); renderNotes(); };
   $("notes-send-btn").onclick = () => sendNotes(unsent().map((n) => n.id));
   // The replies under a note, each with who wrote it.
+  // --- Markdown: notes, replies and version descriptions -------------------------------------
+  // Agents read and write them as Markdown: **bold**, *italic*, `code`, [links](url) (their text,
+  // underlined; they open nothing, like the update notes) and "- " items. The app shows them
+  // rendered, one block per line, and its fields render them while typing (MdField).
+  const MD_INLINE = /`([^`\n]+)`|\*\*(\S(?:.*?\S)?)\*\*|\*([^\s*](?:.*?[^\s*])?)\*|\[([^\]\n]+)\]\(([^)\s]+)\)/g;
+  function mdInline(text) {
+    const out = document.createDocumentFragment();
+    let last = 0;
+    for (const m of text.matchAll(MD_INLINE)) {
+      if (m.index > last) out.append(text.slice(last, m.index));
+      last = m.index + m[0].length;
+      const [tag, inner] = m[1] != null ? ["code", m[1]] : m[2] != null ? ["strong", m[2]] : m[3] != null ? ["em", m[3]] : ["a", m[4]];
+      const el = out.appendChild(document.createElement(tag));
+      if (tag === "code") el.textContent = inner;
+      else el.append(mdInline(inner));
+      if (tag === "a") el.title = el.dataset.href = m[5];
+    }
+    if (last < text.length) out.append(text.slice(last));
+    return out;
+  }
+  function mdBlocks(text) {
+    const out = document.createDocumentFragment();
+    for (const line of text.split("\n")) {
+      const block = out.appendChild(document.createElement("div"));
+      const item = line.startsWith("- ");
+      if (item) block.className = "li";
+      const content = item ? line.slice(2) : line;
+      // An empty line keeps its height (and a place for the caret).
+      block.append(content ? mdInline(content) : document.createElement("br"));
+    }
+    return out;
+  }
+  // `text` rendered in `el` (a new block by default).
+  function mdText(text, el = document.createElement("div")) {
+    el.classList.add("md");
+    el.replaceChildren(mdBlocks(text));
+    return el;
+  }
+  // `text` without its markers, on one line: where only plain text goes (labels, toasts, options).
+  function mdPlain(text) {
+    return text.split("\n").map((line) => mdInline(line.replace(/^- /, "")).textContent).join(" ");
+  }
+  // Back from rendered blocks to Markdown, whatever the editing left in them (stray text, a
+  // style emptied: no markers); `spot(node, offset, at)` gets each caret position, in document
+  // order, with its offset in the Markdown.
+  const MD_MARKS = { STRONG: "**", B: "**", EM: "*", I: "*", CODE: "`", A: "[" };
+  function mdWalk(root, spot) {
+    let md = "", lines = 0;
+    const visit = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        for (let i = 0; i <= node.data.length; i++) spot(node, i, md.length + i);
+        md += node.data;
+        return;
+      }
+      if (node.nodeName === "BR") return;
+      if (node !== root && node.nodeName === "DIV") {
+        if (lines++ || md) md += "\n";
+        if (node.classList.contains("li")) md += "- ";
+      }
+      const open = node.textContent ? MD_MARKS[node.nodeName] || "" : "";
+      md += open;
+      node.childNodes.forEach((child, i) => { spot(node, i, md.length); visit(child); });
+      spot(node, node.childNodes.length, md.length);
+      if (open) md += node.nodeName === "A" ? `](${node.dataset.href || ""})` : open;
+    };
+    visit(root);
+    return md;
+  }
+  // A text field that renders its Markdown as it is typed: a marker turns into its style once
+  // closed and disappears, "- " at the start of a line into a bullet. Its value is the Markdown.
+  // Typing, Enter, paste and undo change that value and draw it again; the web view itself only
+  // deletes and composes (accents, other scripts), then the field is drawn from what it left.
+  class MdField extends HTMLElement {
+    defaultValue = "";
+    #undo = [];
+    #redo = [];
+    #lastType = "";
+    constructor() {
+      super();
+      this.addEventListener("beforeinput", (e) => this.#beforeInput(e));
+      // Undo is the field's own: the web view's knows none of the edits drawn by the field.
+      this.addEventListener("keydown", (e) => {
+        if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "z") return;
+        e.preventDefault();
+        this.#history(e.shiftKey ? "redo" : "undo");
+      });
+      this.addEventListener("input", (e) => { if (!e.isComposing) this.#redraw(); });
+      this.addEventListener("compositionend", () => this.#redraw());
+    }
+    connectedCallback() {
+      this.contentEditable = "plaintext-only";
+      this.setAttribute("role", "textbox");
+      this.setAttribute("aria-multiline", "true");
+      this.classList.add("md");
+      if (!this.firstChild) this.value = "";
+    }
+    get value() { return mdWalk(this, () => {}); }
+    set value(text) {
+      this.replaceChildren(mdBlocks(text));
+      this.#undo = [];
+      this.#redo = [];
+      this.classList.toggle("empty", !text);
+    }
+    get placeholder() { return this.getAttribute("aria-placeholder") || ""; }
+    set placeholder(text) { this.setAttribute("aria-placeholder", text); }
+    // The caret goes to the end, to write on.
+    focus() {
+      super.focus();
+      this.#caret(Infinity);
+    }
+    // The Markdown and where the selection starts and ends in it.
+    #state() {
+      const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0) : null;
+      let start = null, end = null;
+      const md = mdWalk(this, (node, offset, at) => {
+        if (!r) return;
+        if (node === r.startContainer && offset === r.startOffset) start = at;
+        if (node === r.endContainer && offset === r.endOffset) end = at;
+      });
+      start ??= md.length;
+      return { md, start, end: Math.max(start, end ?? start) };
+    }
+    // The caret at `at` in the Markdown: the last place with that offset, so after the markers
+    // that close there (typing goes on outside the style), inside a line (between two lines the
+    // web view would draw it at the start of the next one), never after a line's <br>.
+    #caret(at) {
+      let best = null;
+      mdWalk(this, (node, offset, o) => {
+        if (o <= at && node !== this && !(node.childNodes[offset - 1]?.nodeName === "BR")) best = [node, offset];
+      });
+      if (best) getSelection().collapse(...best);
+    }
+    #show(md, caret) {
+      this.replaceChildren(mdBlocks(md));
+      this.classList.toggle("empty", !md);
+      this.#caret(caret);
+    }
+    #redraw() {
+      const { md, start } = this.#state();
+      if (mdText(md).innerHTML !== this.innerHTML) this.#show(md, start);
+      else this.classList.toggle("empty", !md);
+    }
+    #history(way) {
+      const [from, to] = way === "undo" ? [this.#undo, this.#redo] : [this.#redo, this.#undo];
+      const step = from.pop();
+      if (step) { to.push(this.#state()); this.#show(step.md, step.start); }
+      this.#lastType = "";
+    }
+    #beforeInput(e) {
+      const type = e.inputType;
+      if (type === "historyUndo" || type === "historyRedo") {
+        e.preventDefault();
+        return this.#history(type === "historyUndo" ? "undo" : "redo");
+      }
+      const state = this.#state(), { md, start, end } = state;
+      // A run of typing, or of deleting, is one step to undo.
+      if (type !== this.#lastType || !/^(insertText|delete)/.test(type)) {
+        this.#undo.push(state);
+        this.#redo = [];
+      }
+      this.#lastType = type;
+      const lineStart = md.lastIndexOf("\n", start - 1) + 1, lineEnd = md.indexOf("\n", start);
+      const item = md.startsWith("- ", lineStart) && start >= lineStart + 2;
+      const edit = (next, caret) => { e.preventDefault(); this.#show(next, caret); };
+      if (type === "insertText" && e.data != null) return edit(md.slice(0, start) + e.data + md.slice(end), start + e.data.length);
+      if (type === "insertFromPaste" || type === "insertFromDrop") {
+        const text = (e.dataTransfer?.getData("text/plain") || "").replace(/\r\n?/g, "\n");
+        return edit(md.slice(0, start) + text + md.slice(end), start + text.length);
+      }
+      if (type === "insertParagraph" || type === "insertLineBreak") {
+        // Enter goes on with a list, and ends it on an empty item.
+        if (item && md.slice(lineStart, lineEnd < 0 ? md.length : lineEnd) === "- ") return edit(md.slice(0, lineStart) + md.slice(lineStart + 2), lineStart);
+        const text = item ? "\n- " : "\n";
+        return edit(md.slice(0, start) + text + md.slice(end), start + text.length);
+      }
+      // Backspace at the start of an item takes its bullet away.
+      if (type === "deleteContentBackward" && item && start === end && start === lineStart + 2) edit(md.slice(0, lineStart) + md.slice(start), lineStart);
+    }
+  }
+  customElements.define("md-field", MdField);
   function fillThread(ol, replies) {
     ol.innerHTML = "";
     for (const r of replies) {
@@ -1986,7 +2176,7 @@
       who.className = "who";
       if (byAi) who.innerHTML = iconSvg("#icon-bot");
       who.append(byAi ? agent.name || "AI agent" : "You");
-      item.append(who, r.text);
+      item.append(who, mdText(r.text));
       ol.appendChild(item);
     }
     ol.hidden = !replies.length;
@@ -2007,7 +2197,7 @@
       b.className = (byAgent(n) ? "pin agent" : "pin") + (onIt(n) ? " working" : "");
       b.textContent = i + 1;
       b.dataset.id = n.id;
-      b.setAttribute("aria-label", `${byAgent(n) ? `Annotation of ${agentName()}` : "Annotation"} ${i + 1}: ${n.text}`);
+      b.setAttribute("aria-label", `${byAgent(n) ? `Annotation of ${agentName()}` : "Annotation"} ${i + 1}: ${mdPlain(n.text)}`);
       b.onclick = (e) => { e.stopPropagation(); openPin(n, b); };
       b.addEventListener("pointerdown", (e) => e.stopPropagation());
       pins.appendChild(b);
@@ -2029,7 +2219,7 @@
     openNoteId = n.id;
     const on = n.node_name ? `on ${n.node_name}` : "on the canvas";
     $("pin-on").textContent = byAgent(n) ? `${agentName()}, ${on}` : n.node_name ? `On ${n.node_name}` : "On the canvas";
-    $("pin-text").textContent = n.text;
+    mdText(n.text, $("pin-text"));
     fillThread($("pin-replies"), n.replies || []);
     // The agent's notes are answered, the user's edited (and answered once the agent replied).
     $("pin-reply").hidden = !answerable(n);
@@ -2215,8 +2405,7 @@
       by.children[0].textContent = i + 1;
       by.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
       if (hasAlternatives()) by.appendChild(noteVersion(n));
-      const text = document.createElement("p");
-      text.textContent = n.text;
+      const text = mdText(n.text);
       if (onIt(n)) {
         const status = document.createElement("small");
         status.className = "on-it";
@@ -2354,7 +2543,7 @@
     if (!versions) return;
     const now = currentVersion();
     versionTag(versions.current, $("version-name"));
-    $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${now.description}` : ""}: versions of this mockup`);
+    $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${mdPlain(now.description)}` : ""}: versions of this mockup`);
     const list = $("version-list");
     // A refresh rebuilds the list under the pointer: the description shown stays.
     const hovered = hoveredVersion;
@@ -2366,7 +2555,7 @@
       b.setAttribute("aria-checked", String(v.id === versions.current));
       b.className = "version-item";
       when.textContent = v.created ? ago(v.created) : "";
-      b.setAttribute("aria-label", [versionWord(v.id), v.description || "no description", when.textContent].filter(Boolean).join(", "));
+      b.setAttribute("aria-label", [versionWord(v.id), v.description ? mdPlain(v.description) : "no description", when.textContent].filter(Boolean).join(", "));
       b.append(versionTag(v.id), when);
       b.onclick = () => switchVersion(v);
       // The version and its actions: its description shows beside the menu while the pointer
@@ -2400,7 +2589,7 @@
     const tip = $("version-tip");
     hoveredVersion = v.id;
     if (!v.description) return;
-    tip.textContent = v.description;
+    mdText(v.description, tip);
     tip.hidden = false;
     // Beside the menu, on the right unless the window ends there.
     const r = b.getBoundingClientRect(), m = $("version-menu").getBoundingClientRect();
@@ -2445,7 +2634,7 @@
   // Nothing is lost: the version left keeps its state.
   function switchVersion(v) {
     if (v.id === versions.current) return openMenu("version", false);
-    changeVersion(v, "switch_version", `The mockup is now ${versionWord(v.id)}${v.description ? `: ${v.description}` : ""}`);
+    changeVersion(v, "switch_version", `The mockup is now ${versionWord(v.id)}${v.description ? `: ${mdPlain(v.description)}` : ""}`);
   }
   // The dialog of a new alternative (`id` null: from which version; the agent describes it) or
   // of version `id`'s description.
@@ -2457,7 +2646,7 @@
     $("version-from-field").hidden = $("version-new-hint").hidden = !creating;
     $("version-text-field").hidden = creating;
     $("version-from").replaceChildren(...versionsInOrder().map((v) => {
-      const label = `${isDefault(v.id) ? "Default" : v.id}${v.description ? ` · ${v.description}` : ""}${v.id === versions.current ? " (current)" : ""}`;
+      const label = `${isDefault(v.id) ? "Default" : v.id}${v.description ? ` · ${mdPlain(v.description)}` : ""}${v.id === versions.current ? " (current)" : ""}`;
       return new Option(label, v.id, false, v.id === versions.current);
     }));
     $("version-text").defaultValue = $("version-text").value = creating ? "" : versions.versions.find((v) => v.id === id)?.description || "";
@@ -2469,6 +2658,8 @@
   function closeVersionDialog() { $("version-dialog").classList.remove("open"); versionMode = null; stage.focus(); }
   $("version-new").onclick = () => openVersionDialog(null);
   $("version-cancel").onclick = closeVersionDialog;
+  // Its label focuses the field, as a textarea's would (a custom element is not labelable).
+  $("version-text-field").onclick = (e) => { if (e.target === e.currentTarget) $("version-text").focus(); };
   // The dialog stays open on an error, with what was typed.
   $("version-save").onclick = async () => {
     const mode = versionMode, project = current.project, description = $("version-text").value;
@@ -2558,7 +2749,7 @@
     if (!d) return;
     if (d.id === "search") return openSearch(false);
     if (d.id === "keys-dialog") return openKeys(false);
-    const typed = d.querySelector("textarea");
+    const typed = d.querySelector("md-field");
     if (typed && typed.value.trim() && typed.value !== typed.defaultValue) return typed.focus();
     const cancel = d.querySelector("[id$='-cancel']");
     if (cancel) cancel.click();
@@ -2868,9 +3059,9 @@
     $("update-dot").hidden = !update;
     $("settings-btn").setAttribute("aria-label", update ? `Botgma: settings, version ${update.version} available` : "Botgma: settings");
   }
-  // The waiting version's notes (its CHANGELOG section, in Markdown) under its line, as text:
-  // headings, list items, `code`; links keep their text and open nothing. Screen readers hear
-  // them as the line's description.
+  // The waiting version's notes (its CHANGELOG section, in Markdown) under its line: headings,
+  // list items and inline Markdown (mdInline). Screen readers hear them as the line's
+  // description.
   let notesShown = "";
   function renderUpdateNotes(u) {
     const box = $("update-notes"), line = $("update-line");
@@ -2881,10 +3072,7 @@
     notesShown = key;
     const inline = (tag, text) => {
       const el = document.createElement(tag);
-      text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").split("`").forEach((part, i) => {
-        if (i % 2) el.appendChild(document.createElement("code")).textContent = part;
-        else el.append(part);
-      });
+      el.append(mdInline(text));
       return el;
     };
     const title = document.createElement("div");

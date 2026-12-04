@@ -103,7 +103,8 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   action=reply), then resolves the note. The user can also hand notes to an agent app installed
   on their computer (T3 Code, Claude Code, Codex: [Annotations](app.md#annotations)): a new
   thread gets them in its first message, and the list marks them "sent to …" so that other
-  sessions leave them to it.
+  sessions leave them to it. Notes, replies and version descriptions are Markdown, rendered
+  in the app ([Annotations](app.md#annotations)).
 - **Show, don't move**: `show` offers the user a shortcut ("<agent> suggests …"); the app never
   moves the view by itself.
 - **Undo**: only through `history`.

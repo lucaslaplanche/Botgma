@@ -16,7 +16,8 @@ request too.
 - `annotations` (action list) on the project of the current folder (or the one the user
   names). Each note says who wrote it (`user`, or `you`), where it is (a page and its layer
   `node` or a spot `x`,`y`, or the whole maquette) and its text, then its replies
-  (`↳ user: …`, `↳ you: …`).
+  (`↳ user: …`, `↳ you: …`). Texts are Markdown (`**bold**`, `*italic*`, `` `code` ``, links,
+  `- ` items), rendered in the app: write yours the same way.
 - Your notes to act on are those whose last reply is the user's (marked "the user answered:
   act on it"). Your notes without an answer wait for the user: leave them.
 - A note marked "sent to …" was handed from the app to a new thread of that agent app (T3 Code,
