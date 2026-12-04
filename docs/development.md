@@ -4,7 +4,7 @@
 | --- | --- |
 | `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, code-to-maquette links (`sync.rs`: `source` props, the Claude Code hook), the app's viewer page (`viewer.html`), its bridge to the app (`bridge.js`: commands, live events, file drops) and its routes (`viewer.rs`) |
 | `crates/botgma-cli` | `botgma` binary: CLI (with `botgma hook`, run by Claude Code after each edit), skills built in from `skills/` (`skills.rs`, served by the `skills` tool and as MCP prompts), MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the `--code-mode` JavaScript sandbox) |
-| `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`), sending notes to the agent apps installed (`agent_apps.rs`: T3 Code through its `t3` command, Claude Code and Codex in a terminal), the blurred desktop behind the window on macOS (`backdrop.rs`: AppKit through objc2, and the window server's blur) |
+| `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`), sending notes to the agent apps installed (`agent_apps.rs`: T3 Code through its `t3` command, Claude Code and Codex in a terminal) |
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
 The app's own maquette is in `botgma/` (open this repository's folder in Botgma): its screens
@@ -76,7 +76,7 @@ Each project is a folder of its own (an app's repository, or a new folder): its 
 <project>/
   …                      the project's code and Markdown files (agents read them, never change them)
   botgma/
-    maquette.json        name, pages, variables, text styles, brief (Moodboard)
+    maquette.json        name, pages, variables, text styles, graphic directions and references (Library)
     project.md           the project's document (goal, flows, platforms, code, constraints, decisions, questions), read and written over MCP
     docs/                other documents (folders of .md), read and written over MCP
     pages/<page>.json    the layers of each page

@@ -1,8 +1,8 @@
 //! A maquette's project document, `<maquette>/project.md`: what the project is for, how it is made
 //! (platforms, code, what must keep working) and the choices made along the way. The user writes
 //! it with their agent (or in their editor); the agent reads it before it designs, codes, improves
-//! or fixes anything, keeps its decisions and questions current, and fills the Moodboard's
-//! structured brief from it. Other documents go in `<maquette>/docs/` (folders allowed).
+//! or fixes anything, and keeps its decisions and questions current. Other documents go in
+//! `<maquette>/docs/` (folders allowed).
 //!
 //! An older maquette kept `brief/brief.md` and `brief/plan.md` instead: on first use, Botgma
 //! merges them, word for word, into `project.md` (marked for the agent to reorganize), and moves
@@ -41,7 +41,8 @@ pub const TEMPLATE: &str = "# Project\n\n\
     ## Platforms\n\n\
     Devices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n\
     ## Look and feel\n\n\
-    Brand, references, mood, keywords, what to avoid. The Moodboard shows the direction chosen.\n\n\
+    Brand, references, mood, keywords, what to avoid. The Library shows the graphic directions\n\
+    to choose from and the inspiration images.\n\n\
     ## Code\n\n\
     How it is built and where: the folders and files that draw the screens and components (each\n\
     layer's `source` names its file), framework, styling (the tokens exported from the mockup),\n\
@@ -51,9 +52,19 @@ pub const TEMPLATE: &str = "# Project\n\n\
     already installed; deadlines, budget, legal.\n\n\
     ## Decisions\n\n\
     Newest first, one per choice: the date, what was decided and why, the options left aside, and\n\
-    where it was settled (a note, an alternative of the mockup, the Moodboard, the chat).\n\n\
+    where it was settled (a note, an alternative of the mockup, a direction ticked, the chat).\n\n\
     ## Open questions\n\n\
     One `- ` item per question for you; once answered, it moves to Decisions.\n";
+
+/// The template of Botgma 0.16 and earlier, which named the Moodboard: such a project.md says
+/// nothing yet either.
+const OLDER_TEMPLATE: [(&str, &str); 2] = [
+    (
+        "The Library shows the graphic directions\nto choose from and the inspiration images.",
+        "The Moodboard shows the direction chosen.",
+    ),
+    ("a direction ticked, the chat", "the Moodboard, the chat"),
+];
 
 /// The first line under the title of a `project.md` merged from older documents: the agent
 /// reorganizes it into the template's sections, then removes the line.
@@ -377,9 +388,20 @@ pub fn project_files(store: &Store, project: &str) -> Vec<Doc> {
 /// Writes (or creates) a document, and its folders; returns its path. A maquette without
 /// `project.md` gets its template with its first document in `docs/`.
 pub fn write(store: &Store, project: &str, name: &str, text: &str) -> Result<String, String> {
+    let (root, name) = resolve(store, project, name)?;
+    put(store, project, &root, name, text)
+}
+
+/// A document's folder and its path there (`docs/…`, its folders spelled as on disk).
+fn resolve(store: &Store, project: &str, name: &str) -> Result<(PathBuf, String), String> {
     let root = ready(store, project)?;
     let name = file_name(name)?;
     let name = if name == FILE { name } else { existing_case(store, project, &name)? };
+    Ok((root, name))
+}
+
+/// Writes a document [`resolve`]d; returns its path.
+fn put(store: &Store, project: &str, root: &Path, name: String, text: &str) -> Result<String, String> {
     if name != FILE {
         seed(store, project)?;
     }
@@ -389,6 +411,78 @@ pub fn write(store: &Store, project: &str, name: &str, text: &str) -> Result<Str
     }
     crate::store::write_atomic(&path, text.as_bytes())?;
     Ok(name)
+}
+
+/// A change to part of a document ([`edit`]).
+pub enum Edit<'a> {
+    /// The text goes at the end.
+    Append,
+    /// The text becomes the body of the section with this heading (`Decisions`, `## Decisions`),
+    /// added at the end when missing.
+    Section(&'a str),
+}
+
+/// Changes part of a document, so that an agent never sends the whole text again; a missing
+/// document starts empty (project.md from its template). Returns its path.
+pub fn edit(store: &Store, project: &str, name: &str, text: &str, how: Edit) -> Result<String, String> {
+    let (root, path) = resolve(store, project, name)?;
+    let current = match std::fs::read_to_string(root.join(&path)) {
+        Ok(current) => current.replace("\r\n", "\n"),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => if path == FILE { TEMPLATE.into() } else { String::new() },
+        // Unreadable (not UTF-8…): never written over.
+        Err(e) => return Err(format!("{path} could not be read ({e}): nothing changed")),
+    };
+    let changed = match how {
+        Edit::Append => [current.trim_end(), text.trim()].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join("\n\n") + "\n",
+        Edit::Section(heading) => with_section(&current, heading, text)?,
+    };
+    put(store, project, &root, path, &changed)
+}
+
+/// `doc` with the body of section `heading` replaced by `body`: up to the next heading of its
+/// level or higher (headings inside code blocks do not count); a missing section is added at
+/// the end, as `## heading`. A `# title` is refused: its section is the whole document.
+fn with_section(doc: &str, heading: &str, body: &str) -> Result<String, String> {
+    let title = heading.trim().trim_start_matches('#').trim();
+    // Agents often repeat the heading at the top of the text: it is there once.
+    let body = body.trim();
+    let first = body.lines().next().unwrap_or_default();
+    let body = if first.starts_with('#') && first.trim_start_matches('#').trim().eq_ignore_ascii_case(title) { body[first.len()..].trim() } else { body };
+    let lines: Vec<&str> = doc.lines().collect();
+    let mut fenced = false;
+    // (line, level, title) of each heading.
+    let mut headings = vec![];
+    for (i, line) in lines.iter().enumerate() {
+        if ["```", "~~~"].iter().any(|fence| line.trim_start().starts_with(fence)) {
+            fenced = !fenced;
+        }
+        let level = line.chars().take_while(|c| *c == '#').count();
+        if !fenced && (1..=6).contains(&level) && line[level..].starts_with(' ') {
+            // `## Decisions ##` is `## Decisions`.
+            headings.push((i, level, line[level..].trim().trim_end_matches('#').trim_end()));
+        }
+    }
+    // The shallowest heading of that name: `## Decisions` rather than a `### Decisions` above it.
+    let same_name = headings.iter().enumerate().filter(|(_, (_, _, t))| t.eq_ignore_ascii_case(title));
+    let Some(at) = same_name.min_by_key(|(_, (_, level, _))| *level).map(|(at, _)| at) else {
+        let before = if doc.trim().is_empty() { String::new() } else { format!("{}\n\n", doc.trim_end()) };
+        return Ok(format!("{before}## {title}\n\n{body}\n"));
+    };
+    let (start, level, _) = headings[at];
+    if level == 1 {
+        return Err(format!("'{title}' is the document's title: give a `##` section (e.g. Decisions), or write the whole text without `section`"));
+    }
+    let end = headings[at + 1..].iter().find(|(_, l, _)| *l <= level).map_or(lines.len(), |(i, ..)| *i);
+    let mut out: Vec<String> = lines[..=start].iter().map(|l| l.to_string()).collect();
+    if !body.is_empty() {
+        out.push(String::new());
+        out.push(body.to_string());
+    }
+    if end < lines.len() {
+        out.push(String::new());
+        out.extend(lines[end..].iter().map(|l| l.to_string()));
+    }
+    Ok(out.join("\n") + "\n")
 }
 
 /// The path with its folders spelled as on disk: `docs/Research/x.md` is `docs/research/x.md`
@@ -434,7 +528,8 @@ pub fn file(store: &Store, project: &str, name: &str) -> Result<PathBuf, String>
 /// had no documents.
 pub fn untouched(store: &Store, project: &str) -> Result<bool, String> {
     let root = ready(store, project)?;
-    Ok(std::fs::read_to_string(root.join(FILE)).is_ok_and(|text| same(&text, "") || same(&text, TEMPLATE)))
+    let older = OLDER_TEMPLATE.iter().fold(TEMPLATE.to_string(), |t, (now, then)| t.replace(now, then));
+    Ok(std::fs::read_to_string(root.join(FILE)).is_ok_and(|text| same(&text, "") || same(&text, TEMPLATE) || same(&text, &older)))
 }
 
 #[cfg(test)]
@@ -449,6 +544,66 @@ mod tests {
     }
     fn names(docs: &[Doc]) -> Vec<&str> {
         docs.iter().map(|d| d.name.as_str()).collect()
+    }
+
+    #[test]
+    fn the_template_of_an_older_botgma_says_nothing_yet() {
+        let (dir, store) = store("older-template");
+        let p = store.create("Demo").unwrap();
+        assert!(untouched(&store, &p.id).unwrap());
+        // project.md as Botgma 0.16 wrote it for a new maquette.
+        let older = TEMPLATE
+            .replace("The Library shows the graphic directions\nto choose from and the inspiration images.", "The Moodboard shows the direction chosen.")
+            .replace("a direction ticked, the chat", "the Moodboard, the chat");
+        assert_ne!(older, TEMPLATE);
+        std::fs::write(store.project_dir(&p.id).join(FILE), older.replace('\n', "\r\n")).unwrap();
+        assert!(untouched(&store, &p.id).unwrap());
+        std::fs::write(store.project_dir(&p.id).join(FILE), older + "\nSplit bills.\n").unwrap();
+        assert!(!untouched(&store, &p.id).unwrap());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_section_or_the_end_of_a_document_changes_alone() {
+        let (dir, store) = store("edit");
+        let p = store.create("Demo").unwrap();
+        let read = |name: &str| std::fs::read_to_string(store.project_dir(&p.id).join(name)).unwrap();
+        // A section's body is replaced, up to the next heading of its level.
+        edit(&store, &p.id, "project.md", "- 2026-12-04: tabs on Expenses\n- older", Edit::Section("Decisions")).unwrap();
+        let text = read(FILE);
+        assert!(text.contains("## Decisions\n\n- 2026-12-04: tabs on Expenses\n- older\n\n## Open questions\n"), "{text}");
+        assert!(!text.contains("Newest first, one per choice") && text.contains("## Goal\n\nThe problem it solves"), "{text}");
+        // Named again (any case, with its #): replaced, never added twice.
+        edit(&store, &p.id, "project", "- one", Edit::Section("## decisions")).unwrap();
+        let text = read(FILE);
+        assert_eq!(text.matches("## Decisions").count(), 1, "{text}");
+        assert!(text.contains("## Decisions\n\n- one\n\n## Open questions"), "{text}");
+        // A missing section goes at the end.
+        edit(&store, &p.id, FILE, "Interviews of 5 flatmates.", Edit::Section("Research")).unwrap();
+        assert!(read(FILE).ends_with("## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n\n## Research\n\nInterviews of 5 flatmates.\n"));
+        // Appended to a document of docs/, made on the way.
+        edit(&store, &p.id, "decisions", "- 2026-11: first", Edit::Append).unwrap();
+        edit(&store, &p.id, "decisions.md", "- 2026-12: second", Edit::Append).unwrap();
+        assert_eq!(read("docs/decisions.md"), "- 2026-11: first\n\n- 2026-12: second\n");
+        // Headings inside code blocks are text; a deeper heading belongs to its section.
+        let doc = "## A\n\n```\n## not\n```\n\n### A.1\n\nx\n\n## B\n";
+        assert_eq!(with_section(doc, "A", "new"), Ok("## A\n\nnew\n\n## B\n".into()));
+        // The heading repeated in the text is kept once.
+        assert_eq!(with_section(doc, "A", "## A\n\nnew"), Ok("## A\n\nnew\n\n## B\n".into()));
+        // The section of that name at the shallowest level, closing #s and ~~~ fences read.
+        let doc = "## Code\n\n### Decisions\n\nbuild\n\n~~~\n## Decisions\n~~~\n\n## Decisions ##\n\nold\n";
+        assert_eq!(with_section(doc, "Decisions", "new"), Ok("## Code\n\n### Decisions\n\nbuild\n\n~~~\n## Decisions\n~~~\n\n## Decisions ##\n\nnew\n".into()));
+        // A document that is empty starts with the section.
+        assert_eq!(with_section("", "A", "new"), Ok("## A\n\nnew\n".into()));
+        // The title's section is the whole document: refused, nothing written.
+        let before = read(FILE);
+        assert!(edit(&store, &p.id, FILE, "x", Edit::Section("Project")).unwrap_err().contains("document's title"));
+        assert_eq!(read(FILE), before);
+        // An unreadable document is never written over.
+        std::fs::write(store.project_dir(&p.id).join("docs/raw.md"), [0xff, 0xfe]).unwrap();
+        assert!(edit(&store, &p.id, "raw.md", "x", Edit::Append).unwrap_err().contains("nothing changed"));
+        assert_eq!(std::fs::read(store.project_dir(&p.id).join("docs/raw.md")).unwrap(), [0xff, 0xfe]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

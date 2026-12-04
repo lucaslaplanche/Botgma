@@ -6,309 +6,89 @@
       "name": "Theme",
       "modes": [
         "light",
-        "dark",
-        "minimal-light",
-        "minimal-dark",
-        "catppuccin-latte",
-        "catppuccin-mocha",
-        "rose-pine-dawn",
-        "rose-pine",
-        "tokyo-night-light",
-        "tokyo-night",
-        "github-light",
-        "github-dark"
+        "dark"
       ],
       "vars": {
-        "color.agent.claude": "#d97757",
-        "color.agent.mark": "#111111",
         "color.bad": {
-          "catppuccin-latte": "#d20f39",
-          "catppuccin-mocha": "#f38ba8",
           "dark": "#f87171",
-          "github-dark": "#f85149",
-          "github-light": "#d1242f",
-          "light": "#b91c1c",
-          "minimal-dark": "#f87171",
-          "minimal-light": "#b91c1c",
-          "rose-pine": "#eb6f92",
-          "rose-pine-dawn": "#b4637a",
-          "tokyo-night": "#f7768e",
-          "tokyo-night-light": "#8c4351"
+          "light": "#b91c1c"
         },
         "color.bad-hover": "#a81919",
         "color.blue": {
-          "catppuccin-latte": "#aac5fb",
-          "catppuccin-mocha": "#89b4fa",
           "dark": "#bfdbfe",
-          "github-dark": "#4493f8",
-          "github-light": "#ddf4ff",
-          "light": "#bfdbfe",
-          "minimal-dark": "#e0e0e0",
-          "minimal-light": "#fafafa",
-          "rose-pine": "#528aa1",
-          "rose-pine-dawn": "#9cbac6",
-          "tokyo-night": "#7aa2f7",
-          "tokyo-night-light": "#90a9d3"
+          "light": "#bfdbfe"
         },
         "color.fixed-ink": {
-          "catppuccin-latte": "#4c4f69",
-          "catppuccin-mocha": "#11111b",
           "dark": "#181611",
-          "github-dark": "#0d1117",
-          "github-light": "#1f2328",
-          "light": "#181611",
-          "minimal-dark": "#171717",
-          "minimal-light": "#171717",
-          "rose-pine": "#191724",
-          "rose-pine-dawn": "#464261",
-          "tokyo-night": "#1a1b26",
-          "tokyo-night-light": "#343b58"
+          "light": "#181611"
         },
         "color.focus": {
-          "catppuccin-latte": "#1e66f5",
-          "catppuccin-mocha": "#89b4fa",
           "dark": "#60a5fa",
-          "github-dark": "#4493f8",
-          "github-light": "#0969da",
-          "light": "#2563eb",
-          "minimal-dark": "#60a5fa",
-          "minimal-light": "#2563eb",
-          "rose-pine": "#c4a7e7",
-          "rose-pine-dawn": "#286983",
-          "tokyo-night": "#7aa2f7",
-          "tokyo-night-light": "#2959aa"
+          "light": "#2563eb"
         },
         "color.handle": {
-          "catppuccin-latte": "#ecbb77",
-          "catppuccin-mocha": "#f9e2af",
           "dark": "#feef84",
-          "github-dark": "#d29922",
-          "github-light": "#fff8c5",
-          "light": "#feef84",
-          "minimal-dark": "#fde047",
-          "minimal-light": "#fde047",
-          "rose-pine": "#f6c177",
-          "rose-pine-dawn": "#eca544",
-          "tokyo-night": "#e0af68",
-          "tokyo-night-light": "#bea277"
+          "light": "#feef84"
         },
-        "color.idle": "#9ca3af",
         "color.ink": {
-          "catppuccin-latte": "#4c4f69",
-          "catppuccin-mocha": "#cdd6f4",
           "dark": "#f4f1ea",
-          "github-dark": "#f0f6fc",
-          "github-light": "#1f2328",
-          "light": "#181611",
-          "minimal-dark": "#ededed",
-          "minimal-light": "#171717",
-          "rose-pine": "#e0def4",
-          "rose-pine-dawn": "#464261",
-          "tokyo-night": "#c0caf5",
-          "tokyo-night-light": "#343b58"
+          "light": "#181611"
         },
         "color.label": {
-          "catppuccin-latte": "#5c5f77",
-          "catppuccin-mocha": "#bac2de",
           "dark": "#d6d1c6",
-          "github-dark": "#9198a1",
-          "github-light": "#59636e",
-          "light": "#57534e",
-          "minimal-dark": "#c4c4c4",
-          "minimal-light": "#525252",
-          "rose-pine": "#908caa",
-          "rose-pine-dawn": "#716d8b",
-          "tokyo-night": "#a9b1d6",
-          "tokyo-night-light": "#40434f"
+          "light": "#57534e"
         },
         "color.lavender": {
-          "catppuccin-latte": "#d4b8f9",
-          "catppuccin-mocha": "#cba6f7",
           "dark": "#e9d5ff",
-          "github-dark": "#ab7df8",
-          "github-light": "#fbefff",
-          "light": "#e9d5ff",
-          "minimal-dark": "#d9d9d9",
-          "minimal-light": "#ebebeb",
-          "rose-pine": "#c4a7e7",
-          "rose-pine-dawn": "#bcafcb",
-          "tokyo-night": "#bb9af7",
-          "tokyo-night-light": "#b0a2c9"
+          "light": "#e9d5ff"
         },
         "color.lime": {
-          "catppuccin-latte": "#a0d095",
-          "catppuccin-mocha": "#a6e3a1",
           "dark": "#d8f999",
-          "github-dark": "#3fb950",
-          "github-light": "#dafbe1",
-          "light": "#d8f999",
-          "minimal-dark": "#f5f5f5",
-          "minimal-light": "#f5f5f5",
-          "rose-pine": "#9ccfd8",
-          "rose-pine-dawn": "#93bbc2",
-          "tokyo-night": "#9ece6a",
-          "tokyo-night-light": "#9caf86"
+          "light": "#d8f999"
         },
         "color.lime-hover": {
-          "catppuccin-latte": "#9bc892",
-          "catppuccin-mocha": "#9dd699",
           "dark": "#cfee92",
-          "github-dark": "#3caf4d",
-          "github-light": "#cfeed6",
-          "light": "#cfee92",
-          "minimal-dark": "#e5e5e5",
-          "minimal-light": "#ebebeb",
-          "rose-pine": "#94c4cd",
-          "rose-pine-dawn": "#8eb4bc",
-          "tokyo-night": "#96c366",
-          "tokyo-night-light": "#96a883"
+          "light": "#cfee92"
         },
         "color.line": {
-          "catppuccin-latte": "#9a9dac",
-          "catppuccin-mocha": "#6d7187",
           "dark": "#7f7c77",
-          "github-dark": "#73787e",
-          "github-light": "#8a8c8f",
-          "light": "#85837f",
-          "minimal-dark": "#787878",
-          "minimal-light": "#868686",
-          "rose-pine": "#767487",
-          "rose-pine-dawn": "#9f9aa7",
-          "tokyo-night": "#656a83",
-          "tokyo-night-light": "#898d9f"
+          "light": "#85837f"
         },
         "color.line-strong": {
-          "catppuccin-latte": "#4c4f69",
-          "catppuccin-mocha": "#cdd6f4",
           "dark": "#f4f1ea",
-          "github-dark": "#f0f6fc",
-          "github-light": "#1f2328",
-          "light": "#181611",
-          "minimal-dark": "#ededed",
-          "minimal-light": "#171717",
-          "rose-pine": "#e0def4",
-          "rose-pine-dawn": "#464261",
-          "tokyo-night": "#c0caf5",
-          "tokyo-night-light": "#343b58"
-        },
-        "color.logo-line": {
-          "catppuccin-latte": "#4c4f69",
-          "catppuccin-mocha": "#cdd6f4",
-          "dark": "#f4f1ea",
-          "github-dark": "#f0f6fc",
-          "github-light": "#1f2328",
-          "light": "#181611",
-          "minimal-dark": "#0a0a0a",
-          "minimal-light": "#171717",
-          "rose-pine": "#e0def4",
-          "rose-pine-dawn": "#464261",
-          "tokyo-night": "#c0caf5",
-          "tokyo-night-light": "#343b58"
+          "light": "#181611"
         },
         "color.muted": {
-          "catppuccin-latte": "#696c83",
-          "catppuccin-mocha": "#a6adc8",
           "dark": "#b3ad9f",
-          "github-dark": "#9198a1",
-          "github-light": "#59636e",
-          "light": "#5b574f",
-          "minimal-dark": "#a3a3a3",
-          "minimal-light": "#525252",
-          "rose-pine": "#908caa",
-          "rose-pine-dawn": "#74708e",
-          "tokyo-night": "#9aa5ce",
-          "tokyo-night-light": "#656872"
+          "light": "#5b574f"
         },
         "color.ok": {
-          "catppuccin-latte": "#40a02b",
-          "catppuccin-mocha": "#a6e3a1",
           "dark": "#4ade80",
-          "github-dark": "#3fb950",
-          "github-light": "#1a7f37",
-          "light": "#16a34a",
-          "minimal-dark": "#4ade80",
-          "minimal-light": "#16a34a",
-          "rose-pine": "#9ccfd8",
-          "rose-pine-dawn": "#56949f",
-          "tokyo-night": "#9ece6a",
-          "tokyo-night-light": "#385f0d"
+          "light": "#16a34a"
         },
         "color.on-bad": "#ffffff",
         "color.orange": {
-          "catppuccin-latte": "#feb285",
-          "catppuccin-mocha": "#fab387",
           "dark": "#ffb86a",
-          "github-dark": "#db6d28",
-          "github-light": "#fff1e5",
-          "light": "#ffb86a",
-          "minimal-dark": "#e5e5e5",
-          "minimal-light": "#f2f2f2",
-          "rose-pine": "#ebbcba",
-          "rose-pine-dawn": "#e2a5a2",
-          "tokyo-night": "#ff9e64",
-          "tokyo-night-light": "#c6a18a"
+          "light": "#ffb86a"
         },
         "color.pink": {
-          "catppuccin-latte": "#f3b0e1",
-          "catppuccin-mocha": "#f5c2e7",
           "dark": "#fbcfe8",
-          "github-dark": "#db61a2",
-          "github-light": "#ffeff7",
-          "light": "#fbcfe8",
-          "minimal-dark": "#d4d4d4",
-          "minimal-light": "#e5e5e5",
-          "rose-pine": "#eb6f92",
-          "rose-pine-dawn": "#d5a8b5",
-          "tokyo-night": "#f7768e",
-          "tokyo-night-light": "#c39da5"
+          "light": "#fbcfe8"
         },
         "color.subtle": {
-          "catppuccin-latte": "#e6e9ef",
-          "catppuccin-mocha": "#313244",
           "dark": "#2a2722",
-          "github-dark": "#151b23",
-          "github-light": "#f6f8fa",
-          "light": "#f0ede5",
-          "minimal-dark": "#262626",
-          "minimal-light": "#f5f5f5",
-          "rose-pine": "#26233a",
-          "rose-pine-dawn": "#f2e9e1",
-          "tokyo-night": "#24283b",
-          "tokyo-night-light": "#dcdee6"
+          "light": "#f0ede5"
         },
         "color.ui": {
-          "catppuccin-latte": "#eff1f5",
-          "catppuccin-mocha": "#1e1e2e",
           "dark": "#1e1c18",
-          "github-dark": "#0d1117",
-          "github-light": "#ffffff",
-          "light": "#fbfaf7",
-          "minimal-dark": "#171717",
-          "minimal-light": "#ffffff",
-          "rose-pine": "#1f1d2e",
-          "rose-pine-dawn": "#fffaf3",
-          "tokyo-night": "#1a1b26",
-          "tokyo-night-light": "#e6e7ed"
+          "light": "#fbfaf7"
         },
         "color.void": {
-          "catppuccin-latte": "#dce0e8",
-          "catppuccin-mocha": "#11111b",
           "dark": "#100f0c",
-          "github-dark": "#010409",
-          "github-light": "#eff2f5",
-          "light": "#e9e6df",
-          "minimal-dark": "#0a0a0a",
-          "minimal-light": "#ebebeb",
-          "rose-pine": "#191724",
-          "rose-pine-dawn": "#faf4ed",
-          "tokyo-night": "#13141c",
-          "tokyo-night-light": "#d5d6de"
+          "light": "#e9e6df"
         },
         "color.white": "#ffffff",
-        "radius.block": {
-          "scope": "radius",
-          "value": 14
-        },
+        "radius.block": 11,
         "radius.card": {
           "scope": "radius",
           "value": 12
@@ -321,10 +101,7 @@
           "scope": "radius",
           "value": 6
         },
-        "size.bar": {
-          "scope": "size",
-          "value": 40
-        }
+        "size.bar": 32
       }
     }
   ],
@@ -334,13 +111,7 @@
         "color": "$color.ink",
         "font": "JetBrains Mono",
         "lineHeight": 1.35,
-        "size": 12
-      },
-      "Editor": {
-        "color": "$color.ink",
-        "font": "JetBrains Mono",
-        "lineHeight": 1.6,
-        "size": 13
+        "size": 11
       },
       "Overline": {
         "color": "$color.muted",
@@ -360,7 +131,7 @@
         "color": "$color.ink",
         "font": "JetBrains Mono",
         "lineHeight": 1.35,
-        "size": 12,
+        "size": 11,
         "weight": 700
       },
       "Title": {
@@ -371,67 +142,6 @@
         "weight": 700
       }
     }
-  },
-  "brief": {
-    "goal": "Regarder, annoter et piloter les maquettes qu'un agent IA dessine, de l'idée au code, sans quitter l'app.",
-    "audience": "Un développeur ou un designer qui travaille avec un agent (Claude Code, Codex, Cursor), sur macOS ou Linux.",
-    "flows": [
-      "Ouvrir un projet et dire à l'agent quoi construire",
-      "Relire le brief et le plan de l'agent (Plan, P)",
-      "Suivre le travail de l'agent vue par vue",
-      "Annoter un écran",
-      "Exporter les tokens ou la sélection",
-      "Changer, ouvrir ou supprimer une maquette"
-    ],
-    "rules": [
-      "La vue ne bouge jamais toute seule",
-      "Pas d'annuler dans l'app : l'agent annule",
-      "Le brief et le plan sont des fichiers que l'agent écrit, pas une vue de l'app",
-      "Supprimer = corbeille, après confirmation"
-    ],
-    "direction": "Blocs + poignées : des barres en blocs de segments sous un seul contour encre, le segment actif dans une couleur du logo, les poignées jaunes pour les épingles ; la sélection est un simple contour encre, sans poignées. Pas d'ombres.",
-    "keywords": [
-      "outil",
-      "net",
-      "coloré",
-      "monospace"
-    ],
-    "avoid": [
-      "ombres",
-      "dégradés",
-      "cartes dans des cartes"
-    ],
-    "colors": [
-      {
-        "color": "#FBFAF7"
-      },
-      {
-        "color": "#181611"
-      },
-      {
-        "color": "#FFB86A"
-      },
-      {
-        "color": "#E9D5FF"
-      },
-      {
-        "color": "#D8F999"
-      },
-      {
-        "color": "#BFDBFE"
-      },
-      {
-        "color": "#FBCFE8"
-      },
-      {
-        "color": "#FEEF84"
-      }
-    ],
-    "fonts": [
-      {
-        "family": "JetBrains Mono"
-      }
-    ]
   },
   "pages": [
     {
@@ -478,9 +188,9 @@
     },
     {
       "id": "p7",
-      "name": "Moodboard",
-      "kind": "moodboard"
+      "name": "Inspiration",
+      "kind": "inspiration"
     }
   ],
-  "next_id": 3967
+  "next_id": 4012
 }

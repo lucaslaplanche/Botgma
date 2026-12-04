@@ -503,7 +503,7 @@ pub fn import_file(store: &Store, file: &Path, name: Option<String>) -> Result<c
 }
 
 /// Add image files to a maquette's brief as references (images dropped on the app). Returns
-/// the Moodboard page and the new reference ids.
+/// the Inspiration page (in the Library) and the new reference ids.
 pub fn add_references(store: &Store, project: &str, paths: &[String]) -> Result<Value, String> {
     let mut p = store.load(project)?;
     let mut refs: Vec<crate::brief::Reference> = paths
@@ -516,9 +516,9 @@ pub fn add_references(store: &Store, project: &str, paths: &[String]) -> Result<
         return Err(warnings.join("; "));
     }
     let ids = p.brief.add_references(refs);
-    p.ensure_page("moodboard");
+    p.ensure_page("inspiration");
     store.save(&p)?;
-    let page = p.pages.iter().find(|pg| pg.kind.as_deref() == Some("moodboard")).map(|pg| pg.id.clone());
+    let page = p.pages.iter().find(|pg| pg.kind.as_deref() == Some("inspiration")).map(|pg| pg.id.clone());
     Ok(json!({"page": page, "ids": ids, "warnings": warnings}))
 }
 
@@ -961,7 +961,7 @@ mod tests {
     }
 
     #[test]
-    fn the_library_shows_design_system_icons_and_components_on_one_canvas() {
+    fn the_library_shows_inspiration_design_system_icons_and_components_on_one_canvas() {
         let (dir, store, _) = demo("viewer-library");
         crate::text::init(&store.font_dirs());
         let mut p = store.load("demo").unwrap();
@@ -971,14 +971,14 @@ mod tests {
         store.save(&p).unwrap();
         let title = |page: &Value, name: &str| page["frames"].as_array().unwrap().iter().find(|f| f["kind"] == "section" && f["name"] == name).cloned().unwrap();
 
-        // Any of the three pages opens the Library, under the Components page.
-        for asked in ["Components", "Design system", "Icons"] {
+        // Any of the four pages opens the Library, under the Components page.
+        for asked in ["Components", "Design system", "Icons", "Inspiration"] {
             let (status, page) = get(&store, "/api/page", &format!("project=demo&page={}", asked.replace(' ', "%20")));
             assert_eq!((status, page["page"].as_str()), (200, Some(comps_id.as_str())), "{asked}");
         }
         let (_, page) = get(&store, "/api/page", "project=demo&page=Components");
         // The Components keep their place; the others sit to their left on one row, 240 apart,
-        // tops aligned: Design system, Icons, Components.
+        // tops aligned: Inspiration, Design system, Icons, Components.
         assert_eq!(page["offsets"][&comps_id], json!([0.0, 0.0]));
         assert!(page["parts"].as_array().unwrap().iter().any(|part| part["id"] == "b1"));
         let (ds, icons) = (title(&page, "Design system"), title(&page, "Icons"));
@@ -986,7 +986,9 @@ mod tests {
         assert!((n(&icons, "x") + n(&icons, "w") - (100.0 - 240.0)).abs() < 0.5, "{icons}");
         assert!((n(&ds, "x") + n(&ds, "w") - (n(&icons, "x") - 240.0)).abs() < 0.5, "{ds} {icons}");
         assert!((n(&ds, "y") - 50.0).abs() < 0.5 && (n(&icons, "y") - 50.0).abs() < 0.5, "{ds} {icons}");
-        assert_eq!(page["offsets"].as_object().unwrap().len(), 3);
+        let inspiration = title(&page, "Inspiration");
+        assert!((n(&inspiration, "x") + n(&inspiration, "w") - (n(&ds, "x") - 240.0)).abs() < 0.5, "{inspiration} {ds}");
+        assert_eq!(page["offsets"].as_object().unwrap().len(), 4);
         assert!(page.get("groups").is_none(), "no device groups any more");
         // Another page shows alone, unmoved.
         let (_, mobile) = get(&store, "/api/page", "project=demo&page=Mobile");
@@ -996,9 +998,9 @@ mod tests {
         p.pages.remove(comps);
         store.save(&p).unwrap();
         let (status, page) = get(&store, "/api/page", "project=demo&page=Icons");
-        let ds_id = p.page(Some("Design system")).unwrap().id.clone();
-        assert_eq!((status, page["page"].as_str()), (200, Some(ds_id.as_str())));
-        assert_eq!(page["offsets"].as_object().unwrap().len(), 2);
+        let first = p.page(Some("Inspiration")).unwrap().id.clone();
+        assert_eq!((status, page["page"].as_str()), (200, Some(first.as_str())));
+        assert_eq!(page["offsets"].as_object().unwrap().len(), 3);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1227,12 +1229,12 @@ mod tests {
     }
 
     #[test]
-    fn dropped_images_go_to_the_moodboard() {
-        let (dir, store, _) = demo("viewer-moodboard");
+    fn dropped_images_go_to_the_library() {
+        let (dir, store, _) = demo("viewer-inspiration");
         crate::text::init(&store.font_dirs());
-        // A maquette made before the Moodboard page.
+        // A maquette without an Inspiration page.
         let mut p = store.load("demo").unwrap();
-        p.pages.retain(|pg| pg.kind.as_deref() != Some("moodboard"));
+        p.pages.retain(|pg| pg.kind.as_deref() != Some("inspiration"));
         store.save(&p).unwrap();
         let png = dir.join("shot.png");
         std::fs::write(&png, crate::render::png("<svg xmlns='http://www.w3.org/2000/svg' width='4' height='3'/>", 1.0).unwrap()).unwrap();
@@ -1243,12 +1245,12 @@ mod tests {
         assert_eq!(added["warnings"].as_array().unwrap().len(), 1, "the missing file is reported");
         let p = store.load("demo").unwrap();
         assert!(p.brief.references[0].src.starts_with("asset:"));
-        let page = p.page(Some("Moodboard")).unwrap();
+        let page = p.page(Some("Inspiration")).unwrap();
         assert_eq!(added["page"], page.id.as_str());
 
-        // The Moodboard view: a generated page showing the reference.
+        // In the Library: a generated page showing the reference.
         let (_, list) = get(&store, "/api/projects", "");
-        assert!(list["projects"][0]["pages"].as_array().unwrap().iter().any(|pg| pg["kind"] == "moodboard"));
+        assert!(list["projects"][0]["pages"].as_array().unwrap().iter().any(|pg| pg["kind"] == "inspiration"));
         let (status, view) = get(&store, "/api/page", &format!("project=demo&page={}", page.id));
         assert_eq!((status, view["empty"].as_bool()), (200, Some(false)));
         assert!(view["frames"].as_array().unwrap().iter().any(|f| f["name"] == "References"), "{view}");

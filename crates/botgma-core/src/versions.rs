@@ -121,6 +121,19 @@ fn read_version(store: &Store, project: &str, id: u32) -> Result<Project, String
     Ok(p)
 }
 
+/// The id of the version the maquette is, and the versions waiting in their files (all but
+/// that one) with their ids; unreadable ones are left out.
+pub(crate) fn saved(store: &Store, project: &str) -> (u32, Vec<(u32, Project)>) {
+    let Ok(index) = read_index(store, project) else { return (DEFAULT, vec![]) };
+    let ids = index.versions.iter().map(|v| v.id).filter(|id| *id != index.current);
+    (index.current, ids.filter_map(|id| Some((id, read_version(store, project, id).ok()?))).collect())
+}
+
+/// Writes back a version [`saved`] gave.
+pub(crate) fn resave(store: &Store, project: &str, id: u32, p: &Project) -> Result<(), String> {
+    write(store, project, &file_name(id), p)
+}
+
 /// "the default version" or "alternative 3", for messages.
 pub fn label(id: u32) -> String {
     if id == DEFAULT { "the default version".into() } else { format!("alternative {id}") }

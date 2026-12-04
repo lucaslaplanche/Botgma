@@ -19,25 +19,22 @@ JSON files you can version with git.
 - **One project.md**: tell your agent what the project is for and how it will be made; it
   writes it in `botgma/project.md` with the platforms, the code, what must keep working, the
   decisions and the open questions (open it in your editor to change it), reads it before it
-  designs, codes or fixes anything, keeps it current, and turns it into the design direction
-  the **Moodboard** view shows with the palette, fonts and inspiration images (drop
-  images on it, or let the agent add them).
-- **Browse a maquette** by view: **Moodboard**, **Library** (design system, icons and
-  components on one canvas), **Screens** (Mobile, Tablet, Desktop); ⌘K search, light / dark
-  switch.
+  designs, codes or fixes anything, keeps it current, and proposes graphic directions you
+  choose from in the **Library**, next to your inspiration images (drop images on the app, or
+  let the agent add them).
+- **Browse a maquette** by view: **Library** (directions and inspiration, design system, icons
+  and components on one canvas), **Screens** (Mobile, Tablet, Desktop); ⌘K search, light /
+  dark switch.
 - **Create, delete** maquettes from the Mockups dialog; **export** the selection as PNG, WebP,
   vector PDF or SVG (⌘C copies it as PNG).
 - **Alternatives** of a mockup, from the tag beside its name: next to its default version, try
   other takes (yours or the agent's proposals), described by the agent, and switch between them
   without losing any. Versions are for comparing options, not releases: the default version
   stays as it was. Each annotation says the version it is about.
-- **Choose the app's theme** in the logo's menu: Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo
-  Night or GitHub, each light and dark (following macOS, or chosen).
 - **Export design tokens** to Tailwind v4 / v3, CSS variables or W3C JSON.
 - **Import Figma**: drop a `.fig` file (Figma › Save local copy) or give a Figma URL.
 
 <p>
-  <img src="docs/images/moodboard.jpg" alt="The Moodboard view: the brief, the design direction, the palette and the fonts" width="49%">
   <img src="docs/images/design-system.jpg" alt="The design system in the Library view: colors, text styles, spacing, radius and shadows" width="49%">
 </p>
 
@@ -57,9 +54,9 @@ brew install --cask lucaslaplanche/tap/botgma
 ```
 
 Then add Botgma's MCP server to your agent (Claude Code, Codex, Cursor or any MCP client): the
-command is `botgma mcp` (stdio), see [docs/agents.md](docs/agents.md#setup). For a much smaller
-context, `botgma mcp --code-mode` offers two tools that run the agent's JavaScript
-([code mode](docs/agents.md#code-mode)). Updates, Linux and releases: [docs/install.md](docs/install.md).
+command is `botgma mcp` (stdio), see [docs/agents.md](docs/agents.md#setup). With Claude Code,
+use `botgma mcp --code-mode`: two tools that run the agent's JavaScript, for far fewer round
+trips and tokens ([code mode](docs/agents.md#code-mode)). Updates, Linux and releases: [docs/install.md](docs/install.md).
 
 The desktop app is built with [PrismSDK](https://github.com/0xtlt/prismsdk).
 

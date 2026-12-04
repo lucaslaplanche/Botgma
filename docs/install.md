@@ -16,7 +16,8 @@ quarantine flag so Gatekeeper does not block it. The permissions you grant it (t
 folder, Accessibility) stay granted across updates ([Code signing identity](#code-signing-identity)).
 
 Then connect your agent to the MCP server, `botgma mcp` (stdio), with your agent's own
-command or settings: see [Botgma for agents](agents.md#setup).
+command or settings; Claude Code: `claude mcp add --scope user botgma -- botgma mcp --code-mode`
+(see [Botgma for agents](agents.md#setup)).
 
 Update: the app updates itself (below), or `brew upgrade --cask botgma`. Uninstall:
 `brew uninstall --cask botgma` (`--zap` also removes `~/.botgma` and the app's caches; your
@@ -63,8 +64,8 @@ its `.deb` the same way.
 
 Each release ([Release a version](#release-a-version)) reaches every installed app. The app
 checks for one at launch, then every hour, and from **Botgma › Check for Updates…**. When
-one is ready, a dot shows on the logo's top-right corner (and a badge on the app icon); the
-logo's menu then offers to install it: on a Mac the app downloads it, checks its signature,
+one is ready, **Install X.Y.Z** shows beside the logo (and a badge on the app icon); a click on
+the logo installs it: on a Mac the app downloads it, checks its signature,
 replaces itself and restarts; on Linux it opens the release page.
 
 How it works (`crates/botgma-app/src/updater.rs`):

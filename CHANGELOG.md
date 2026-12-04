@@ -7,6 +7,59 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- `brief` action=write changes one `section` of a document (Decisions, Open questions…) or
+  adds to its end (`append`), so an agent never sends the whole of project.md again for one
+  decision.
+- `get_tree` `format: "json"` gives the authored layers, for code mode's scripts to filter and
+  patch many layers in one call.
+
+### Changed
+
+- The logo has no menu any more: a click checks for an update, or installs the one waiting,
+  and where things stand shows beside it (checking, up to date, **Install X.Y.Z** in yellow,
+  or the failure with its reason on hover). The new version's notes show on hover.
+- The Mobile / Tablet / Desktop selector moves to the top of the window, between the other
+  bars (under them when the window is too narrow).
+- The Library shows the graphic directions to choose from and the inspiration images, on its
+  new Inspiration page, next to the design system, icons and components. A new project opens
+  on the Library, with its **Describe the project** card; images dropped on a mockup become
+  references there.
+- Agents spend fewer tokens: an `update` of more than 3 layers answers in one line
+  (`outline: true` lists them; new children are always listed with their ids); `get_tree` on
+  a layer gives names, texts and sizes, its props only with `props: true`; `brief`
+  action=files gives project.md and only the names of the other documents, and asks to move
+  older decisions to docs/decisions.md once project.md passes 8,000 characters.
+- The `botgma-annotations` skill fixes the notes screen by screen: one `update` and one
+  `render` per screen, its notes resolved together once checked, and a word that the next
+  round of notes costs less in a new conversation.
+- Code mode (`botgma mcp --code-mode`) is the setup the docs give for Claude Code, and
+  `mise run install` registers it that way (an existing registration gets the command to
+  switch): a task's calls run in one round trip.
+- Arguments agents often get wrong are understood instead of failing the call: `id` where
+  `ids` is expected (annotations, delete, move…), `variables` action=list, a variable deleted
+  without its collection, `versions` describe without `id` (the current version), and a
+  `reference` topic by another word (the topic that says it most).
+
+### Removed
+
+- The settings of the logo's menu: the themes, light / dark (the app follows the system), the
+  translucent and transparent backgrounds, hiding the buttons and hiding views from the bar.
+  Compact buttons and thin borders are now the app's only look.
+- The Moodboard view and the brief fields it showed (goal, audience, flows, rules, mood,
+  keywords, avoid, palette and fonts): `project.md` holds them. An older mockup's Moodboard
+  becomes its Inspiration page, and the text of its brief is added once at the end of its
+  `project.md` (**Brief (former Moodboard: …)**, naming the versions that held it) for the
+  agent to move into its sections.
+
+### Fixed
+
+- A note added in the Library goes on the page of the block it is in (Design system, Icons,
+  Inspiration), not on Components.
+- `variables` delete with one name written as text deletes that variable, not its whole
+  collection.
+
 ## [0.16.0] - 2026-12-04
 
 ### Added

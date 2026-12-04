@@ -1,7 +1,7 @@
-//! Generated pages: "Design system" (variables per mode, text styles, spacing, radius,
-//! shadows), "Icons" (icons used by the maquette and icon components) and "Moodboard" (the
-//! brief and its inspiration). They are built from the maquette's data at render time, so they
-//! are always up to date.
+//! Generated pages of the Library: "Inspiration" (the graphic directions to choose from and the
+//! inspiration images), "Design system" (variables per mode, text styles, spacing, radius,
+//! shadows) and "Icons" (icons used by the maquette and icon components). They are built from
+//! the maquette's data at render time, so they are always up to date.
 
 use crate::store::Project;
 use crate::tokens_export::category;
@@ -13,8 +13,8 @@ const MUTED: &str = "#6b7280";
 const LINE: &str = "#ececec";
 
 /// Ids of a generated page's layers, `g<page><n>`: one letter per page (`d` Design system, `i`
-/// Icons, `m` Moodboard), so that the app's Library, which shows the Design system and the
-/// Icons on one canvas, never gets the same id twice.
+/// Icons, `r` Inspiration), so that the app's Library, which shows them on one canvas, never
+/// gets the same id twice.
 struct Ids(char, std::cell::Cell<u32>);
 
 impl Ids {
@@ -310,107 +310,26 @@ fn literal(s: &str) -> String {
     s.replace('$', "$$")
 }
 
-/// A small uppercase heading above a block of a card.
-fn label(ids: &Ids, t: &str) -> Value {
-    json!({"id": ids.next(), "type": "text", "text": t, "size": 11, "weight": 600, "color": MUTED,
-           "transform": "uppercase", "letterSpacing": "6%"})
-}
-
-/// A labelled block of a card: heading + paragraph (or list: "bullet" / "number").
-fn block(ids: &Ids, heading: &str, body: &str, list: Option<&str>) -> Value {
-    let mut text = json!({"id": ids.next(), "type": "text", "text": literal(body), "size": 15, "lineHeight": 1.5,
-                          "color": "#111827", "w": "fill"});
-    if let Some(l) = list {
-        text["list"] = json!(l);
-    }
-    json!({"id": ids.next(), "type": "frame", "layout": "column", "gap": 6, "align": "stretch", "clip": false,
-           "children": [label(ids, heading), text]})
-}
-
-/// Width of a reference tile on the Moodboard page.
+/// Width of a reference tile on the Inspiration page.
 const TILE: f32 = 300.0;
 
-/// Generated "Moodboard" page: the brief (goal, audience, flows, rules), the design direction,
-/// palette and fonts, and the inspiration images, side by side.
-pub fn moodboard(p: &Project) -> Vec<Value> {
-    let ids = Ids::new('m');
+/// Generated "Inspiration" page: the graphic directions to choose from, then the inspiration
+/// images below.
+pub fn inspiration(p: &Project) -> Vec<Value> {
+    let ids = Ids::new('r');
     let b = &p.brief;
-    if b.is_empty() {
-        return vec![json!({"id": ids.next(), "type": "text", "name": "Moodboard", "x": 0, "y": 0, "w": 520, "size": 15,
+    if b.directions.is_empty() && b.references.is_empty() {
+        return vec![json!({"id": ids.next(), "type": "text", "name": "Inspiration", "x": 0, "y": 0, "w": 520, "size": 15,
             "lineHeight": 1.5, "color": MUTED,
-            "text": "No moodboard yet. Tell your agent what you want to build: it turns it into the design direction and gathers inspiration; or drop images here: they become references."})];
+            "text": "No directions yet. Once project.md says what the project is for, your agent proposes graphic directions here to choose from. Drop images on the app: they become references."})];
     }
-    const SIDE: f32 = 560.0;
-    let mut brief = vec![];
-    if !b.goal.is_empty() {
-        brief.push(block(&ids, "Goal", &b.goal, None));
+    let mut out = vec![];
+    let mut y = 0.0;
+    if !b.directions.is_empty() {
+        let (row, height) = directions(&ids, &b.directions);
+        out.push(row);
+        y = height + 120.0;
     }
-    if !b.audience.is_empty() {
-        brief.push(block(&ids, "Audience", &b.audience, None));
-    }
-    if !b.flows.is_empty() {
-        brief.push(block(&ids, "Key flows", &b.flows.join("\n"), Some("number")));
-    }
-    if !b.rules.is_empty() {
-        brief.push(block(&ids, "Rules & behaviours", &b.rules.join("\n"), Some("bullet")));
-    }
-
-    let mut direction = vec![];
-    if !b.direction.is_empty() {
-        direction.push(block(&ids, "Mood", &b.direction, None));
-    }
-    if !b.keywords.is_empty() {
-        let chips: Vec<Value> = b
-            .keywords
-            .iter()
-            .map(|k| {
-                json!({"id": ids.next(), "type": "frame", "layout": "row", "padding": [6, 12], "radius": "full", "fill": "#f3f4f6",
-                       "children": [text(&ids, &literal(k), 13.0, 500, "#111827")]})
-            })
-            .collect();
-        let row = json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 8, "rowGap": 8, "w": "fill", "children": chips});
-        direction.push(json!({"id": ids.next(), "type": "frame", "layout": "column", "gap": 8, "align": "stretch",
-                              "children": [label(&ids, "Keywords"), row]}));
-    }
-    if !b.avoid.is_empty() {
-        direction.push(block(&ids, "Avoid", &b.avoid.join("\n"), Some("bullet")));
-    }
-
-    let mut palette = vec![];
-    if !b.colors.is_empty() {
-        let tiles: Vec<Value> = b
-            .colors
-            .iter()
-            .map(|c| {
-                let valid = crate::model::parse_color(&c.color).is_ok();
-                let swatch = if valid {
-                    json!({"id": ids.next(), "type": "rect", "w": 112, "h": 88, "radius": 12, "fill": literal(&c.color), "stroke": "1 #0000001a"})
-                } else {
-                    json!({"id": ids.next(), "type": "rect", "w": 112, "h": 88, "radius": 12, "fill": "#ffffff", "stroke": "1 dashed #d1d5db"})
-                };
-                let mut kids = vec![swatch];
-                if let Some(n) = &c.name {
-                    kids.push(json!({"id": ids.next(), "type": "text", "text": literal(n), "size": 13, "weight": 600, "color": "#111827", "w": "fill", "maxLines": 1}));
-                }
-                kids.push(json!({"id": ids.next(), "type": "text", "text": literal(&c.color), "size": 12, "color": MUTED, "w": "fill", "maxLines": 1}));
-                json!({"id": ids.next(), "type": "frame", "w": 112, "layout": "column", "gap": 6, "clip": false, "children": kids})
-            })
-            .collect();
-        palette.push(json!({"id": ids.next(), "type": "frame", "layout": "row", "wrap": true, "gap": 16, "rowGap": 20, "w": "fill", "clip": false, "children": tiles}));
-    }
-
-    let mut fonts = vec![];
-    for f in &b.fonts {
-        let mut kids = vec![];
-        if let Some(r) = &f.role {
-            kids.push(label(&ids, r));
-        }
-        kids.push(json!({"id": ids.next(), "type": "text", "text": literal(&f.family), "font": f.family, "size": 34, "lineHeight": 1.15, "color": "#111827", "w": "fill"}));
-        kids.push(json!({"id": ids.next(), "type": "text", "text": "The quick brown fox jumps over the lazy dog — 0123456789", "font": f.family,
-                         "size": 15, "lineHeight": 1.5, "color": "#374151", "w": "fill"}));
-        fonts.push(json!({"id": ids.next(), "type": "frame", "layout": "column", "gap": 6, "align": "stretch", "clip": false, "children": kids}));
-    }
-
     // Inspiration in three columns (a masonry: images keep their ratio).
     let mut cols: Vec<Vec<Value>> = vec![vec![], vec![], vec![]];
     for (i, r) in b.references.iter().enumerate() {
@@ -436,35 +355,14 @@ pub fn moodboard(p: &Project) -> Vec<Value> {
         cols[i % 3].push(json!({"id": ids.next(), "type": "frame", "name": format!("Reference {}", r.id), "w": TILE, "layout": "column",
             "gap": 8, "padding": 10, "radius": 14, "fill": "#ffffff", "stroke": "1 #e5e7eb", "align": "stretch", "clip": false, "children": kids}));
     }
-    let n_cols = cols.iter().filter(|c| !c.is_empty()).count() as f32;
-    let references: Vec<Value> = if n_cols > 0.0 {
-        let columns: Vec<Value> = cols
-            .into_iter()
-            .filter(|c| !c.is_empty())
-            .map(|c| json!({"id": ids.next(), "type": "frame", "w": TILE, "layout": "column", "gap": 24, "clip": false, "children": c}))
-            .collect();
-        vec![json!({"id": ids.next(), "type": "frame", "name": "References", "w": n_cols * TILE + (n_cols - 1.0) * 24.0,
-                    "layout": "row", "gap": 24, "align": "start", "clip": false, "children": columns})]
-    } else {
-        vec![]
-    };
-
-    let cards = |name: &str, w: f32, kids: Vec<Value>| (w, if kids.is_empty() { vec![] } else { vec![card(&ids, name, w, kids)] });
-    // Every card on one row, tops aligned.
-    let mut out = columns(&ids, vec![
-        cards("Brief", SIDE, brief),
-        cards("Direction", 440.0, direction),
-        cards("Palette", 440.0, palette),
-        cards("Typography", 440.0, fonts),
-        (TILE * 3.0 + 48.0, references),
-    ]);
-    // The graphic directions come first, above the brief.
-    if !b.directions.is_empty() {
-        let (row, height) = directions(&ids, &b.directions);
-        for col in &mut out {
-            col["y"] = json!(height + 120.0);
-        }
-        out.insert(0, row);
+    let columns: Vec<Value> = cols
+        .into_iter()
+        .filter(|c| !c.is_empty())
+        .map(|c| json!({"id": ids.next(), "type": "frame", "w": TILE, "layout": "column", "gap": 24, "clip": false, "children": c}))
+        .collect();
+    if !columns.is_empty() {
+        out.push(json!({"id": ids.next(), "type": "section", "name": "References", "x": 0, "y": y, "layout": "row", "gap": 24,
+                        "align": "start", "children": columns}));
     }
     out
 }
@@ -529,15 +427,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn moodboard_directions_to_tick() {
+    fn inspiration_directions_to_tick_then_references() {
         let mut p = Project::new("demo", "Demo");
+        assert!(inspiration(&p)[0]["text"].as_str().unwrap().starts_with("No directions yet."));
         let screen = json!({"type": "frame", "name": "Expenses", "w": 240, "h": 520, "id": "n5", "children": [{"type": "text", "text": "Expenses", "id": "n6"}]});
-        p.brief.add(json!({"goal": "Split expenses", "directions": [{"name": "A · Neo-brutal", "screen": screen}, {"name": "B · Soft"}]}).as_object().unwrap()).unwrap();
+        p.brief.add(json!({"directions": [{"name": "A · Neo-brutal", "screen": screen}, {"name": "B · Soft"}],
+            "references": [{"note": "Calm"}, {"note": "Bold"}]}).as_object().unwrap()).unwrap();
         p.brief.choose("d1").unwrap();
-        let nodes = moodboard(&p);
-        // First the directions, above the brief.
-        assert_eq!(nodes[0]["name"], "Directions");
+        let nodes = inspiration(&p);
+        // First the directions, the references below them.
+        let names: Vec<&str> = nodes.iter().map(|n| n["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["Directions", "References"]);
         assert!(nodes[1]["y"].as_f64().unwrap() >= 520.0);
+        assert_eq!(nodes[1]["children"].as_array().unwrap().len(), 2, "one column per reference, up to three");
         let row = nodes[0]["children"].as_array().unwrap();
         let names: Vec<&str> = row.iter().map(|d| d["name"].as_str().unwrap()).collect();
         assert_eq!(names, ["Direction d1", "Direction d2", "Another direction"]);
@@ -548,23 +450,18 @@ mod tests {
         assert_eq!(row[1]["children"][0]["children"][0]["fill"], "#ffffff");
         // The type screen, with ids of the generated page.
         assert_eq!(d1[1]["name"], "Expenses");
-        assert!(d1[1]["id"].as_str().unwrap().starts_with('g') && d1[1]["children"][0]["id"].as_str().unwrap().starts_with('g'));
+        assert!(d1[1]["id"].as_str().unwrap().starts_with("gr") && d1[1]["children"][0]["id"].as_str().unwrap().starts_with("gr"));
         // Without a type screen yet, a line says so.
         assert!(row[1]["children"][1]["text"].as_str().unwrap().contains("No type screen yet"));
+        // References alone start at the top.
+        p.brief.directions.clear();
+        let nodes = inspiration(&p);
+        assert_eq!((nodes.len(), nodes[0]["y"].as_f64()), (1, Some(0.0)));
     }
 
     #[test]
-    fn moodboard_cards_on_one_row_design_system_in_one_column() {
+    fn design_system_in_one_column() {
         let mut p = Project::new("demo", "Demo");
-        p.brief.add(json!({"goal": "Split expenses", "direction": "Calm", "colors": [{"color": "#111111"}],
-            "fonts": [{"family": "Inter"}]}).as_object().unwrap()).unwrap();
-        let nodes = moodboard(&p);
-        let names: Vec<&str> = nodes.iter().map(|n| n["children"][0]["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["Brief", "Direction", "Palette", "Typography"]);
-        assert!(nodes.iter().all(|n| n["y"] == 0 && n["children"].as_array().unwrap().len() == 1));
-        let xs: Vec<f64> = nodes.iter().map(|n| n["x"].as_f64().unwrap()).collect();
-        assert!(xs.windows(2).all(|w| w[0] < w[1]), "{xs:?}");
-
         p.variables = vec![crate::store::Collection {
             name: "Colors".into(),
             modes: vec!["Light".into()],

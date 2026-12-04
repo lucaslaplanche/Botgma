@@ -15,7 +15,8 @@ full command). Most clients take a JSON config like this one (Cursor, Claude Des
 { "mcpServers": { "botgma": { "command": "botgma", "args": ["mcp"] } } }
 ```
 
-Claude Code, for example: `claude mcp add --scope user botgma -- botgma mcp`.
+Claude Code and other agents that write code well: use [code mode](#code-mode),
+`claude mcp add --scope user botgma -- botgma mcp --code-mode`.
 
 That is all: the workflows (skills) come through the server, nothing else to install
 ([Skills](#skills)).
@@ -44,10 +45,25 @@ arrow function:
 
 Claude Code: `claude mcp add --scope user botgma -- botgma mcp --code-mode`.
 
-Prefer it when the agent's context is tight or a task chains many calls (build a screen, read
-its tree and render it in one round trip): tools and instructions take about 2.7 kB instead of
-17 kB. Plain `botgma mcp` stays the default: each call shows on its own, and agents that write
-little code do better with it.
+Use it with Claude Code and other agents that write code well. Every tool call is a round trip
+that sends the whole conversation to the model again, and a long session of fixes makes
+hundreds of them: `execute` chains a task's calls (build a screen, read its tree and render
+it) and returns only what the agent asks for. A change to many layers reads them as JSON
+(`get_tree` `format: "json"`), filters them in the code and patches them in one `update`, with
+no file read and no batch copied back into the conversation:
+
+```js
+async () => {
+  const ups = [];
+  const walk = (n) => { if (n.of === "Button") ups.push({id: n.id, variant: {kind: "primary"}}); (n.children || []).forEach(walk); };
+  walk(JSON.parse(await botgma.get_tree({id: "n12", format: "json"})));
+  await botgma.update({updates: ups});
+  return ups.length;
+}
+```
+
+Tools and instructions also take about 3 kB instead of 22 kB. Plain `botgma mcp` suits agents
+that write little code: each call shows on its own.
 
 The code runs in QuickJS without its std/os modules: no file system, network, environment or
 timers, a fresh runtime per call, 10 s of JavaScript (time inside the tools not counted),
@@ -64,7 +80,7 @@ act as in plain mode (`export` still writes its file).
 | Import a `.fig` file | `import_figma` file=… (or a file in `~/.botgma/inbox`) |
 | Export PNG / WebP / PDF / SVG | `export` (format, path, scale (default 3), mode) |
 | See a screen | `render` (returns a PNG) |
-| Inspect a layer | `get_tree` (ids, computed sizes, props) |
+| Inspect a layer | `get_tree` (ids, names, texts, sizes; props with `props: true`) |
 | Search | `projects` action=list, `pages`, `get_tree` |
 | Select a layer | `selection` reads what the user selected |
 | Annotations (yours, and the agent's notes you answer) | `annotations` list / start (the note being fixed: its pin rings) / resolve / add / update / reply; the `botgma-annotations` skill does them all |
@@ -73,7 +89,7 @@ act as in plain mode (`export` still writes its file).
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Describe the project (the card of a new project), `project.md` | `brief` files / write (`project.md`, and documents in `docs/`) |
 | Versions: the default one and alternatives to compare | `versions` list / create (from a version, with a description) / switch / describe any version (no titles: Default, then numbers; the agent writes the descriptions, the user edits them); the agent edits the current version, and its `history` starts over at each switch |
-| Moodboard (drop images, tick a direction) | `brief` get / set / add / remove (goal, audience, flows, rules, direction, keywords, avoid, colors, fonts, references, directions) |
+| Library's Inspiration (drop images, tick a direction) | `brief` get / set / add / remove (directions, references) |
 | — (no undo in the app) | `history` undo / redo |
 
 The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `variables`, `styles`,
@@ -83,16 +99,19 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 
 - **project.md**: the user says what the project is for and how it will be made, in the chat
   or in `botgma/project.md` (in their editor). Every agent reads it first (`brief`
-  action=files) and keeps it current (action=write): the decisions as they are made (the
-  user's answer to a note, a direction ticked, an alternative kept or dropped), the open
+  action=files, which names the other documents without their text) and keeps it current
+  (action=write with `section`, e.g. Decisions, or `append`) and short (older decisions in
+  `docs/decisions.md`; past 8,000 characters `files` asks to move them): the decisions as
+  they are made (the user's answer to a note, a direction ticked, an alternative kept or
+  dropped), the open
   questions, and the Code section (where the screens and components are drawn, how to run and
   test), so a design agent and a coding agent pick up where the other stopped, and a later one
   can improve or fix the project. After project.md, `files` says what to do with it now (the
   template to fill, older documents to reorganize), the maquette's alternatives and the
-  project files that draw its layers. The agent then fills the structured brief (goal,
-  audience, key flows, business rules, design direction, colors, fonts, references), shown on
-  the Moodboard, and keeps the screens in line with both. `projects` action=open lists the
-  documents and returns the structured brief.
+  project files that draw its layers. The agent then proposes graphic directions (`brief`
+  action=add), shown in the Library next to the inspiration images, and keeps the screens in
+  line with project.md and the direction the user ticked. `projects` action=open lists the
+  documents and returns the directions and references.
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
   change, and resolve it (`annotations` action=resolve) as soon as it is done, not all at the
@@ -115,16 +134,23 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 
 ## Few tokens
 
-Every session pays for the server instructions and the tool list (about 17 k characters in
-all); the rest is paid only when used:
+Every session pays for the server instructions and the tool list (about 22 k characters in
+all, 3 k in [code mode](#code-mode)); the rest is paid only when used:
 
 - the prop syntax comes from `reference` by topic;
 - `get_tree` on a page lists its sections and screens; with a screen `id` it gives the layers
-  and their props, compact (no nulls, whole numbers, overrides by layer name); any tool text is
-  cut at 24 k characters with a hint;
+  with their names, texts and sizes, and their props with `props` (compact: no nulls, whole
+  numbers, overrides by layer name); `format: "json"` gives the authored nodes for code to
+  filter ([code mode](#code-mode)); any other tool text is cut at 24 k characters with a hint;
 - `render` returns PNGs at 1× (about w × h / 750 tokens for the model), and a page too large to
   read lists its screens instead of returning a blur;
-- `add` / `update` report only the warnings about the layers they touched;
+- `add` / `update` report only the warnings about the layers they touched; an `update` of more
+  than 3 layers answers in one line (`outline: true` lists them);
+- `brief` action=files gives project.md and the names of the other documents; action=write
+  changes one `section` or appends, so a decision never resends the whole document;
+- arguments agents often get wrong are understood rather than refused: `id` for `ids`,
+  `variables` action=list, `versions` describe without `id` (the current version), a
+  `reference` topic by another word (the topic that says it most);
 - `components` list gives one line per component, `export_tokens` the file paths, not their
   content.
 

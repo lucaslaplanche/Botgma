@@ -25,17 +25,19 @@ Un développeur ou un designer qui travaille avec un agent (Claude Code, Codex, 
 thread T3 Code), la fenêtre de Botgma à côté du terminal ou de l'éditeur.
 
 1. Ouvrir un dossier de projet : Botgma y crée `botgma/` ; je dis à l'agent ce que je veux
-   construire et comment, il l'écrit dans `project.md` (carte « Describe the project » du
-   Moodboard tant que c'est le modèle). Écrans : Welcome, Mockups (et delete), Drop a file,
-   Moodboard · new project.
+   construire et comment, il l'écrit dans `project.md` (carte « Describe the project » de la
+   Library tant que c'est le modèle). Écrans : Welcome, Mockups (et delete), Drop a file,
+   Library · new project.
 2. Choisir une piste graphique : l'agent en propose au moins trois (d'autres à la demande)
-   dans le Moodboard (palette, polices, un écran type par piste) ; la piste choisie devient le
-   design system. Botgma aide à concevoir le projet, pas seulement à le montrer. Écrans :
-   Moodboard · directions, Moodboard · direction chosen.
-3. Suivre le travail de l'agent : Moodboard, Library (Design system, Icons et Components sur
-   une seule page), Screens, et la pastille d'activité en bas à gauche : le logo et le nom de
-   l'agent (Claude Code, Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed ; les autres, un
-   robot générique), seulement quand un agent travaille. Écrans : Library, Screens, Agent at
+   dans la Library (bloc Inspiration : palette, polices, un écran type par piste, puis les
+   images d'inspiration) ; la piste choisie devient le design system. Botgma aide à concevoir
+   le projet, pas seulement à le montrer. Écrans : Library · directions, Library · direction
+   chosen.
+3. Suivre le travail de l'agent : Library (Inspiration, Design system, Icons et Components
+   sur un seul canevas), Screens, et la pastille d'activité en bas à gauche : la maquette sur
+   laquelle il travaille, le robot de Botgma et le nom de l'agent (Claude Code, Codex, Cursor,
+   Gemini, GitHub Copilot, Windsurf, Zed, ou le nom que donne son client MCP) et ce qu'il fait,
+   jusqu'au calque, seulement quand un agent travaille. Écrans : Library, Screens, Agent at
    work, Agent activity.
 4. Annoter un écran (N) ; l'agent corrige et résout l'annotation, ou je l'envoie à une app
    d'agent (Send to). Chaque note porte sa version. Écrans : Annotate, Annotate · new note,
@@ -46,12 +48,11 @@ thread T3 Code), la fenêtre de Botgma à côté du terminal ou de l'éditeur.
 6. Exporter : tokens (Tailwind, CSS, JSON), sélection en PNG, PDF ou SVG. Écran : Export.
 7. Changer de maquette, en créer, en supprimer, changer de dossier ; chercher (⌘K) ; voir les
    raccourcis (?). Écrans : Mockups, Search, Shortcuts.
-8. Choisir le thème de l'app et mettre à jour l'app depuis le menu du logo. Écran : Settings,
-   section Color themes.
+8. Mettre à jour l'app d'un clic sur le logo, l'état affiché à côté. Écran : Update.
 
 ## Scope
 
-- Now : tout ce qui précède, en clair et en sombre, dans six thèmes.
+- Now : tout ce qui précède, en clair et en sombre (l'app suit le système).
 - Later : à décider avec les annotations sur cette maquette (voir Open questions).
 - Not planned : éditer les calques à la souris (l'agent édite, l'app montre et annote) ; un
   annuler dans l'app (l'agent annule avec `history`).
@@ -61,7 +62,7 @@ thread T3 Code), la fenêtre de Botgma à côté du terminal ou de l'éditeur.
 - Maquette : le dossier `botgma/` du projet (`maquette.json`, `pages/`, `project.md`,
   `docs/`, `annotations.json`, `versions/` dès qu'il y a des alternatives, `assets/`),
   versionné avec le code (chemin, branche, et le logo GitHub quand le dépôt y est).
-- Pages : Moodboard, Design system, Icons, Components (groupes Shared, Mobile, Tablet,
+- Pages : Inspiration, Design system, Icons, Components (groupes Shared, Mobile, Tablet,
   Desktop), Mobile, Tablet, Desktop (sections de scénarios).
 - Annotations : un texte, sur un calque, un point ou tout le mockup, numérotées, avec leurs
   réponses, l'app d'agent qui les a reçues et leur version.
@@ -84,14 +85,15 @@ cibles ≥ 24 px, `prefers-reduced-motion` respecté.
 segments sous un seul contour encre, arrondi dehors et carré dedans ; le segment actif prend
 une couleur du logo (rose, orange, lavande, citron vert, bleu) ; les épingles reprennent la
 poignée vectorielle jaune ; la sélection est un simple contour encre, sans poignées. Police
-JetBrains Mono partout (Body, Strong, Small, Title, Overline, Editor). À éviter : les ombres,
-les dégradés, les cartes dans des cartes.
+JetBrains Mono partout (Body, Strong, Small, Title, Overline, Editor), 11 px. Boutons
+compacts (barres de 32 px, `size.bar`) et bordures fines (1 px, plus claires que le texte) :
+le seul aspect de l'app. Le sélecteur d'appareil est en haut, au centre, entre les deux
+barres. À éviter : les ombres, les dégradés, les cartes dans des cartes.
 
 Couleurs : `color.ui`, `color.ink`, `color.muted`, `color.line`, `color.subtle`, `color.void`,
 et celles du logo : `color.orange`, `color.lavender`, `color.lime`, `color.blue`, `color.pink`,
-`color.handle` (et `color.fixed-ink`, `color.logo-line`). Collection Theme : les thèmes de
-l'app, chacun en clair et en sombre (Botgma, Minimal, Catppuccin, Rosé Pine, Tokyo Night,
-GitHub).
+`color.handle` (et `color.fixed-ink` ; le contour du logo est `color.ink`). Collection
+Theme : clair et sombre, comme le système.
 
 ## Code
 
@@ -138,6 +140,67 @@ rien perdre, et sans demander de migration à la main.**
 
 ## Decisions
 
+- 2026-12-04 : le logo n'ouvre plus de menu : un clic cherche une mise à jour, ou installe
+  celle qui attend, et l'état s'affiche à côté du logo (Checking…, Up to date quelques
+  secondes, Update failed avec la raison au survol, Install X.Y.Z en jaune avec ses notes au
+  survol). La vérification horaire ne montre qu'une version trouvée. Pourquoi : demandé, le menu
+  n'avait plus qu'une ligne. Composant Logo button, écran Update ; code :
+  `#logo-btn` et `#update-state` de `viewer.html`.
+- 2026-12-04 : plus de réglages dans le menu du logo : plus
+  de thèmes (l'app suit le système en clair ou sombre), plus de fond translucide ou transparent,
+  plus de boutons ni de vues masquables ; boutons compacts et bordures fines deviennent le
+  seul aspect. Pourquoi : moins de code et de réglages à maintenir pour un gain faible.
+  Remplace les décisions sur les six thèmes (2026-12-02) et le choix Background (note a3,
+  2026-12-03). Collection Theme réduite à light / dark ; code : `viewer.html`, `backdrop.rs`
+  supprimé.
+- 2026-12-04 : le Moodboard est retiré : le brief vit dans `project.md`, les pistes
+  graphiques et les images d'inspiration dans la Library (bloc Inspiration). Le sélecteur
+  d'appareil passe en haut, au centre, entre les deux barres (sous elles quand la fenêtre est
+  trop étroite). Écrans Library · directions, Library · new project ; code : `viewer.html`.
+
+- 2026-12-03 (note a2) : plus de logos de marque pour les agents : le robot de Botgma puis
+  le nom de l'agent, partout (pastille d'activité, notes, réponses). Pourquoi : les licences
+  des icônes (LobeHub MIT, Simple Icons CC0) couvrent le dessin, pas la marque, et un logo
+  imité aurait été plus risqué que l'officiel. Composant Agent logo réduit au robot, écran
+  Agent activity · agents retiré ; code : symbole `icon-bot` dans `viewer.html`, plus de
+  champ `logo` dans l'état `agent` du serveur MCP.
+- 2026-12-03 (note a1, réponse « Oui ») : la section Color themes de la page Desktop (12
+  copies de l'écran Annotate, une par thème clair / sombre) est retirée : les thèmes sont
+  décidés et codés, et la Library montre toutes leurs couleurs.
+- 2026-12-03 (notes a3, puis a2) : les champs texte de l'app (note, réponse, description d'une
+  version, autre piste) prennent du Markdown : **gras**, *italique*, `code`, listes, liens.
+  Pendant la frappe, on ne voit que le rendu : un marqueur devient son style dès qu'il se
+  ferme et disparaît (« - » en début de ligne devient une puce) ; une note ou une réponse
+  affichée montre le même rendu. Les marqueurs estompés laissés visibles ont été essayés puis
+  écartés (note a2). Composant Text field (Empty, Writing), utilisé dans Annotate · new note
+  et Another direction ; le rendu dans Annotate · note. Code : élément `md-field` et
+  `mdBlocks` / `mdInline` dans `viewer.html` (PR #36, branche `lucas/markdown-text-fields`).
+- 2026-12-03 (note a3) : plus de halo bleu de focus : un champ, un bouton, un segment ou un
+  menu au focus prend une bordure `color.line-strong` (noire en clair, l'encre du thème en
+  sombre) à la place de la sienne. Composants Button, Dropdown, Segment, Text field et les
+  champs Search et Describe. Code : règle `:focus-visible` de `viewer.html` ; avec les
+  bordures épaisses, déjà de cette couleur, la bordure au focus gagne 1 px (PR #35).
+- 2026-12-03 (note a1) : la pastille d'activité montre, à côté du nom de la maquette, le tag
+  de la version que l'agent modifie (Default ou le numéro de l'alternative), toujours (prop
+  `version` du composant Activity). Code : champ `version` de l'état `agent` (`focus` du
+  serveur MCP), PR #35.
+- 2026-12-03 (note a1) : ménage de la maquette : variables color.agent.claude,
+  color.agent.mark et color.idle et style Editor retirés (aucun calque ne les utilisait) ;
+  color.label et size.bar restent (jetons de l'app), Toast aussi (le toast de l'app).
+
+- 2026-12-03 (notes a1, a2, envoyées à T3 Code) : la bulle d'une note (Annotate · note)
+  montre ses réponses comme le panneau Annotations : des bulles de message, l'auteur en
+  premier (You, ou l'agent avec son logo), puis le texte ; plus de « You: » derrière un trait
+  à gauche. La pastille d'activité gagne un segment avec la maquette sur laquelle l'agent
+  travaille (icône dossier et nom), toujours affiché, même pour la maquette ouverte, puisqu'un
+  agent peut en modifier une autre ; son texte dit ce qu'il fait jusqu'au calque : « editing
+  Dépenses in Mobile », « fixing note 2 on Dépenses », « writing project.md » (composant
+  Activity, prop `project`). Code : les bulles étaient déjà celles de l'app (`fillThread`,
+  une seule fonction pour la bulle et le panneau) ; la pastille lit ce que vise le dernier appel
+  de l'agent, écrit par le serveur MCP dans l'état `agent` (`focus` dans
+  `crates/botgma-cli/src/mcp/mod.rs` : maquette, page, écran, note, document), et
+  `agentDoing` dans `viewer.html` en fait le texte (branche
+  `lucas/activity-project-and-reply-bubbles`).
 - 2026-12-03 (note a2) : menu Versions plus large ; chaque version est son étiquette (verte
   sur la version affichée, sans case) et son âge ; sa description s'affiche à côté du menu
   seulement pendant le survol de la version ou de ses boutons. Sous chaque version, toujours visibles, des boutons sur une
@@ -247,6 +310,7 @@ rien perdre, et sans demander de migration à la main.**
   annotations et de ce document.
 
 ## Open questions
+
 
 - L'icône + du bouton « Note on the whole mockup » (note a11) : séparation non reproduite,
   à préciser (zoom, thème).
