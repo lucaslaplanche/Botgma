@@ -132,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "botgma"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "base64 0.23.1",
  "botgma-core",
@@ -142,7 +142,7 @@ dependencies = [
 
 [[package]]
 name = "botgma-app"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "base64 0.23.1",
  "botgma-core",
@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "botgma-core"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -3100,7 +3100,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "rquickjs",
  "serde_json",
