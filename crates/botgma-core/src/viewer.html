@@ -118,6 +118,8 @@
   body[data-page="light"] { --label: #57534e; --label-strong: #181611; --accent: #9a3412; --dash: rgba(0, 0, 0, 0.3); }
   body[data-page="dark"] { --label: #d6d1c6; --label-strong: #f4f1ea; --accent: #fdba74; --dash: rgba(255, 255, 255, 0.26); }
   * { box-sizing: border-box; }
+  /* Hidden is hidden, whatever display a rule gives the element. */
+  [hidden] { display: none !important; }
   /* The page never scrolls or bounces as a whole (WebKit's elastic scroll): only its lists and
      text areas scroll. */
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
@@ -171,14 +173,13 @@
   /* Above the titles of the screens it holds. */
   .label.section { font-weight: 600; color: var(--label-strong); padding-bottom: 24px; }
   .label.set { font-weight: 600; color: var(--accent); padding-bottom: 6px; }
-  .label.variant { font-size: 11px; color: var(--accent); }
+  .label.variant { color: var(--accent); }
   .label.small { display: none; }
 
   /* Blocks: one outline; their visible parts are segments split by the same ink line. */
   .chip, .panel, .menu, .dialog, #picker, #toast, #version-tip { background: var(--ui); color: var(--ink); border: var(--edge); border-radius: var(--round); }
   /* A block clips its segments to its rounded ends; its menus are fixed, outside the clip. */
   .chip { display: flex; align-items: stretch; height: var(--bar-h); overflow: hidden; }
-  .chip[hidden], .chip [hidden] { display: none; }
   .chip > :not([hidden]) ~ :not([hidden]), #views > button + button { border-left: var(--edge); }
   .float { position: fixed; z-index: 5; }
 
@@ -266,7 +267,6 @@
   #picker-btn { font-weight: 700; max-width: 26vw; }
   /* Beside the mockup's name: the version it is, a tag with its number. */
   #version { display: flex; }
-  #version[hidden] { display: none; }
   #version-btn { font-weight: 700; font-variant-numeric: tabular-nums; }
   .version-tag svg, #version-menu svg { width: 14px; height: 14px; flex: none; }
   .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border: var(--edge); border-radius: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -287,7 +287,7 @@
   #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.4; pointer-events: none; }
   #version-title { display: flex; align-items: center; gap: 8px; }
   #version-new-hint { margin: 0; color: var(--muted); }
-  #version-dialog label:not([hidden]) { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  #version-dialog label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
   #search-btn .icon { width: 16px; height: 16px; flex: none; }
   /* A shortcut shown on its button, drawn as a key (⌘K on a Mac, Ctrl+K elsewhere: filled at
      start). */
@@ -319,7 +319,7 @@
   .card:hover { background: var(--subtle); }
   .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: var(--void); display: block; border-bottom: var(--edge); }
   .card .name { padding: 8px 10px; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card .when { padding: 0 10px 8px; margin-top: -4px; text-align: center; color: var(--muted); font-size: 11px; }
+  .card :is(.when, .folder) { padding: 0 10px 8px; margin-top: -4px; text-align: center; color: var(--muted); font-size: 11px; }
   .card[aria-current="true"] :is(.name, .when, .folder) { background: var(--handle); color: var(--on-pastel); }
   #picker-filter { flex: 1; min-width: 0; max-width: 260px; font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px; padding: 6px 10px; user-select: text; -webkit-user-select: text; }
   #picker-none { margin: 4px; color: var(--muted); }
@@ -328,7 +328,7 @@
   #open-folder .icon { width: 14px; height: 14px; flex: none; }
   /* A card's project folder (and git branch), after GitHub's mark or a branch icon when it is a
      repository. */
-  .card .folder { display: flex; justify-content: center; align-items: center; gap: 5px; padding: 0 10px 8px; margin-top: -4px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .card .folder { display: flex; justify-content: center; align-items: center; gap: 5px; white-space: nowrap; }
   .card .folder svg { width: 12px; height: 12px; flex: none; }
   .card .folder span { overflow: hidden; text-overflow: ellipsis; }
 
@@ -379,7 +379,6 @@
   /* Agent activity: a block at the bottom left [status | mockup | robot, name and what it does],
      shown while an agent works (and while its panel is open); the panel lists what agents did. */
   #activity-wrap { bottom: 12px; left: 12px; }
-  #activity-wrap[hidden] { display: none; }
   #activity .agent-icon { width: 16px; height: 16px; flex: none; }
   /* As wide as the room before the corner block (fitActivity): what the agent does is cut
      short; the mockup's name keeps its width, up to 160 px. */
@@ -420,22 +419,20 @@
   .pin.agent:hover, .pin.agent:focus-visible { background: #d8b4fe; }
   #pin-pop { position: fixed; width: 260px; z-index: 13; padding: 12px; gap: 8px; }
   #pin-text { user-select: text; -webkit-user-select: text; }
-  #pin-pop small { color: var(--muted); }
-  #pin-pop [hidden] { display: none; }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
   /* Annotate mode: click a layer or a spot; the layer under the pointer is outlined. */
   body.annotating #stage { cursor: crosshair; }
 
   /* Side panels: a block with a colored header, then segments. */
   .panel { top: calc(var(--bar-h) + 24px); right: 12px; max-height: calc(100vh - 140px); overflow: auto; display: flex; flex-direction: column; align-items: stretch; padding: 0; }
-  .panel[hidden] { display: none; }
   .panel > * + * { border-top: var(--edge); }
-  .panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; color: var(--on-pastel); }
-  .panel header button { padding: 2px 8px; min-width: 24px; min-height: 24px; border-radius: 6px; }
+  :is(.panel, #keys-dialog) header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .panel header { padding: 6px 6px 6px 14px; color: var(--on-pastel); }
+  :is(.panel, #keys-dialog) header button { padding: 2px 8px; min-width: 24px; min-height: 24px; border-radius: 6px; }
   .panel header button:hover { background: rgba(24, 22, 17, 0.1); }
   .panel h2 { font-size: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #notes-panel { width: 320px; }
-  .panel header button svg, #toast-close svg, .card-delete svg { width: 16px; height: 16px; display: block; }
+  :is(.panel, #keys-dialog) header button svg, #toast-close svg, .card-delete svg { width: 16px; height: 16px; display: block; }
   /* The note an agent is fixing: its pin ringed in lavender (the agent's color), pulsing. */
   .pin.working { outline: 3px solid var(--lavender); outline-offset: 1px; animation: pin-work 1.4s ease-in-out infinite; }
   @keyframes pin-work { 50% { outline-offset: 4px; } }
@@ -446,11 +443,9 @@
   #notes-new svg { width: 14px; height: 14px; flex: none; }
   /* Send the notes to an agent app installed here: [Send to | app | Send N]. */
   #notes-send { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
-  #notes-send[hidden] { display: none; }
   #notes-send label { color: var(--muted); font-weight: 600; white-space: nowrap; }
   #notes-app { flex: 1; min-width: 0; border: var(--edge); border-radius: 8px; padding: 3px 6px; min-height: 28px; }
   #notes-send-btn { padding: 3px 10px; white-space: nowrap; }
-  .dialog [hidden] { display: none; }
   #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   #notes-list > li { padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
   #notes-list > li + li { border-top: var(--edge); }
@@ -527,15 +522,13 @@
   .danger { background: var(--bad); color: var(--on-bad); font-weight: 700; border: var(--edge); border-radius: 10px; }
   .danger:hover { background: var(--bad); filter: brightness(0.95); }
 
-  /* First run. */
-  #welcome { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
-  #welcome.on { display: flex; }
-  #welcome .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
-  /* A new project's first step, in its Library: what to tell the agent. */
-  #start { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
-  #start.on { display: flex; }
-  #start .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
-  #start header { padding: 8px 8px 8px 18px; background: var(--orange); }
+  /* First run (#welcome), and a new project's first step in its Library: what to tell the
+     agent (#start). */
+  :is(#welcome, #start) { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
+  :is(#welcome, #start).on { display: flex; }
+  :is(#welcome, #start) .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
+  :is(#welcome, #start) header { padding: 8px 8px 8px 18px; }
+  #start header { background: var(--orange); }
   #start .start-body { display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; line-height: 1.5; }
   #start p { margin: 0; }
   #start-prompt { padding: 8px 10px; border: var(--edge); border-radius: 10px; background: var(--subtle); user-select: text; -webkit-user-select: text; }
@@ -543,13 +536,10 @@
   #start .row button { display: inline-flex; align-items: center; gap: 6px; }
   #start .row svg { width: 14px; height: 14px; }
   /* The keyboard shortcuts (?). */
-  #keys-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  #keys-dialog header button { padding: 2px 8px; min-width: 24px; min-height: 24px; border-radius: 6px; }
-  #keys-dialog header svg { width: 16px; height: 16px; display: block; }
   #keys-list { list-style: none; margin: 0; padding: 0; border: var(--edge); border-radius: 10px; }
   #keys-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 10px; }
   #keys-list li + li { border-top: var(--edge); }
-  #welcome header { padding: 8px 8px 8px 18px; background: var(--lavender); }
+  #welcome header { background: var(--lavender); }
   #welcome h2 { font-size: 14px; white-space: normal; }
   #welcome-agent { display: block; margin-top: 6px; color: var(--muted); }
   /* The steps are segments of the block, numbered on the logo's colors. */
@@ -870,46 +860,6 @@
   placeForChrome();
   for (const id of ["top", "media-nav", "actions"]) new ResizeObserver(placeTopBars).observe($(id));
   window.addEventListener("resize", () => { placeTopBars(); placeForChrome(6); });
-  const bridge = {
-    // h: { change(data), show(data), agent({ name, tool, t }), annotations({ project }),
-    //      projectDoc({ project }) when its project.md changed,
-    //      checkUpdate(), welcome() for File › Connect an Agent…, and for the File › Import
-    //      menu: importing({ name }),
-    //      imported({ project, name }), importFailed({ name, error }) }
-    listen(h) {
-      app.on("change", h.change);
-      app.on("show", h.show);
-      app.on("importing", h.importing);
-      app.on("imported", h.imported);
-      app.on("opened", h.opened);
-      app.on("import-failed", h.importFailed);
-      app.on("agent", h.agent);
-      app.on("annotations", h.annotations);
-      app.on("project_doc", h.projectDoc);
-      app.on("check-update", () => h.checkUpdate());
-      app.on("welcome", () => h.welcome());
-    },
-    // File drops (the app gets file paths). h: { over(on), drop(names, importer),
-    // dropImages(names, adder) } where importer() resolves to { project } and
-    // adder(project) to { page } (the Library page the images were added to).
-    listenDrops(h) {
-      const name = (p) => p.split(/[\\/]/).pop();
-      app.onDrop(({ type, paths }) => {
-        if (type === "enter") h.over(true);
-        else if (type === "leave") h.over(false);
-        else if (type === "drop") {
-          h.over(false);
-          const files = (paths || []).filter((p) => /\.(fig|json)$/i.test(p));
-          const images = (paths || []).filter((p) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p));
-          if (images.length && !files.length) {
-            h.dropImages(images.map(name), (project) => app.invoke("add_references", { project, paths: images }));
-          } else {
-            h.drop(files.map(name), () => app.invoke("import_file", { path: files[0] }));
-          }
-        }
-      });
-    },
-  };
 
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
   let projects = [];
@@ -1009,7 +959,6 @@
     if (view === "screens") {
       const pages = pagesOf(cur, "screens");
       for (const pg of pages) add(pageLabel(pg), pg.id === current.page, () => select(current.project, pg.id), pg.empty && pg.id !== current.page);
-      bar.setAttribute("aria-label", "Media");
     }
     bar.hidden = bar.children.length < 2;
   }
@@ -1040,12 +989,15 @@
     const b = data.bounds;
     return b && b[2] > 0 && b[3] > 0 ? b : null;
   }
+  // The zoom at which bounds `b` fit the view, `pad` px around them and ABOVE px on top, up to
+  // `max`; a tiny window must not give a zero or negative zoom.
+  function fitZoom(b, pad, max) {
+    const { w, h } = viewSize();
+    return Math.max(Math.min((w - pad * 2) / b[2], (h - pad * 2 - ABOVE) / b[3], max), 0.02);
+  }
   function minZoom() {
     const b = contentBounds();
-    if (!b) return 0.02;
-    const { w, h } = viewSize();
-    const fits = Math.min((w - EDGE * 2) / b[2], (h - EDGE * 2 - ABOVE) / b[3]);
-    return Math.max(Math.min(fits, 1), 0.02);
+    return b ? fitZoom(b, EDGE, 1) : 0.02;
   }
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   function clampCam() {
@@ -1152,14 +1104,15 @@
   function fit(b, pad = 48) {
     const { w, h } = viewSize();
     if (!b || b[2] <= 0 || b[3] <= 0) { cam = { x: -w / 2, y: -h / 2, z: 1 }; apply(); return; }
-    // The top bar and the titles above the frames take some room.
-    const top = 56, titles = 24;
-    // A tiny window must not give a zero or negative zoom.
-    const z = Math.max(Math.min((w - pad * 2) / b[2], (h - pad * 2 - top - titles) / b[3], 4), 0.02);
-    cam = { z, x: b[0] + b[2] / 2 - w / 2 / z, y: b[1] + b[3] / 2 - (h + top + titles) / 2 / z };
+    const z = fitZoom(b, pad, 4);
+    cam = { z, x: b[0] + b[2] / 2 - w / 2 / z, y: b[1] + b[3] / 2 - (h + ABOVE) / 2 / z };
     apply();
   }
 
+  function zoomCenter(factor) {
+    const { w, h } = viewSize();
+    zoomAt(factor, w / 2, h / 2);
+  }
   function zoomAt(factor, sx, sy) {
     const z = clamp(cam.z * factor, minZoom(), 64);
     const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
@@ -1167,8 +1120,11 @@
     apply();
   }
 
+  // A route of the viewer (viewer.rs), its empty parameters left out.
+  const api = (path, params = {}) => fetch(`/api/${path}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v))}`);
+
   async function loadProjects() {
-    const r = await fetch("/api/projects");
+    const r = await api("projects");
     const j = await r.json();
     projects = j.projects || [];
     return j.state || {};
@@ -1222,9 +1178,7 @@
     if (!current.project) { clearCanvas(); fillNav(); return; }
     const mode = currentMode();
     const same = !full && shown && shown.project === current.project && shown.page === current.page && shown.mode === mode;
-    const url = `/api/page?project=${encodeURIComponent(current.project)}` + (current.page ? `&page=${encodeURIComponent(current.page)}` : "") + (mode ? `&mode=${encodeURIComponent(mode)}` : "")
-      + (same ? `&have=${shownHashes().join(",")}` : "");
-    const r = await fetch(url);
+    const r = await api("page", { project: current.project, page: current.page, mode, have: same && shownHashes().join(",") });
     if (!r.ok || seq !== loadSeq) return;
     const next = await r.json();
     // A slower, older answer must not replace a newer page.
@@ -1419,20 +1373,22 @@
       .catch((err) => fail(`Could not choose this direction: ${err.message || err}`));
     return true;
   }
+  // An outline (the selection, the layer under the pointer) around box [x, y, w, h] of the page.
+  function placeBox(el, [x, y, w, h]) {
+    Object.assign(el.style, { left: (x - cam.x) * cam.z - 2 + "px", top: (y - cam.y) * cam.z - 2 + "px", width: w * cam.z + 4 + "px", height: h * cam.z + 4 + "px" });
+  }
   function placeSelection() {
-    if (!selected) return;
-    const [x, y, w, h] = selected.box;
-    const el = $("selection");
-    el.style.left = (x - cam.x) * cam.z - 2 + "px";
-    el.style.top = (y - cam.y) * cam.z - 2 + "px";
-    el.style.width = w * cam.z + 4 + "px";
-    el.style.height = h * cam.z + 4 + "px";
+    if (selected) placeBox($("selection"), selected.box);
+  }
+  // The element drawing a layer of the page shown.
+  function layerEl(id) {
+    return svgEl && svgEl.querySelector(`[data-id="${CSS.escape(id)}"]`);
   }
   // After a refresh, the selection follows its layer (or goes away with it, or with its page:
   // another maquette may use the same layer ids).
   function refreshSelection() {
     if (!selected || !svgEl || selected.project !== current.project || selected.page !== current.page) return setSelection(null);
-    const el = svgEl.querySelector(`[data-id="${CSS.escape(selected.id)}"]`);
+    const el = layerEl(selected.id);
     if (el) {
       commit();
       setSelection(el);
@@ -1508,7 +1464,6 @@
     if (e.target.closest && e.target.closest("button") && (e.key === "Enter" || e.key === " ")) return;
     // One-key shortcuts only act from the canvas (or nothing focused), never from a control.
     if (e.key !== "Escape" && e.target !== stage && e.target !== document.body) return;
-    const { w, h } = viewSize();
     const step = 80 / cam.z;
     switch (e.key) {
       case "0": fit(visibleBounds()); break;
@@ -1518,9 +1473,9 @@
       case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "?": openKeys(true); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
-      case "1": zoomAt(1 / cam.z, w / 2, h / 2); break;
-      case "+": case "=": zoomAt(1.25, w / 2, h / 2); break;
-      case "-": case "_": zoomAt(0.8, w / 2, h / 2); break;
+      case "1": zoomCenter(1 / cam.z); break;
+      case "+": case "=": zoomCenter(1.25); break;
+      case "-": case "_": zoomCenter(0.8); break;
       case "ArrowLeft": cam.x -= step; apply(); break;
       case "ArrowRight": cam.x += step; apply(); break;
       case "ArrowUp": cam.y -= step; apply(); break;
@@ -1539,7 +1494,7 @@
   // selection, Shift+Enter the layer holding it, Tab and Shift+Tab the next and previous layer
   // beside it. The view moves to show it when it is outside. Returns whether the selection moved.
   function stepLayer(dir) {
-    const el = svgEl && svgEl.querySelector(`[data-id="${CSS.escape(selected.id)}"]`);
+    const el = layerEl(selected.id);
     if (!el) return false;
     const holder = (x) => x.parentElement && x.parentElement.closest("#layer [data-id]");
     const inside = (p) => [...p.querySelectorAll("[data-id]")].filter((x) => holder(x) === p);
@@ -1576,13 +1531,13 @@
     fit([f.x, f.y, f.w, f.h]);
     // The frame becomes the selection, so it can be exported or copied from the keyboard.
     commit();
-    const el = svgEl && svgEl.querySelector(`[data-id="${CSS.escape(f.id)}"]`);
+    const el = layerEl(f.id);
     if (el) setSelection(el);
     toast(`${f.name || f.id} (${frameIndex + 1}/${visible.length})`, 2500);
   }
 
-  $("zoomIn").onclick = () => { const { w, h } = viewSize(); zoomAt(1.25, w / 2, h / 2); };
-  $("zoomOut").onclick = () => { const { w, h } = viewSize(); zoomAt(0.8, w / 2, h / 2); };
+  $("zoomIn").onclick = () => zoomCenter(1.25);
+  $("zoomOut").onclick = () => zoomCenter(0.8);
   $("zoomLabel").onclick = () => fit(visibleBounds());
 
   // --- mockups dialog ------------------------------------------------------------------------
@@ -1948,7 +1903,7 @@
     if (!current.project) { notes = []; return renderPins(); }
     let next = [];
     try {
-      const r = await fetch(`/api/annotations?project=${encodeURIComponent(current.project)}`);
+      const r = await api("annotations", { project: current.project });
       if (r.ok) next = (await r.json()).annotations;
     } catch { next = []; }
     // A slower answer, for a maquette left since, must not replace the newer notes.
@@ -1958,7 +1913,9 @@
   }
   const byAgent = (n) => n.author === "agent";
   // The note an agent is fixing (`annotations` action=start), while that agent works.
-  const agentWorking = () => !!agent.t && Date.now() - agent.t < 10000;
+  // An agent works while its last call is less than WORKING_MS old.
+  const WORKING_MS = 10000;
+  const agentWorking = () => !!agent.t && Date.now() - agent.t < WORKING_MS;
   const onIt = (n) => !!n.working && n.working === agent.name && agentWorking();
   // The agent's notes, and the user's the agent answered, take a reply.
   const answerable = (n) => byAgent(n) || !!(n.replies || []).length;
@@ -2390,9 +2347,8 @@
     hovered = key;
     hover.classList.toggle("on", !!el);
     if (!el) return;
-    const [x, y, w, h] = boxOf(el);
     $("hover-name").textContent = el.getAttribute("data-name") || el.getAttribute("data-id");
-    Object.assign(hover.style, { left: (x - cam.x) * cam.z - 2 + "px", top: (y - cam.y) * cam.z - 2 + "px", width: w * cam.z + 4 + "px", height: h * cam.z + 4 + "px" });
+    placeBox(hover, boxOf(el));
   });
   $("annotate-btn").onclick = () => setAnnotating(!annotating);
 
@@ -2408,7 +2364,7 @@
     if (to) {
       $("notes-app").value = to.id;
       const b = $("notes-send-btn");
-      b.textContent = sending ? "Sending…" : waiting ? `Send ${waiting === 1 ? "1 note" : `${waiting} notes`}` : "All sent";
+      b.textContent = sending ? "Sending…" : waiting ? `Send ${plural(waiting, "note")}` : "All sent";
       b.disabled = sending || !waiting;
     }
     const list = $("notes-list");
@@ -2537,7 +2493,7 @@
     let answer = null;
     if (project) {
       try {
-        const r = await fetch(`/api/versions?project=${encodeURIComponent(project)}`);
+        const r = await api("versions", { project });
         if (!r.ok) throw new Error(await r.text());
         answer = await r.json();
       } catch (err) {
@@ -2713,7 +2669,7 @@
     const wanted = !!project && currentView() === "library" && !store.get(`start:closed:${project}`);
     if (!wanted) return $("start").classList.remove("on");
     // No card when project.md cannot be read.
-    const untouched = await fetch(`/api/start?project=${encodeURIComponent(project)}`)
+    const untouched = await api("start", { project })
       .then((r) => r.ok && r.json())
       .then((b) => !!(b && b.untouched), () => false);
     if (seq === startSeq) $("start").classList.toggle("on", untouched);
@@ -2749,7 +2705,7 @@
     const project = current.project, edits = searchEdits;
     if (!project || (searchIndex && searchIndex.project === project)) return;
     try {
-      const r = await fetch(`/api/search?project=${encodeURIComponent(project)}`);
+      const r = await api("search", { project });
       const frames = r.ok ? (await r.json()).frames : null;
       // Not if the maquette changed meanwhile: the answer may miss the new frames.
       if (frames && project === current.project && edits === searchEdits) searchIndex = { project, frames };
@@ -2827,7 +2783,7 @@
     // A frame of a page not shown: open that page first.
     if (r.frame.page && !offsetOf(r.frame.page)) await select(current.project, r.frame.page, { keepCamera: true });
     const f = data && data.frames.find((x) => x.id === r.frame.id);
-    const el = svgEl && svgEl.querySelector(`[data-id="${CSS.escape(r.frame.id)}"]`);
+    const el = layerEl(r.frame.id);
     if (!f && !el) return;
     fit(f ? [f.x, f.y, f.w, f.h] : boxOf(el));
     commit();
@@ -2910,37 +2866,45 @@
   }
   const fail = (msg) => toast(msg, 0, { error: true });
   $("toast-close").onclick = () => { hideToast(); stage.focus(); };
-  async function importDropped(names, importer) {
-    const name = names[0];
-    if (!name) { toast("Drop a .fig file (Figma › File › Save local copy)."); return; }
+  // A project an import made: opened, and said.
+  async function showImported(project, name) {
+    await loadProjects();
+    await select(project, null);
+    toast(`${name} imported.`);
+  }
+  async function importDropped(path) {
+    if (!path) { toast("Drop a .fig file (Figma › File › Save local copy)."); return; }
+    const name = path.split(/[\\/]/).pop();
     toast(`Importing ${name}…`, 0);
     try {
-      const j = await importer();
-      await loadProjects();
-      await select(j.project, null);
-      toast(`${name} imported.`);
+      await showImported((await app.invoke("import_file", { path })).project, name);
     } catch (err) {
       fail(`Import failed: ${err.message || err}`);
     }
   }
   // Images dropped on a maquette become its references, shown in its Library.
-  async function addDroppedImages(names, adder) {
+  async function addDroppedImages(paths) {
     if (!current.project) { toast("Open a mockup first, then drop images on it."); return; }
-    const project = current.project;
-    toast(`Adding ${names.length} image${names.length > 1 ? "s" : ""} to the references…`, 0);
+    const project = current.project, many = paths.length > 1;
+    toast(`Adding ${plural(paths.length, "image")} to the references…`, 0);
     try {
-      const j = await adder(project);
+      const j = await app.invoke("add_references", { project, paths });
       await loadProjects();
       await select(project, j.page);
-      toast(`Added to the references in the Library: ${j.ids.join(", ")}. Tell your agent what to take from ${names.length > 1 ? "them" : "it"}.`, 6000);
+      toast(`Added to the references in the Library: ${j.ids.join(", ")}. Tell your agent what to take from ${many ? "them" : "it"}.`, 6000);
     } catch (err) {
       fail(`Could not add the images: ${err.message || err}`);
     }
   }
-  bridge.listenDrops({
-    over: (on) => $("drop").classList.toggle("on", on),
-    drop: importDropped,
-    dropImages: addDroppedImages,
+  // Files dropped on the window (the app gets their paths, bridge.js): images alone become
+  // references, a .fig or Figma JSON is imported.
+  app.onDrop(({ type, paths = [] }) => {
+    $("drop").classList.toggle("on", type === "enter");
+    if (type !== "drop") return;
+    const files = paths.filter((p) => /\.(fig|json)$/i.test(p));
+    const images = paths.filter((p) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p));
+    if (images.length && !files.length) addDroppedImages(images);
+    else importDropped(files[0]);
   });
   window.addEventListener("resize", () => { apply(); commit(); closeMenus(); if ($("picker").classList.contains("open")) placePicker(); });
 
@@ -2998,11 +2962,11 @@
   window.addEventListener("resize", fitActivity);
   function renderActivity() {
     clearTimeout(activityTimer);
-    const working = agent.t && Date.now() - agent.t < 10000;
+    const working = agentWorking();
     const panel = $("activity-panel");
     const open = panel.classList.contains("open");
     $("activity-wrap").hidden = !working && !open;
-    $("activity").classList.toggle("working", !!working);
+    $("activity").classList.toggle("working", working);
     $("activity-text").textContent = working ? `${agentName()} · ${agentDoing()}` : agentName();
     // The mockup it works on, always named: it may not be the one open.
     const p = working && agent.project && projects.find((x) => x.id === agent.project);
@@ -3012,9 +2976,9 @@
     $("activity-version").hidden = agent.version == null;
     if (agent.version != null) versionTag(agent.version, $("activity-version"));
     // Pins of the note being fixed ring only while the agent works.
-    if (!!working !== pinsWorking) { pinsWorking = !!working; renderPins(); }
+    if (working !== pinsWorking) { pinsWorking = working; renderPins(); }
     setCount($("activity-count"), unseen);
-    if (working || open) activityTimer = setTimeout(renderActivity, working ? agent.t + 10000 - Date.now() + 50 : 30000);
+    if (working || open) activityTimer = setTimeout(renderActivity, working ? agent.t + WORKING_MS - Date.now() + 50 : 30000);
     // The list is built when the panel opens (openActivity redraws).
     if (!open) return;
     panel.innerHTML = "";
@@ -3056,7 +3020,6 @@
       if (t.bounds) fit([t.bounds[0] + dx, t.bounds[1] + dy, t.bounds[2], t.bounds[3]], 64);
     },
   });
-  function notifyClaude(text, target) { logActivity(text, target ? goTo(target) : null); }
   function openActivity(open) {
     const panel = $("activity-panel");
     const on = typeof open === "boolean" ? open : !panel.classList.contains("open");
@@ -3154,27 +3117,24 @@
   checkUpdate();
   setInterval(checkUpdate, 60 * 60 * 1000);
 
+  // The app's live events (bridge.js), listened to once the first page is shown.
   function connect() {
-    bridge.listen({
-      change: onChange,
-      show: (d) => notifyClaude(`${agentName()} suggests ${describe(d.project, d.page)}`, d),
-      agent: (d) => { agent = d; renderActivity(); agentConnected(); },
-      // project.md changed (the agent, or the user in their editor).
-      projectDoc: (d) => { if (d.project === current.project) checkStart(); },
-      welcome: () => { welcomeAsked = true; showWelcome(true); },
-      annotations: (d) => { if (d.project === current.project) loadAnnotations(); },
-      // Botgma › Check for Updates…: the logo's menu shows the check.
-      checkUpdate: () => { openMenu("settings", true); checkUpdate(); },
-      importing: (d) => toast(`Importing ${d.name}…`, 0),
-      imported: async (d) => {
-        await loadProjects();
-        await select(d.project, null);
-        toast(`${d.name} imported.`);
-      },
-      importFailed: (d) => fail(`Import failed: ${d.error}`),
-      // File › Open Folder…
-      opened: (d) => showOpened(d.project),
-    });
+    app.on("change", onChange);
+    app.on("show", (d) => logActivity(`${agentName()} suggests ${describe(d.project, d.page)}`, goTo(d)));
+    app.on("agent", (d) => { agent = d; renderActivity(); agentConnected(); });
+    // project.md changed (the agent, or the user in their editor).
+    app.on("project_doc", (d) => { if (d.project === current.project) checkStart(); });
+    // File › Connect an Agent…
+    app.on("welcome", () => { welcomeAsked = true; showWelcome(true); });
+    app.on("annotations", (d) => { if (d.project === current.project) loadAnnotations(); });
+    // Botgma › Check for Updates…: the logo's menu shows the check.
+    app.on("check-update", () => { openMenu("settings", true); checkUpdate(); });
+    // File › Import .fig File…
+    app.on("importing", (d) => toast(`Importing ${d.name}…`, 0));
+    app.on("imported", (d) => showImported(d.project, d.name));
+    app.on("import-failed", (d) => fail(`Import failed: ${d.error}`));
+    // File › Open Folder…
+    app.on("opened", (d) => showOpened(d.project));
   }
 
   // Claude's edits come in bursts: refresh once they calm down (longer when Botgma is not the
@@ -3231,7 +3191,7 @@
       fillNav();
     }
     if (d.project !== current.project || (d.page && d.page !== current.page)) {
-      notifyClaude(`${agentName()} edited ${describe(d.project, d.page)}`, { project: d.project, page: d.page });
+      logActivity(`${agentName()} edited ${describe(d.project, d.page)}`, goTo({ project: d.project, page: d.page }));
     }
   }
 
