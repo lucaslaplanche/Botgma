@@ -16,6 +16,12 @@ the Homebrew tap and in the update manifest.
   boolean switches between two layers of a component.
 - Naming a `project` in a call keeps the agent's session on it, and a result says when the
   user's app shows another maquette.
+- Graphic directions start from the styles most used in web and service apps (minimal, flat,
+  soft cards, bento, dark and dense, editorial, bold blocks), shaped to the project, with one
+  that plays the field's usual look well and others that change the layout or density
+  (`botgma-directions` skill, `/botgma:directions`).
+- The design skill checks every flow for its states, dead ends, touch targets, form errors
+  and status shown by color alone.
 - The agent skills ask for components that follow their text, variants or props instead of new
   components, fixes made everywhere a note's pattern shows, and nothing the user did not ask
   for.

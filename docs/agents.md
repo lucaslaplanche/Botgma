@@ -107,7 +107,7 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   can improve or fix the project. After project.md, `files` says what to do with it now (the
   template to fill, older documents to reorganize), the maquette's alternatives and the
   project files that draw its layers. The agent then proposes graphic directions (`brief`
-  action=add), shown in the Library next to the inspiration images, and keeps the screens in
+  action=add; the `botgma-directions` skill), shown in the Library next to the inspiration images, and keeps the screens in
   line with project.md and the direction the user ticked. `projects` action=open lists the
   documents and returns the directions and references.
 - **Which maquette**: a session keeps the project it works on (the last `project` it named, at
@@ -159,7 +159,7 @@ all with `--tools`, 3 k in [code mode](#code-mode)); the rest is paid only when 
 
 ## Skills
 
-Seven workflows, written in [`skills/`](../skills) and built into the `botgma` binary, so they
+Eight workflows, written in [`skills/`](../skills) and built into the `botgma` binary, so they
 always match its tools:
 
 | Skill | Prompt | For |
@@ -167,6 +167,7 @@ always match its tools:
 | `botgma` | `design` | designing and changing screens, and polishing their look against reference products |
 | `botgma-annotations` | `annotations` | fixing every open annotation, resolving each one when done |
 | `botgma-design-system` | `design-system` | variables with modes, text styles, components, tokens, and the rules that keep them consistent (button colors by action, radii and shadows by role, one look per component) |
+| `botgma-directions` | `directions` | proposing graphic directions from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial, bold blocks), each drawn as the key screen |
 | `botgma-figma` | `figma` | importing a `.fig` file or a Figma link |
 | `botgma-from-code` | `from-code` | the maquette and project.md of an existing app |
 | `botgma-handoff` | `handoff` | turning screens into code with Tailwind |

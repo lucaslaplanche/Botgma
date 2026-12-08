@@ -911,7 +911,7 @@ mod tests {
         // The prompts: one per skill, short names; get returns the workflow as a user message.
         let prompts = rpc("prompts/list", json!({}));
         let names: Vec<&str> = prompts["result"]["prompts"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["design", "annotations", "design-system", "figma", "from-code", "handoff", "reorganize"]);
+        assert_eq!(names, ["design", "annotations", "design-system", "directions", "figma", "from-code", "handoff", "reorganize"]);
         let got = rpc("prompts/get", json!({"name": "annotations"}));
         let text = got["result"]["messages"][0]["content"]["text"].as_str().unwrap();
         assert_eq!(got["result"]["messages"][0]["role"], "user");

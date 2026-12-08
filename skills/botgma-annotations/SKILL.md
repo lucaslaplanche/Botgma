@@ -13,25 +13,21 @@ request too.
 
 ## 1. Read them all first
 
-- `annotations` (action list) on the project of the current folder (or the one the user
-  names), with `project` given: your session keeps it, even when the user opens another
-  maquette in the app. Each note says who wrote it (`user`, or `you`), where it is (a page and its layer
-  `node` or a spot `x`,`y`, or the whole maquette) and its text, then its replies
-  (`↳ user: …`, `↳ you: …`). Texts are Markdown (`**bold**`, `*italic*`, `` `code` ``, links,
-  `- ` items), rendered in the app: write yours the same way.
+- `annotations` (action list), with `project` given. Each note says who wrote it (`user` or
+  `you`), where it is (a layer `node`, a spot `x`,`y`, or the whole maquette), its text, then
+  its replies (`↳ user: …`). Texts are Markdown, rendered in the app: write yours the same way.
 - Your notes to act on are those whose last reply is the user's (marked "the user answered:
   act on it"). Your notes without an answer wait for the user: leave them.
 - A note marked "sent to …" was handed from the app to a new thread of that agent app (T3 Code,
   Claude Code, Codex): that thread fixes it. Leave it, unless you are that thread (its first
   message lists the notes it got).
-- The version of each note: once the maquette has alternatives (`versions` list), each note
-  is about one of them, the default version or an alternative ("· alternative 2"; "every
-  version" for older notes), and the list says which version the maquette is now.
+- Once the maquette has alternatives, each note names its version ("· alternative 2";
+  "every version" for older notes) and the list says which one is current.
 - `brief` action=files: `project.md`, what the project is for, how it is made and what was
   already decided. A note that contradicts a decision there is still the user's call: do it,
   and update the decision.
-- Group notes by version first (fix all the notes of one version, then switch), then those
-  that touch the same screen or component, and spot the ones that conflict or are unclear. Ask about those only (one short question each), and do the others meanwhile.
+- Group notes by version, then by screen or component. Ask only about the ones that conflict
+  or are unclear (one short question each), and do the others meanwhile.
 
 ## 2. One screen at a time
 
@@ -40,11 +36,9 @@ whole conversation again, so one `update` with every patch of the screen and one
 it, not one per note. For each note (a note of the user, or the user's answer to yours: "yes"
 means do what you proposed, "no" means drop it, anything else says what to do instead):
 
-1. Be on its version: a note about another version than the current one is fixed there:
-   `versions` action=switch `id` first (the list says so under the note). Never fix it in
-   another version: that would change a design the note is not about. A note about every
-   version (older notes): fix it in the current version, and in the others only when it says so.
-   Then say you are on them: `annotations` action=start `ids` with the notes of the screen (the
+1. Be on its version (`versions` action=switch `id` first when the list says so): never fix
+   a note in another version. A note about every version: the current one, the others only
+   when it says so. Then say you are on them: `annotations` action=start `ids` with the notes of the screen (the
    app rings their pins and shows your name on them while you work). Then read the layer: `get_tree` with its id (`props: true` for its values; a note on `n12/n4` is layer `n4` inside instance
    `n12`: change the main component when the note is about every instance, the instance's
    props or variant when it is about this one: another look is a variant of the main). A note at a spot: `render` the screen around it.
@@ -92,8 +86,8 @@ async () => {
 // After checking the render: await botgma.annotations({project, action: "resolve", ids})
 ```
 
-A note that needs the web (a logo, a reference): look it up, then draw it faithfully (an `svg`
-layer with the real paths rather than a lookalike shape).
+A note that needs the web (a logo, a reference): look it up and draw it faithfully (an `svg`
+layer with the real paths, not a lookalike).
 
 ## 3. Before you finish
 
@@ -106,5 +100,5 @@ layer with the real paths rather than a lookalike shape).
 - Tell the user, in a few lines, what each note became, and what you left open with why
   (left unresolved, with your question added by `annotations` action=reply `ids:[id]` when it
   needs their answer: they answer it in the app).
-- The notes and project.md hold everything the next round needs: say once that the next round
-  of notes can start in a new conversation, which costs far less than a long one carried on.
+- Say once that the next round of notes can start in a new conversation (the notes and
+  project.md hold all it needs), which costs far less.

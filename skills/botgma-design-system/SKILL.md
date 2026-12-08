@@ -18,10 +18,6 @@ Syntax: `reference {topic: "variables, text, components"}`.
 The values in the examples below only illustrate the syntax: take every color, font, radius
 and shadow from the chosen direction, never from these examples.
 
-Polishing the look (`botgma` skill, Polish) changes this system first: a fix that applies to
-more than one screen is a variable, a text style or a main component, never the same override
-repeated on each screen. The rules that keep it consistent are in [4. Consistency](#4-consistency).
-
 In code mode, one `execute` per layer of the system, then a check (values from the chosen
 direction):
 
@@ -63,10 +59,8 @@ variables {action: "set", collection: "Theme", modes: ["light", "dark"], vars: {
   "shadow.raised": "$shadow.card", "shadow.overlay": "$shadow.xl"}}
 ```
 
-When the maquette has several device pages (Mobile, Tablet, Desktop), make what changes with
-the screen size responsive in a third collection whose modes are the devices: titles are the
-typical case, then section spacing. Each device page uses its own mode, and the export turns it
-into media queries, so `text-title` needs no `md:` class in code:
+With several device pages, what changes with the screen size (titles, section spacing) goes
+in a third collection whose modes are the devices; the export turns it into media queries:
 
 ```
 variables {action: "set", collection: "Responsive", modes: ["mobile", "tablet", "desktop"], vars: {
@@ -117,11 +111,10 @@ main per variant, sharing the component name; props declared on the main and use
 - **Reuse before you create**: `components {action: "list"}` first. A new look or state of a
   control is a variant (`kind`, `size`, `state`) or a boolean prop of the one that exists,
   never a copy under another name (`audit` lists components drawn alike).
-- **A component follows its text**, whatever the label: the main hugs its content with padding
-  (`minW` for a minimum width), never a set `w` or `h` around a label; only an instance fills
-  (`"w": "fill"` on the instance); a text that can grow long gets `"w": "fill"` and `maxLines`;
-  a row of actions that can run out of room gets `wrap: true`. Draw the main with its longest
-  real label (French and German run long) and `render` it.
+- **A component follows its text**: the main hugs its content with padding (`minW` for a
+  minimum), never a set `w` or `h` around a label; only an instance fills; a long text gets
+  `"w": "fill"` and `maxLines`, a row of actions `wrap: true`. Draw the main with its longest
+  real label (French and German run long).
 - **One height per size**: controls side by side (a field and its button, a toolbar) take the
   same `size` variant, so they line up; the size sets the height, not each component.
 - **Props instead of components**: a boolean switches two layers (`"visible": "{showIcon}"` on
@@ -130,7 +123,7 @@ main per variant, sharing the component name; props declared on the main and use
   would be several components.
 - Compose bigger components from instances (a Card containing a Button instance); set nested
   instances with paths: `"overrides": {"Action": {"props": {"label": "Delete"}, "variant": {"kind": "danger"}}}`.
-- `components {action: "list"}` to review; render the Components page and check every variant.
+- Render the Components page and check every variant.
 - The **Design system** and **Icons** pages are generated: never add nodes there.
 
 ## 4. Consistency
@@ -139,9 +132,10 @@ Each look is decided once, in a variable or a main component, and everything els
 it: change `color.danger` and every delete button, error text and error border follows;
 change the Button main and every screen follows.
 
-- **Colors by role**: components and screens use the semantic tokens (`color.primary`,
-  `color.on-primary`, `color.surface`, `color.border`, `color.danger`…), never a primitive or a
-  hex; raw values live only in Primitives.
+- **Colors by role**: components and screens use the semantic tokens, never a primitive or a
+  hex (raw values live only in Primitives). The roles: `bg`, `surface`, `text`, `muted`,
+  `border`, `primary` / `on-primary`, `accent`, `danger` / `on-danger`, `ring` (focus), and
+  success and warning when states need them; 60 % neutral, 30 % surface, 10 % accent.
 - **Buttons by action**: one `kind` per type of action, each with its pair of tokens (fill, and
   text on it), all with the same shape and sizes:
   - `primary`: the main action of the screen, one per screen (Save, Pay): `color.primary`;
@@ -150,39 +144,30 @@ change the Button main and every screen follows.
   - `danger`: what destroys or cannot be undone (Delete, Leave): `color.danger`, set apart
     from the primary action.
 
-  Another kind (`success`…) only when `project.md` needs it. When the user maps actions to
-  colors (green to create, red to leave…), write the mapping in `project.md` (Decisions) and
-  give every button its kind from it, on every screen. Links, focus rings, selected tabs
-  and checked controls reuse `color.primary`; errors reuse `color.danger`: one action color,
-  and the status colors only for states.
+  Another kind only when `project.md` needs it; a mapping the user gives (green to create…)
+  goes in Decisions and applies on every screen. Links, focus rings, selected tabs and checked
+  controls reuse `color.primary`, errors `color.danger`.
 - **Radius by role**: a few named radii (`radius.control` for buttons, fields and chips,
   `radius.card`, `radius.sheet` for dialogs and sheets), each an alias of the scale; every
   layer takes one of them. A pill (`full`) only when the direction asks for it, then on every
   control of that kind.
-- **Nested corners**: a rounded layer near the corner of a rounded one has the outer radius
-  minus the space between them, never the same value: a card of 16 with 8 of padding holds
-  corners of 8; with padding as large as the radius, any small radius (0 to 4). Make it a token
-  (`radius.card-inner`) rather than a value on each screen.
-- **Elevation**: two or three shadows by role (`shadow.raised` for what lifts off the page,
-  `shadow.overlay` for menus, sheets and dialogs), with the same light direction; in dark
-  mode, lighter surfaces or borders instead.
+- **Nested corners**: the outer radius minus the space between them (a card of 16 with 8 of
+  padding holds corners of 8), as a token (`radius.card-inner`).
+- **Depth**: one way to lift layers in the whole maquette, from the direction: borders only,
+  soft shadows, layered shadows or tinted surfaces, never mixed. With shadows, two or three
+  by role (`shadow.raised` for what lifts off the page, `shadow.overlay` for menus, sheets and
+  dialogs), with the same light direction.
+- **Dark mode** is composed, not inverted: surfaces lighter as they rise, accents a little
+  less saturated, borders or lighter surfaces instead of shadows, secondary text tinted
+  toward the surface rather than plain grey; check contrast in both modes.
 - **One look per component**: an instance changes its content (props, text, icon, image,
-  which variant, its size), never its look (fill, stroke, radius, shadow, text color): another
-  look is a variant of the main (`kind: "danger"`), so the component looks the same on every
-  screen and follows the main. A component with several looks has them as variants, each drawn
-  on the Components page.
-- **Room for what overflows**: a frame clips its content, the shadows of its children
-  included.
-  - Shadows: the frame around a shadowed layer gets padding at least as wide as the shadow
-    (offset + blur + spread) on the sides it reaches, or `clip: false`.
-  - Carousels: the row of cards and its parents up to the screen get `clip: false`, so the
-    cards run to the screen's edge and only the screen cuts them; the row's padding is the
-    screen margin, so the first card lines up with the content above it.
+  variant, size), never its look (fill, stroke, radius, shadow, text color): another look is a
+  variant of the main (`kind: "danger"`), drawn on the Components page.
+- **Room for what overflows**: a frame clips its children's shadows: give it padding as wide
+  as the shadow (offset + blur + spread) or `clip: false`. A carousel row and its parents get
+  `clip: false` so only the screen cuts the cards, with the screen margin as the row's padding.
 
-`audit` lists what breaks these rules: restyled instances, raw colors, radii and shadows,
-layers and shadows cut by a container, nested corners as round as the outer one, components
-set to a width around their text, texts that do not fit, rows of controls of different
-heights, components drawn alike under different names and unused variables.
+`audit` lists what breaks these rules.
 
 ## 5. Modes and export
 

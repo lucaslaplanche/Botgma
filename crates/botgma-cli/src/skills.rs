@@ -32,6 +32,7 @@ pub const ALL: &[Skill] = skills!(
     ("botgma", "design", "design or change screens, polish or restyle them"),
     ("botgma-annotations", "annotations", "fix the user's annotations"),
     ("botgma-design-system", "design-system", "variables, text styles, components, dark mode, tokens"),
+    ("botgma-directions", "directions", "graphic directions, a style or a look"),
     ("botgma-figma", "figma", "import a Figma link or .fig file into Botgma"),
     ("botgma-from-code", "from-code", "mockups of an existing app from its code"),
     ("botgma-handoff", "handoff", "code a screen or component, Tailwind"),
@@ -238,6 +239,8 @@ mod tests {
         assert!(find("nope").is_none());
         let index = index("`skills` action=read");
         assert!(index.contains("- fix the user's annotations: `botgma-annotations`"), "{index}");
+        assert!(index.contains("- graphic directions, a style or a look: `botgma-directions`"), "{index}");
+        assert_eq!(find("directions").map(|k| k.name), Some("botgma-directions"));
     }
 
     #[test]

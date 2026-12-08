@@ -140,7 +140,9 @@ directions and images move to the Library.
 
 At the start of a project, your agent proposes at least three graphic directions in the
 Library (Inspiration, above the inspiration images), each as a type screen of your app (titles, text, numbers, badges, a card, a field,
-buttons, navigation in that style). Tick the box above one to choose it: your agent builds the
+buttons, navigation in that style). Each starts from a style common in web and service apps
+(minimal, flat, soft cards, bento, dark and dense, editorial, bold blocks), shaped to your
+project; one plays your field's usual look well, the others change the layout or density. Tick the box above one to choose it: your agent builds the
 design system from it; the others stay, so you can switch. **Another direction** opens a note
 for your agent: describe a style or a reference, or leave it as is to get its own idea.
 
