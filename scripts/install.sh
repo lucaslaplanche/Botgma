@@ -45,12 +45,9 @@ done
 
 echo "→ MCP server"
 if ! registered="$(claude mcp get botgma 2>/dev/null)"; then
-  claude mcp add --scope user botgma -- "$bin" mcp --code-mode
-elif printf '%s' "$registered" | grep -q -- '--code-mode'; then
-  echo "  already registered"
+  claude mcp add --scope user botgma -- "$bin" mcp
 else
-  echo "  already registered, without code mode; to spend fewer tokens:"
-  echo "  claude mcp remove botgma && claude mcp add --scope user botgma -- \"$bin\" mcp --code-mode"
+  echo "  already registered"
 fi
 
 echo "→ skills ($mode)"

@@ -22,6 +22,19 @@ Polishing the look (`botgma` skill, Polish) changes this system first: a fix tha
 more than one screen is a variable, a text style or a main component, never the same override
 repeated on each screen. The rules that keep it consistent are in [4. Consistency](#4-consistency).
 
+In code mode, one `execute` per layer of the system, then a check (values from the chosen
+direction):
+
+```js
+async () => {
+  const project = "kwitzy";
+  await botgma.variables({project, action: "set", collection: "Theme", modes: ["light", "dark"],
+    vars: {"color.bg": {light: "#fbfaf7", dark: "#1e1c18"}, "color.text": {light: "#181611", dark: "#f4f1ea"}}});
+  await botgma.styles({project, text: {body: {size: 15, lineHeight: 1.5}, h1: {size: 28, weight: 700, lineHeight: 1.2}}});
+  return await botgma.components({project, action: "states"});
+}
+```
+
 ## 1. Variables
 
 Spacing, radius, type sizes, weights, line heights, letter spacing, shadows, blur and

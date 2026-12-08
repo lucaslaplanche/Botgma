@@ -39,6 +39,16 @@ The goal is the structure every Botgma maquette follows, with nothing removed:
 4. Tell the user what moved (the reorganize report), and that `history` action=undo reverts
    the whole reorganization if they do not like it.
 
+In code mode, steps 2 and 3 in one `execute`:
+
+```js
+async () => {
+  const project = "kwitzy";
+  const report = await botgma.pages({project, action: "reorganize"});
+  return report + "\n" + await botgma.components({project, action: "list"});
+}
+```
+
 ## Rules
 
 - Do not delete layers, pages or variables while reorganizing. If something looks useless

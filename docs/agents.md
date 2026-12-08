@@ -15,8 +15,8 @@ full command). Most clients take a JSON config like this one (Cursor, Claude Des
 { "mcpServers": { "botgma": { "command": "botgma", "args": ["mcp"] } } }
 ```
 
-Claude Code and other agents that write code well: use [code mode](#code-mode),
-`claude mcp add --scope user botgma -- botgma mcp --code-mode`.
+Claude Code: `claude mcp add --scope user botgma -- botgma mcp`. The server runs in
+[code mode](#code-mode); a client that writes no code takes `botgma mcp --tools`.
 
 That is all: the workflows (skills) come through the server, nothing else to install
 ([Skills](#skills)).
@@ -29,7 +29,7 @@ code, export, figma, or all): [`reference.md`](../crates/botgma-cli/src/referenc
 
 ## Code mode
 
-`botgma mcp --code-mode` offers two tools instead of one per operation, after Cloudflare's
+`botgma mcp` offers two tools instead of one per operation, after Cloudflare's
 [Code Mode](https://blog.cloudflare.com/code-mode-mcp/). Both take `code`, a JavaScript async
 arrow function:
 
@@ -39,13 +39,11 @@ arrow function:
   returns the tool's text and throws on error. Images (`render`, `render:true`) are attached
   after the text and read `[image N]` in it; `console.log` output is returned too.
 
-```json
-{ "mcpServers": { "botgma": { "command": "botgma", "args": ["mcp", "--code-mode"] } } }
-```
+`botgma mcp --tools` lists one tool per operation instead, for clients that write no code
+(`--code-mode`, from older setups, changes nothing). The skills show each step's calls as
+`execute` code ([Skills](#skills)).
 
-Claude Code: `claude mcp add --scope user botgma -- botgma mcp --code-mode`.
-
-Use it with Claude Code and other agents that write code well. Every tool call is a round trip
+Every tool call is a round trip
 that sends the whole conversation to the model again, and a long session of fixes makes
 hundreds of them: `execute` chains a task's calls (build a screen, read its tree and render
 it) and returns only what the agent asks for. A change to many layers reads them as JSON
@@ -62,13 +60,13 @@ async () => {
 }
 ```
 
-Tools and instructions also take about 3 kB instead of 22 kB. Plain `botgma mcp` suits agents
-that write little code: each call shows on its own.
+Tools and instructions also take about 3 kB instead of 22 kB. `botgma mcp --tools` suits
+agents that write little code: each call shows on its own.
 
 The code runs in QuickJS without its std/os modules: no file system, network, environment or
 timers, a fresh runtime per call, 10 s of JavaScript (time inside the tools not counted),
 64 MB, 100 kB of returned text, 200 tool calls and 8 images per `execute`. The tools it calls
-act as in plain mode (`export` still writes its file).
+act as with `--tools` (`export` still writes its file).
 
 ## Everything the app does, the agent can do
 
@@ -138,7 +136,7 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 ## Few tokens
 
 Every session pays for the server instructions and the tool list (about 22 k characters in
-all, 3 k in [code mode](#code-mode)); the rest is paid only when used:
+all with `--tools`, 3 k in [code mode](#code-mode)); the rest is paid only when used:
 
 - the prop syntax comes from `reference` by topic;
 - `get_tree` on a page lists its sections and screens; with a screen `id` it gives the layers

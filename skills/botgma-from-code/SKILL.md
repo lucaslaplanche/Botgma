@@ -18,6 +18,15 @@ files (README, docs, AGENTS.md…) are the user's: read them, never change them.
 with the template of `project.md`) and lists the project's Markdown files. Later calls in this
 folder use this maquette without naming it.
 
+In code mode:
+
+```js
+async () => {
+  const opened = await botgma.projects({action: "open", folder: "~/Code/shop"});
+  return opened + "\n" + await botgma.brief({project: "shop", action: "files"});
+}
+```
+
 ## 2. Read the code, only what you need
 
 - The project's Markdown files: what the app is for, its users, its rules, its plans and

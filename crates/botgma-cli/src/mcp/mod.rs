@@ -1,6 +1,6 @@
 //! MCP server over stdio (newline-delimited JSON-RPC 2.0): the protocol and the tool dispatch.
 //! `schema` describes the tools to the agent, `tools` implements them; `code_mode` exposes them
-//! to JavaScript instead (`botgma mcp --code-mode`).
+//! to JavaScript, the default (`botgma mcp --tools` lists them one by one instead).
 
 mod code_mode;
 mod schema;
@@ -82,6 +82,12 @@ enum Content {
 }
 
 type ToolResult = Result<Vec<Content>, String>;
+
+/// Whether `botgma mcp <args>` serves code mode: always, unless `--tools` asks for one tool per
+/// operation. `--code-mode`, from older setups, changes nothing.
+pub fn code_mode(args: &[String]) -> bool {
+    !args.iter().any(|a| a == "--tools")
+}
 
 pub fn run(store: Store, code_mode: bool) {
     let stdin = std::io::stdin();
@@ -644,6 +650,36 @@ mod tests {
     }
 
     /// Calls a tool like an agent does; returns its text and whether it failed.
+    #[test]
+    fn code_mode_is_the_default() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(code_mode(&args(&[])));
+        // Older setups name it: still code mode.
+        assert!(code_mode(&args(&["--code-mode"])));
+        assert!(!code_mode(&args(&["--tools"])));
+        let (_dir, store) = store("default-mode");
+        let list = handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), code_mode(&[])).unwrap();
+        let names: Vec<&str> = list["result"]["tools"].as_array().into_iter().flatten().filter_map(|t| t["name"].as_str()).collect();
+        assert_eq!(names, ["search", "execute"]);
+    }
+
+    #[test]
+    fn every_skill_shows_its_calls_in_code_mode() {
+        let tools = schema::tools();
+        let names: Vec<&str> = tools.as_array().into_iter().flatten().filter_map(|t| t["name"].as_str()).collect();
+        for k in crate::skills::ALL {
+            let body = k.body();
+            assert!(body.contains("await botgma."), "{}: no code-mode example", k.name);
+            // Every `botgma.<tool>(` it shows is a tool of the server.
+            for call in body.split("botgma.").skip(1) {
+                let name: String = call.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                if call[name.len()..].starts_with('(') {
+                    assert!(names.contains(&name.as_str()), "{}: botgma.{name}( is no tool", k.name);
+                }
+            }
+        }
+    }
+
     fn tool(store: &Store, name: &str, args: Value) -> (String, bool) {
         let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}});
         let res = handle(store, &msg, false).unwrap();

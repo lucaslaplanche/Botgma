@@ -54,9 +54,9 @@ brew install --cask lucaslaplanche/tap/botgma
 ```
 
 Then add Botgma's MCP server to your agent (Claude Code, Codex, Cursor or any MCP client): the
-command is `botgma mcp` (stdio), see [docs/agents.md](docs/agents.md#setup). With Claude Code,
-use `botgma mcp --code-mode`: two tools that run the agent's JavaScript, for far fewer round
-trips and tokens ([code mode](docs/agents.md#code-mode)). Updates, Linux and releases: [docs/install.md](docs/install.md).
+command is `botgma mcp` (stdio), see [docs/agents.md](docs/agents.md#setup): two tools that run
+the agent's JavaScript, for far fewer round trips and tokens
+([code mode](docs/agents.md#code-mode)); `botgma mcp --tools` for agents that write no code. Updates, Linux and releases: [docs/install.md](docs/install.md).
 
 The desktop app is built with [PrismSDK](https://github.com/0xtlt/prismsdk).
 

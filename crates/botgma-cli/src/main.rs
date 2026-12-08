@@ -10,8 +10,9 @@ use botgma_core::{data_dir, fig, figma, render, svg, text, tokens_export, viewer
 const HELP: &str = "Botgma — lightweight local Figma-like mockup tool for AI agents (MCP)
 
 Usage:
-  botgma mcp [--code-mode]   MCP server on stdio (the Botgma app shows the maquettes);
-                             --code-mode: two tools, search and execute, that run JavaScript
+  botgma mcp [--tools]       MCP server on stdio (the Botgma app shows the maquettes): two
+                             tools, search and execute, that run the agent's JavaScript;
+                             --tools: one tool per operation, for clients that write no code
   botgma render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.webp|file.svg|file.pdf>]
   botgma open <folder>       Open a project folder (new or existing): its maquette is <folder>/botgma/
   botgma workspace [path]    Show or set the folder where new projects go
@@ -54,7 +55,7 @@ fn main() {
                     botgma_core::viewer::import_inbox(&inbox_store);
                 }
             });
-            mcp::run(store, args.iter().any(|a| a == "--code-mode"))
+            mcp::run(store, mcp::code_mode(&args[1..]))
         }
         Some("figma-token") => {
             eprintln!(

@@ -28,6 +28,15 @@ the page / frame in `node-id`. It needs a token saved once by the user with
 `~/.botgma/figma-cache`; only pass `refresh: true` when the user changed the Figma file.
 On a 429 error, tell the user how long Figma asks to wait and suggest the .fig route.
 
+In code mode, the import and its first check in one `execute`:
+
+```js
+async () => {
+  const report = await botgma.import_figma({file: "~/Downloads/Shop.fig"});
+  return report + "\n" + await botgma.projects({action: "list"});
+}
+```
+
 ## After the import
 
 1. Read the report: layers, components, linked / detached instances, variables, text styles,

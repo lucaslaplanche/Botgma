@@ -1,4 +1,4 @@
-//! Code Mode (`botgma mcp --code-mode`): instead of one MCP tool per operation, two tools run
+//! Code Mode (`botgma mcp`, the default): instead of one MCP tool per operation, two tools run
 //! the agent's JavaScript. `search` explores the tool catalog and the reference, `execute`
 //! chains tool calls in one round trip and returns only what the agent needs, so the tool list
 //! stays small whatever the number of operations (https://blog.cloudflare.com/code-mode-mcp/).

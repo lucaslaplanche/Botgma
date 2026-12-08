@@ -20,6 +20,13 @@ the Homebrew tap and in the update manifest.
   components, fixes made everywhere a note's pattern shows, and nothing the user did not ask
   for.
 
+### Changed
+
+- `botgma mcp` starts in code mode (two tools, `search` and `execute`, that run the agent's
+  JavaScript), for far fewer round trips and tokens. A client that writes no code takes
+  `botgma mcp --tools` (one tool per operation); `--code-mode` in an older setup still works.
+- Each agent skill shows its steps as `execute` code.
+
 ### Fixed
 
 - `variables` delete with `name` deletes that variable only, not its whole collection, and

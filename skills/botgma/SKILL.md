@@ -9,6 +9,52 @@ You edit through the `botgma` MCP tools; the user watches live in the Botgma app
 with annotations and project.md. The server instructions give the pages and the node syntax;
 `reference {topic: "…"}` gives the details, only the topics you need, once per session.
 
+## Calls
+
+The server runs in code mode: `search` reads the API (`api`, `reference`), and `execute` runs
+a JavaScript async function in which each tool is `await botgma.<tool>({…})` (its text back;
+it throws on an error). `brief {action: "files"}` in these skills is `botgma.brief({action: "files"})` there. Chain
+the calls of one step in one `execute` (every round trip resends the whole conversation) and
+return only what you need. Name `project` in every call. A client started with
+`botgma mcp --tools` calls the tools themselves instead.
+
+```js
+// Before changing a maquette: project.md, the selection and the notes, in one round trip.
+async () => {
+  const project = "kwitzy";
+  return [await botgma.brief({project, action: "files"}), await botgma.selection(),
+          await botgma.annotations({project})].join("\n---\n");
+}
+```
+
+```js
+// A screen in one add, then its render (attached as an image).
+async () => {
+  const project = "kwitzy";
+  const added = await botgma.add({project, page: "Mobile", nodes: [{name: "Expenses", w: 390, h: 844,
+    layout: "column", padding: "$space.4", gap: "$space.4", fill: "$color.bg", children: [
+      {name: "Title", text: "Expenses", textStyle: "h1"},
+      {name: "Dinner", of: "Expense row", props: {label: "Dinner", amount: "42,00 €"}, w: "fill"}]}]});
+  return await botgma.render({project, id: added.match(/n\d+/)[0]});
+}
+```
+
+```js
+// Many layers: filter the authored JSON, one update, a count back.
+async () => {
+  const project = "kwitzy";
+  const screen = JSON.parse(await botgma.get_tree({project, id: "n12", format: "json"}));
+  const updates = [];
+  const walk = (n) => {
+    if (n.textStyle === "small" && !n.color) updates.push({id: n.id, color: "$color.muted"});
+    (n.children || []).forEach(walk);
+  };
+  walk(screen);
+  await botgma.update({project, updates});
+  return `${updates.length} texts muted`;
+}
+```
+
 ## project.md comes first
 
 Every maquette has `botgma/project.md`, written with the user (they may also edit it in their

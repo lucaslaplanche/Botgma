@@ -79,6 +79,19 @@ means do what you proposed, "no" means drop it, anything else says what to do in
    screen. Not all at the end: the user follows the pins going, screen by screen. A proposal the
    user turned down is resolved too, with nothing changed.
 
+In code mode, the notes of one screen take one `execute`, then one more to resolve them once
+the render is right:
+
+```js
+async () => {
+  const project = "kwitzy", ids = ["a3", "a4"];
+  await botgma.annotations({project, action: "start", ids});
+  await botgma.update({project, updates: [{id: "n42", gap: "$space.6"}, {id: "n57", text: "Save changes"}]});
+  return await botgma.render({project, id: "n12"});
+}
+// After checking the render: await botgma.annotations({project, action: "resolve", ids})
+```
+
 A note that needs the web (a logo, a reference): look it up, then draw it faithfully (an `svg`
 layer with the real paths rather than a lookalike shape).
 

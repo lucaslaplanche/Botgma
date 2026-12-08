@@ -48,6 +48,16 @@ maquette's mains do; only the place that uses it sets its width.
 
 It is a faithful start: adapt it to the project (routing, data, state, existing components).
 
+In code mode, the tokens and a screen's code in one `execute`:
+
+```js
+async () => {
+  const project = "kwitzy";
+  const tokens = await botgma.export_tokens({project, format: "tailwind"});
+  return tokens + "\n" + await botgma.code({project, id: "n12", format: "jsx"});
+}
+```
+
 ## 4. Rules
 
 - Tokens, never raw hex values, unless the design itself uses a raw value.
