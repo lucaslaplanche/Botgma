@@ -7,6 +7,30 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- `audit` also lists components set to a width around their text, texts that do not fit their
+  box, controls of different heights in one row, components drawn alike under different names
+  and variables nothing uses.
+- A component prop written `"{!showIcon}"` shows a layer when the prop is false, so one
+  boolean switches between two layers of a component.
+- Naming a `project` in a call keeps the agent's session on it, and a result says when the
+  user's app shows another maquette.
+- The agent skills ask for components that follow their text, variants or props instead of new
+  components, fixes made everywhere a note's pattern shows, and nothing the user did not ask
+  for.
+
+### Fixed
+
+- `variables` delete with `name` deletes that variable only, not its whole collection, and
+  refuses an argument it does not read.
+- `styles` merges the given keys into a text style instead of replacing the whole style.
+- `versions` describe reads `version` as the version to describe, instead of describing the
+  current one.
+- The missing states of `components` action=states and `audit` match whole words of a
+  component's name: a table, a tablet or a research page is no longer taken for a tab or a
+  search field.
+
 ## [0.17.1] - 2026-12-04
 
 ### Changed

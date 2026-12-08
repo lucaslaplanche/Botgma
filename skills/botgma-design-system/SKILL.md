@@ -101,6 +101,20 @@ main per variant, sharing the component name; props declared on the main and use
   buttons default/hover/pressed/focus/disabled, inputs default/hover/focus/filled/error/disabled,
   toggles and checkboxes off/on/disabled. Other axes (kind, size) only for the combinations
   that are used. `components {action: "states"}` lists missing combinations and states.
+- **Reuse before you create**: `components {action: "list"}` first. A new look or state of a
+  control is a variant (`kind`, `size`, `state`) or a boolean prop of the one that exists,
+  never a copy under another name (`audit` lists components drawn alike).
+- **A component follows its text**, whatever the label: the main hugs its content with padding
+  (`minW` for a minimum width), never a set `w` or `h` around a label; only an instance fills
+  (`"w": "fill"` on the instance); a text that can grow long gets `"w": "fill"` and `maxLines`;
+  a row of actions that can run out of room gets `wrap: true`. Draw the main with its longest
+  real label (French and German run long) and `render` it.
+- **One height per size**: controls side by side (a field and its button, a toolbar) take the
+  same `size` variant, so they line up; the size sets the height, not each component.
+- **Props instead of components**: a boolean switches two layers (`"visible": "{showIcon}"` on
+  one, `"visible": "{!showIcon}"` on the other), and a prop drives the instances inside
+  (`"variant": {"size": "{size}"}`, `"props": {"label": "{action}"}`), so one main covers what
+  would be several components.
 - Compose bigger components from instances (a Card containing a Button instance); set nested
   instances with paths: `"overrides": {"Action": {"props": {"label": "Delete"}, "variant": {"kind": "danger"}}}`.
 - `components {action: "list"}` to review; render the Components page and check every variant.
@@ -123,7 +137,9 @@ change the Button main and every screen follows.
   - `danger`: what destroys or cannot be undone (Delete, Leave): `color.danger`, set apart
     from the primary action.
 
-  Another kind (`success`…) only when `project.md` needs it. Links, focus rings, selected tabs
+  Another kind (`success`…) only when `project.md` needs it. When the user maps actions to
+  colors (green to create, red to leave…), write the mapping in `project.md` (Decisions) and
+  give every button its kind from it, on every screen. Links, focus rings, selected tabs
   and checked controls reuse `color.primary`; errors reuse `color.danger`: one action color,
   and the status colors only for states.
 - **Radius by role**: a few named radii (`radius.control` for buttons, fields and chips,
@@ -151,7 +167,9 @@ change the Button main and every screen follows.
     screen margin, so the first card lines up with the content above it.
 
 `audit` lists what breaks these rules: restyled instances, raw colors, radii and shadows,
-layers and shadows cut by a container, and nested corners as round as the outer one.
+layers and shadows cut by a container, nested corners as round as the outer one, components
+set to a width around their text, texts that do not fit, rows of controls of different
+heights, components drawn alike under different names and unused variables.
 
 ## 5. Modes and export
 

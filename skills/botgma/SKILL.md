@@ -40,7 +40,9 @@ steps (the maquette shows what is done).
 1. **Locate**: each project is a folder (the app's code, or a new folder) with its maquette in
    `botgma/`. `projects {action: "list"}`, then `open` the one the user means; for an existing
    code project, `open` its `folder` (and the `botgma-from-code` skill to draw what exists);
-   for a new app, `create` it (`folder` optional). Only `botgma/` is yours to change.
+   for a new app, `create` it (`folder` optional). Only `botgma/` is yours to change. Name the
+   `project` in your calls: your session keeps it, even when the user opens another maquette
+   in the app (a result then says which one the app shows).
 2. **Project**: if `project.md` is still the template, ask the user what the project is for
    and how it will be made, and write it with them: the key flows with their screens (empty,
    error and confirmation states included) on the devices it needs, scope, rules, platforms,
@@ -81,13 +83,22 @@ steps (the maquette shows what is done).
    when you are done.
 8. **Check**: `render` what you changed, fix it with one `update` carrying every patch, then
    `audit` (missing instances, restyled instances, raw values, missing states, symbols written
-   as text, layers and shadows cut by a container, nested corners as round as the outer one).
+   as text, layers and shadows cut by a container, nested corners as round as the outer one,
+   components set to a width around their text, texts that do not fit, rows of controls of
+   different heights, components drawn alike under different names, unused variables).
 9. **Polish**: score the screens and raise them to the bar (below) before you hand them over.
 10. **Hand over**: `show` the screen and say what you made and where. Once the user validates
     the screens, the build follows (`botgma-handoff` skill).
 
 ## Design choices
 
+- The maquette comes before the code: a new screen or a change of the UI is drawn here and
+  validated by the user, then built.
+- Draw what was asked: no helper copy, status bar, divider or section the user did not ask
+  for; propose it in a note instead.
+- Reuse before you create: `components` action=list first; a new look or state is a variant
+  or a boolean prop of an existing component, and every component follows its text (the
+  `botgma-design-system` skill, Components).
 - Ground every choice in the subject: its world, its users, its real content (names, prices,
   dates in the user's language), never lorem ipsum.
 - Defaults read as generated, so use them only when `project.md` asks for them: a cream
@@ -140,9 +151,11 @@ look of a maquette.
 What each category checks:
 
 - **Typography**: 2–3 sizes per screen; body 15–17 px on mobile, line height 1.4–1.6, titles
-  tighter (1.1–1.25) with slightly negative tracking; lines of 45–75 characters on desktop.
+  tighter (1.1–1.25) with slightly negative tracking, never under 1.05 (accents and
+  descenders get cut); lines of 45–75 characters on desktop.
 - **Spacing**: values from the scale only (`$space.*`); more space between groups than inside
-  them; the same side margins on every screen of a device (16–24 on mobile).
+  them; the same side margins on every screen of a device (16–24 on mobile); on tablet and
+  desktop, the content in a centered column (`maxW`) rather than wider margins.
 - **Hierarchy**: one primary action per screen; the one thing the user came for is the
   largest or heaviest; blurred, the screen still shows its order.
 - **Contrast**: text ≥ 4.5:1 (≥ 3:1 from 24 px, or 19 px bold), icons, borders of fields and

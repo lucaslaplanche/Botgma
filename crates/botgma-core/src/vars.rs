@@ -267,6 +267,32 @@ impl<'a> Vars<'a> {
         }
     }
 
+    /// Lowercase names of the variables a value tree refers to, anywhere in its strings.
+    pub fn referenced(v: &Value, out: &mut std::collections::HashSet<String>) {
+        match v {
+            Value::String(s) => {
+                let mut rest = s.as_str();
+                while let Some(i) = rest.find('$') {
+                    let after = &rest[i + 1..];
+                    // "$$" is an escaped, literal "$".
+                    if let Some(tail) = after.strip_prefix('$') {
+                        rest = tail;
+                        continue;
+                    }
+                    let end = after.find(|c: char| !is_name_char(c)).unwrap_or(after.len());
+                    let name = after[..end].trim_end_matches(['.', '-']);
+                    if !name.is_empty() {
+                        out.insert(name.to_ascii_lowercase());
+                    }
+                    rest = &after[end..];
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| Self::referenced(x, out)),
+            Value::Object(o) => o.values().for_each(|x| Self::referenced(x, out)),
+            _ => {}
+        }
+    }
+
     /// Names referenced as a whole value ("$name") that do not exist.
     pub fn unknown_refs(&self, v: &Value, out: &mut Vec<String>) {
         match v {

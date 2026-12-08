@@ -42,7 +42,9 @@ lists what is left:
   overrides) and
   `render {id}`.
 
-Check the result at each width against `render` of each device version.
+Check the result at each width against `render` of each device version, and with a longer
+text than the maquette's (a label, a name): a component sizes itself by its content, as the
+maquette's mains do; only the place that uses it sets its width.
 
 It is a faithful start: adapt it to the project (routing, data, state, existing components).
 

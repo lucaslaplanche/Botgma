@@ -919,14 +919,34 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
     count
 }
 
+/// A component name as lowercase words between spaces ("IconButton/md" → " icon button md "),
+/// so a control's name matches whole words: a table is no tab, research no search.
+fn name_words(name: &str) -> String {
+    let mut out = String::from(" ");
+    let mut prev_lower = false;
+    for c in name.chars() {
+        if !c.is_alphanumeric() || (c.is_uppercase() && prev_lower) {
+            out.push(' ');
+        }
+        prev_lower = c.is_lowercase();
+        out.extend(c.to_lowercase());
+    }
+    out + " "
+}
+
+/// Whether the words of `name` (`name_words`) hold one of `words`, singular or plural.
+fn names_one_of(name: &str, words: &[&str]) -> bool {
+    words.iter().any(|w| name.contains(&format!(" {w} ")) || name.contains(&format!(" {w}s ")))
+}
+
 /// States expected for common interactive components.
 fn expected_states(name: &str) -> &'static [&'static str] {
-    let n = name.to_lowercase();
-    if ["button", "bouton", "btn", "cta", "link", "lien", "tab", "onglet", "chip", "nav item", "menu item"].iter().any(|w| n.contains(w)) {
+    let n = name_words(name);
+    if names_one_of(&n, &["button", "bouton", "btn", "cta", "link", "lien", "tab", "onglet", "chip", "nav item", "menu item"]) {
         &["default", "hover", "pressed", "focus", "disabled"]
-    } else if ["input", "field", "champ", "textarea", "select", "search", "dropdown"].iter().any(|w| n.contains(w)) {
+    } else if names_one_of(&n, &["input", "field", "champ", "textarea", "select", "search", "dropdown"]) {
         &["default", "hover", "focus", "filled", "error", "disabled"]
-    } else if ["checkbox", "radio", "switch", "toggle"].iter().any(|w| n.contains(w)) {
+    } else if names_one_of(&n, &["checkbox", "radio", "switch", "toggle"]) {
         &["off", "on", "disabled"]
     } else {
         &[]
@@ -1037,6 +1057,11 @@ struct Tally {
     repeated: HashMap<String, Vec<String>>,
     glyphs: Vec<String>,
     restyled: Vec<String>,
+    /// Main components set to a width around a text prop as wide as its words: name → the
+    /// first of its mains.
+    fixed: BTreeMap<String, String>,
+    /// Id of each instance of a control (`is_control`) → its component.
+    controls: HashMap<String, String>,
 }
 
 /// Props that set how a component looks: an instance changing them is another look of the
@@ -1071,6 +1096,23 @@ fn is_image(v: &Value) -> bool {
     }
 }
 
+/// A button or a field: controls side by side share one height (a size variant). Links and
+/// checkboxes are smaller by design.
+fn is_control(component: &str) -> bool {
+    expected_states(component).contains(&"hover") && !names_one_of(&name_words(component), &["link", "lien"])
+}
+
+/// A text inside `v` showing a component's prop ("{label}") on one line, as wide as its words:
+/// in a box set to a width, a longer text runs out of it. A text set to a width, or stretched
+/// across a column, wraps.
+fn hugs_text_prop(v: &Value) -> bool {
+    let stretched = v.get("layout").and_then(Value::as_str) == Some("column") && v.get("align").and_then(Value::as_str) == Some("stretch");
+    v.get("children").and_then(Value::as_array).into_iter().flatten().any(|c| {
+        let one_line = !stretched && c.get("w").is_none_or(|w| w == "hug");
+        (one_line && c.get("text").and_then(Value::as_str).is_some_and(|t| t.contains('{'))) || hugs_text_prop(c)
+    })
+}
+
 /// A prop value as written: a string without its quotes.
 fn written(v: &Value) -> String {
     v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())
@@ -1098,6 +1140,18 @@ impl Tally {
             if !changed.is_empty() {
                 self.restyled.push(format!("{of} {id} ({})", changed.join(", ")));
             }
+        }
+        if let Some(of) = o.get("of").and_then(Value::as_str).filter(|of| is_control(of)) {
+            self.controls.insert(id.to_string(), of.to_string());
+        }
+        // A square keeps its size whatever its text (an avatar's initials).
+        if let Some(name) = o.get("component").and_then(Value::as_str)
+            && let Some(w) = o.get("w").and_then(Value::as_f64)
+            && o.get("h").and_then(Value::as_f64) != Some(w)
+            && !self.fixed.contains_key(name)
+            && hugs_text_prop(v)
+        {
+            self.fixed.insert(name.to_string(), format!("{name} {id} (w {w})"));
         }
         for k in ["fill", "color", "stroke"] {
             let mut strings = vec![];
@@ -1190,8 +1244,12 @@ fn shows_corners(l: &Laid) -> bool {
 /// A layer's name and id; a layer drawn by an instance ("n12/n3") goes by the id in its main
 /// component ("n3"), where it is fixed once for every instance.
 fn label(l: &Laid) -> String {
-    let id = l.n.id.rsplit('/').next().unwrap_or(&l.n.id);
-    format!("{} {id}", l.n.name()).trim().to_string()
+    format!("{} {}", l.n.name(), main_id(l)).trim().to_string()
+}
+
+/// A layer's id in its main component ("n12/n3" → "n3"), its own id outside instances.
+fn main_id<'l>(l: &'l Laid) -> &'l str {
+    l.n.id.rsplit('/').next().unwrap_or(&l.n.id)
 }
 
 /// Adds a finding once (every instance of a main repeats it), up to 200.
@@ -1210,6 +1268,12 @@ struct Drawn {
     cut: Vec<String>,
     shadows: Vec<String>,
     corners: Vec<String>,
+    /// Texts larger than their box or running past their auto-layout parent.
+    overflow: Vec<String>,
+    /// Rows of controls of different heights.
+    heights: Vec<String>,
+    /// `Tally::controls`.
+    controls: HashMap<String, String>,
 }
 
 impl Drawn {
@@ -1245,16 +1309,55 @@ impl Drawn {
             note(&mut self.shadows, format!("{} by {by}, {} px", label(l), px.round()));
         }
         self.nested_corners(l);
+        self.texts_fit(l);
         let clipping = crate::svg::clips(l);
         if clipping {
             clips.push((l, rect));
         }
         let row = l.n.layout_kind() == Some("row");
+        if row {
+            self.row_heights(l);
+        }
         for c in l.children.iter() {
             self.walk(c, (x, y), row && !c.n.bool("absolute"), clips);
         }
         if clipping {
             clips.pop();
+        }
+    }
+
+    /// A text larger than its box (a fixed size, or a word longer than the width) or running past
+    /// the side of the auto-layout frame holding it: a longer text would break the layout.
+    fn texts_fit(&mut self, l: &Laid) {
+        if let Some(t) = &l.text {
+            let past = (t.width - l.w).max(t.height - l.h);
+            if past > 2.0 {
+                note(&mut self.overflow, format!("{} {} px larger than its box", label(l), past.round()));
+            }
+        }
+        if l.n.layout_kind().is_none() {
+            return;
+        }
+        for c in l.children.iter().filter(|c| c.text.is_some() && c.n.visible() && !c.n.bool("absolute")) {
+            let past = (c.x + c.w - l.w).max(-c.x);
+            if past > 2.0 {
+                note(&mut self.overflow, format!("{} past {} by {} px", label(c), label(l), past.round()));
+            }
+        }
+    }
+
+    /// Controls side by side in a row drawn at different heights.
+    fn row_heights(&mut self, l: &Laid) {
+        let controls: Vec<(&String, f32)> = l
+            .children
+            .iter()
+            .filter(|c| c.n.visible() && !c.n.bool("absolute"))
+            .filter_map(|c| Some((self.controls.get(main_id(c))?, c.h)))
+            .collect();
+        let (low, high) = controls.iter().fold((f32::MAX, 0.0f32), |(lo, hi), (_, h)| (lo.min(*h), hi.max(*h)));
+        if controls.len() >= 2 && high - low > 1.0 {
+            let list = controls.iter().map(|(name, h)| format!("{name} {}", h.round())).collect::<Vec<_>>().join(", ");
+            note(&mut self.heights, format!("{}: {list}", label(l)));
         }
     }
 
@@ -1316,6 +1419,40 @@ fn count_instances(v: &Value, n: &mut usize) {
     }
 }
 
+/// Components drawn alike (same layers, same radius, a fill and a border or not) under
+/// different names: one component with a variant or a boolean prop, each group on a line.
+fn look_alikes(lib: &crate::components::Library) -> Vec<String> {
+    let mut groups: BTreeMap<String, Vec<&String>> = BTreeMap::new();
+    for (name, mains) in lib {
+        let m = &mains[0];
+        let layers = m.get("children").and_then(Value::as_array).map_or(0, Vec::len);
+        if m.get("component").and_then(Value::as_str) != Some(name.as_str()) || layers < 2 {
+            continue;
+        }
+        let radius = m.get("radius").map(written).unwrap_or_default();
+        let look = format!("{} {radius} {} {}", signature(m, 0), m.get("fill").is_some(), m.get("stroke").is_some());
+        groups.entry(look).or_default().push(name);
+    }
+    groups.into_values().filter(|names| names.len() >= 2).map(|names| names.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")).collect()
+}
+
+/// Variables no layer, page, text style or other variable refers to.
+fn unused_variables(p: &Project) -> Vec<String> {
+    let mut used = HashSet::new();
+    for pg in p.pages.iter().filter(|pg| !pg.generated()) {
+        pg.children.iter().for_each(|c| crate::vars::Vars::referenced(c, &mut used));
+        if let Some(bg) = &pg.background {
+            crate::vars::Vars::referenced(&json!(bg), &mut used);
+        }
+    }
+    let styles = p.styles.text.values();
+    let values = p.variables.iter().flat_map(|c| c.vars.values());
+    // The directions' type screens use them too.
+    let screens = p.brief.directions.iter().filter_map(|d| d.screen.as_ref());
+    styles.chain(values).chain(screens).for_each(|v| crate::vars::Vars::referenced(v, &mut used));
+    p.variables.iter().flat_map(|c| c.vars.keys()).filter(|n| !used.contains(&n.to_ascii_lowercase())).cloned().collect()
+}
+
 /// Up to `SHOWN` raw values, most used first, with the number of uses.
 fn most_used(values: &HashMap<String, usize>) -> String {
     let mut values: Vec<(&String, &usize)> = values.iter().collect();
@@ -1375,12 +1512,18 @@ pub fn audit(store: &Store, p: &Project) -> String {
         );
     }
 
+    drawn.controls = std::mem::take(&mut t.controls);
     for i in (0..p.pages.len()).filter(|&i| !p.pages[i].generated()) {
         let root = layout::page_root(p, i, &ctx);
         drawn.walk(&layout::layout_page(&root, &ctx), (0.0, 0.0), false, &mut vec![]);
     }
     let _ = crate::text::take_missing();
     for (found, title) in [
+        (&t.fixed.values().cloned().collect(), "Components set to a width around a text as wide as its words (a longer text overflows: let the component hug its text with padding and minW, or give the text w fill and maxLines)"),
+        (&drawn.overflow, "Texts that do not fit (a longer text breaks the layout: let the box hug its text, or w fill with maxLines)"),
+        (&drawn.heights, "Controls of different heights in one row (one height per size: give them the same size variant)"),
+        (&look_alikes(&ctx.components), "Components drawn alike under different names (one component with a variant or a boolean prop)"),
+        (&unused_variables(p), "Variables nothing uses (use them in place of raw values, or delete them)"),
         (&t.restyled, "Instances restyled instead of using a variant (a component looks the same everywhere: change the main, or add a variant for another look, e.g. kind=danger)"),
         (&drawn.cut, "Layers cut by a container inside the screen (a carousel or a row runs to the screen's edge: clip:false on that container and its parents up to the screen)"),
         (&drawn.shadows, "Shadows cut by a container (give it padding as wide as the shadow, offset + blur + spread, or clip:false)"),
@@ -1410,6 +1553,66 @@ mod tests {
         let report = states_report(&p);
         assert!(report.contains("Chip\n  missing variants: size=s, tone=b | size=l, tone=a"), "{report}");
         assert!(!report.contains("Wide"), "{report}");
+    }
+
+    #[test]
+    fn audit_flags_what_a_longer_text_or_another_component_would_break() {
+        let text = |t: &str| json!({"type": "text", "text": t});
+        let mains = vec![
+            // A fixed width around a label: a longer one overflows.
+            json!({"id": "b1", "type": "frame", "component": "Button", "w": 120, "h": 44, "layout": "row", "children": [text("{label}")], "props": {"label": "Save"}}),
+            // A square keeps its size, and a field hugs its text.
+            json!({"id": "a1", "type": "frame", "component": "Avatar", "w": 40, "h": 40, "layout": "row", "children": [text("{initials}")], "props": {"initials": "AB"}}),
+            json!({"id": "f1", "type": "frame", "component": "Search field", "h": 48, "padding": 12, "layout": "row", "children": [text("{value}")], "props": {"value": "Find"}}),
+            // A row set to a width whose text wraps inside it, and a column stretching its text.
+            json!({"id": "w1", "type": "frame", "component": "Row", "w": 320, "layout": "row", "children": [{"type": "text", "text": "{name}", "w": "fill"}], "props": {"name": "Alice"}}),
+            json!({"id": "w2", "type": "frame", "component": "Card", "w": 320, "layout": "column", "align": "stretch", "children": [text("{body}")], "props": {"body": "Hello"}}),
+            // Another component whose name starts with the first one's is still listed.
+            json!({"id": "b2", "type": "frame", "component": "Button Large", "w": 160, "h": 56, "layout": "row", "children": [text("{label}")], "props": {"label": "Save"}}),
+            // The same layers and look under two names; a third one without a fill differs.
+            json!({"id": "t1", "type": "frame", "component": "Tag", "radius": 8, "fill": "#eee", "layout": "row", "children": [text("{a}"), text("{b}")], "props": {"a": "x", "b": "y"}}),
+            json!({"id": "c1", "type": "frame", "component": "Badge", "radius": 8, "fill": "#ddd", "layout": "row", "children": [text("{a}"), text("{b}")], "props": {"a": "x", "b": "y"}}),
+            json!({"id": "o1", "type": "frame", "component": "Outline", "radius": 8, "layout": "row", "children": [text("{a}"), text("{b}")], "props": {"a": "x", "b": "y"}}),
+        ];
+        let screen = json!({"id": "s1", "type": "frame", "name": "Home", "w": 390, "h": 844, "fill": "$color.bg", "layout": "column", "children": [
+            // A button next to a taller field; two buttons share their height.
+            {"id": "r1", "type": "frame", "name": "Toolbar", "layout": "row", "children": [{"id": "i1", "of": "Search field"}, {"id": "i2", "of": "Button"}]},
+            {"id": "r2", "type": "frame", "name": "Actions", "layout": "row", "children": [{"id": "i3", "of": "Button"}, {"id": "i4", "of": "Button"}]},
+            // Three words in a 40 × 16 box, and a label wider than its 100 px row.
+            {"id": "x1", "type": "text", "name": "Caption", "text": "Hello wonderful world", "w": 40, "h": 16},
+            {"id": "r3", "type": "frame", "name": "Narrow", "w": 100, "layout": "row", "children": [{"id": "x2", "type": "text", "name": "Long", "text": "A much longer label than its box"}]},
+            {"id": "x3", "type": "text", "name": "Fits", "text": "Hi", "w": "fill"},
+        ]});
+        let mut p = Project::new("demo", "Demo");
+        p.pages = vec![device("p1", "mobile", "Mobile", (390.0, 844.0), [vec![screen], mains].concat())];
+        p.styles.text.insert("body".into(), json!({"font": "$font.body", "size": 16}));
+        let vars = [("color.bg", "#fff"), ("color.base", "#000"), ("color.alias", "$color.base"), ("font.body", "Inter"), ("space.unused", "8"), ("color.ink", "#111")];
+        // A direction's type screen uses a variable too.
+        p.brief.directions = serde_json::from_value(json!([{"id": "d1", "name": "Ink", "screen": {"type": "frame", "fill": "$color.ink"}}])).unwrap_or_default();
+        assert_eq!(p.brief.directions.len(), 1);
+        p.variables = vec![crate::store::Collection {
+            name: "Tokens".into(),
+            modes: vec!["default".into()],
+            vars: vars.iter().map(|(k, v)| (k.to_string(), json!(v))).collect(),
+        }];
+        let (dir, store) = temp_store("longer-text");
+        let report = audit(&store, &p);
+        let section = |title: &str| report.split("\n\n").find(|s| s.starts_with(title)).unwrap_or_default().to_string();
+        assert_eq!(section("Components set to a width"), "Components set to a width around a text as wide as its words (a longer text overflows: let the component hug its text with padding and minW, or give the text w fill and maxLines):\n- Button b1 (w 120)\n- Button Large b2 (w 160)", "{report}");
+        let texts = section("Texts that do not fit");
+        assert!(texts.contains("- Caption x1 ") && texts.contains("- Long x2 past Narrow r3 by "), "{report}");
+        assert!(!texts.contains("x3") && !texts.contains("Save"), "{report}");
+        assert_eq!(section("Controls of different heights"), "Controls of different heights in one row (one height per size: give them the same size variant):\n- Toolbar r1: Search field 48, Button 44", "{report}");
+        assert!(section("Components drawn alike").ends_with(":\n- Badge, Tag"), "{report}");
+        // A table is no tab, a selection no select.
+        for name in ["Table cell", "Tablet", "Selection", "Research", "Fieldset", "Text link"] {
+            assert!(!is_control(name), "{name}");
+        }
+        for name in ["Tabs", "Select", "IconButton/md", "Search field", "btn-primary", "CTA"] {
+            assert!(is_control(name), "{name}");
+        }
+        assert!(section("Variables nothing uses").ends_with(":\n- color.alias\n- space.unused"), "{report}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

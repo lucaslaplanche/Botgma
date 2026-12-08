@@ -133,7 +133,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "variables",
-            "description": "Figma-like variables. get; set {collection, modes?, vars:{name: value | {mode: value} | \"$alias\" | null}}; delete (collection or `names`); rename `name` → `to` (updates references). Syntax: `reference` topic=variables.",
+            "description": "Figma-like variables. get; set {collection, modes?, vars:{name: value | {mode: value} | \"$alias\" | null}}; delete (`names` or `name`: those variables; `collection` alone: the whole collection); rename `name` → `to` (updates references). Syntax: `reference` topic=variables.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["get", "set", "delete", "rename"]},
                 "project": project,
@@ -146,7 +146,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "styles",
-            "description": "Text styles: no args reads them; `text` {name: {font, size, weight, lineHeight, letterSpacing, color…, tablet?: {…}, desktop?: {…}} | null} merges. Used with \"textStyle\"; \"default\" applies to all text.",
+            "description": "Text styles: no args reads them; `text` {name: {font, size, weight, lineHeight, letterSpacing, color…, tablet?: {…}, desktop?: {…}} | null} merges into each style, key by key (a null key removes it, a null style deletes it). Used with \"textStyle\"; \"default\" applies to all text.",
             "inputSchema": {"type": "object", "properties": {"project": project, "text": {"type": "object"}}}
         },
         {
@@ -209,7 +209,7 @@ pub(super) fn tools() -> Value {
                 "project": project,
                 "action": {"type": "string", "enum": ["list", "create", "switch", "describe"]},
                 "from": {"type": "integer", "description": "create: the version it starts from (0 = default)"},
-                "id": {"type": "integer", "description": "switch, describe: the version (0 = default)"},
+                "id": {"type": "integer", "description": "switch, describe: the version (0 = default; `version` is read the same)"},
                 "description": {"type": "string", "description": "create, describe: what the version tries or holds, in a short sentence (Markdown, rendered in the app)"}
             }}
         },
@@ -235,7 +235,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "audit",
-            "description": "Check a maquette: screens without instances, repeated structures, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, missing component states.",
+            "description": "Check a maquette: screens without instances, repeated structures, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, components set to a width around their text, texts that do not fit, rows of controls of different heights, components drawn alike under different names, unused variables, missing component states.",
             "inputSchema": {"type": "object", "properties": {"project": project}}
         },
         {

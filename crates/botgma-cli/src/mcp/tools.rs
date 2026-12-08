@@ -14,10 +14,21 @@ fn inside_instance(id: &str) -> String {
 pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
     use botgma_core::versions::{self, DEFAULT, label};
     let p = load_project(store, a)?;
-    let number = |k: &str| a.get(k).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
-    let need = |k: &str| number(k).ok_or_else(|| format!("give `{k}`: the version (0 = default)"));
+    // `version` names it too; a number as text ("1") is that number. A value that is no
+    // version number is an error, never the current version in its place.
+    let number = |k: &str| -> Result<Option<u32>, String> {
+        let given = |k: &str| a.get(k).filter(|v| !v.is_null());
+        let Some(v) = given(k).or_else(|| (k == "id").then(|| given("version")).flatten()) else { return Ok(None) };
+        let n = match v {
+            Value::String(t) if t.eq_ignore_ascii_case("default") => Some(u64::from(DEFAULT)),
+            Value::String(t) => t.trim().parse().ok(),
+            other => other.as_u64(),
+        };
+        n.and_then(|n| u32::try_from(n).ok()).map(Some).ok_or_else(|| format!("`{k}` is a version number (0 = default), not {v}"))
+    };
+    let need = |k: &str| number(k)?.ok_or_else(|| format!("give `{k}`: the version (0 = default)"));
     // Without it: the version the agent works in.
-    let or_current = |k: &str| number(k).map_or_else(|| versions::list(store, &p.id).map(|l| l.index.current), Ok);
+    let or_current = |k: &str| number(k)?.map_or_else(|| versions::list(store, &p.id).map(|l| l.index.current), Ok);
     let description = s(a, "description").unwrap_or("");
     let text = match s(a, "action").unwrap_or("list") {
         "list" => {
@@ -1362,20 +1373,24 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
             Ok(vec![Content::Text(text)])
         }
         "delete" => {
+            // A word it does not know could be meant as the variable: deleting the whole
+            // collection instead would lose it all.
+            known_args(a, &["action", "project", "collection", "names", "name"])?;
             let collection = s(a, "collection");
             if let Some(name) = collection
                 && p.collection_mut(name).is_none()
             {
                 return Err(format!("collection '{name}' not found"));
             }
-            match strings(a, "names") {
+            match strings(a, "names").or_else(|| strings(a, "name")) {
                 // Without `collection`, from every collection that holds it.
                 Some(names) => {
                     let mut missing = vec![];
                     for n in &names {
+                        let n = n.trim_start_matches('$');
                         let holders = p.variables.iter_mut().filter(|c| collection.is_none_or(|w| c.name.eq_ignore_ascii_case(w)));
                         if holders.filter_map(|c| c.vars.remove(n)).count() == 0 {
-                            missing.push(n.as_str());
+                            missing.push(n);
                         }
                     }
                     if !missing.is_empty() {
@@ -1437,6 +1452,32 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
 }
 
+/// `patch` merged into `target`: objects key by key (a device's values too), null removes a key.
+fn merge(target: &mut Value, patch: &Value) {
+    let (Some(t), Some(p)) = (target.as_object_mut(), patch.as_object()) else {
+        *target = patch.clone();
+        return;
+    };
+    for (k, v) in p {
+        match (v, t.get_mut(k)) {
+            (Value::Null, _) => {
+                t.remove(k);
+            }
+            // A new object loses its nulls too.
+            (Value::Object(_), _) => {
+                let slot = t.entry(k.clone()).or_insert_with(|| json!({}));
+                if !slot.is_object() {
+                    *slot = json!({});
+                }
+                merge(slot, v);
+            }
+            _ => {
+                t.insert(k.clone(), v.clone());
+            }
+        }
+    }
+}
+
 pub(super) fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let mut warnings = vec![];
@@ -1445,8 +1486,10 @@ pub(super) fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
             if v.is_null() {
                 p.styles.text.remove(k);
             } else if v.is_object() {
-                warnings.extend(botgma_core::layout::text_style_warnings(k, v));
-                p.styles.text.insert(k.clone(), v.clone());
+                // Merged into the style: a change names only what changes.
+                let style = p.styles.text.entry(k.clone()).or_insert_with(|| json!({}));
+                merge(style, v);
+                warnings.extend(botgma_core::layout::text_style_warnings(k, style));
             } else {
                 return Err(format!("text style '{k}' must be an object"));
             }

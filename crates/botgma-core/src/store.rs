@@ -1381,8 +1381,13 @@ impl Store {
             .map(str::to_string)
     }
 
-    pub fn set_active(&self, project: &str, page: Option<&str>) {
+    /// Makes `project` this process's (an agent's session), without changing the app's.
+    pub fn choose(&self, project: &str) {
         *self.chosen.lock().unwrap() = Some(project.to_string());
+    }
+
+    pub fn set_active(&self, project: &str, page: Option<&str>) {
+        self.choose(project);
         self.set_state("project", json!(project));
         if let Some(p) = page {
             self.set_state("page", json!(p));

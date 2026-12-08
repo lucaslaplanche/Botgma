@@ -14,7 +14,8 @@ request too.
 ## 1. Read them all first
 
 - `annotations` (action list) on the project of the current folder (or the one the user
-  names). Each note says who wrote it (`user`, or `you`), where it is (a page and its layer
+  names), with `project` given: your session keeps it, even when the user opens another
+  maquette in the app. Each note says who wrote it (`user`, or `you`), where it is (a page and its layer
   `node` or a spot `x`,`y`, or the whole maquette) and its text, then its replies
   (`↳ user: …`, `↳ you: …`). Texts are Markdown (`**bold**`, `*italic*`, `` `code` ``, links,
   `- ` items), rendered in the app: write yours the same way.
@@ -63,6 +64,10 @@ means do what you proposed, "no" means drop it, anything else says what to do in
    A note about the look ("cramped", "hard to read", "looks cheap") gets the Polish checks of
    the `botgma` skill, and a fix that applies to every screen goes in a variable, a text style
    or a main component.
+   A note is about a pattern, not one layer: fix the same thing everywhere it shows, on every
+   screen and every device page (a note on the mobile header fixes the tablet and desktop
+   headers too), unless it says "only here". Do only what it asks: no copy, status bar,
+   divider or section it did not ask for (propose those in a note).
 3. Check, once the screen's notes are done: `render` the screen, once (and run the project's
    tests when you changed code). Fix what it shows before you resolve.
 4. Write what it settled in `project.md` (`brief` action=write `section`, e.g. Decisions), only when it
@@ -80,6 +85,8 @@ layer with the real paths rather than a lookalike shape).
 ## 3. Before you finish
 
 - `annotations` list again: the user may have added or edited notes while you worked.
+- `audit` the project and fix what your changes broke (a text that no longer fits, controls
+  of different heights in one row).
 - If you switched versions, switch back to the version the maquette was on when you started
   (the user's app shows the current one), unless the user asked otherwise, and say which
   versions you changed.

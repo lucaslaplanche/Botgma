@@ -147,7 +147,12 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
                 run_tool(store, name, &args)
             };
             match res {
-                Ok(contents) => {
+                Ok(mut contents) => {
+                    // After the tool's own text, which code mode's scripts parse: once per call.
+                    let on_project = !NO_PROJECT.contains(&name) || name == "execute";
+                    if let Some(note) = on_project.then(|| elsewhere(store, &args)).flatten() {
+                        contents.push(Content::Text(note));
+                    }
                     json!({"content": contents.into_iter().map(content_json).collect::<Vec<_>>()})
                 }
                 Err(e) => {
@@ -200,6 +205,11 @@ fn prompt(params: &Value, code_mode: bool) -> Result<Value, String> {
 /// Its target is read on the agent's arguments, so inside the panic guard too.
 fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult {
     catch_panic(|| {
+        // A maquette named (by id or name) is the session's from now on, whatever the app
+        // opens next.
+        if let Some(p) = s(args, "project").filter(|_| !NO_PROJECT.contains(&name)).and_then(|p| store.load_shared(p).ok()) {
+            store.choose(&p.id);
+        }
         set_agent(store, name, args);
         let res = call(store, name, args);
         // A version created or switched to is the one its next edits go to: say it now.
@@ -208,6 +218,15 @@ fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult 
         }
         res
     })
+}
+
+/// When the maquette a call worked on is not the one the user's app shows: says so, so the
+/// agent does not describe the wrong one (the user may open another maquette at any time).
+fn elsewhere(store: &Store, args: &Map<String, Value>) -> Option<String> {
+    // A maquette named in the call is the session's by now, by its id (`run_tool`).
+    let worked = store.chosen_project().map_or_else(|| project_id(store, args), Ok).ok()?;
+    let shown = store.active_project().filter(|p| store.exists(p))?;
+    (worked != shown).then(|| format!("(you work on {worked}; the user's app shows {shown})"))
 }
 
 /// The agent's name, as the app shows it.
@@ -390,6 +409,17 @@ fn strings(a: &Map<String, Value>, k: &str) -> Option<Vec<String>> {
         Value::String(text) => Some(text.split(',').map(str::trim).filter(|x| !x.is_empty()).map(str::to_string).collect()),
         v => v.as_array().map(|v| v.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
     }
+}
+
+/// Refuses an argument the action does not read: on a destructive action, a misspelt one
+/// would otherwise widen what it destroys.
+fn known_args(a: &Map<String, Value>, known: &[&str]) -> Result<(), String> {
+    // A client may send every property of the schema, null when unused.
+    let unknown: Vec<String> = a.iter().filter(|(k, v)| !v.is_null() && !known.contains(&k.as_str())).map(|(k, _)| format!("'{k}'")).collect();
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    Err(format!("unknown argument {} (this action reads: {}): nothing done", unknown.join(", "), known.join(", ")))
 }
 
 fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
@@ -720,6 +750,19 @@ mod tests {
         // One name as a string is that variable, never its whole collection.
         assert!(!tool(&store, "variables", json!({"action": "delete", "collection": "Colors", "names": "color.b"})).1);
         assert_eq!(store.load("demo").unwrap().variables.len(), 2);
+        // `name` is one variable too: with its collection it deletes that variable, not the
+        // collection.
+        assert!(!tool(&store, "variables", json!({"action": "set", "collection": "Spacing", "vars": {"space.2": 8}})).1);
+        // Written as in a layer ("$space.2"), with the unused properties of the schema as null.
+        let args = json!({"action": "delete", "collection": "Spacing", "name": "$space.2", "vars": null, "to": null});
+        assert!(!tool(&store, "variables", args).1);
+        let p = store.load("demo").unwrap();
+        let left: Vec<Vec<&String>> = p.variables.iter().map(|c| c.vars.keys().collect()).collect();
+        assert_eq!(left, [vec![], vec!["space.8"]]);
+        // A word it does not know on a delete: an error, nothing deleted.
+        let (unknown, failed) = tool(&store, "variables", json!({"action": "delete", "collection": "Spacing", "variable": "space.8"}));
+        assert!(failed && unknown.contains("'variable'"), "{unknown}");
+        assert_eq!(store.load("demo").unwrap().variables.len(), 2);
         // Modes as text: a comma-separated list; one left out is said, not dropped in silence.
         assert!(!tool(&store, "variables", json!({"action": "set", "collection": "Colors", "modes": "light, dark"})).1);
         assert_eq!(store.load("demo").unwrap().variables[0].modes, ["light", "dark"]);
@@ -729,6 +772,40 @@ mod tests {
         tool(&store, "versions", json!({"action": "create", "description": "Tabs"}));
         assert_eq!(tool(&store, "versions", json!({"action": "describe", "description": "Tabs on top"})).0, "described alternative 1");
         assert!(tool(&store, "versions", json!({})).0.contains("- 1 alternative 1: Tabs on top (current"));
+        // The version named by `version`, or by a number as text, never the current one instead.
+        assert_eq!(tool(&store, "versions", json!({"action": "describe", "version": 0, "description": "As shipped"})).0, "described the default version");
+        assert_eq!(tool(&store, "versions", json!({"action": "describe", "id": "1", "description": "Tabs"})).0, "described alternative 1");
+        assert!(tool(&store, "versions", json!({})).0.contains("- 0 default: As shipped\n- 1 alternative 1: Tabs (current"));
+        assert!(tool(&store, "versions", json!({"action": "describe", "id": "one", "description": "?"})).1);
+        // null is no version: the current one.
+        assert_eq!(tool(&store, "versions", json!({"action": "describe", "id": null, "description": "Tabs"})).0, "described alternative 1");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_session_keeps_its_maquette_when_the_app_opens_another() {
+        let (dir, store) = store("session");
+        assert!(!tool(&store, "projects", json!({"action": "create", "name": "Alpha"})).1);
+        assert!(!tool(&store, "projects", json!({"action": "create", "name": "Beta"})).1);
+        // A call that names a maquette makes it the session's, without changing the app's.
+        // By its name too.
+        assert!(!tool(&store, "annotations", json!({"project": "Alpha", "action": "add", "text": "One"})).1);
+        assert_eq!(store.active_project().as_deref(), Some("beta"));
+        // The user opens another maquette in the app: the agent's next calls stay on alpha, and
+        // say so.
+        store.set_state("project", json!("beta"));
+        let (text, failed) = tool(&store, "annotations", json!({"action": "add", "text": "Two"}));
+        assert!(!failed && text.contains("(you work on alpha; the user's app shows beta)"), "{text}");
+        assert_eq!(botgma_core::annotations::list(&store, "alpha").len(), 2);
+        assert!(botgma_core::annotations::list(&store, "beta").is_empty());
+        // In code mode, a script gets the tool's text alone; the note follows its result.
+        let code = r#"async () => (await botgma.get_tree({format: "json"})).endsWith("]")"#;
+        let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "execute", "arguments": {"code": code}}});
+        let text = handle(&store, &msg, true).unwrap()["result"]["content"].to_string();
+        assert!(text.contains("true") && text.contains("you work on alpha"), "{text}");
+        // The same maquette as the app: nothing to say.
+        store.set_state("project", json!("alpha"));
+        assert!(!tool(&store, "annotations", json!({})).0.contains("you work on"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1075,6 +1152,16 @@ mod tests {
         assert!(!failed && !text.contains("Warnings"), "{text}");
         let (text, _) = tool(&store, "styles", json!({"text": {"lead": {"size": 18, "tablet": 20}}}));
         assert!(text.contains("Warnings:") && text.contains("lead"), "{text}");
+        // A change merges into the style: what it does not name stays; null removes a key.
+        assert!(!tool(&store, "styles", json!({"text": {"title": {"weight": 700, "lineHeight": 1.1}}})).1);
+        assert!(!tool(&store, "styles", json!({"text": {"title": {"lineHeight": null}}})).1);
+        // A device the style did not have yet loses its nulls too.
+        assert!(!tool(&store, "styles", json!({"text": {"title": {"tablet": {"size": 36, "lineHeight": null}}}})).1);
+        let title = &store.load("demo").unwrap().styles.text["title"];
+        assert_eq!(title, &json!({"size": 28, "weight": 700, "desktop": {"size": 48}, "tablet": {"size": 36}}));
+        // null for the whole style removes it.
+        assert!(!tool(&store, "styles", json!({"text": {"lead": null}})).1);
+        assert!(!store.load("demo").unwrap().styles.text.contains_key("lead"));
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -112,6 +112,9 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   action=add), shown in the Library next to the inspiration images, and keeps the screens in
   line with project.md and the direction the user ticked. `projects` action=open lists the
   documents and returns the directions and references.
+- **Which maquette**: a session keeps the project it works on (the last `project` it named, at
+  first the maquette of its folder), even when the user opens another one in the app; a result
+  then says which one the app shows.
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
   change, and resolve it (`annotations` action=resolve) as soon as it is done, not all at the
@@ -149,8 +152,10 @@ all, 3 k in [code mode](#code-mode)); the rest is paid only when used:
 - `brief` action=files gives project.md and the names of the other documents; action=write
   changes one `section` or appends, so a decision never resends the whole document;
 - arguments agents often get wrong are understood rather than refused: `id` for `ids`,
-  `variables` action=list, `versions` describe without `id` (the current version), a
-  `reference` topic by another word (the topic that says it most);
+  `variables` action=list, `versions` describe without `id` (the current version) or with
+  `version`, `name` for `names` in `variables` delete, a `reference` topic by another word
+  (the topic that says it most); `variables` delete refuses an argument it does not read
+  rather than delete more than asked;
 - `components` list gives one line per component, `export_tokens` the file paths, not their
   content.
 

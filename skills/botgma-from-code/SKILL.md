@@ -53,7 +53,9 @@ draw.
 
 Variables (light and dark) named after the code's tokens when it has some, so `export_tokens`
 gives the project's own names back; text styles; components with the states and props the
-code has (its props become variants): the `botgma-design-system` skill. Give each main
+code has (its props become variants; one main per code component, sized by its content as
+the code sizes it, not by the width it had on one screen): the `botgma-design-system` skill.
+Give each main
 component the file that draws it, `"source": "src/components/Button.tsx"` (a path in the
 project). Keep the current style: graphic directions are for a redesign, when the user asks
 for one.
