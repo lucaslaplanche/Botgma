@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
-# Build a release of Botgma on this Mac, ready to publish (docs/versioning.md#release-a-version):
+# Build a release of Botgma, ready to publish (docs/versioning.md#release-a-version):
 #
 #   scripts/release.sh [auto|major|minor|patch|X.Y.Z|current]   (default: auto)
 #
-# Run it on an up-to-date, clean `main`. It
+# Run it on an up-to-date, clean `main`, on a Mac. It
 #   1. runs the tests;
 #   2. bumps the version (`cargo xtask version bump <level>`; `current` keeps the version in
 #      Cargo.toml, e.g. to build again after a failure, or after a release pull request);
 #   3. builds the macOS installers here (.dmg and the update archive signed with the key in
 #      $BOTGMA_SIGNING_KEY, default ~/.tauri/botgma-updater.key) and the Linux .deb in Docker
 #      (linux/amd64: Ubuntu 24.04 with GTK 4, WebKitGTK 6.0 and the Rust of rust-toolchain.toml,
-#      the image botgma-linux-builder:<rust version>, made on the first run with that version),
-#      or takes the .deb in $BOTGMA_DEB, already built (the release workflow);
+#      the image botgma-linux-builder:<rust version>, made on the first run with that version);
 #   4. writes target/release-dist/vX.Y.Z/: the installers, the update archive, the release notes
 #      (the version's CHANGELOG section), the cask and the update manifest of the Homebrew tap.
+# Installers already built from the same commit and version bump (the CI workflow's jobs) are
+# taken instead: $BOTGMA_MACOS, the folder of the macOS ones (dmg/ and macos/, as
+# scripts/build-installers.sh writes them), and $BOTGMA_DEB, the .deb. With $BOTGMA_MACOS it
+# runs on any system and skips the tests, which the workflow's check jobs ran.
 # The installers are published twice: in the tap (Homebrew and the in-app updates read it) and
 # on the release vX.Y.Z of the Botgma repository (the README's download links).
 # It changes no branch, tag or release: scripts/publish.sh (mise run publish) publishes the build.
@@ -29,7 +32,9 @@ linux_target="x86_64-unknown-linux-gnu"
 cd "$repo"
 
 # Everything the build needs, checked before anything changes.
-if [ ! -s "$key" ]; then
+if [ -n "${BOTGMA_MACOS:-}" ]; then
+  [ -d "$BOTGMA_MACOS" ] || { echo "no macOS installers folder at $BOTGMA_MACOS" >&2; exit 1; }
+elif [ ! -s "$key" ]; then
   echo "no update signing key at $key (set BOTGMA_SIGNING_KEY to its path)" >&2
   exit 1
 fi
@@ -40,8 +45,10 @@ elif ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "→ tests"
-cargo test --workspace --locked --quiet
+if [ -z "${BOTGMA_MACOS:-}" ]; then
+  echo "→ tests"
+  cargo test --workspace --locked --quiet
+fi
 
 if [ "$level" != "current" ]; then
   echo "→ version ($level)"
@@ -54,10 +61,16 @@ dist="target/release-dist/v$version"
 rm -rf "$dist"
 mkdir -p "$dist"
 
-echo "→ macOS $version"
-TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
-  scripts/build-installers.sh --target "$mac_target"
-mac="target/$mac_target/release/bundle"
+if [ -n "${BOTGMA_MACOS:-}" ]; then
+  echo "→ macOS $version: $BOTGMA_MACOS"
+  mac="$BOTGMA_MACOS"
+else
+  echo "→ macOS $version"
+  TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
+    scripts/build-installers.sh --target "$mac_target"
+  mac="target/$mac_target/release/bundle"
+fi
+# Named after the version: built from another bump, it is missing and the copy fails.
 cp "$mac/dmg/Botgma_${version}_aarch64.dmg" "$dist/"
 # The update archive is named after its platform in the release (latest.json points at it).
 cp "$mac/macos/Botgma.app.tar.gz" "$dist/Botgma_darwin-aarch64.app.tar.gz"

@@ -15,7 +15,7 @@ them in the same pull request.
 ## Run and test
 
 Tools and commands go through [mise](https://mise.jdx.dev) (`mise.toml`); Rust comes from
-rustup, at the release `rust-toolchain.toml` names (the CI and release workflows use it too).
+rustup, at the release `rust-toolchain.toml` names (the CI workflow uses it too).
 
 ```sh
 mise install                     # bun (runs the Tauri CLI's `signer` for update archives)
@@ -33,8 +33,9 @@ mise tasks ls                    # every task
 
 A branch is checked locally with `mise run test` and `mise run lint` before its pull request.
 Each push to `main` runs them again in the [CI workflow](../.github/workflows/ci.yml) on Linux
-(Ubuntu 24.04) and macOS: clippy with warnings as errors and `cargo test`. Each merge into `main` with lines under Unreleased publishes a version (the Release workflow; `mise run release` and
-`mise run publish` from a Mac: [Versioning › Release a version](versioning.md#release-a-version)).
+(Ubuntu 24.04) and macOS: clippy with warnings as errors and `cargo test`. Each merge into `main`
+with lines under Unreleased also publishes a version, from the same workflow (`mise run release`
+and `mise run publish` from a Mac: [Versioning › Release a version](versioning.md#release-a-version)).
 
 Environment: `BOTGMA_WORKSPACE` (folder for new projects), `BOTGMA_DATA` (machine state, default
 `~/.botgma`).

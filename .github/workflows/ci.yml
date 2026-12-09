@@ -1,20 +1,31 @@
-# Checks main on Linux and macOS after each merge: clippy with warnings as errors, then `cargo test`
-# (what `mise run lint` and `mise run test` run). A branch is checked locally with those tasks
-# before its pull request; main is checked again here. The Rust release comes from
-# rust-toolchain.toml.
+# Checks main after each merge and publishes a version when CHANGELOG.md has lines under
+# Unreleased (docs/versioning.md#release-a-version). Every job starts as soon as it can:
+#   - check, on Linux and macOS: clippy with warnings as errors, then `cargo test` (what
+#     `mise run lint` and `mise run test` run; a branch is checked locally with those tasks before
+#     its pull request);
+#   - version, then side by side linux (the .deb) and macos (the .dmg and the signed update
+#     archive), with the same scripts as a release from a Mac;
+#   - publish, once all of them passed: `scripts/release.sh` with the installers built above
+#     (notes, cask, manifest), then `scripts/publish.sh`.
+# The Rust release comes from rust-toolchain.toml.
+# Secrets: TAURI_SIGNING_PRIVATE_KEY (the update signing key, docs/install.md#release-key),
+# TAP_TOKEN (a fine-grained token, Contents: read and write on lucaslaplanche/homebrew-tap),
+# BOTGMA_CODESIGN_P12 and BOTGMA_CODESIGN_PASSWORD (the app's code signing identity,
+# docs/install.md#code-signing-identity).
 name: CI
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to main cancels the run it replaces: it checks the same code and more.
+# One run at a time, never cancelled mid-release; a newer push replaces a waiting run (its
+# commit holds the waiting one's changes too).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   check:
@@ -37,3 +48,159 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --locked
+
+  # What to release: `auto` (the Unreleased lines pick the number), `current` (a pull request
+  # already set an untagged version), or nothing.
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      level: ${{ steps.next.outputs.level }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust (rust-toolchain.toml)
+        run: rustup toolchain install
+      - id: next
+        run: |
+          current="$(cargo xtask version show)"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v$current" >/dev/null; then
+            echo "level=current" >> "$GITHUB_OUTPUT"
+          elif cargo xtask version notes Unreleased >/dev/null 2>&1; then
+            echo "level=auto" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Nothing under Unreleased in CHANGELOG.md: no release."
+          fi
+
+  linux:
+    needs: version
+    if: needs.version.outputs.level != ''
+    runs-on: ubuntu-24.04
+    env:
+      LEVEL: ${{ needs.version.outputs.level }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust (rust-toolchain.toml)
+        run: rustup toolchain install
+      # Before the bump: the new version in Cargo.lock would change the cache key each release.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: GTK 4 and WebKitGTK 6.0
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: .deb
+        run: |
+          if [ "$LEVEL" != current ]; then cargo xtask version bump "$LEVEL"; fi
+          scripts/build-installers.sh --target x86_64-unknown-linux-gnu
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deb
+          path: target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+          if-no-files-found: error
+
+  macos:
+    needs: version
+    if: needs.version.outputs.level != ''
+    runs-on: macos-15
+    env:
+      LEVEL: ${{ needs.version.outputs.level }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # bun, which runs the Tauri CLI that signs the update archive
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      # In a keychain of this run only, which scripts/bundle-macos.sh signs the app from.
+      - name: Code signing identity
+        env:
+          P12: ${{ secrets.BOTGMA_CODESIGN_P12 }}
+          P12_PASSWORD: ${{ secrets.BOTGMA_CODESIGN_PASSWORD }}
+        run: |
+          if [ -z "$P12" ]; then
+            echo "::warning::No BOTGMA_CODESIGN_P12 secret: the app is signed ad hoc and users grant its permissions again after the update."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/codesign.keychain-db"
+          unlock="$(openssl rand -hex 24)"
+          security create-keychain -p "$unlock" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$unlock" "$keychain"
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/codesign.p12"
+          security import "$RUNNER_TEMP/codesign.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign >/dev/null
+          rm "$RUNNER_TEMP/codesign.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$unlock" "$keychain" >/dev/null
+          security list-keychains -d user | tr -d '"' | xargs security list-keychains -d user -s "$keychain"
+          echo "BOTGMA_CODESIGN_IDENTITY=Botgma Code Signing" >> "$GITHUB_ENV"
+      # The tests ran in the check jobs, which publish waits for.
+      - name: .dmg and update archive
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::No TAURI_SIGNING_PRIVATE_KEY secret: installed apps could not install this version."
+            exit 1
+          fi
+          if [ "$LEVEL" != current ]; then cargo xtask version bump "$LEVEL"; fi
+          scripts/build-installers.sh --target aarch64-apple-darwin
+      # The bundle folder's layout (dmg/, macos/), which scripts/release.sh reads in BOTGMA_MACOS.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: |
+            target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            target/aarch64-apple-darwin/release/bundle/macos/Botgma.app.tar.gz
+            target/aarch64-apple-darwin/release/bundle/macos/Botgma.app.tar.gz.sig
+          if-no-files-found: error
+
+  publish:
+    needs: [check, version, linux, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      LEVEL: ${{ needs.version.outputs.level }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deb
+          path: ${{ runner.temp }}/deb
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos
+          path: ${{ runner.temp }}/macos
+      - name: Notes, cask and update manifest
+        run: |
+          debs=("$RUNNER_TEMP"/deb/*.deb)
+          BOTGMA_MACOS="$RUNNER_TEMP/macos" BOTGMA_DEB="${debs[0]}" scripts/release.sh "$LEVEL"
+      # Only this step reaches GitHub's API (gh release create) and pushes. The checkout keeps no
+      # credentials: git gets this run's token here only, through environment config limited to
+      # origin's URL (the tap, cloned with TAP_TOKEN, never gets it).
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$auth"
+          origin="$(git remote get-url origin)"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.$origin.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "::notice::main moved on during the build: the run of the newer commit releases it."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/publish.sh

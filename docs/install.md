@@ -84,7 +84,7 @@ How it works (`crates/botgma-app/src/updater.rs`):
 ## Release a version
 
 A merge into `main` with lines under Unreleased in the CHANGELOG publishes a version: the
-Release workflow builds and publishes it (`mise run release` then `mise run publish` on a Mac do
+CI workflow builds and publishes it (`mise run release` then `mise run publish` on a Mac do
 the same by hand; the steps: [Versioning › Release a version](versioning.md#release-a-version)).
 In the tap, they create the
 release `botgma-vX.Y.Z` with the installers, the update archive and the CHANGELOG section as

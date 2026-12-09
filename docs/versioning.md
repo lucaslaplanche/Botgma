@@ -56,9 +56,11 @@ needs a **Removed** line, or a version chosen in a pull request ([below](#releas
 ## Release a version
 
 Every merge into `main` with lines under Unreleased publishes a version: the
-[Release workflow](../.github/workflows/release.yml) builds the Linux `.deb`, then on macOS
-runs `mise run release` (tests, bump, installers, notes, cask, manifest) and `mise run publish`.
-A merge without Unreleased lines publishes nothing. **Run workflow** (Actions › Release) starts
+[CI workflow](../.github/workflows/ci.yml) bumps it and builds the Linux `.deb` and the macOS
+installers side by side, while its check jobs run clippy and the tests; once all of them pass,
+it runs `scripts/release.sh` with those installers (notes, cask, manifest), then
+`scripts/publish.sh` (what `mise run publish` runs).
+A merge without Unreleased lines publishes nothing. **Run workflow** (Actions › CI) starts
 it again, e.g. after a failure. To choose the number (1.0.0, or a breaking change that removes
 nothing), a pull request runs `mise run version -- bump <major|minor|patch|X.Y.Z>`: the
 workflow releases that version as is. Its secrets: [Install › Release](install.md#release-a-version).
