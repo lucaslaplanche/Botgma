@@ -1174,6 +1174,8 @@
   async function select(project, page, opts) {
     const p = projects.find((x) => x.id === project);
     if (page && !(p && p.pages.some((pg) => pg.id === page))) page = null;
+    // Agents' calls without a `project` go to the maquette shown.
+    if (p && project !== current.project) app.invoke("show_project", { project }).catch((err) => fail(`Could not tell agents which mockup is open: ${err}`));
     current = { project, page: page || null };
     closePin();
     await loadPage(opts);

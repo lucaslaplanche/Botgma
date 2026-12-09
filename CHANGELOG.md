@@ -61,6 +61,18 @@ the Homebrew tap and in the update manifest.
 - The welcome is a panel under the mockup's bar that says what Botgma does and the three steps
   to start.
 - The Library has no button in the bar any more: open it from Search (⌘K, "Library").
+- In code mode, `botgma.<tool>()` returns a promise (`await`, `.then`, `.catch`); a rejection
+  nothing handles, or a result that is not plain JSON, fails the run instead of passing
+  silently. Agents in code mode get the same rules as with `--tools`.
+- An agent's calls go to the mockup the app shows unless they name another, and adding a
+  layer or a page no longer switches the mockup the app shows.
+- `update` refuses `children: null` (use `delete`) and says how many layers new children
+  replaced.
+- A Figma import downloads at most 10 missing fonts and lists the others to install.
+- "Open thread" opens only T3 Code thread links.
+- Skills and agent docs: one spacing rule (Tailwind's scale), one list of component states,
+  every call written `await botgma.<tool>()`, and examples that pass `audit`.
+- Large mockups, many images, keeping layers apart and agent refreshes are faster.
 
 ### Removed
 
@@ -81,6 +93,42 @@ the Homebrew tap and in the update manifest.
 - The missing states of `components` action=states and `audit` match whole words of a
   component's name (plurals and compounds such as IconButton or textfield included): a table,
   a tablet or a research page is no longer taken for a tab or a search field.
+- The app and agents changing the same mockup, its notes or its versions at once keep each
+  other's changes, and a page changed on disk (a git pull) is read again instead of being
+  overwritten by the next edit.
+- A page or notes file that cannot be read is reported instead of being saved back empty, and
+  new layers never reuse an id already in the mockup after a git merge.
+- Values written as "inf" or "NaN" (grid columns, gradients, colors, sizes) fall back to their
+  defaults instead of breaking the layout or the generated code.
+- Agents hear about a missing font on every render; token exports keep each mode's value in
+  its own mode; Figma imports no longer lose images to expired links.
+- Images whose names have spaces, # or %, or an upper-case extension (PHOTO.JPG), show in the
+  app; a component prop whose value contains `{other}` is kept as written; generated code
+  keeps component names in any script apart.
+- A `parent` given by page name follows the page's rules (generated pages refused, screen
+  widths) in `add`, `move` and `duplicate`; `pages set_device` resizes every screen and keeps
+  its height; `history` no longer undoes on a misspelled action; a version cannot be described
+  empty; a variables collection needs a mode.
+- Live updates keep working after an internal error, and the Botgma menus work even if the
+  first page fails to load.
+- An open note closes when you switch mockup or page, click elsewhere or press Esc, follows
+  its pin as the view moves, and Delete removes that note, never one of another mockup.
+  "Show" on another version's note waits for the switch, and on an agent's suggestion applies
+  its light or dark mode to the mockup it opens.
+- Keyboard focus stays in place in the Annotations and Versions lists while the agent works;
+  Tab stays inside dialogs; ⌘K no longer opens Search over a dialog; the active search result
+  stays in view; the canvas shows a focus ring; keys on lime and yellow buttons and code in
+  notes are easier to read; screen readers announce messages reliably.
+- Files dropped with a .fig that are not imported are deleted at once; the keyboard shortcuts
+  dialog lists panning and says ⌘C copies in the format chosen in Export.
+
+### Security
+
+- A crafted .fig file or image header can no longer make the app run out of memory.
+- `export` and `export_tokens` no longer overwrite an existing file outside the mockup's
+  `exports/` folder without `overwrite: true`.
+- Only a real SVG file is taken as an image: other XML files are no longer copied into the
+  mockup.
 
 ## [0.17.1] - 2026-12-04
 

@@ -385,6 +385,9 @@ impl Shell {
                 return self.later(cx, id, "opening the thread", move |_| agent_apps::open_link(&link), |_, _, _| Ok(Value::Null));
             }
             "cli_command" => Ok(json!(cli_command())),
+            // The maquette the page shows: agents' calls without a `project` go to it, and their
+            // answers say when they work on another one.
+            "show_project" => need("project").and_then(|project| show_project(&store, &project)).map(|_| Value::Null),
             // The version selector: a new version from any other, switching, describing one,
             // making one the default and deleting one (off the main thread: a large maquette
             // takes a moment to copy).
@@ -669,6 +672,16 @@ fn import(store: &Store, path: &Path) -> Result<Value, String> {
     Ok(json!({"project": r.project, "report": figma::report_text(&r)}))
 }
 
+/// Records the maquette the page shows, for the agents' MCP servers: their calls without a
+/// `project` go to it, and their answers say when they work on another one.
+fn show_project(store: &Store, project: &str) -> Result<(), String> {
+    if !store.exists(project) {
+        return Err(format!("no maquette '{project}'"));
+    }
+    store.set_active(project, None);
+    Ok(())
+}
+
 /// Asks for a project folder (an existing project, or a new folder made in the panel) and
 /// opens its maquette (`<folder>/botgma/`, made when missing). None when the user cancels.
 async fn choose_folder(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, String> {
@@ -766,7 +779,7 @@ mod tests {
     #[test]
     fn live_updates_go_on_after_a_poll_panicked() {
         let dir = std::env::temp_dir().join(format!("botgma-app-poll-{}", std::process::id()));
-        let store = Store::open(dir.clone());
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
         let changes = Arc::new(Mutex::new(viewer::Changes::new(&store)));
         let held = changes.clone();
         // A panic while the lock is held, as in a poll that panics.
@@ -779,6 +792,22 @@ mod tests {
         store.set_state("show", json!({"project": "demo", "page": "p1", "t": 1}));
         let events: Vec<_> = poll(&changes, &store).into_iter().map(|e| e.name).collect();
         assert_eq!(events, vec!["show"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_maquette_shown_is_the_agents_default() {
+        let dir = std::env::temp_dir().join(format!("botgma-app-shown-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let open = || Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let store = open();
+        let (a, b) = (store.create("Alpha").unwrap().id, store.create("Beta").unwrap().id);
+        show_project(&store, &a).unwrap();
+        show_project(&store, &b).unwrap();
+        // Another process (an agent's MCP server) reads it from the state file.
+        assert_eq!(open().active_project().as_deref(), Some("beta"));
+        assert_eq!(show_project(&store, "nope").unwrap_err(), "no maquette 'nope'");
+        assert_eq!(store.active_project(), Some(b));
         let _ = std::fs::remove_dir_all(dir);
     }
 

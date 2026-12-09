@@ -9,9 +9,9 @@
 #      Cargo.toml, e.g. to build again after a failure, or after a release pull request);
 #   3. builds the macOS installers here (.dmg and the update archive signed with the key in
 #      $BOTGMA_SIGNING_KEY, default ~/.tauri/botgma-updater.key) and the Linux .deb in Docker
-#      (linux/amd64: Ubuntu 24.04 with GTK 4, WebKitGTK 6.0 and Rust, the image
-#      botgma-linux-builder, made on the first run; `docker rmi botgma-linux-builder` to update
-#      its Rust), or takes the .deb in $BOTGMA_DEB, already built (the release workflow);
+#      (linux/amd64: Ubuntu 24.04 with GTK 4, WebKitGTK 6.0 and the Rust of rust-toolchain.toml,
+#      the image botgma-linux-builder:<rust version>, made on the first run with that version),
+#      or takes the .deb in $BOTGMA_DEB, already built (the release workflow);
 #   4. writes target/release-dist/vX.Y.Z/: the installers, the update archive, the release notes
 #      (the version's CHANGELOG section), the cask and the update manifest of the Homebrew tap.
 # The installers are published twice: in the tap (Homebrew and the in-app updates read it) and
@@ -74,13 +74,14 @@ if [ -n "${BOTGMA_DEB:-}" ]; then
   cp "$BOTGMA_DEB" "$dist/"
 else
   echo "→ Linux $version (Docker, linux/amd64)"
-  image="botgma-linux-builder"
+  rust="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+  image="botgma-linux-builder:$rust" setup="botgma-linux-builder-setup"
   # Made from a container rather than `docker build`: Docker's legacy builder (Colima has no
   # buildx) ignores --platform and would make an arm64 image.
   if [ "$(docker image inspect "$image" --format '{{.Architecture}}' 2>/dev/null)" != "amd64" ]; then
     echo "  first run: the build image ($image)"
-    docker rm -f "$image-setup" >/dev/null 2>&1 || true
-    docker run --platform linux/amd64 --name "$image-setup" ubuntu:24.04 bash -euo pipefail -c "
+    docker rm -f "$setup" >/dev/null 2>&1 || true
+    docker run --platform linux/amd64 --name "$setup" ubuntu:24.04 bash -euo pipefail -c "
       apt-get update -qq
       export DEBIAN_FRONTEND=noninteractive
       packages='build-essential pkg-config curl ca-certificates libgtk-4-dev libwebkitgtk-6.0-dev'
@@ -88,10 +89,10 @@ else
       apt-get install -y -qq --no-install-recommends \$packages >/dev/null ||
         { dpkg --configure -a && apt-get install -y -qq --no-install-recommends \$packages >/dev/null; }
       rm -rf /var/lib/apt/lists/*
-      curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain stable"
+      curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain $rust"
     docker commit --change 'ENV PATH=/root/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin' \
-      "$image-setup" "$image" >/dev/null
-    docker rm "$image-setup" >/dev/null
+      "$setup" "$image" >/dev/null
+    docker rm "$setup" >/dev/null
   fi
   # The sources are copied in the container (without target/ and .git/); its build cache lives in
   # Docker volumes, so this Mac's target/ never mixes with Linux builds.

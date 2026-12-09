@@ -1678,7 +1678,7 @@ pub fn audit(store: &Store, p: &Project) -> String {
         }
     }
     if !t.spacing.is_empty() {
-        let what = if t.space.is_empty() { "off the spacing scale (1 px and multiples of 4, or 2: code writes the others as arbitrary values)" } else { "instead of $space.* variables" };
+        let what = if t.space.is_empty() { "off the spacing scale (1 px or multiples of 2 px, preferably of 4: code writes the others as arbitrary values)" } else { "instead of $space.* variables" };
         out += &format!("\nRaw spacing {what} {}\n", most_used(&t.spacing));
     }
     if t.raw_text > 0 {

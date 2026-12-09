@@ -37,8 +37,9 @@ arrow function:
   reference), and returns what the agent needs from them.
 - `execute` gets `botgma`, one method per tool, each returning a Promise:
   `await botgma.add({page: "Mobile", nodes: […]})` gives the tool's text, and a failed call
-  rejects, so `try`/`catch` a step that may fail (`.then` / `.catch` work too). Each call is
-  one step of `history`. Images (`render`, `render:true`) are attached after the text and
+  rejects, so `try`/`catch` a step that may fail (`.then` / `.catch` work too); a rejection
+  nothing handles fails the run, so await every call. The result must be plain JSON (a string,
+  a number, an object of them). Each call is one step of `history`. Images (`render`, `render:true`) are attached after the text and
   read `[image N]` in it; `console.log` output is returned too.
 
 `botgma mcp --tools` lists one tool per operation instead, for clients that write no code

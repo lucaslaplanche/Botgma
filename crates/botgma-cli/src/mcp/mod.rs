@@ -226,6 +226,13 @@ fn run_tool(store: &Store, name: &str, args: &Map<String, Value>, for_code: bool
             store.choose(&p.id);
         }
         set_agent(store, name, args, true);
+        // A change reads the maquette, changes it and saves it as one step: the app and other
+        // agents' servers wait for it rather than overwrite it (or have it overwrite theirs).
+        let _lock = match WRITES.contains(&name).then(|| project_id(store, args).and_then(|id| store.load_shared(&id))) {
+            Some(Ok(p)) => Some(store.lock(&p.id)?),
+            // No such maquette: the tool says so.
+            _ => None,
+        };
         let res = call(store, name, args, for_code);
         // A version created or switched to is the one its next edits go to: say it now.
         if name == "versions" {
@@ -264,6 +271,9 @@ fn set_agent(store: &Store, tool: &str, args: &Map<String, Value>, new_call: boo
     agent.insert("t".into(), now_ms().into());
     store.set_state("agent", agent.into());
 }
+
+/// Tools that read a maquette, change it and save it.
+const WRITES: &[&str] = &["pages", "add", "update", "delete", "move", "duplicate", "variables", "styles", "components", "history", "brief"];
 
 /// Tools that work on no maquette, create one, or run other tools (code mode): the activity
 /// names no maquette for them.
@@ -1523,6 +1533,34 @@ mod tests {
         // One step undoes the edit and the move together.
         tool(&store, "history", json!({"action": "undo"}));
         assert_eq!([top(1)["y"].as_f64(), top(2)["y"].as_f64()], [Some(1060.0), Some(2120.0)]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_change_keeps_what_another_process_saved_meanwhile() {
+        let (dir, store) = store("lock");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let names = || -> Vec<Value> { store.load("demo").unwrap().page(Some("Desktop")).unwrap().children.iter().map(|c| c["name"].clone()).collect() };
+        std::thread::scope(|scope| {
+            let (ready, wait) = std::sync::mpsc::channel();
+            let store = &store;
+            // Another writer (the app), on another thread as in another process: it holds the
+            // maquette's lock while it changes the maquette.
+            scope.spawn(move || {
+                let _lock = store.lock("demo").unwrap();
+                ready.send(()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                let mut p = store.load("demo").unwrap();
+                let i = p.page_index(Some("Desktop")).unwrap();
+                p.pages[i].children.push(json!({"id": "n900", "type": "frame", "name": "Other"}));
+                store.save(&p).unwrap();
+            });
+            wait.recv().unwrap();
+            let (text, failed) = tool(store, "add", json!({"page": "Desktop", "nodes": [{"type": "frame", "name": "Home"}]}));
+            assert!(!failed, "{text}");
+        });
+        let names = names();
+        assert!(names.contains(&json!("Other")) && names.contains(&json!("Home")), "{names:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

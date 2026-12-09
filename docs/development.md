@@ -90,10 +90,14 @@ Each project is a folder of its own (an app's repository, or a new folder): its 
 one) and the folder where new projects go (`workspace`). Maquettes of the older layout, one
 folder each in that folder, still open: opening one of them (or a project's `botgma/`) gives
 back its project, and that folder itself is refused, so one maquette never has two ids. An
-agent's calls without `project` use the project its session made active, else the one of the
-folder it was started in (`Store::project_at`), else the app's. Machine state lives in `~/.botgma` too: undo history,
-Figma cache, thumbnails, app state, the fonts every project shares (`fonts/`) and the `.fig`
-inbox (`inbox/`).
+agent's calls without `project` use the project its session named last, else the one of the
+folder it was started in (`Store::project_at`), else the one the app shows (the page records it
+with `show_project`); without `page`, the page of that maquette the session worked on last. An
+agent's `add`, `pages create` and `show` never change the maquette the app shows. Machine state
+lives in `~/.botgma` too: undo history, Figma cache, thumbnails, app state, the fonts every
+project shares (`fonts/`), the `.fig` inbox (`inbox/`) and one lock file per maquette
+(`locks/<id>.lock`): the app and the agents' MCP servers are separate processes, so each change
+of a maquette, its notes or its versions (read, change, save) holds that lock.
 
 ## Dependencies
 

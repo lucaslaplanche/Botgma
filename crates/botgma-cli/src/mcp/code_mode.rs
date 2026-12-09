@@ -630,7 +630,8 @@ mod tests {
 
     /// A `botgma` that runs nothing: each call checks its arguments against the tool's input
     /// schema (names, types, enum values, required ones; `update` never replaces `children`)
-    /// and returns a placeholder holding an id ("[]" for JSON).
+    /// and returns a placeholder holding an id ("[]" for JSON; `projects` names the maquette it
+    /// opens, as the tool does).
     const STUB: &str = r#"(api) => {
         const kind = (v) => Array.isArray(v) ? "array" : v === null ? "null" : typeof v;
         const fits = (s, v) => !s.type || (s.type === "integer" ? Number.isInteger(v) : s.type === kind(v));
@@ -648,7 +649,9 @@ mod tests {
             if (t.name === "update" && (args.updates || []).some((u) => u && "children" in u)) {
                 throw new Error(`${call} with \`children\` replaces every layer inside: add new layers with add {parent}, remove some with delete`);
             }
-            return args.format === "json" ? "[]" : `(${t.name} result: n1)`;
+            // `projects` opens or creates one: its answer starts with the maquette's id.
+            const opened = t.name === "projects" ? "active project: demo\n" : "";
+            return args.format === "json" ? "[]" : `${opened}(${t.name} result: n1)`;
         }]));
     }"#;
 
