@@ -22,6 +22,8 @@ pub struct Ctx {
     pub warnings: RefCell<Vec<String>>,
     /// Text styles already checked for problems (`text_style_warnings`).
     checked_styles: RefCell<HashSet<String>>,
+    /// Image files of the maquette and their size ([`image_size`]).
+    image_sizes: RefCell<HashMap<String, Option<(f32, f32)>>>,
 }
 
 impl Ctx {
@@ -34,6 +36,7 @@ impl Ctx {
             assets_dir,
             warnings: RefCell::new(vec![]),
             checked_styles: RefCell::new(HashSet::new()),
+            image_sizes: RefCell::default(),
         }
     }
     pub fn warn(&self, msg: String) {
@@ -514,12 +517,17 @@ fn compute_new<'a>(n: &'a N, iw: Option<f32>, ih: Option<f32>, pass: &Pass<'a, '
             laid.children = kids.into();
         }
         _ => {
-            let (nw, nh) = natural_size(n, ctx);
+            // The natural size only when a side is not set: it can open an image file.
             let (w, h) = match (w0, h0) {
                 (Some(w), Some(h)) => (w, h),
-                (Some(w), None) if nw > 0.0 && keeps_ratio(n) => (w, w * nh / nw),
-                (None, Some(h)) if nh > 0.0 && keeps_ratio(n) => (h * nw / nh, h),
-                (w, h) => (w.unwrap_or(nw), h.unwrap_or(nh)),
+                (w0, h0) => {
+                    let (nw, nh) = natural_size(n, ctx);
+                    match (w0, h0) {
+                        (Some(w), None) if nw > 0.0 && keeps_ratio(n) => (w, w * nh / nw),
+                        (None, Some(h)) if nh > 0.0 && keeps_ratio(n) => (h * nw / nh, h),
+                        (w, h) => (w.unwrap_or(nw), h.unwrap_or(nh)),
+                    }
+                }
             };
             laid.w = w;
             laid.h = h;
@@ -576,16 +584,20 @@ fn natural_size(n: &N, ctx: &Ctx) -> (f32, f32) {
     }
 }
 
+/// The size of an image of the maquette, read once per file and render.
 pub fn image_size(src: &str, ctx: &Ctx) -> Option<(f32, f32)> {
     let file = crate::store::asset_file(src)?;
-    let path = ctx.assets_dir.join(file);
-    if crate::render::mime(file) == "image/svg+xml" {
-        return std::fs::read_to_string(path)
-            .ok()
-            .and_then(|s| svg_size(&s));
+    if let Some(size) = ctx.image_sizes.borrow().get(file) {
+        return *size;
     }
-    let size = imagesize::size(path).ok()?;
-    Some((size.width as f32, size.height as f32))
+    let path = ctx.assets_dir.join(file);
+    let size = if crate::render::mime(file) == "image/svg+xml" {
+        std::fs::read_to_string(path).ok().and_then(|s| svg_size(&s))
+    } else {
+        imagesize::size(path).ok().map(|size| (size.width as f32, size.height as f32))
+    };
+    ctx.image_sizes.borrow_mut().insert(file.to_string(), size);
+    size
 }
 
 pub fn parse_viewbox(v: &Value) -> Option<[f32; 4]> {
