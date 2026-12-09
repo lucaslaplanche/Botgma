@@ -271,7 +271,9 @@ where
                 };
             }
             // What the code started and did not await runs too: its errors count.
-            while ctx.execute_pending_job() {}
+            if let Err(job) = ctx.drain_jobs() {
+                return Ok(Err(thrown(&ctx, job.into_value(&ctx)?)));
+            }
             if timed_out.get() {
                 return Ok(Err(String::new()));
             }
