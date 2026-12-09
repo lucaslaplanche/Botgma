@@ -45,7 +45,9 @@ elif ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-if [ -z "${BOTGMA_MACOS:-}" ]; then
+if [ -n "${BOTGMA_MACOS:-}" ]; then
+  echo "→ tests: skipped, the installers in BOTGMA_MACOS come from a tested build"
+else
   echo "→ tests"
   cargo test --workspace --locked --quiet
 fi
