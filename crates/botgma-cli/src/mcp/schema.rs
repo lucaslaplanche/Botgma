@@ -11,6 +11,7 @@ pub(super) fn tools() -> Value {
     let ids = json!({"type": "array", "items": {"type": "string"}});
     let mode = json!({"type": "string", "description": "Variable mode, e.g. dark"});
     let render = json!({"type": "boolean", "description": "Also return a PNG of the edited screens"});
+    let overwrite = json!({"type": "boolean", "description": "Replace a file that already exists at `path` (refused otherwise, except in the maquette's exports/)"});
     json!([
         {
             "name": "workspace",
@@ -78,7 +79,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "update",
-            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces the children. Returns the outline of up to 3 patched layers; a larger batch gets one line, unless it gives new children (then each layer is outlined whole, with their ids).",
+            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces every layer inside with new ones (new ids; `children: null` is refused: `delete` removes layers). Returns the outline of up to 3 patched layers; a larger batch gets one line, unless it gives new children (then each layer is outlined whole, with their ids).",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
                 "updates": {"type": "array", "items": {"type": "object"}},
@@ -115,7 +116,7 @@ pub(super) fn tools() -> Value {
                 "project": project, "page": page,
                 "id": {"type": "string"},
                 "scale": {"type": "number", "description": "Pixel ratio, e.g. 2 to read small details"},
-                "background": {"type": "string"},
+                "background": {"type": "string", "description": "With `id`: the color behind the node (a page renders on its own background)"},
                 "mode": mode
             }}
         },
@@ -125,6 +126,7 @@ pub(super) fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page, "id": {"type": "string"},
                 "path": {"type": "string"},
+                "overwrite": overwrite,
                 "format": {"type": "string", "enum": ["png", "webp", "svg", "pdf"]},
                 "scale": {"type": "number"},
                 "mode": mode
@@ -150,11 +152,12 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "export_tokens",
-            "description": "Write variables and text styles for code: tailwind (v4 @theme, default), tailwind-v3, css, json (W3C). Returns the file paths.",
+            "description": "Write variables and text styles for code: tailwind (v4 @theme, default), tailwind-v3 (two files: config and CSS variables), css, json (W3C). Returns the file paths.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
                 "format": {"type": "string", "enum": ["tailwind", "tailwind-v3", "css", "json"]},
-                "path": {"type": "string"}
+                "path": {"type": "string", "description": "A folder (default: <maquette>/exports/), or a file for a one-file format"},
+                "overwrite": overwrite
             }}
         },
         {
@@ -196,7 +199,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "history",
-            "description": "Undo or redo whole tool calls (the app has no undo).",
+            "description": "Undo or redo whole operations: each tool call is one step (in code mode, each botgma.<tool>() inside `execute`, not the whole `execute`). The app has no undo.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["undo", "redo"]},
                 "project": project, "steps": {"type": "integer"}

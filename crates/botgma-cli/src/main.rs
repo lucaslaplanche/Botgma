@@ -46,7 +46,7 @@ fn main() {
         Some("mcp") => {
             // Claude's edits and renders never slow the computer down.
             botgma_core::background_priority();
-            // .fig files dropped in <workspace>/inbox are imported even when the app is closed.
+            // .fig files dropped in the inbox (~/.botgma/inbox) are imported even when the app is closed.
             let inbox_store = store.clone();
             std::thread::spawn(move || {
                 botgma_core::background_priority();

@@ -162,7 +162,7 @@ fn tool_function<'js>(
             }
         };
         let started = Instant::now();
-        let res = run_tool(&store, &name, &args);
+        let res = run_tool(&store, &name, &args, true);
         clock.pause(started.elapsed());
         let contents = res.map_err(|e| Exception::throw_message(&ctx, &e))?;
         let mut images = images.borrow_mut();
