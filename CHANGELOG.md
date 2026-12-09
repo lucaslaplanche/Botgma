@@ -21,6 +21,7 @@ the Homebrew tap and in the update manifest.
   only its list scrolls; each note's buttons have an icon and a color, and **Open thread** is
   now **Thread**.
 - The welcome panel fills the window, laid out in tiles.
+- The drop zone of a dragged file stays clear of the bars at the top and bottom.
 - Export's buttons are as wide as their text.
 
 ## [0.18.0] - 2026-12-09
