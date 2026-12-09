@@ -18,7 +18,7 @@ request too.
   its replies (`↳ user: …`). Texts are Markdown, rendered in the app: write yours the same way.
 - Your notes to act on are those whose last reply is the user's (marked "the user answered:
   act on it"). Your notes without an answer wait for the user: leave them.
-- A note marked "sent to …" was handed from the app to a new thread of that agent app (T3 Code,
+- A note marked "sent to …" was handed from the app to a thread of that agent app (T3 Code,
   Claude Code, Codex): that thread fixes it. Leave it, unless you are that thread (its first
   message lists the notes it got).
 - Once the maquette has alternatives, each note names its version ("· alternative 2";

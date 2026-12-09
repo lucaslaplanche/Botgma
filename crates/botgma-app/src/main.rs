@@ -346,17 +346,26 @@ impl Shell {
                     Ok(agent_apps::installed().into_iter().map(|app| json!({"id": app.id, "name": app.name})).collect::<Vec<_>>())
                 }, |_, apps, _| Ok(json!(apps)));
             }
-            // The user's notes to an agent app: a new thread or session fixes them. Answers the
-            // notes, marked as sent.
+            // The threads of an agent app the notes can go to, in the maquette's project.
+            "agent_threads" => {
+                let (project, app) = (arg("project"), arg("app"));
+                return self.later(cx, id, "listing the agent's threads", move |store| {
+                    let project = project.ok_or("agent_threads: missing project")?;
+                    let (app, bin) = agent_apps::find(&app.ok_or("agent_threads: missing app")?)?;
+                    agent_apps::threads(app, &bin, &store.work_folder(&project))
+                }, |_, threads, _| Ok(json!(threads.into_iter().map(|t| json!({"id": t.id, "title": t.title})).collect::<Vec<_>>())));
+            }
+            // The user's notes to an agent app: its thread `thread`, or a new thread or session,
+            // fixes them. Answers the notes, marked as sent.
             "send_annotations" => {
-                let (project, app, ids) = (arg("project"), arg("app"), args["ids"].clone());
+                let (project, app, ids, thread) = (arg("project"), arg("app"), args["ids"].clone(), arg("thread").filter(|t| !t.is_empty()));
                 return self.later(cx, id, "sending the annotations", move |store| {
                     let project = project.ok_or("send_annotations: missing project")?;
                     let ids: Vec<String> = serde_json::from_value(ids).map_err(|e| format!("send_annotations: bad ids: {e}"))?;
                     let (app, bin) = agent_apps::find(&app.ok_or("send_annotations: missing app")?)?;
                     let notes = botgma_core::annotations::find(store, &project, &ids)?;
                     let folder = store.work_folder(&project);
-                    let link = agent_apps::send(app, &bin, &folder, &project, &notes)?;
+                    let link = agent_apps::send(app, &bin, &folder, &project, &notes, thread.as_deref())?;
                     botgma_core::annotations::mark_sent(store, &project, &notes, app.name, link.as_deref())
                 }, |_, sent, _| serde_json::to_value(sent).map_err(|e| e.to_string()));
             }

@@ -9,6 +9,8 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
+- Annotations can go to a T3 Code thread already started in the project, chosen next to the
+  agent app, instead of a new thread each time.
 - The agent's activity list starts with its run: how many calls it made, since when, on which
   mockup and version; Search also lists commands.
 - ⌘C copies the selection as PNG, WebP or SVG, chosen in Export, which also counts the

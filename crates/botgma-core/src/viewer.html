@@ -241,9 +241,9 @@
   /* Annotations: on the right, under the bars, while annotating. */
   #notes-panel { position: fixed; z-index: 5; top: calc(var(--bar-h) + 16px); right: 8px; bottom: 8px; width: 300px; overflow: auto; }
   #notes-new { width: 100%; }
-  /* Send the notes to an agent app installed here: [app | Send N]. */
+  /* Send the notes to an agent app installed here: [app | thread | Send N]. */
   #notes-send { flex: none; display: flex; align-items: center; gap: 8px; }
-  #notes-app { flex: 1; min-width: 0; justify-content: space-between; }
+  #notes-app, #notes-thread { flex: 1; min-width: 0; justify-content: space-between; }
   #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 24px; }
   #notes-list > li { display: flex; flex-direction: column; gap: 6px; }
   #notes-list .empty-notes { color: var(--muted); }
@@ -617,7 +617,9 @@
   <div id="notes-send" hidden>
     <label for="notes-app" class="sr">Send to</label>
     <select id="notes-app"></select>
-    <button id="notes-send-btn" class="primary" title="A new thread of this agent app fixes the notes not sent yet"></button>
+    <label for="notes-thread" class="sr">Thread</label>
+    <select id="notes-thread" hidden title="A new thread, or a thread of this agent app already started in this project"></select>
+    <button id="notes-send-btn" class="primary" title="The chosen thread of this agent app fixes the notes not sent yet"></button>
   </div>
   <ul id="notes-list" aria-label="Annotations"></ul>
 </aside>
@@ -1755,16 +1757,21 @@
   const onIt = (n) => !!n.working && n.working === agent.name && agentWorking();
   // The agent's notes, and the user's the agent answered, take a reply.
   const answerable = (n) => byAgent(n) || !!(n.replies || []).length;
-  // Agent apps installed here (T3 Code, Claude Code, Codex): the user's notes go to a new thread
-  // of the one chosen, which fixes them through MCP. Asked when annotating starts or notes show
-  // (setAnnotating, renderNotes).
+  // Agent apps installed here (T3 Code, Claude Code, Codex): the user's notes go to the chosen
+  // thread of the one chosen (a new one by default), which fixes them through MCP. Asked when
+  // annotating starts or notes show (setAnnotating, renderNotes).
   let agentApps = null, appsRequest = null, sending = false, chosenAppId = store.get("agentApp");
+  // Its threads already started in this project (T3 Code's; none for the terminal apps), for
+  // the project and app in `threadsFor`; `chosenThread` is "" for a new thread.
+  let agentThreads = [], threadsFor = null, chosenThread = "";
   function loadAgentApps() {
     appsRequest ??= app.invoke("agent_apps")
       .then((apps) => {
         agentApps = apps;
         const select = $("notes-app");
         select.replaceChildren(...apps.map((a) => new Option(a.name, a.id)));
+        // Asked again with the apps: a thread started meanwhile shows up.
+        loadThreads();
         renderNotes();
         if (noteMode && noteMode.kind === "add") showAddAndSend();
       })
@@ -1772,6 +1779,21 @@
       .finally(() => { appsRequest = null; });
   }
   const chosenApp = () => agentApps && (agentApps.find((a) => a.id === chosenAppId) || agentApps[0]);
+  function loadThreads() {
+    const to = chosenApp(), project = current.project, key = to && project ? `${project}/${to.id}` : null;
+    threadsFor = key;
+    if (!key) return;
+    app.invoke("agent_threads", { project, app: to.id })
+      // T3 Code not running: no thread to offer, a new one is still tried on Send.
+      .catch(() => [])
+      .then((threads) => {
+        if (threadsFor !== key) return;
+        agentThreads = threads;
+        if (!threads.some((t) => t.id === chosenThread)) chosenThread = "";
+        $("notes-thread").replaceChildren(new Option("New thread", ""), ...threads.map((t) => new Option(t.title, t.id)));
+        renderNotes();
+      });
+  }
   const unsent = () => notes.filter((n) => !byAgent(n) && !n.sent);
   // False when nothing was tried (no app, or a send still running).
   async function sendNotes(ids) {
@@ -1780,10 +1802,13 @@
     sending = true;
     renderNotes();
     try {
-      const sent = await app.invoke("send_annotations", { project, app: to.id, ids });
+      const thread = agentThreads.find((t) => t.id === chosenThread);
+      const sent = await app.invoke("send_annotations", { project, app: to.id, ids, thread: thread ? thread.id : null });
       const what = sent.length === 1 ? "Annotation sent" : `${sent.length} annotations sent`;
       const them = sent.length === 1 ? "it" : "them";
-      toast(sent.some((n) => n.sent && n.sent.link) ? `${what}: a ${to.name} thread fixes ${them}.` : `${what}: ${to.name} fixes ${them} in a new terminal window.`, 5000);
+      toast(thread ? `${what}: ${to.name} thread “${thread.title}” fixes ${them}.` : sent.some((n) => n.sent && n.sent.link) ? `${what}: a ${to.name} thread fixes ${them}.` : `${what}: ${to.name} fixes ${them} in a new terminal window.`, 5000);
+      // A new thread now shows among the threads.
+      if (!thread) loadThreads();
     } catch (err) { fail(`Could not send to ${to.name}: ${err}`); }
     sending = false;
     // Reloaded notes draw the panel again (and its buttons, enabled again).
@@ -1791,7 +1816,8 @@
     else renderNotes();
     return true;
   }
-  $("notes-app").onchange = (e) => { chosenAppId = e.target.value; store.set("agentApp", chosenAppId); renderNotes(); };
+  $("notes-app").onchange = (e) => { chosenAppId = e.target.value; store.set("agentApp", chosenAppId); chosenThread = ""; renderNotes(); };
+  $("notes-thread").onchange = (e) => { chosenThread = e.target.value; };
   $("notes-send-btn").onclick = () => sendNotes(unsent().map((n) => n.id));
   // The replies under a note, each with who wrote it.
   // --- Markdown: notes, replies and version descriptions -------------------------------------
@@ -2205,8 +2231,12 @@
     if (!agentApps && notes.length) loadAgentApps();
     const to = chosenApp(), waiting = unsent().length;
     $("notes-send").hidden = !to;
+    // Another app or project: its threads.
+    if (to && threadsFor !== `${current.project}/${to.id}`) { agentThreads = []; loadThreads(); }
+    $("notes-thread").hidden = !to || !agentThreads.length;
     if (to) {
       $("notes-app").value = to.id;
+      $("notes-thread").value = chosenThread;
       const b = $("notes-send-btn");
       b.textContent = sending ? "Sending…" : waiting ? `Send ${plural(waiting, "note")}` : "All sent";
       b.disabled = sending || !waiting;

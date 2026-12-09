@@ -107,11 +107,13 @@ agent's for you (a proposal, a question), which you answer.
   **Undo** for 10 seconds (it waits while the pointer is on it), replies included.
 - **Send to** (at the top of the panel) hands your notes to an agent app installed on this
   computer: **T3 Code** (found by its `t3` command), **Claude Code** (`claude`) or **Codex**
-  (`codex`); the list shows only the ones found, and the choice is remembered. **Send N notes**
-  starts one new thread with every note not sent yet, **Send** on a note sends it alone, and
-  **Add and send to …** in the note dialog adds the note and sends it at once. T3 Code starts a
-  thread in the project (added to T3 Code if it is not one of its projects yet) and opens it in
-  the T3 Code app; Claude Code and Codex start in a new terminal window, in the project folder
+  (`codex`); the list shows only the ones found, and the choice is remembered. For T3 Code, the
+  list next to it picks the thread: **New thread**, or one of the project's ten newest threads
+  not settled, which gets the notes as its next message (a busy thread is not interrupted).
+  **Send N notes** sends every note not sent yet to that thread, **Send** on a note sends it
+  alone, and **Add and send to …** in the note dialog adds the note and sends it at once. T3
+  Code starts a thread in the project (added to T3 Code if it is not one of its projects yet),
+  or messages the chosen one, and opens it in the T3 Code app; Claude Code and Codex start in a new terminal window, in the project folder
   (Terminal on macOS, or your app for `.command` files). The thread gets the notes and fixes them
   with the Botgma MCP server, so that server must be connected in that app. A sent note shows
   *Sent to …* (and **Open thread** for T3 Code) until you edit it.
