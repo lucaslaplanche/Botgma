@@ -8,7 +8,7 @@
 use crate::store::{Page, Project, Store};
 use crate::text;
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const API: &str = "https://api.figma.com/v1";
 
@@ -2292,6 +2292,9 @@ fn build_fig_instances(project: &mut Project, conv: &mut Conv) -> (usize, usize)
     (built, missing)
 }
 
+/// Most fonts an import downloads (each family asks Google Fonts for 18 styles at once).
+const MAX_FONT_DOWNLOADS: usize = 10;
+
 pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String> {
     let mut fig_doc: Option<crate::fig::FigDoc> = None;
     let (token, key, fetched) = match &opts.from_file {
@@ -2422,8 +2425,11 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
     // Install missing fonts from Google Fonts so text measures like in Figma.
     let mut installed = vec![];
     let mut changed = false;
-    for f in &conv.fonts.clone() {
-        if text::families().iter().any(|x| x.eq_ignore_ascii_case(f)) {
+    let have: HashSet<String> = text::families().iter().map(|f| f.to_lowercase()).collect();
+    let missing: Vec<String> = conv.fonts.iter().filter(|f| !have.contains(&f.to_lowercase())).cloned().collect();
+    for (i, f) in missing.iter().enumerate() {
+        if i >= MAX_FONT_DOWNLOADS {
+            conv.warn(format!("font '{f}' is not installed and not downloaded ({MAX_FONT_DOWNLOADS} fonts per import): install it with fonts action=add"));
             continue;
         }
         match text::download_google_font(store, f) {
@@ -2521,6 +2527,30 @@ mod tests {
         let (k, n) = parse_url("https://www.figma.com/design/MAIN1/branch/BRANCH2/Name?node-id=1-2").unwrap();
         assert_eq!(k, "BRANCH2");
         assert_eq!(n.as_deref(), Some("1:2"));
+    }
+
+    #[test]
+    fn an_import_downloads_a_bounded_number_of_fonts() {
+        let dir = std::env::temp_dir().join(format!("botgma-figma-fonts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        crate::text::init(&store.font_dirs());
+        // Texts in more families than an import downloads. The names are no Google Fonts names
+        // (a hyphen), so nothing goes to the network.
+        let texts: Vec<Value> = (0..MAX_FONT_DOWNLOADS + 3)
+            .map(|i| json!({"id": format!("2:{i}"), "type": "TEXT", "name": "T", "characters": "Hi",
+                "absoluteBoundingBox": {"x": 0, "y": i * 20, "width": 40, "height": 20}, "style": {"fontFamily": format!("Botgma-Missing-{i:02}"), "fontSize": 12}}))
+            .collect();
+        let file = json!({"name": "Fonts", "document": {"id": "0:0", "type": "DOCUMENT", "children": [
+            {"id": "0:1", "type": "CANVAS", "name": "Page", "children": texts}]}});
+        let path = dir.join("fonts.json");
+        std::fs::write(&path, file.to_string()).unwrap();
+        let opts = Options { name: Some("Fonts".into()), pages: vec![], refresh: false, detach: false, from_file: Some(path) };
+        let report = import(&store, "local", &opts).unwrap();
+        let tried = report.warnings.iter().filter(|w| w.contains("not on Google Fonts")).count();
+        let left = report.warnings.iter().filter(|w| w.contains("not downloaded")).count();
+        assert_eq!((tried, left), (MAX_FONT_DOWNLOADS, 3), "{:?}", report.warnings);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
