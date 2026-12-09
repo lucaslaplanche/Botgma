@@ -604,10 +604,13 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
         "fonts" => fonts(store, a),
         "history" => {
             let p = load_project(store, a)?;
+            // No default: a call without `action` (code mode does not check the schema) must
+            // not take back the user's work.
             let undo = match s(a, "action") {
-                None | Some("undo") => true,
+                Some("undo") => true,
                 Some("redo") => false,
                 Some(other) => return Err(format!("unknown action '{other}': undo or redo")),
+                None => return Err("action required: undo or redo".into()),
             };
             let steps = a.get("steps").and_then(Value::as_u64).unwrap_or(1).max(1);
             let mut done = 0;
@@ -891,6 +894,9 @@ mod tests {
         let (out, failed) = tool(&store, "history", json!({"action": "redp"}));
         assert!(failed && out.contains("undo or redo"), "{out}");
         assert!(store.load("demo").unwrap().find(&home).is_some(), "a typo undoes nothing");
+        let (out, failed) = tool(&store, "history", json!({}));
+        assert!(failed && out.contains("action required"), "{out}");
+        assert!(store.load("demo").unwrap().find(&home).is_some(), "no action undoes nothing");
         assert_eq!(tool(&store, "history", json!({"action": "undo"})).0, "undid 1 step(s)");
         assert!(store.load("demo").unwrap().find(&home).is_none());
         assert_eq!(tool(&store, "history", json!({"action": "redo"})).0, "redid 1 step(s)");
@@ -1263,7 +1269,7 @@ mod tests {
         // The prompts: one per skill, short names; get returns the workflow as a user message.
         let prompts = rpc("prompts/list", json!({}));
         let names: Vec<&str> = prompts["result"]["prompts"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["design", "annotations", "design-system", "directions", "figma", "from-code", "handoff", "reorganize"]);
+        assert_eq!(names, ["design", "annotations", "design-system", "directions", "figma", "from-code", "handoff", "polish", "reorganize"]);
         let got = rpc("prompts/get", json!({"name": "annotations"}));
         let text = got["result"]["messages"][0]["content"]["text"].as_str().unwrap();
         assert_eq!(got["result"]["messages"][0]["role"], "user");
@@ -1300,7 +1306,8 @@ mod tests {
         assert!(files.starts_with("=== project.md ===\n# Project\n\n## Goal\n\nSplit expenses.\n\n"), "{files}");
         assert!(files.contains("The maquette's versions (`versions`): the default version, alternative 1 \"Darker\"; it is now alternative 1. Describe those without a description"), "{files}");
         assert!(files.contains("that draws the maquette (layers' `source`): src/Home.tsx."), "{files}");
-        assert!(files.ends_with("the open questions; the code you find or change."), "{files}");
+        // How to keep it current is said by the instructions and the skill, not on every read.
+        assert!(files.ends_with("Keep the Code section in step with it."), "{files}");
         // The older documents are part of project.md now; others go in docs/, folders allowed.
         let (wrote, failed) = tool(&store, "brief", json!({"action": "write", "name": "plan", "text": "# Plan\n"}));
         assert!(failed && wrote.contains("plan.md is now part of project.md"), "{wrote}");
@@ -1596,11 +1603,14 @@ mod tests {
         let (text, _) = tool(&store, "add", json!({"page": "Components", "nodes": [{"type": "frame", "name": "Chip", "layout": "row", "children": [{"text": "{label}"}]}]}));
         let id = text.split(|c: char| !c.is_alphanumeric()).find(|w| w.starts_with('n') && w[1..].parse::<u32>().is_ok()).unwrap().to_string();
         let (made, failed) = tool(&store, "components", json!({"action": "create", "id": id, "name": "Chip", "props": {"label": "New"},
-            "description": "A short status next to a title; use Badge for counts."}));
+            "description": "A short status next to a title; use Badge for counts. Its label stays under 12 characters."}));
         assert!(!failed, "{made}");
         tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Home", "layout": "column", "children": [{"of": "Chip"}, {"of": "Chip"}]}]}));
         let (list, _) = tool(&store, "components", json!({"action": "list"}));
-        assert!(list.contains("Chip (") && list.contains("· 2 instances — A short status next to a title; use Badge for counts."), "{list}");
+        // The list gives the first sentence; the component by name, all of it.
+        assert!(list.contains("Chip (") && list.trim_end().ends_with("· 2 instances — A short status next to a title; use Badge for counts."), "{list}");
+        let (one, _) = tool(&store, "components", json!({"action": "list", "name": "Chip"}));
+        assert!(one.starts_with("Chip — A short status next to a title; use Badge for counts. Its label stays under 12 characters.\n"), "{one}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1695,7 +1705,7 @@ mod tests {
         assert!(failed && err.contains("both x and y"), "{err}");
 
         // Undo is the agent's (the app has none).
-        assert!(tool(&store, "history", json!({"project": "demo"})).0.contains("undid 1"));
+        assert!(tool(&store, "history", json!({"project": "demo", "action": "undo"})).0.contains("undid 1"));
         assert!(store.load("demo").unwrap().find(&id).is_none());
 
         // The removed Brief and Moodboard views fall back to the Inspiration page.

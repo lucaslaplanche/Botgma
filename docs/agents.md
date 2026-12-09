@@ -143,8 +143,9 @@ list); the rest is paid only when used:
 
 - the prop syntax comes from `reference` by topic;
 - `get_tree` on a page lists its sections and screens; with a screen `id` it gives the layers
-  with their names, texts and sizes, and their props with `props` (compact: no nulls, whole
-  numbers, overrides by layer name); `format: "json"` gives the authored nodes for code to
+  with their names, texts and sizes in whole pixels (a position only where no auto-layout
+  places the layer, and the child count of a layer cut by `depth`), and their props with
+  `props` (compact: no nulls, whole numbers, overrides by layer name); `format: "json"` gives the authored nodes for code to
   filter ([code mode](#code-mode)). The `get_tree` text (the outline, and with `--tools` the
   JSON too) is cut at 24 k characters with a hint; an `execute` result at 100 kB
   ([code mode](#code-mode));
@@ -152,6 +153,7 @@ list); the rest is paid only when used:
   read lists its screens instead of returning a blur;
 - `add` / `update` report only the warnings about the layers they touched; an `update` of more
   than 3 layers answers in one line (`outline: true` lists them);
+- `history` refuses a call without `action` rather than undo a step;
 - `brief` action=files gives project.md and the names of the other documents; action=write
   changes one `section` or appends, so a decision never resends the whole document;
 - arguments agents often get wrong are understood rather than refused: `id` for `ids`,
@@ -159,23 +161,25 @@ list); the rest is paid only when used:
   `version`, `name` for `names` in `variables` delete, a `reference` topic by another word
   (the topic that says it most); `variables` delete refuses an argument it does not read
   rather than delete more than asked;
-- `components` list gives one line per component (its instance count and what it is for),
+- `components` list gives one line per component (its instance count and the first sentence of
+  what it is for; `name` gives the whole description),
   `export_tokens` the file paths, not their content.
 
 ## Skills
 
-Eight workflows, written in [`skills/`](../skills) and built into the `botgma` binary, so they
+Nine workflows, written in [`skills/`](../skills) and built into the `botgma` binary, so they
 always match its tools:
 
 | Skill | Prompt | For |
 | --- | --- | --- |
-| `botgma` | `design` | designing and changing screens, and polishing their look against reference products |
+| `botgma` | `design` | designing and changing screens |
 | `botgma-annotations` | `annotations` | fixing every open annotation, resolving each one when done |
 | `botgma-design-system` | `design-system` | variables with modes, text styles, components, tokens, and the rules that keep them consistent (button colors by action, radii and shadows by role, one look per component) |
 | `botgma-directions` | `directions` | proposing graphic directions from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial, bold blocks), each an alternative with its key screen |
 | `botgma-figma` | `figma` | importing a `.fig` file or a Figma link |
 | `botgma-from-code` | `from-code` | the maquette and project.md of an existing app |
 | `botgma-handoff` | `handoff` | turning screens into code with Tailwind |
+| `botgma-polish` | `polish` | polishing the look against reference products, check by check |
 | `botgma-reorganize` | `reorganize` | putting a maquette's pages and components in order |
 
 Every MCP client gets them, with nothing to install:

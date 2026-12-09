@@ -250,6 +250,10 @@ pub fn restore_reply(store: &Store, project: &str, id: &str, reply: Reply) -> Re
         return Err("only the user's own replies can change".into());
     }
     change(store, project, id, |a| {
+        // Its time is its id in the note: restored twice (two Undo), it is there once.
+        if a.replies.iter().any(|r| r.created == reply.created) {
+            return;
+        }
         let at = a.replies.iter().position(|r| r.created > reply.created).unwrap_or(a.replies.len());
         a.replies.insert(at, reply);
     })
@@ -484,6 +488,8 @@ mod tests {
         assert!(update_reply(&store, "demo", "a1", at[0], "Yes!").is_err());
         assert!(remove_reply(&store, "demo", "a1", at[0]).is_err());
         // Undo puts it back where it was, as it was; an agent's reply cannot be made up.
+        assert_eq!(restore_reply(&store, "demo", "a1", before.replies[0].clone()).unwrap(), before);
+        // Restored again (a second Undo): still once.
         assert_eq!(restore_reply(&store, "demo", "a1", before.replies[0].clone()).unwrap(), before);
         assert!(restore_reply(&store, "demo", "a1", before.replies[1].clone()).is_err());
         // The agent's replies are its own; an empty text or a missing note changes nothing.

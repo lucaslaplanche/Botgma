@@ -29,13 +29,14 @@ macro_rules! skills {
 
 /// Every skill of `skills/` (a test checks that none is missing).
 pub const ALL: &[Skill] = skills!(
-    ("botgma", "design", "design or change screens, polish the current look"),
+    ("botgma", "design", "design or change screens"),
     ("botgma-annotations", "annotations", "fix the user's annotations"),
     ("botgma-design-system", "design-system", "variables, text styles, components, dark mode, tokens"),
     ("botgma-directions", "directions", "graphic directions, a style or a look"),
     ("botgma-figma", "figma", "import a Figma link or .fig file into Botgma"),
     ("botgma-from-code", "from-code", "mockups of an existing app from its code"),
     ("botgma-handoff", "handoff", "code a screen or component, Tailwind"),
+    ("botgma-polish", "polish", "polish the current look against reference products"),
     ("botgma-reorganize", "reorganize", "tidy a maquette's pages and components"),
 );
 

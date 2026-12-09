@@ -57,7 +57,9 @@ there, which move and zoom the window.
   background, skipped when hidden), with one heavy render at a time.
 - A page reaches the viewer as parts: one self-contained SVG group per top-level layer
   (`render::Part`, ids prefixed from the layer id), each with a fingerprint. A refresh sends the
-  fingerprints it shows (`/api/page?…&have=`) and gets the markup of the changed parts only.
+  fingerprints it shows (`/api/page?…&have=`) and gets the markup of the changed parts only;
+  `drawParts` moves only the groups that are out of place, so an unchanged part keeps its laid
+  out text.
 - The viewer's SVG covers the view and one view around it. Panning and zooming move it with a
   CSS transform; once the view stops, `commit` draws it again at the new zoom (a new viewBox
   lays every layer and text out again), but a pan at the same zoom that stays inside that
@@ -65,13 +67,20 @@ there, which move and zoom the window.
   screens outside that area out of the document, a section's area including the frames it
   holds; an empty group with the frame's `data-*` attributes holds its place (`setAway`).
   Hidden with `display: none`, WebKit would still lay their text out again on each zoom.
-- Zoomed out, the viewer draws less (`#layer.lod-fx`, `#layer.lod-text`): no filters below
-  40%, and below 25% each text shows as bars of its lines (`.mq-bars`, emitted for the viewer
-  only by `Emitter::with_text_bars`).
+  Labels (screen and section names) are placed only in that area (`drawnArea`), from a size
+  of the window read once per resize (`viewSize`).
+- Zoomed out, the viewer draws less (`#layer.lod-fx`, `#layer.lod-text`): no blurs or shadows
+  below 40% (their filter ids carry `fx`; a color filter such as a dark screenshot's stays),
+  and below 25% each text shows as bars of its lines (`.mq-bars`, emitted for the viewer only
+  by `Emitter::with_text_bars`).
 - Images load at the width they are drawn at: the viewer's SVG asks for 256 px
   (`/assets/<maquette>/<file>?w=256`), and the page asks for 512, 1024, 2048 px or the original
-  as the view zooms in (`sizeImages`, ×2 on a Retina screen). `viewer::serve_resized` makes
-  each size once and caches it in `~/.botgma/thumbs/images/<project>/`, outside the projects.
+  as the view zooms in (`sizeImages`, ×2 on a Retina screen). `render::resized_file` makes
+  each size once, from the next larger one and one image at a time, and caches it in
+  `~/.botgma/thumbs/images/<project>/`, outside the projects. PNG renders (`render`, exports)
+  take the same copies: a raster image's href carries the size of its box, and
+  `render::load_image` reads the smallest copy that covers it at the render's scale.
+- The `/api/projects` list reads each project's git state in a thread of its own.
 - Changes are found by polling, not by a file watcher: a few `stat` calls per maquette, no
   extra dependency, the same behavior on every file system.
 

@@ -119,7 +119,9 @@
      drawing time): no shadows or blurs (lod-fx), and texts too small to read as bars of their
      lines (lod-text). The classes follow the zoom (commit). */
   .mq-bars { display: none; }
-  #layer.lod-fx [filter] { filter: none; }
+  /* Blurs and shadows only (svg.rs EFFECT): a color filter, like a dark screenshot's `invert`,
+     stays. */
+  #layer.lod-fx [filter*="fx"] { filter: none; }
   #layer.lod-text text { display: none; }
   #layer.lod-text .mq-bars { display: inline; }
   #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -435,9 +437,13 @@
   .pin.agent { background: var(--lavender); }
   .pin.agent:hover, .pin.agent:focus-visible { background: #d8b4fe; }
   /* The note an agent is fixing: its pin ringed in lavender (the agent's color), pulsing. */
-  .pin.working { outline: 3px solid var(--lavender); outline-offset: 1px; animation: pin-work 1.4s ease-in-out infinite; }
-  @keyframes pin-work { 50% { outline-offset: 4px; } }
-  @media (prefers-reduced-motion: reduce) { .pin.working { animation: none; } }
+  /* The ring grows by `transform`, which the compositor animates without repainting the page. */
+  .pin.working::after {
+    content: ""; position: absolute; inset: -6px; border: 3px solid var(--lavender); border-radius: 50%;
+    pointer-events: none; animation: pin-work 1.4s ease-in-out infinite;
+  }
+  @keyframes pin-work { 50% { transform: scale(1.16); } }
+  @media (prefers-reduced-motion: reduce) { .pin.working::after { animation: none; } }
   /* A note by its pin, or written at its spot: its text and place 20 px from the edge, its
      replies, fields and buttons 8. */
   #pin-pop { position: fixed; display: none; flex-direction: column; width: min(400px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; z-index: 13; padding: 8px; gap: 8px; border-radius: var(--r-tile); box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
@@ -850,8 +856,15 @@
     }).catch(() => {});
   }
   placeForChrome();
-  for (const id of ["top", "top-views", "actions"]) new ResizeObserver(placeTopBars).observe($(id));
-  window.addEventListener("resize", () => { placeTopBars(); placeForChrome(6); });
+  // The view's size and the top bar's bottom, read once until they change: read on each camera
+  // event, right after the previous one moved the drawing, they would lay it out again.
+  let sizes = null;
+  function viewSize() {
+    return sizes || (sizes = { w: $("stage").clientWidth, h: $("stage").clientHeight, bar: $("top").getBoundingClientRect().bottom });
+  }
+  const resized = () => { sizes = null; placeTopBars(); };
+  for (const id of ["stage", "top", "top-views", "actions"]) new ResizeObserver(resized).observe($(id));
+  window.addEventListener("resize", () => { resized(); placeForChrome(6); });
 
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
   let projects = [];
@@ -951,17 +964,17 @@
   const visibleBounds = () => data && data.bounds;
 
   // Page backgrounds are any CSS color: let the browser parse it, then check luminance.
+  // A canvas parses the color: an element in the page would cost a style pass of the whole
+  // drawing on each refresh.
   function isDark(color) {
-    const probe = document.createElement("div");
-    probe.style.color = color;
-    document.body.appendChild(probe);
-    const m = getComputedStyle(probe).color.match(/[\d.]+/g) || [255, 255, 255];
-    probe.remove();
-    const [r, g, b] = m.map(Number);
+    const ctx = isDark.ctx || (isDark.ctx = document.createElement("canvas").getContext("2d"));
+    ctx.fillStyle = "#fff";
+    ctx.fillStyle = color;
+    // "#rrggbb", or "rgba(r, g, b, a)" for a translucent color.
+    const c = ctx.fillStyle;
+    const [r, g, b] = c.startsWith("#") ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : c.match(/[\d.]+/g).map(Number);
     return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
   }
-
-  function viewSize() { return { w: stage.clientWidth, h: stage.clientHeight }; }
 
   // --- camera limits: the content never gets lost ----------------------------------------------
   // The center of the view always stays on the content: any element, even one at an edge, can be
@@ -969,7 +982,7 @@
   // out past "everything fits" (margins in screen pixels; the top bar and the frame titles get
   // room above). Cheap (called on every pan and zoom event): no DOM work.
   // The bars cover the top of the canvas (their bottom, and the 8 px under them).
-  const barsBottom = () => $("top").getBoundingClientRect().bottom + 8;
+  const barsBottom = () => viewSize().bar + 8;
   const EDGE = 48, above = () => barsBottom() + 24;
   function contentBounds() {
     if (!data || data.empty) return null;
@@ -1089,6 +1102,12 @@
     }
   }
 
+  // The area drawn, in canvas units: the view of size `w` × `h` and one view around it.
+  function drawnArea(w, h) {
+    const vw = w / cam.z, vh = h / cam.z;
+    return [cam.x - vw, cam.y - vh, cam.x + 2 * vw, cam.y + 2 * vh];
+  }
+
   // Big pages: frames far outside the view (sections, and the screens in them) are not drawn,
   // so after each move the browser lays out and repaints what is on screen, plus a margin of
   // one screen around. `w` and `h`: the view's size, read before the drawing changed (read
@@ -1097,8 +1116,7 @@
     if (!svgEl || !data) return;
     // A page that drops under 40 frames shows again what was hidden.
     const big = data.frames.length >= 40;
-    const vw = w / cam.z, vh = h / cam.z;
-    const [x0, y0, x1, y1] = [cam.x - vw, cam.y - vh, cam.x + 2 * vw, cam.y + 2 * vh];
+    const [x0, y0, x1, y1] = drawnArea(w, h);
     if (cull.data !== data) {
       cull.data = data;
       cull.els = new Map();
@@ -1136,11 +1154,17 @@
     placePins();
     if (!data) return;
     const items = labelsEl.children;
+    // Only the titles in the area drawn are placed.
+    const { w, h } = viewSize();
+    const [x0, y0, x1, y1] = drawnArea(w, h);
     data.frames.forEach((f, i) => {
       const el = items[i];
       if (!el) return;
       // A section's title stays above the titles of the frames it holds.
       const m = edged(f) || f.kind === "section" ? BACKDROP_MARGIN : 0;
+      const away = f.x + f.w + m < x0 || f.y + f.h + m < y0 || f.x - m > x1 || f.y - m > y1;
+      if (away !== (el.style.display === "none")) el.style.display = away ? "none" : "";
+      if (away) return;
       el.style.left = (f.x - m - cam.x) * cam.z + "px";
       el.style.top = (f.y - m - cam.y) * cam.z + "px";
       el.style.maxWidth = Math.max((f.w + 2 * m) * cam.z, 60) + "px";
@@ -1213,7 +1237,10 @@
       return g;
     });
     if (!svgEl) { svgEl = document.createElementNS(SVG_NS, "svg"); layer.append(svgEl); }
-    svgEl.replaceChildren(...nodes);
+    // Only the parts out of place move: a part taken out and put back is styled and laid out
+    // again, and most refreshes change one part of many.
+    nodes.forEach((g, i) => { if (svgEl.children[i] !== g) svgEl.insertBefore(g, svgEl.children[i] || null); });
+    while (svgEl.children.length > nodes.length) svgEl.lastElementChild.remove();
     return true;
   }
 
@@ -1398,6 +1425,11 @@
     return el;
   }
   function boxOf(el) {
+    // A layer of a frame away from the view (`cull`) has no box: the frame comes back to be
+    // measured, and the next cull takes it out again.
+    let top = el;
+    while (top.parentElement) top = top.parentElement;
+    if (!el.isConnected && awayMarks.has(top)) setAway(top, false);
     const r = el.getBoundingClientRect();
     return [cam.x + r.left / cam.z, cam.y + r.top / cam.z, r.width / cam.z, r.height / cam.z];
   }
@@ -1442,11 +1474,8 @@
   // another maquette may use the same layer ids).
   function refreshSelection() {
     if (!selected || !svgEl || selected.project !== current.project || selected.page !== current.page) return setSelection(null);
-    const el = layerEl(selected.id);
-    if (el) {
-      commit();
-      setSelection(el);
-    } else setSelection(null);
+    // Measured on the drawing `loadPage` has just committed.
+    setSelection(layerEl(selected.id));
   }
 
   // No menu on a right click: the canvas has none, and the web view's own (Reload…) has no place
@@ -1746,8 +1775,9 @@
       $("picker-filter").value = "";
       renderCards();
       placePicker();
-      // The list may have changed since the last refresh.
-      loadProjects().then(() => { if (el.classList.contains("open")) renderCards(); });
+      // The list may have changed since the last refresh: drawn again only then.
+      const seen = JSON.stringify(projects);
+      loadProjects().then(() => { if (el.classList.contains("open") && JSON.stringify(projects) !== seen) renderCards(); });
       const first = el.querySelector(".card[aria-current=true]") || el.querySelector(".card:not(.new)") || el.querySelector("button:not([hidden])");
       if (first) first.focus();
     } else if (pickerReturn && pickerReturn.focus) {

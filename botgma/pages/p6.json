@@ -440,7 +440,6 @@
               "name": "Welcome",
               "padding": 8,
               "radius": "$radius.tile",
-              "shadow": "$shadow.raised",
               "w": "fill"
             }
           ],

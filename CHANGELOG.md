@@ -11,6 +11,8 @@ the Homebrew tap and in the update manifest.
 
 - A Library button opens the Library from the bar at the top center.
 - Your replies to the agent have **Edit** and **Delete** (with **Undo**), right in the reply.
+- A `botgma-polish` skill: the checks that polish the current look, apart from the `botgma`
+  skill.
 
 ### Changed
 
@@ -49,6 +51,13 @@ the Homebrew tap and in the update manifest.
 - Panning a large page stays smooth: a short pan no longer redraws the whole mockup.
 - Zooming and panning a large page are faster in the app: zoomed in, each stop takes about a
   third of the time it took.
+- Agents spend fewer tokens: `get_tree` gives positions only where no auto-layout places a
+  layer, in whole pixels; `components` lists the first sentence of each description; the
+  annotations list and the project.md reminders are shorter; the skills render the layer they
+  changed rather than its whole screen.
+- Agent renders of pages with large images are faster (a section of the Botgma mockup: 0.7 s
+  to 0.1 s), and an `update` answers in a fraction of the time (44 ms to 7 ms).
+- `history` without `action` is refused instead of undoing a step.
 
 ### Fixed
 
@@ -57,6 +66,7 @@ the Homebrew tap and in the update manifest.
 - A fast two-finger swipe on a trackpad pans the canvas instead of zooming it; a mouse wheel
   pans too, and ⌘ + wheel zooms.
 - Zoomed in, screens placed past the edge of their section no longer disappear.
+- Zoomed out under 40%, a screen drawn dark with a filter stays dark.
 
 ## [0.18.0] - 2026-12-09
 
