@@ -1,0 +1,30 @@
+# Weekly pull requests that update the workflows' actions and the Cargo dependencies: one
+# grouped pull request per ecosystem, and one per major Cargo update.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    # They follow the usvg and skrifa versions svg2pdf uses (root Cargo.toml,
+    # docs/development.md#dependencies): updated by hand with svg2pdf.
+    ignore:
+      - dependency-name: resvg
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: imagesize
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: svgtypes
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: skrifa
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
