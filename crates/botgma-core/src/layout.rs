@@ -593,7 +593,7 @@ pub fn parse_viewbox(v: &Value) -> Option<[f32; 4]> {
         Value::Array(a) => a.iter().filter_map(as_num).collect(),
         Value::String(s) => s
             .split(|c: char| c == ',' || c.is_whitespace())
-            .filter_map(|p| p.parse().ok())
+            .filter_map(finite)
             .collect(),
         _ => return None,
     };
@@ -714,11 +714,11 @@ fn place_abs<'a>(c: &'a N, pw: f32, ph: f32, pass: &Pass<'a, '_>) -> Laid<'a> {
 
 fn anchor(v: Option<&Value>, end: Option<f32>, parent: f32, size: f32) -> f32 {
     match v {
-        Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0) as f32,
+        Some(v @ Value::Number(_)) => as_num(v).unwrap_or(0.0),
         Some(Value::String(s)) if s == "center" => (parent - size) / 2.0,
         Some(Value::String(s)) if s == "right" || s == "bottom" || s == "end" => parent - size,
         Some(Value::String(s)) if s.ends_with('%') => {
-            s.trim_end_matches('%').parse::<f32>().unwrap_or(0.0) / 100.0 * parent
+            finite(s.trim_end_matches('%')).unwrap_or(0.0) / 100.0 * parent
         }
         Some(Value::String(s)) => as_num_str(s).unwrap_or(0.0),
         _ => match end {
@@ -960,7 +960,7 @@ fn grid_layout<'a>(n: &'a N, w0: Option<f32>, pass: &Pass<'a, '_>) -> (Vec<Laid<
             .iter()
             .map(|t| match t {
                 Value::String(s) if s.ends_with("fr") => {
-                    Track::Fr(s.trim_end_matches("fr").parse().unwrap_or(1.0))
+                    Track::Fr(finite(s.trim_end_matches("fr")).filter(|fr| *fr > 0.0).unwrap_or(1.0))
                 }
                 Value::String(s) if s == "auto" => Track::Auto,
                 other => as_num(other).map(Track::Px).unwrap_or(Track::Fr(1.0)),
@@ -1088,10 +1088,10 @@ pub fn run_style(p: &Props, base: Option<&RunStyle>, ctx: &Ctx, id: &str) -> Run
     };
     let letter_spacing = match p.get("letterSpacing") {
         Some(Value::String(s)) if s.ends_with('%') => {
-            s.trim_end_matches('%').parse::<f32>().unwrap_or(0.0) / 100.0 * size
+            finite(s.trim_end_matches('%')).unwrap_or(0.0) / 100.0 * size
         }
         Some(Value::String(s)) if s.ends_with("em") => {
-            s.trim_end_matches("em").parse::<f32>().unwrap_or(0.0) * size
+            finite(s.trim_end_matches("em")).unwrap_or(0.0) * size
         }
         Some(v) => as_num(v).unwrap_or(0.0),
         None => base.map(|b| b.letter_spacing).unwrap_or(0.0),
@@ -1160,7 +1160,7 @@ fn text_layout(n: &N, wrap: Option<f32>, ctx: &Ctx) -> TextLayout {
     }
     let lh = match n.p.get("lineHeight") {
         Some(Value::String(s)) if s.ends_with('%') => {
-            LineHeight::Mult(s.trim_end_matches('%').parse::<f32>().unwrap_or(120.0) / 100.0)
+            LineHeight::Mult(finite(s.trim_end_matches('%')).unwrap_or(120.0) / 100.0)
         }
         Some(Value::String(s)) if s.ends_with("px") => {
             LineHeight::Px(as_num_str(s).unwrap_or(20.0))
@@ -1325,6 +1325,26 @@ mod tests {
         let laid = layout_page(&root, &ctx);
         // The fill child gets no room; the empty grid has the default two columns of 100.
         assert_eq!((laid.children[0].children[0].w, laid.children[1].children[1].x), (0.0, 108.0));
+    }
+
+    #[test]
+    fn values_that_are_not_numbers_lay_out_as_their_defaults() {
+        // "inffr", "NaNfr", "-1fr" and "0fr" columns take 1fr; "inf%" and "NaNem" sizes are 0.
+        let grid = |columns: Value| json!({"id": "g", "type": "frame", "layout": "grid", "columns": columns, "w": 300, "children": [
+            {"id": "c", "type": "frame", "h": 10}, {"id": "d", "type": "frame", "h": 10}]});
+        let text = json!({"id": "t", "type": "text", "text": "Hi", "x": "inf%", "letterSpacing": "NaNem", "lineHeight": "inf%"});
+        let p = project(&[grid(json!(["inffr", "1fr"])), grid(json!(["NaNfr", "-1fr"])), grid(json!(["0fr", "1fr"])), text]);
+        crate::text::init(&[]);
+        let ctx = Ctx::new(&p, std::env::temp_dir());
+        let root = page_root(&p, p.page_index(Some("Mobile")).unwrap(), &ctx);
+        let laid = layout_page(&root, &ctx);
+        for g in &laid.children[..3] {
+            let widths: Vec<f32> = g.children.iter().map(|c| c.w).collect();
+            assert_eq!(widths, [150.0, 150.0], "{}", g.n.p["columns"]);
+        }
+        let t = &laid.children[3];
+        assert!([t.x, t.y, t.w, t.h].iter().all(|v| v.is_finite()), "{:?}", (t.x, t.y, t.w, t.h));
+        assert_eq!(t.x, 0.0);
     }
 
     #[test]

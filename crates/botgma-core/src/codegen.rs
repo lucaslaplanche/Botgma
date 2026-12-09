@@ -18,7 +18,7 @@
 
 use crate::components::{self, Library};
 use crate::layout::{self, Align, Ctx, Justify};
-use crate::model::{Dim, Ty, box_sides, node_type, parse_dim, parse_weight, split_top};
+use crate::model::{Dim, Ty, as_num, box_sides, node_type, parse_dim, parse_weight, split_top};
 use crate::render;
 use crate::store::{Project, Store, media_label};
 use crate::svg::{Mode, esc};
@@ -258,12 +258,9 @@ fn pascal(name: &str) -> String {
     if s.starts_with(|c: char| c.is_ascii_digit()) || s.is_empty() { format!("C{s}") } else { s }
 }
 
+/// A number prop ([`as_num`]: never NaN or infinite) for the arithmetic of class names.
 fn num(v: &Value) -> Option<f64> {
-    match v {
-        Value::Number(n) => n.as_f64(),
-        Value::String(s) => s.trim().trim_end_matches("px").parse().ok(),
-        _ => None,
-    }
+    as_num(v).map(f64::from)
 }
 
 /// A number with up to 2 decimals.
@@ -2199,6 +2196,20 @@ mod tests {
         let comments: String = html.split("<!--").skip(1).map(|c| c.split("-->").next().unwrap_or("")).collect();
         assert!(!comments.contains("--"), "{html}");
         assert_eq!(html.matches("<!--").count(), html.matches("-->").count(), "{html}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn values_that_are_not_numbers_write_no_class() {
+        let (dir, store, mut p) = maquette("nan");
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(json!({"id": "x1", "name": "Odd", "layout": "column", "gap": "NaN", "padding": "1e300", "radius": "inf", "children": [
+            {"id": "x2", "text": "Go", "size": "NaN", "letterSpacing": "inf"}]}));
+        store.save(&p).unwrap();
+        let jsx = generate(&store, &p, "x1", Format::Jsx, false).unwrap();
+        for bad in ["NaN", "inf", "9223372036854775807"] {
+            assert!(!jsx.contains(bad), "{bad}: {jsx}");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 
