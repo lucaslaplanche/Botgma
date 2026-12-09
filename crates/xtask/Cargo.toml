@@ -15,4 +15,4 @@ sha2 = "0.10.9"
 [dev-dependencies]
 # The viewer page check parses the page's script with QuickJS, the engine of `botgma mcp`'s
 # code mode.
-rquickjs = "0.14.0"
+rquickjs = "0.15.0"
