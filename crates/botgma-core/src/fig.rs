@@ -27,7 +27,14 @@ struct Bb<'a> {
     /// Nesting of the definition being decoded: a crafted schema can nest (or refer to itself)
     /// without end, and a stack overflow would abort the whole app.
     depth: u32,
+    /// Values the reader may still make: nested arrays of empty structs (which take no byte)
+    /// let a small crafted file announce billions, each 32 bytes in memory.
+    values_left: u32,
 }
+
+/// Most values decoded from one kiwi buffer: a Figma file holds about 0.3 per byte of its
+/// unpacked data, so this leaves room for 200 MB of it.
+const MAX_VALUES: u32 = 1 << 26;
 
 /// Deepest nesting of kiwi definitions decoded, and of the node tree kept (Figma's own files
 /// stay far below both).
@@ -35,7 +42,7 @@ const MAX_DEPTH: u32 = 256;
 
 impl<'a> Bb<'a> {
     fn new(data: &'a [u8]) -> Self {
-        Bb { data, pos: 0, depth: 0 }
+        Bb { data, pos: 0, depth: 0, values_left: MAX_VALUES }
     }
     fn byte(&mut self) -> Result<u8, String> {
         let b = *self
@@ -248,6 +255,7 @@ impl Schema {
     }
 
     fn value(&self, bb: &mut Bb, ty: &FieldType) -> Result<Value, String> {
+        bb.values_left = bb.values_left.checked_sub(1).ok_or("kiwi data holds too many values")?;
         Ok(match ty {
             FieldType::Bool => Value::Bool(bb.byte()? != 0),
             FieldType::Byte => Value::from(bb.byte()?),
@@ -281,7 +289,8 @@ impl Schema {
             if n > bb.data.len() - bb.pos {
                 return Err("kiwi array longer than its data".into());
             }
-            let mut items = Vec::with_capacity(n);
+            // The count is the file's: room grows with the items actually read.
+            let mut items = Vec::with_capacity(n.min(1 << 16));
             for _ in 0..n {
                 items.push(self.value(bb, ty)?);
             }
@@ -1632,6 +1641,13 @@ mod tests {
         // 4 billion empty structs announced by 5 bytes.
         let m = [1, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 0];
         assert_eq!(schema.decode_def(&mut Bb::new(&m), 2).unwrap_err(), "kiwi array longer than its data");
+        // As many empty structs as bytes left: read, but each counts against the values the
+        // reader may make, so a small file never fills the memory.
+        let mut m = vec![1, 0xE8, 0x07]; // e: 1000 items
+        m.extend([0; 1000]);
+        assert_eq!(schema.decode_def(&mut Bb::new(&m), 2).unwrap()["e"].as_array().unwrap().len(), 1000);
+        let mut bb = Bb { values_left: 999, ..Bb::new(&m) };
+        assert_eq!(schema.decode_def(&mut bb, 2).unwrap_err(), "kiwi data holds too many values");
     }
 
     #[test]
