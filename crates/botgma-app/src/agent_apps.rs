@@ -1,6 +1,7 @@
 //! Agent apps the user's notes can be sent to: the ones installed on this computer, found by
-//! their command. T3 Code starts a thread in the project with its `t3` command and opens it in
-//! the T3 Code app; Claude Code and Codex start a session in a new terminal window, in the
+//! their command. T3 Code starts a thread in the project with its `t3` command, or sends them to
+//! one of the project's threads already started, and opens it in the T3 Code app; Claude Code
+//! and Codex start a session in a new terminal window, in the
 //! project folder, with the notes as their first prompt. The agent reads the notes and fixes
 //! them with Botgma's MCP server, as for notes it finds on its own.
 
@@ -51,20 +52,56 @@ pub fn find(id: &str) -> Result<(AgentApp, PathBuf), String> {
     Ok((*app, bin))
 }
 
-/// Sends `notes` of the maquette `project` (in `folder`) to `app`: a new thread or session that
-/// fixes them. Returns the link of the thread, when the app has one.
-pub fn send(app: AgentApp, bin: &Path, folder: &Path, project: &str, notes: &[Annotation]) -> Result<Option<String>, String> {
+/// A thread of an agent app the notes can go to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Thread {
+    pub id: String,
+    pub title: String,
+}
+
+/// How many threads the page offers: the newest.
+const THREADS: usize = 10;
+
+/// The threads of `app` in the project of `folder` the notes can go to, newest first: T3 Code's
+/// threads not settled; none for the terminal apps (their sessions take no message from outside)
+/// nor for a folder T3 Code does not know yet.
+pub fn threads(app: AgentApp, bin: &Path, folder: &Path) -> Result<Vec<Thread>, String> {
+    if app.launch != Launch::T3 {
+        return Ok(vec![]);
+    }
+    let out = match run(bin, &["thread", "list", "--project", &folder.to_string_lossy(), "--json"], None) {
+        Err(e) if e.contains("No T3 Code project matches") => return Ok(vec![]),
+        r => r?,
+    };
+    let list: Vec<serde_json::Value> = serde_json::from_str(&out).map_err(|e| format!("T3 Code listed no threads: {e}"))?;
+    let field = |t: &serde_json::Value, key: &str| t.get(key).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
+    Ok(list
+        .iter()
+        .filter(|t| t.get("settled").and_then(|v| v.as_bool()) != Some(true))
+        .filter_map(|t| Some(Thread { id: field(t, "threadId")?, title: field(t, "title").unwrap_or_else(|| "Untitled thread".into()) }))
+        .take(THREADS)
+        .collect())
+}
+
+/// Sends `notes` of the maquette `project` (in `folder`) to `app`: to its thread `thread`, or to
+/// a new thread or session, that fixes them. Returns the link of the thread, when the app has
+/// one.
+pub fn send(app: AgentApp, bin: &Path, folder: &Path, project: &str, notes: &[Annotation], thread: Option<&str>) -> Result<Option<String>, String> {
     if notes.is_empty() {
         return Err("no annotation to send".into());
     }
     let text = prompt(app.name, folder, project, notes);
     match app.launch {
         Launch::T3 => {
-            let link = t3_start(bin, folder, &text, &title(notes))?;
+            let link = match thread {
+                Some(thread) => t3_send(bin, thread, &text)?,
+                None => t3_start(bin, folder, &text, &title(notes))?,
+            };
             // The thread is running either way: a failure to show it leaves its link in the note.
             let _ = open_link(&link);
             Ok(Some(link))
         }
+        Launch::Terminal if thread.is_some() => Err(format!("{} takes notes in a new session only", app.name)),
         Launch::Terminal => {
             open_terminal(&terminal_script(bin, folder, &text)?)?;
             Ok(None)
@@ -123,7 +160,18 @@ fn t3_start(t3: &Path, folder: &Path, prompt: &str, title: &str) -> Result<Strin
         r => r?,
     };
     let thread = json_field(&out, &["threadId"]).ok_or_else(|| format!("T3 Code started no thread: {}", out.trim()))?;
-    let shown = run(t3, &["thread", "show", &thread, "--json"], None)?;
+    t3_link(t3, &thread)
+}
+
+/// Sends the notes to the T3 Code thread `thread` (a busy one gets them as its next turn) and
+/// gives its link.
+fn t3_send(t3: &Path, thread: &str, prompt: &str) -> Result<String, String> {
+    run(t3, &["thread", "send", thread, "-"], Some(prompt))?;
+    t3_link(t3, thread)
+}
+
+fn t3_link(t3: &Path, thread: &str) -> Result<String, String> {
+    let shown = run(t3, &["thread", "show", thread, "--json"], None)?;
     json_field(&shown, &["thread", "link"]).ok_or_else(|| format!("T3 Code gave no link for thread {thread}"))
 }
 
@@ -222,18 +270,12 @@ pub fn wait_within(child: &mut std::process::Child, timeout: Duration) -> Result
     }
 }
 
-/// Opens a thread's link: in the T3 Code app for a T3 Code link (its `t3code://` form), else, or
-/// when that app is not here, with the system's opener (the browser for a web link).
+/// Opens a T3 Code thread's link: in the T3 Code app (its `t3code://` form), else, when that app
+/// is not here, in the browser. Any other link is refused: it comes from `annotations.json`,
+/// which a cloned repository can bring.
 pub fn open_link(link: &str) -> Result<(), String> {
-    if !(link.starts_with("https://") || link.starts_with("t3code://")) {
-        return Err(format!("not a thread link: {link}"));
-    }
-    if let Some(app_link) = t3_app_link(link)
-        && crate::system_open(app_link.as_ref()).is_ok()
-    {
-        return Ok(());
-    }
-    crate::system_open(link.as_ref())
+    let app_link = t3_app_link(link).ok_or_else(|| format!("not a T3 Code thread link: {link}"))?;
+    crate::system_open(app_link.as_ref()).or_else(|_| crate::system_open(link.as_ref()))
 }
 
 /// The T3 Code app's link for a thread of T3 Code's web app (`t3code://threads/<env>/<thread>`).
@@ -399,7 +441,10 @@ mod tests {
         for other in ["https://app.t3.codes/threads/a b/c", "https://app.t3.codes/threads/a/b#c", "https://app.t3.codes/threads/a", "https://app.t3.codes/threads/a/b/c", "https://example.com/threads/a/b", "https://app.t3.codes/threads/a/b?x=1"] {
             assert_eq!(t3_app_link(other), None, "{other}");
         }
-        assert!(open_link("file:///etc/passwd").is_err() && open_link("javascript:alert(1)").is_err());
+        // Only T3 Code thread links open: nothing else reaches the system's opener.
+        for other in ["file:///etc/passwd", "javascript:alert(1)", "https://example.com/x", "t3code://threads/a/b", "https://app.t3.codes/threads/a/b?x=1"] {
+            assert!(open_link(other).is_err(), "{other}");
+        }
     }
 
     #[test]
@@ -455,6 +500,44 @@ esac
         executable(&t3, "#!/bin/sh\necho 'Could not reach the T3 Code server.' >&2\nexit 1\n");
         let err = t3_start(&t3, Path::new("/work/app"), "x", "y").unwrap_err();
         assert_eq!(err, "t3 thread failed: Could not reach the T3 Code server.");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn notes_go_to_a_t3_thread_already_started() {
+        let dir = temp("t3-threads");
+        let log = dir.join("calls");
+        // A stand-in `t3`: the project's threads, newest first (one settled), and a thread that
+        // takes a message.
+        let t3 = dir.join("t3");
+        executable(
+            &t3,
+            &format!(
+                r#"#!/bin/sh
+log='{log}'
+echo "$*" >> "$log"
+case "$1 $2" in
+  "thread list") echo '[{{"threadId":"t-2","title":"Library bento","settled":false}},{{"threadId":"t-1","title":"Old work","settled":true}},{{"threadId":"t-0","title":"","settled":false}}]' ;;
+  "thread send") cat >> "$log"; echo ;;
+  "thread show") echo '{{"thread":{{"threadId":"t-2","link":"https://app.t3.codes/threads/env-1/t-2"}}}}' ;;
+esac
+"#,
+                log = log.display()
+            ),
+        );
+        let t3_app = APPS[0];
+        let listed = threads(t3_app, &t3, Path::new("/work/app")).unwrap();
+        let expected = [Thread { id: "t-2".into(), title: "Library bento".into() }, Thread { id: "t-0".into(), title: "Untitled thread".into() }];
+        assert_eq!(listed, expected);
+        assert_eq!(t3_send(&t3, "t-2", "Fix a1").unwrap(), "https://app.t3.codes/threads/env-1/t-2");
+        let calls = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(calls, "thread list --project /work/app --json\nthread send t-2 -\nFix a1thread show t-2 --json\n");
+        // A folder T3 Code does not know has no threads yet; the terminal apps have none.
+        executable(&t3, "#!/bin/sh\necho \"No T3 Code project matches '/work/app'. Pass a project id.\" >&2\nexit 1\n");
+        assert_eq!(threads(t3_app, &t3, Path::new("/work/app")).unwrap(), []);
+        assert_eq!(threads(APPS[1], &t3, Path::new("/work/app")).unwrap(), []);
+        let notes = [note("a1", "Bigger", None, true)];
+        assert_eq!(send(APPS[1], &t3, Path::new("/work/app"), "app", &notes, Some("t-2")).unwrap_err(), "Claude Code takes notes in a new session only");
         let _ = std::fs::remove_dir_all(dir);
     }
 

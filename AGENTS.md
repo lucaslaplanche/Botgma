@@ -15,7 +15,7 @@ Tools and commands go through mise (`mise tasks ls`):
 - `mise run test`: Rust tests, the viewer page check (its scripts compile with no function
   declared twice, every `$("id")` exists, every command it invokes is an arm of
   `Shell::invoke`) and the versioning rules.
-- `mise run lint`: clippy on the workspace. Add no warning in the files you touch.
+- `mise run lint`: clippy on the workspace; any warning fails it, as in CI.
 - `cargo run -p botgma-app`: the app; `mise run app` builds `Botgma.app`.
 
 ## Code
@@ -42,7 +42,7 @@ One place per topic; update it in the same pull request as the code:
 | Change | Update |
 | --- | --- |
 | Something the user sees or does in the app (views, menus, shortcuts, export, updates) | [docs/app.md](docs/app.md) (the keyboard table follows the page's keydown handler) |
-| An MCP tool, a parameter or an agent workflow | `crates/botgma-cli/src/mcp/schema.rs`, `instructions.md`, `reference.md`, [docs/agents.md](docs/agents.md) and the skills in `skills/` that use it |
+| An MCP tool, a parameter or an agent workflow | `crates/botgma-cli/src/mcp/schema.rs`, `instructions.md` (sent to agents in both modes; code mode adds `code_mode.rs`'s `INSTRUCTIONS`), `reference.md`, [docs/agents.md](docs/agents.md) and the skills in `skills/` that use it |
 | Install, platforms, updates, the release key | [docs/install.md](docs/install.md) |
 | Crates, commands, how the app works inside | [docs/development.md](docs/development.md) |
 | Versioning rules | [docs/versioning.md](docs/versioning.md) and `crates/xtask/src/version.rs` |
@@ -70,7 +70,7 @@ One place per topic; update it in the same pull request as the code:
 
 ## Before a pull request
 
-1. `mise run test` passes; `mise run lint` adds no warning in the files you touched.
+1. `mise run test` and `mise run lint` pass.
 2. Review the diff: `/code-review` for bugs, `/simplify` for duplicated or dead code (a large
    change: both). Fix what they find or say why not.
 3. Leftovers: `git grep -i` the names of what you replaced or removed; nothing stale remains in

@@ -32,10 +32,10 @@ fn main() {
     prism::Application::new()
         .title("Botgma")
         .size(1280., 820.)
-        // No title bar: the page fills the window, the traffic lights sit beside its top bar
-        // (centered on its 40-point bars, 12 points from the top), and the empty parts of the
+        // No title bar: the page fills the window, the traffic lights sit in its first bar
+        // (40 points high, 8 from the top), and the empty parts of the
         // top edge move the window (`drag_regions`). Linux keeps its standard frame.
-        .window_chrome(prism::WindowChrome::Custom { traffic_lights: Some(prism::Point::new(16., 25.)) })
+        .window_chrome(prism::WindowChrome::Custom { traffic_lights: Some(prism::Point::new(16., 21.)) })
         .web_scheme("app", move |req| serve(&scheme_store, req))
         .run(move |cx| {
             let store = store.clone();
@@ -78,6 +78,12 @@ fn route(url: &str) -> (&str, &str) {
     (if path.is_empty() { "/" } else { path }, query)
 }
 
+/// The live events since the last poll. A poll that panicked (`guarded` turns it into an error)
+/// leaves the lock poisoned: the next one takes it back, so the live updates go on.
+fn poll(changes: &Mutex<viewer::Changes>, store: &Store) -> Vec<viewer::Event> {
+    changes.lock().unwrap_or_else(|e| e.into_inner()).poll(store)
+}
+
 /// Keeps a dropped file under the temporary folder, with its own name (the import names the
 /// maquette after it), and gives its path.
 fn keep_dropped(name: Option<&str>, bytes: &[u8]) -> Result<String, String> {
@@ -99,12 +105,13 @@ fn drops_root() -> PathBuf {
     std::env::temp_dir().join(format!("botgma-drops-{}", std::process::id()))
 }
 
-/// Deletes the dropped files among `paths` once imported or added (the import and the
-/// references keep their own copies).
+/// Deletes the dropped files among `paths`: once imported or added (the import and the
+/// references keep their own copies), or left out of a drop. Only a drop's own folder goes, never
+/// one a `..` leads to.
 fn forget_dropped<'a>(paths: impl IntoIterator<Item = &'a str>) {
     let root = drops_root();
     for path in paths {
-        if let Some(dir) = Path::new(path).parent().filter(|d| d.parent() == Some(root.as_path())) {
+        if let Some(dir) = Path::new(path).parent().filter(|d| d.file_name().is_some() && d.parent() == Some(root.as_path())) {
             let _ = std::fs::remove_dir_all(dir);
         }
     }
@@ -237,7 +244,7 @@ impl Shell {
                         if inbox {
                             viewer::import_inbox(&store);
                         }
-                        Ok(changes.lock().map(|mut c| c.poll(&store)).unwrap_or_default())
+                        Ok(poll(&changes, &store))
                     }))
                     .await
                     .unwrap_or_default();
@@ -307,56 +314,38 @@ impl Shell {
                 cx.write_clipboard(ClipboardItem::new().text(arg("text").unwrap_or_default()));
                 Ok(Value::Null)
             }
-            "add_annotation" => (|| {
-                let node = arg("node").map(|id| {
-                    let name = arg("nodeName").unwrap_or_else(|| id.clone());
-                    (id, name)
-                });
-                // Without a layer or a spot: a note on the whole maquette, with no page.
-                let at = (args["x"].as_f64(), args["y"].as_f64());
-                let author = botgma_core::annotations::Author::User;
-                let a = botgma_core::annotations::add(&store, &need("project")?, author, arg("page").as_deref(), node, &need("text")?, at)?;
-                serde_json::to_value(a).map_err(|e| e.to_string())
-            })(),
-            // The user's answer to a note, read by the agent with the MCP tool `annotations`.
-            "reply_annotation" => (|| {
-                let author = botgma_core::annotations::Author::User;
-                let a = botgma_core::annotations::reply(&store, &need("project")?, &need("id")?, author, &need("text")?)?;
-                serde_json::to_value(a).map_err(|e| e.to_string())
-            })(),
-            // Undo of a deletion: the notes come back whole (author, place, replies).
-            "restore_annotations" => (|| {
-                let notes: Vec<botgma_core::annotations::Annotation> = serde_json::from_value(args["notes"].clone()).map_err(|e| format!("bad notes: {e}"))?;
-                let back = botgma_core::annotations::restore(&store, &need("project")?, &notes)?;
-                serde_json::to_value(back).map_err(|e| e.to_string())
-            })(),
-            "update_annotation" => (|| {
-                let a = botgma_core::annotations::update(&store, &need("project")?, &need("id")?, &need("text")?)?;
-                serde_json::to_value(a).map_err(|e| e.to_string())
-            })(),
-            "remove_annotations" => (|| {
-                let ids: Vec<String> = serde_json::from_value(args["ids"].clone()).map_err(|e| e.to_string())?;
-                // The notes removed, as saved: the page's Undo puts them back.
-                let gone = botgma_core::annotations::remove(&store, &need("project")?, &ids)?;
-                serde_json::to_value(gone).map_err(|e| e.to_string())
-            })(),
+            // Notes: off the main thread, as they wait for an agent's change of the maquette
+            // (its lock) to end.
+            "add_annotation" | "reply_annotation" | "restore_annotations" | "update_annotation" | "remove_annotations" => {
+                let (cmd, args) = (cmd.to_string(), args.clone());
+                return self.later(cx, id, "saving the annotations", move |store| annotation_command(store, &cmd, &args), |_, v, _| Ok(v));
+            }
             // The agent apps installed here (T3 Code, Claude Code, Codex), for the Annotations panel.
             "agent_apps" => {
                 return self.later(cx, id, "finding the agent apps", |_| {
                     Ok(agent_apps::installed().into_iter().map(|app| json!({"id": app.id, "name": app.name})).collect::<Vec<_>>())
                 }, |_, apps, _| Ok(json!(apps)));
             }
-            // The user's notes to an agent app: a new thread or session fixes them. Answers the
-            // notes, marked as sent.
+            // The threads of an agent app the notes can go to, in the maquette's project.
+            "agent_threads" => {
+                let (project, app) = (arg("project"), arg("app"));
+                return self.later(cx, id, "listing the agent's threads", move |store| {
+                    let project = project.ok_or("agent_threads: missing project")?;
+                    let (app, bin) = agent_apps::find(&app.ok_or("agent_threads: missing app")?)?;
+                    agent_apps::threads(app, &bin, &store.work_folder(&project))
+                }, |_, threads, _| Ok(json!(threads.into_iter().map(|t| json!({"id": t.id, "title": t.title})).collect::<Vec<_>>())));
+            }
+            // The user's notes to an agent app: its thread `thread`, or a new thread or session,
+            // fixes them. Answers the notes, marked as sent.
             "send_annotations" => {
-                let (project, app, ids) = (arg("project"), arg("app"), args["ids"].clone());
+                let (project, app, ids, thread) = (arg("project"), arg("app"), args["ids"].clone(), arg("thread").filter(|t| !t.is_empty()));
                 return self.later(cx, id, "sending the annotations", move |store| {
                     let project = project.ok_or("send_annotations: missing project")?;
                     let ids: Vec<String> = serde_json::from_value(ids).map_err(|e| format!("send_annotations: bad ids: {e}"))?;
                     let (app, bin) = agent_apps::find(&app.ok_or("send_annotations: missing app")?)?;
                     let notes = botgma_core::annotations::find(store, &project, &ids)?;
                     let folder = store.work_folder(&project);
-                    let link = agent_apps::send(app, &bin, &folder, &project, &notes)?;
+                    let link = agent_apps::send(app, &bin, &folder, &project, &notes, thread.as_deref())?;
                     botgma_core::annotations::mark_sent(store, &project, &notes, app.name, link.as_deref())
                 }, |_, sent, _| serde_json::to_value(sent).map_err(|e| e.to_string()));
             }
@@ -369,17 +358,9 @@ impl Shell {
                 return self.later(cx, id, "opening the thread", move |_| agent_apps::open_link(&link), |_, _, _| Ok(Value::Null));
             }
             "cli_command" => Ok(json!(cli_command())),
-            // A direction ticked in the Library: the agent builds the design system from it (off
-            // the main thread: saving a large maquette takes a moment).
-            "choose_direction" => {
-                let (project, direction) = (need("project"), need("id"));
-                return self.later(cx, id, "choosing the direction", move |store| {
-                    let mut p = store.load(&project?)?;
-                    let name = p.brief.choose(&direction?)?;
-                    store.save(&p)?;
-                    Ok(name)
-                }, |_, name, _| Ok(json!(name)));
-            }
+            // The maquette the page shows: agents' calls without a `project` go to it, and their
+            // answers say when they work on another one.
+            "show_project" => need("project").and_then(|project| show_project(&store, &project, arg("page").as_deref())).map(|_| Value::Null),
             // The version selector: a new version from any other, switching, describing one,
             // making one the default and deleting one (off the main thread: a large maquette
             // takes a moment to copy).
@@ -463,19 +444,27 @@ impl Shell {
                     r
                 }, |_, v, _| Ok(v));
             }
-            // ⌘C: the selection as a PNG image, made off the main thread.
+            // Dropped files the page leaves out (a mixed drop imports one file).
+            "forget_drops" => {
+                let paths = args["paths"].clone();
+                return self.later(cx, id, "forgetting the dropped files", move |_| {
+                    let paths: Vec<String> = serde_json::from_value(paths).map_err(|e| format!("forget_drops: bad paths: {e}"))?;
+                    forget_dropped(paths.iter().map(String::as_str));
+                    Ok(())
+                }, |_, _, _| Ok(Value::Null));
+            }
+            // ⌘C: the selection in the format chosen (PNG unless said), made off the main thread.
             "copy_export" => {
-                let (project, node, page, mode) = (arg("project"), arg("id"), arg("page"), arg("mode"));
+                let (project, node, format, mode) = (arg("project"), arg("id"), arg("format"), arg("mode"));
                 return self.later(cx, id, "the copy", move |store| {
-                    let (_, bytes) = viewer::export_file(
+                    let entries = viewer::copy_export(
                         store,
                         &project.ok_or("copy_export: missing project")?,
-                        node.as_deref(),
-                        page.as_deref(),
-                        "png",
+                        &node.ok_or("copy_export: missing id")?,
+                        format.as_deref().unwrap_or("png"),
                         mode.as_deref(),
                     )?;
-                    Ok(ClipboardItem::new().image(bytes, "image/png"))
+                    Ok(entries.into_iter().fold(ClipboardItem::new(), |item, (mime, data)| item.custom(mime, data)))
                 }, |_, item, cx| {
                     cx.write_clipboard(item);
                     Ok(Value::Null)
@@ -491,13 +480,12 @@ impl Shell {
                 });
             }
             "save_export" => {
-                let (project, node, page, format, mode) = (arg("project"), arg("id"), arg("page"), arg("format"), arg("mode"));
+                let (project, node, format, mode) = (arg("project"), arg("id"), arg("format"), arg("mode"));
                 return self.export(cx, id, move |store| {
                     Ok(vec![viewer::export_file(
                         store,
                         &project.ok_or("save_export: missing project")?,
-                        node.as_deref(),
-                        page.as_deref(),
+                        &node.ok_or("save_export: missing id")?,
                         &format.ok_or("save_export: missing format")?,
                         mode.as_deref(),
                     )?])
@@ -657,6 +645,52 @@ fn import(store: &Store, path: &Path) -> Result<Value, String> {
     Ok(json!({"project": r.project, "report": figma::report_text(&r)}))
 }
 
+/// The page's commands on notes (`add_annotation`, `reply_annotation`, `restore_annotations`,
+/// `update_annotation`, `remove_annotations`): answers the notes as saved.
+fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, String> {
+    use botgma_core::annotations::{self, Author};
+    let arg = |k: &str| args[k].as_str().map(str::to_string);
+    let need = |k: &str| arg(k).ok_or_else(|| format!("{cmd}: missing {k}"));
+    let project = need("project")?;
+    let saved = match cmd {
+        "add_annotation" => {
+            let node = arg("node").map(|id| {
+                let name = arg("nodeName").unwrap_or_else(|| id.clone());
+                (id, name)
+            });
+            // Without a layer or a spot: a note on the whole maquette, with no page.
+            let at = (args["x"].as_f64(), args["y"].as_f64());
+            serde_json::to_value(annotations::add(store, &project, Author::User, arg("page").as_deref(), node, &need("text")?, at)?)
+        }
+        // The user's answer to a note, read by the agent with the MCP tool `annotations`.
+        "reply_annotation" => serde_json::to_value(annotations::reply(store, &project, &need("id")?, Author::User, &need("text")?)?),
+        // Undo of a deletion: the notes come back whole (author, place, replies).
+        "restore_annotations" => {
+            let notes: Vec<annotations::Annotation> = serde_json::from_value(args["notes"].clone()).map_err(|e| format!("bad notes: {e}"))?;
+            serde_json::to_value(annotations::restore(store, &project, &notes)?)
+        }
+        "update_annotation" => serde_json::to_value(annotations::update(store, &project, &need("id")?, &need("text")?)?),
+        "remove_annotations" => {
+            let ids: Vec<String> = serde_json::from_value(args["ids"].clone()).map_err(|e| e.to_string())?;
+            // The notes removed, as saved: the page's Undo puts them back.
+            serde_json::to_value(annotations::remove(store, &project, &ids)?)
+        }
+        other => return Err(format!("'{other}' is not a command on notes")),
+    };
+    saved.map_err(|e| e.to_string())
+}
+
+/// Records the maquette and page the page shows, for the agents' MCP servers: their calls
+/// without a `project` or `page` go to them, and their answers say when they work on another
+/// maquette.
+fn show_project(store: &Store, project: &str, page: Option<&str>) -> Result<(), String> {
+    if !store.exists(project) {
+        return Err(format!("no maquette '{project}'"));
+    }
+    store.set_active(project, page);
+    Ok(())
+}
+
 /// Asks for a project folder (an existing project, or a new folder made in the panel) and
 /// opens its maquette (`<folder>/botgma/`, made when missing). None when the user cancels.
 async fn choose_folder(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, String> {
@@ -743,9 +777,56 @@ mod tests {
         assert_ne!(b, c);
         assert_eq!(std::fs::read(&c).unwrap(), b"z");
         assert!(keep_dropped(Some(""), b"").is_err() && keep_dropped(None, b"").is_err());
-        forget_dropped([a.as_str(), b.as_str(), c.as_str(), "/etc/hosts"]);
+        // A `..` from the drops' folder leads out of it: kept.
+        let up = drops_root().join("..").join("x");
+        forget_dropped([a.as_str(), b.as_str(), c.as_str(), "/etc/hosts", up.to_str().unwrap()]);
         assert!(!Path::new(&a).exists() && !Path::new(&c).exists());
         assert!(Path::new("/etc/hosts").exists(), "only dropped files are deleted");
+        assert!(std::env::temp_dir().exists(), "never the temporary folder");
+    }
+
+    #[test]
+    fn live_updates_go_on_after_a_poll_panicked() {
+        let dir = std::env::temp_dir().join(format!("botgma-app-poll-{}", std::process::id()));
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let changes = Arc::new(Mutex::new(viewer::Changes::new(&store)));
+        let held = changes.clone();
+        // A panic while the lock is held, as in a poll that panics.
+        let _ = std::thread::spawn(move || {
+            let _guard = held.lock().unwrap();
+            panic!("a poll panicked");
+        })
+        .join();
+        assert!(changes.is_poisoned());
+        store.set_state("show", json!({"project": "demo", "page": "p1", "t": 1}));
+        let events: Vec<_> = poll(&changes, &store).into_iter().map(|e| e.name).collect();
+        assert_eq!(events, vec!["show"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_maquette_shown_is_the_agents_default() {
+        let dir = std::env::temp_dir().join(format!("botgma-app-shown-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let open = || Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let store = open();
+        let (a, b) = (store.create("Alpha").unwrap().id, store.create("Beta").unwrap().id);
+        show_project(&store, &a, Some("p3")).unwrap();
+        show_project(&store, &b, None).unwrap();
+        // Another process (an agent's MCP server) reads it from the state file; Alpha's page
+        // is not taken for one of Beta's.
+        assert_eq!(open().active_project().as_deref(), Some("beta"));
+        assert_eq!(open().state()["page"], Value::Null);
+        show_project(&store, &b, Some("p1")).unwrap();
+        assert_eq!(open().state()["page"], "p1");
+        assert_eq!(show_project(&store, "nope", None).unwrap_err(), "no maquette 'nope'");
+        assert_eq!(store.active_project(), Some(b));
+        // Notes from the page: added, then removed.
+        let added = annotation_command(&store, "add_annotation", &json!({"project": "beta", "text": "Bigger"})).unwrap();
+        let gone = annotation_command(&store, "remove_annotations", &json!({"project": "beta", "ids": [added["id"]]})).unwrap();
+        assert_eq!(gone[0]["text"], "Bigger");
+        assert!(annotation_command(&store, "add_annotation", &json!({"text": "x"})).unwrap_err().contains("missing project"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

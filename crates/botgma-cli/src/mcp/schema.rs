@@ -11,6 +11,7 @@ pub(super) fn tools() -> Value {
     let ids = json!({"type": "array", "items": {"type": "string"}});
     let mode = json!({"type": "string", "description": "Variable mode, e.g. dark"});
     let render = json!({"type": "boolean", "description": "Also return a PNG of the edited screens"});
+    let overwrite = json!({"type": "boolean", "description": "Replace a file that already exists at `path` (refused otherwise, except in the maquette's exports/)"});
     json!([
         {
             "name": "workspace",
@@ -31,7 +32,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "brief",
-            "description": "The project's documents and its graphic directions. project.md (botgma/project.md, written with the user: goal, flows, scope, rules, platforms, look, code, constraints, decisions, open questions; read it before you design, code, improve or fix, and keep it current: each decision as soon as it is made, the code you find or change) and other documents in botgma/docs/ (folders allowed): files (project.md, then what to do with it now, the maquette's alternatives, the code that draws it and the names of the other documents; `name` reads one); write (`name`, `text`; `section` or `append` changes part of it). Graphic directions and inspiration, shown in the Library (Inspiration page): get; set (replaces the given lists, null clears); add (appends: `directions`, at the start at least three, each a type screen the user ticks; inspiration `references`); remove (`ids`). Syntax: `reference` topic=brief.",
+            "description": "The project's documents and its inspiration. project.md (botgma/project.md, written with the user: goal, flows, scope, rules, platforms, look, code, constraints, decisions, open questions; read it before you design, code, improve or fix, and keep it current: each decision as soon as it is made, the code you find or change) and other documents in botgma/docs/ (folders allowed): files (project.md, then what to do with it now, the maquette's alternatives, the code that draws it and the names of the other documents; `name` reads one); write (`name`, `text`; `section` or `append` changes part of it). Inspiration images, shown in the Library (Inspiration page): get; set (replaces the list, null clears); add (appends `references`); remove (`ids`). Another look to compare is an alternative (`versions` action=create), not a brief field. Syntax: `reference` topic=brief.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["files", "write", "get", "set", "add", "remove"]},
                 "name": {"type": "string", "description": "files, write: project.md, or a document in docs/, e.g. research.md or research/notes.md (folders made when missing)"},
@@ -40,7 +41,6 @@ pub(super) fn tools() -> Value {
                 "append": {"type": "boolean", "description": "write: add `text` at the end"},
                 "project": project,
                 "references": {"type": "array", "description": "{src, note, tag, source}"},
-                "directions": {"type": "array", "description": "{name, note, screen: node} — screen: the project's key screen in that style, showing every kind of element"},
                 "ids": ids
             }}
         },
@@ -72,14 +72,14 @@ pub(super) fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "parent": {"type": "string"},
-                "index": {"type": "integer", "description": "Position among siblings (default: on top)"},
+                "index": {"type": "integer", "description": "Position among siblings (default: on top; a screen named \"Screen · state\" on a device page goes right after its screen, in that screen's section)"},
                 "nodes": {"type": "array", "items": {"type": "object"}},
                 "render": render
             }, "required": ["nodes"]}
         },
         {
             "name": "update",
-            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces the children. Returns the outline of up to 3 patched layers; a larger batch gets one line, unless it gives new children (then each layer is outlined whole, with their ids).",
+            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces every layer inside with new ones (new ids; `children: null` is refused: `delete` removes layers). Returns the outline of up to 3 patched layers; a larger batch gets one line, unless it gives new children (then each layer is outlined whole, with their ids).",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
                 "updates": {"type": "array", "items": {"type": "object"}},
@@ -116,7 +116,7 @@ pub(super) fn tools() -> Value {
                 "project": project, "page": page,
                 "id": {"type": "string"},
                 "scale": {"type": "number", "description": "Pixel ratio, e.g. 2 to read small details"},
-                "background": {"type": "string"},
+                "background": {"type": "string", "description": "With `id`: the color behind the node (a page renders on its own background)"},
                 "mode": mode
             }}
         },
@@ -126,6 +126,7 @@ pub(super) fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page, "id": {"type": "string"},
                 "path": {"type": "string"},
+                "overwrite": overwrite,
                 "format": {"type": "string", "enum": ["png", "webp", "svg", "pdf"]},
                 "scale": {"type": "number"},
                 "mode": mode
@@ -133,7 +134,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "variables",
-            "description": "Figma-like variables. get; set {collection, modes?, vars:{name: value | {mode: value} | \"$alias\" | null}}; delete (collection or `names`); rename `name` → `to` (updates references). Syntax: `reference` topic=variables.",
+            "description": "Figma-like variables. get; set {collection, modes?, vars:{name: value | {mode: value} | \"$alias\" | null}}; delete (`names` or `name`: those variables; `collection` alone: the whole collection); rename `name` → `to` (updates references). Syntax: `reference` topic=variables.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["get", "set", "delete", "rename"]},
                 "project": project,
@@ -146,16 +147,17 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "styles",
-            "description": "Text styles: no args reads them; `text` {name: {font, size, weight, lineHeight, letterSpacing, color…, tablet?: {…}, desktop?: {…}} | null} merges. Used with \"textStyle\"; \"default\" applies to all text.",
+            "description": "Text styles: no args reads them; `text` {name: {font, size, weight, lineHeight, letterSpacing, color…, tablet?: {…}, desktop?: {…}} | null} merges into each style, key by key (a null key removes it, a null style deletes it). Used with \"textStyle\"; \"default\" applies to all text.",
             "inputSchema": {"type": "object", "properties": {"project": project, "text": {"type": "object"}}}
         },
         {
             "name": "export_tokens",
-            "description": "Write variables and text styles for code: tailwind (v4 @theme, default), tailwind-v3, css, json (W3C). Returns the file paths.",
+            "description": "Write variables and text styles for code: tailwind (v4 @theme, default), tailwind-v3 (two files: config and CSS variables), css, json (W3C). Returns the file paths.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
                 "format": {"type": "string", "enum": ["tailwind", "tailwind-v3", "css", "json"]},
-                "path": {"type": "string"}
+                "path": {"type": "string", "description": "A folder (default: <maquette>/exports/), or a file for a one-file format"},
+                "overwrite": overwrite
             }}
         },
         {
@@ -170,12 +172,13 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "components",
-            "description": "list (one line per component; `name` for its variants and ids); create (node `id` becomes component `name`, with `variant` / `props`); states (missing variants and states); arrange (Components page sets); detach (instance `id`).",
+            "description": "list (one line per component, with its instance count and description; `name` for its variants and ids); create (node `id` becomes component `name`, with `variant` / `props` and a `description`: what it is for, when to use it rather than a similar one); states (missing variants and states); arrange (Components page sets); detach (instance `id`).",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "create", "states", "arrange", "detach"]},
                 "page": page,
                 "project": project, "id": {"type": "string"}, "name": {"type": "string"},
-                "variant": {"type": "object"}, "props": {"type": "object"}
+                "variant": {"type": "object"}, "props": {"type": "object"},
+                "description": {"type": "string", "description": "create: what the component is for and when to use it (stored as the main's `note`)"}
             }, "required": ["action"]}
         },
         {
@@ -196,7 +199,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "history",
-            "description": "Undo or redo whole tool calls (the app has no undo).",
+            "description": "Undo or redo whole operations: each tool call is one step (in code mode, each botgma.<tool>() inside `execute`, not the whole `execute`). The app has no undo.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["undo", "redo"]},
                 "project": project, "steps": {"type": "integer"}
@@ -209,7 +212,7 @@ pub(super) fn tools() -> Value {
                 "project": project,
                 "action": {"type": "string", "enum": ["list", "create", "switch", "describe"]},
                 "from": {"type": "integer", "description": "create: the version it starts from (0 = default)"},
-                "id": {"type": "integer", "description": "switch, describe: the version (0 = default)"},
+                "id": {"type": "integer", "description": "switch, describe: the version (0 = default; `version` is read the same)"},
                 "description": {"type": "string", "description": "create, describe: what the version tries or holds, in a short sentence (Markdown, rendered in the app)"}
             }}
         },
@@ -235,7 +238,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "audit",
-            "description": "Check a maquette: screens without instances, repeated structures, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, missing component states.",
+            "description": "Check a maquette: screens without instances, repeated structures, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, components set to a width around their text, texts that do not fit, rows of controls of different heights, components drawn alike under different names, unused variables, missing component states, containers placed by x/y instead of an auto-layout, spacing off the scale or instead of $space.* variables, components nothing uses, screens out of order (outside a section, sections numbered with a gap, a catch-all section, a state away from its screen).",
             "inputSchema": {"type": "object", "properties": {"project": project}}
         },
         {
@@ -266,7 +269,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "reference",
-            "description": "Prop syntax by topic: node, layout, variables, text, style, media, components, brief, code, export, figma, or all. No topic lists them.",
+            "description": format!("Prop syntax by topic: {}, or all. No topic lists them.", super::reference_topics().join(", ")),
             "inputSchema": {"type": "object", "properties": {
                 "topic": {"type": "string", "description": "One or more topics, comma-separated"}
             }}

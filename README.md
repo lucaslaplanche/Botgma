@@ -11,22 +11,21 @@ JSON files you can version with git.
 
 - **Design with an agent**: mockups, screens, design systems, from a prompt (one MCP server,
   its skills built in).
-- **Follow along**: the view you are on refreshes as the agent works, without moving; a dot at
-  the bottom left shows which agent is working and what it did.
+- **Follow along**: the view you are on refreshes as the agent works, without moving; a bar
+  at the bottom shows which agent is working and what it did.
 - **Point at things**: select a layer and say "change this"; pin **annotations** on the
   maquette, the agent reads them and removes each one once fixed. Its own proposals come as
   notes you answer in the app.
 - **One project.md**: tell your agent what the project is for and how it will be made; it
   writes it in `botgma/project.md` with the platforms, the code, what must keep working, the
   decisions and the open questions (open it in your editor to change it), reads it before it
-  designs, codes or fixes anything, keeps it current, and proposes graphic directions you
-  choose from in the **Library**, next to your inspiration images (drop images on the app, or
-  let the agent add them).
-- **Browse a maquette** by view: **Library** (directions and inspiration, design system, icons
-  and components on one canvas), **Screens** (Mobile, Tablet, Desktop); ⌘K search, light /
-  dark switch.
+  designs, codes or fixes anything, keeps it current, and proposes graphic directions as
+  alternatives you compare and keep one of, from your inspiration images in the **Library**
+  (drop images on the app, or let the agent add them).
+- **Browse a maquette** by device (Mobile, Tablet, Desktop), and its **Library** (inspiration,
+  design system, icons and components on one canvas) from ⌘K search; light / dark switch.
 - **Create, delete** maquettes from the Mockups dialog; **export** the selection as PNG, WebP,
-  vector PDF or SVG (⌘C copies it as PNG).
+  vector PDF or SVG (⌘C copies it as PNG, WebP or SVG).
 - **Alternatives** of a mockup, from the tag beside its name: next to its default version, try
   other takes (yours or the agent's proposals), described by the agent, and switch between them
   without losing any. Versions are for comparing options, not releases: the default version
@@ -54,9 +53,9 @@ brew install --cask lucaslaplanche/tap/botgma
 ```
 
 Then add Botgma's MCP server to your agent (Claude Code, Codex, Cursor or any MCP client): the
-command is `botgma mcp` (stdio), see [docs/agents.md](docs/agents.md#setup). With Claude Code,
-use `botgma mcp --code-mode`: two tools that run the agent's JavaScript, for far fewer round
-trips and tokens ([code mode](docs/agents.md#code-mode)). Updates, Linux and releases: [docs/install.md](docs/install.md).
+command is `botgma mcp` (stdio), see [docs/agents.md](docs/agents.md#setup): two tools that run
+the agent's JavaScript, for far fewer round trips and tokens
+([code mode](docs/agents.md#code-mode)); `botgma mcp --tools` for agents that write no code. Updates, Linux and releases: [docs/install.md](docs/install.md).
 
 The desktop app is built with [PrismSDK](https://github.com/0xtlt/prismsdk).
 
@@ -70,3 +69,9 @@ The desktop app is built with [PrismSDK](https://github.com/0xtlt/prismsdk).
 - [MCP reference](crates/botgma-cli/src/reference.md): node types and props, by topic
 - [Skills](docs/agents.md#skills): the agent's workflows, served by the MCP server (nothing to
   install)
+
+## License
+
+[MIT](LICENSE) © 2026 Lucas Laplanche. Bundled assets keep their own licenses: Lucide icons
+([ISC / MIT](crates/botgma-core/assets/LUCIDE-LICENSE)) and JetBrains Mono
+([OFL 1.1](crates/botgma-core/assets/ui-fonts/JETBRAINS-MONO-OFL.txt)).

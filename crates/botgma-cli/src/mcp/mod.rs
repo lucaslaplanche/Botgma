@@ -1,6 +1,6 @@
 //! MCP server over stdio (newline-delimited JSON-RPC 2.0): the protocol and the tool dispatch.
 //! `schema` describes the tools to the agent, `tools` implements them; `code_mode` exposes them
-//! to JavaScript instead (`botgma mcp --code-mode`).
+//! to JavaScript, the default (`botgma mcp --tools` lists them one by one instead).
 
 mod code_mode;
 mod schema;
@@ -22,13 +22,15 @@ use std::io::{BufRead, Write};
 pub const INSTRUCTIONS: &str = include_str!("../instructions.md");
 pub const REFERENCE: &str = include_str!("../reference.md");
 
-/// The instructions sent at `initialize`, ending with the task → skill list.
+/// The instructions sent at `initialize`: the rules, in both modes, then how code mode calls
+/// the tools, ending with the task → skill list.
 fn instructions(code_mode: bool) -> String {
+    let rules = INSTRUCTIONS.trim_end();
     if code_mode {
         let read = "`await botgma.skills({action: \"read\", name})`";
-        format!("{}\n{}", code_mode::INSTRUCTIONS, crate::skills::index(read))
+        format!("{rules}\n\n{}\n\n{}", code_mode::INSTRUCTIONS, crate::skills::index(read))
     } else {
-        format!("{}\n\n{}", INSTRUCTIONS.trim_end(), crate::skills::index("`skills` action=read `name`"))
+        format!("{rules}\n\n{}", crate::skills::index("`skills` action=read `name`"))
     }
 }
 
@@ -36,13 +38,19 @@ fn rpc_error(id: Value, code: i64, message: impl std::fmt::Display) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message.to_string()}})
 }
 
-/// Sections of the reference by topic ("## node — …"), or the topics list.
+/// The reference's sections ("## node — …"): (topic, text after "## ").
+fn reference_sections() -> Vec<(&'static str, &'static str)> {
+    REFERENCE.split("\n## ").skip(1).map(|s| (s.split(' ').next().unwrap_or(""), s)).collect()
+}
+
+/// The reference's topics, in order: what the `reference` tool takes.
+fn reference_topics() -> Vec<&'static str> {
+    reference_sections().into_iter().map(|(k, _)| k).collect()
+}
+
+/// Sections of the reference by topic, or the topics list.
 fn reference(topics: &[String]) -> Result<String, String> {
-    let sections: Vec<(&str, &str)> = REFERENCE
-        .split("\n## ")
-        .skip(1)
-        .map(|s| (s.split(' ').next().unwrap_or(""), s))
-        .collect();
+    let sections = reference_sections();
     // An empty topic would match every section.
     let topics: Vec<&str> = topics.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
     if topics.is_empty() {
@@ -82,6 +90,12 @@ enum Content {
 }
 
 type ToolResult = Result<Vec<Content>, String>;
+
+/// Whether `botgma mcp <args>` serves code mode: always, unless `--tools` asks for one tool per
+/// operation. `--code-mode`, from older setups, changes nothing.
+pub fn code_mode(args: &[String]) -> bool {
+    !args.iter().any(|a| a == "--tools")
+}
 
 pub fn run(store: Store, code_mode: bool) {
     let stdin = std::io::stdin();
@@ -135,7 +149,7 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             let args = args.as_object().cloned().unwrap_or_default();
             let res = if code_mode {
-                set_agent(store, name, &args);
+                set_agent(store, name, &args, false);
                 catch_panic(|| match name {
                     "search" => code_mode::search(&args),
                     "execute" => code_mode::execute(store, &args),
@@ -144,10 +158,15 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
                     )),
                 })
             } else {
-                run_tool(store, name, &args)
+                run_tool(store, name, &args).and_then(|contents| within_one_answer(name, &args, contents))
             };
             match res {
-                Ok(contents) => {
+                Ok(mut contents) => {
+                    // After the tool's own text, which code mode's scripts parse: once per call.
+                    let on_project = !NO_PROJECT.contains(&name) || name == "execute";
+                    if let Some(note) = on_project.then(|| elsewhere(store, &args)).flatten() {
+                        contents.push(Content::Text(note));
+                    }
                     json!({"content": contents.into_iter().map(content_json).collect::<Vec<_>>()})
                 }
                 Err(e) => {
@@ -196,18 +215,50 @@ fn prompt(params: &Value, code_mode: bool) -> Result<Value, String> {
     }))
 }
 
+/// One tool per operation (no code mode to filter it): `get_tree` JSON too long for one answer
+/// is refused rather than cut (cut JSON does not parse); code mode's scripts get it whole.
+fn within_one_answer(name: &str, args: &Map<String, Value>, contents: Vec<Content>) -> ToolResult {
+    let json = name == "get_tree" && s(args, "format") == Some("json");
+    let len = contents.iter().map(|c| if let Content::Text(t) = c { t.len() } else { 0 }).sum::<usize>();
+    if json && len > MAX_TEXT {
+        return Err(format!("this JSON is {len} characters, more than one answer holds ({MAX_TEXT}): pass the `id` of one screen or layer (get_tree without `format` lists them)"));
+    }
+    Ok(contents)
+}
+
 /// Runs one tool for the agent; the app shows it as working, on what the call targets.
 /// Its target is read on the agent's arguments, so inside the panic guard too.
 fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult {
     catch_panic(|| {
-        set_agent(store, name, args);
+        // A maquette named (by id or name) is the session's from now on, whatever the app
+        // opens next.
+        if let Some(p) = s(args, "project").filter(|_| !NO_PROJECT.contains(&name)).and_then(|p| store.load_shared(p).ok()) {
+            store.choose(&p.id);
+        }
+        set_agent(store, name, args, true);
+        // A change reads the maquette, changes it and saves it as one step: the app and other
+        // agents' servers wait for it rather than overwrite it (or have it overwrite theirs).
+        let _lock = match WRITES.contains(&name).then(|| project_id(store, args).and_then(|id| store.load_shared(&id))) {
+            Some(Ok(p)) => Some(store.lock(&p.id)?),
+            // No such maquette: the tool says so.
+            _ => None,
+        };
         let res = call(store, name, args);
         // A version created or switched to is the one its next edits go to: say it now.
         if name == "versions" {
-            set_agent(store, name, args);
+            set_agent(store, name, args, false);
         }
         res
     })
+}
+
+/// When the maquette a call worked on is not the one the user's app shows: says so, so the
+/// agent does not describe the wrong one (the user may open another maquette at any time).
+fn elsewhere(store: &Store, args: &Map<String, Value>) -> Option<String> {
+    // A maquette named in the call is the session's by now, by its id (`run_tool`).
+    let worked = store.chosen_project().map_or_else(|| project_id(store, args), Ok).ok()?;
+    let shown = store.active_project().filter(|p| store.exists(p))?;
+    (worked != shown).then(|| format!("(you work on {worked}; the user's app shows {shown})"))
 }
 
 /// The agent's name, as the app shows it.
@@ -215,15 +266,24 @@ pub(super) fn agent_name() -> String {
     AGENT.get().map_or("Agent", String::as_str).to_string()
 }
 
-/// The agent working now, for the activity button of the app: its name, the tool it calls and
-/// what the call works on ([`focus`]).
-fn set_agent(store: &Store, tool: &str, args: &Map<String, Value>) {
+/// The agent working now, for the activity button of the app: its name, the tool it calls, what
+/// the call works on ([`focus`]) and how many operations it has run (`calls`, one more for a
+/// `new_call`; code mode's `search` and `execute` count the operations they run, not
+/// themselves).
+fn set_agent(store: &Store, tool: &str, args: &Map<String, Value>, new_call: bool) {
+    let name = agent_name();
+    let last = store.state().remove("agent").unwrap_or_default();
+    let calls = if last["name"] == name.as_str() { last["calls"].as_u64().unwrap_or(0) } else { 0 };
     let mut agent = focus(store, tool, args);
-    agent.insert("name".into(), agent_name().into());
+    agent.insert("calls".into(), (calls + u64::from(new_call)).into());
+    agent.insert("name".into(), name.into());
     agent.insert("tool".into(), tool.into());
     agent.insert("t".into(), now_ms().into());
     store.set_state("agent", agent.into());
 }
+
+/// Tools that read a maquette, change it and save it.
+const WRITES: &[&str] = &["pages", "add", "update", "delete", "move", "duplicate", "variables", "styles", "components", "history", "brief"];
 
 /// Tools that work on no maquette, create one, or run other tools (code mode): the activity
 /// names no maquette for them.
@@ -392,6 +452,17 @@ fn strings(a: &Map<String, Value>, k: &str) -> Option<Vec<String>> {
     }
 }
 
+/// Refuses an argument the action does not read: on a destructive action, a misspelt one
+/// would otherwise widen what it destroys.
+fn known_args(a: &Map<String, Value>, known: &[&str]) -> Result<(), String> {
+    // A client may send every property of the schema, null when unused.
+    let unknown: Vec<String> = a.iter().filter(|(k, v)| !v.is_null() && !known.contains(&k.as_str())).map(|(k, _)| format!("'{k}'")).collect();
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    Err(format!("unknown argument {} (this action reads: {}): nothing done", unknown.join(", "), known.join(", ")))
+}
+
 fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
     store.load(&project_id(store, a)?)
 }
@@ -410,10 +481,25 @@ fn project_id(store: &Store, a: &Map<String, Value>) -> Result<String, String> {
     }
 }
 
-/// Page index: explicit param, else the active page of this project, else the first page.
+/// A maquette opened (created, opened or duplicated): the session's, and the one the app opens
+/// and shows, at its first page.
+fn open_in_app(store: &Store, p: &Project) {
+    let first = p.pages.first().map(|pg| pg.id.as_str());
+    store.set_active(&p.id, first);
+    if let Some(page) = first {
+        store.work_on(&p.id, page);
+    }
+    store.set_state("show", json!({"project": p.id, "page": first, "t": now_ms()}));
+}
+
+/// Page index: explicit param, else the page this session works on in this project, else the
+/// app's page when it shows this project, else the first page.
 fn page_idx(store: &Store, p: &Project, a: &Map<String, Value>) -> Result<usize, String> {
     if let Some(pg) = s(a, "page") {
         return p.page_index(Some(pg));
+    }
+    if let Some(i) = store.session_page(&p.id).and_then(|pg| p.page_index(Some(&pg)).ok()) {
+        return Ok(i);
     }
     let st = store.state();
     if st.get("project").and_then(Value::as_str) == Some(p.id.as_str())
@@ -456,7 +542,8 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
                 None => page_idx(store, &p, a)?,
             };
             // The authored nodes, whole, for code to filter (code mode): never cut, which would
-            // leave JSON that does not parse.
+            // leave JSON that does not parse. One tool per operation: no more than one answer
+            // holds.
             if s(a, "format") == Some("json") {
                 let text = match id.and_then(|id| p.find(id)) {
                     Some(node) => node.to_string(),
@@ -517,7 +604,11 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
         "fonts" => fonts(store, a),
         "history" => {
             let p = load_project(store, a)?;
-            let undo = s(a, "action") != Some("redo");
+            let undo = match s(a, "action") {
+                None | Some("undo") => true,
+                Some("redo") => false,
+                Some(other) => return Err(format!("unknown action '{other}': undo or redo")),
+            };
             let steps = a.get("steps").and_then(Value::as_u64).unwrap_or(1).max(1);
             let mut done = 0;
             for _ in 0..steps {
@@ -548,7 +639,8 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
             };
             let bounds = id.and_then(|id| render::bounds(store, &p, id));
             let page_id = p.pages[idx].id.clone();
-            store.set_active(&p.id, Some(&page_id));
+            // A suggestion: the app's view stays where the user put it.
+            store.work_on(&p.id, &page_id);
             store.set_state(
                 "show",
                 json!({"project": p.id, "page": page_id, "id": id, "bounds": bounds.map(|b| [b.0, b.1, b.2, b.3]), "mode": s(a, "mode"), "t": now_ms()}),
@@ -613,6 +705,19 @@ mod tests {
         (dir.clone(), Store::open_at(dir.join("machine"), dir.join("workspace")))
     }
 
+    #[test]
+    fn code_mode_is_the_default() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(code_mode(&args(&[])));
+        // Older setups name it: still code mode.
+        assert!(code_mode(&args(&["--code-mode"])));
+        assert!(!code_mode(&args(&["--tools"])));
+        let (_dir, store) = store("default-mode");
+        let list = handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), code_mode(&[])).unwrap();
+        let names: Vec<&str> = list["result"]["tools"].as_array().into_iter().flatten().filter_map(|t| t["name"].as_str()).collect();
+        assert_eq!(names, ["search", "execute"]);
+    }
+
     /// Calls a tool like an agent does; returns its text and whether it failed.
     fn tool(store: &Store, name: &str, args: Value) -> (String, bool) {
         let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}});
@@ -625,6 +730,315 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         (text, res["result"]["isError"] == true)
+    }
+
+    #[test]
+    fn every_reference_topic_is_named_where_agents_read_them() {
+        let topics = reference_topics();
+        assert!(topics.len() > 5 && topics.contains(&"layout"), "{topics:?}");
+        let words = |text: &str| text.split(|c: char| !c.is_alphanumeric() && c != '-').map(str::to_string).collect::<Vec<_>>();
+        // The instructions' line about `reference`, and the tool's description.
+        let line = INSTRUCTIONS.lines().find(|l| l.contains("`reference`") && l.contains("topic")).unwrap_or_default();
+        let tools = schema::tools();
+        let tool = tools.as_array().into_iter().flatten().find(|t| t["name"] == "reference").map(|t| t["description"].to_string()).unwrap_or_default();
+        for t in topics {
+            assert!(words(line).iter().any(|w| w == t), "instructions.md does not name topic {t}: {line}");
+            assert!(words(&tool).iter().any(|w| w == t), "the reference tool does not name topic {t}: {tool}");
+        }
+    }
+
+    /// The id of the first layer of maquette `demo` named `name`.
+    fn id_named(store: &Store, name: &str) -> String {
+        fn find(v: &Value, name: &str) -> Option<String> {
+            if v["name"] == name {
+                return v["id"].as_str().map(str::to_string);
+            }
+            v["children"].as_array().into_iter().flatten().find_map(|c| find(c, name))
+        }
+        let p = store.load("demo").unwrap();
+        p.pages.iter().flat_map(|pg| &pg.children).find_map(|c| find(c, name)).unwrap_or_else(|| panic!("no layer {name}"))
+    }
+
+    fn width(store: &Store, id: &str) -> Option<f64> {
+        store.load("demo").unwrap().find(id).and_then(|n| n["w"].as_f64())
+    }
+
+    fn page_name_of(store: &Store, id: &str) -> String {
+        let p = store.load("demo").unwrap();
+        p.page_of(id).map(|i| p.pages[i].name.clone()).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_page_named_as_parent_keeps_its_rules() {
+        let (dir, store) = store("parent-name");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        // Generated pages take no layers, by id or by name, whatever the tool.
+        let (out, failed) = tool(&store, "add", json!({"parent": "Inspiration", "nodes": [{"text": "x"}]}));
+        assert!(failed && out.contains("generated"), "{out}");
+        // A screen of a device page is the page's width (Mobile: 390).
+        let (out, failed) = tool(&store, "add", json!({"parent": "Mobile", "nodes": [{"type": "frame", "name": "Home", "w": 500, "h": 844}, {"type": "frame", "name": "Profile", "w": 390, "h": 844}]}));
+        assert!(!failed && out.contains("width 500 replaced by the page width 390"), "{out}");
+        let (home, profile) = (id_named(&store, "Home"), id_named(&store, "Profile"));
+        assert_eq!(width(&store, &home), Some(390.0));
+        // Placed like the page's own: the second below the first, not over it.
+        let y = |id: &str| store.load("demo").unwrap().find(id).and_then(|n| n["y"].as_f64());
+        assert!(y(&profile).is_some_and(|py| py >= 844.0), "{:?}", y(&profile));
+        // A state goes after its screen, by page name too.
+        tool(&store, "add", json!({"parent": "Mobile", "nodes": [{"type": "frame", "name": "Home · empty", "h": 844}]}));
+        let order: Vec<String> = store.load("demo").unwrap().page(Some("Mobile")).unwrap().children.iter().map(|c| c["name"].as_str().unwrap_or("").to_string()).collect();
+        assert_eq!(order, ["Home", "Home · empty", "Profile"]);
+
+        // Moved or copied into a generated page: refused, nothing changes.
+        let inspiration = store.load("demo").unwrap().page(Some("Inspiration")).unwrap().id.clone();
+        for (name, args) in [("move", json!({"ids": [home], "parent": inspiration})), ("move", json!({"ids": [home], "parent": "Icons"})), ("duplicate", json!({"ids": [home], "parent": "Inspiration"}))] {
+            let (out, failed) = tool(&store, name, args);
+            assert!(failed && out.contains("generated"), "{name}: {out}");
+        }
+        assert_eq!(page_name_of(&store, &home), "Mobile");
+        // Moved or copied to another device page: that page's width (Desktop 1440, Tablet 768).
+        let (out, failed) = tool(&store, "move", json!({"ids": [profile], "parent": "Desktop"}));
+        assert!(!failed && out.contains("replaced by the page width 1440"), "{out}");
+        assert_eq!((page_name_of(&store, &profile), width(&store, &profile)), ("Desktop".to_string(), Some(1440.0)));
+        let (out, failed) = tool(&store, "duplicate", json!({"ids": [home], "parent": "Tablet"}));
+        assert!(!failed, "{out}");
+        let tablet = store.load("demo").unwrap().page(Some("Tablet")).unwrap().children.clone();
+        assert_eq!((tablet.len(), tablet[0]["w"].as_f64(), tablet[0]["name"].as_str()), (1, Some(768.0), Some("Home")));
+        assert_ne!(tablet[0]["id"].as_str(), Some(home.as_str()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn duplicate_and_move_place_copies_and_layers() {
+        let (dir, store) = store("duplicate");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Home", "w": 390, "h": 844, "layout": "column", "children": [{"name": "Title", "text": "Hi"}, {"name": "Body", "text": "Text"}]}]}));
+        let (home, title, body) = (id_named(&store, "Home"), id_named(&store, "Title"), id_named(&store, "Body"));
+        // A layer's copy goes right after it, with a new id.
+        let (out, failed) = tool(&store, "duplicate", json!({"ids": [title]}));
+        assert!(!failed, "{out}");
+        let kids = |id: &str| store.load("demo").unwrap().find(id).unwrap()["children"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let k = kids(&home);
+        assert_eq!((k.len(), &k[0], &k[2]), (3, &title, &body));
+        assert!(out.contains(&k[1]) && k[1] != title, "{out}");
+        // A top-level copy goes to the right of the page's content, never over it.
+        assert!(!tool(&store, "duplicate", json!({"ids": [home]})).1);
+        let p = store.load("demo").unwrap();
+        let copy = &p.page(Some("Mobile")).unwrap().children[1];
+        assert!(copy["x"].as_f64().is_some_and(|x| x >= 390.0), "{copy}");
+        // A move reorders (index 0 = bottom) and reparents.
+        assert!(!tool(&store, "move", json!({"ids": [body], "index": 0})).1);
+        assert_eq!(kids(&home)[0], body);
+        let copy_id = copy["id"].as_str().unwrap().to_string();
+        assert!(!tool(&store, "move", json!({"ids": [body], "parent": copy_id})).1);
+        assert_eq!(kids(&copy_id).last(), Some(&body));
+        assert!(tool(&store, "move", json!({"ids": [home], "parent": title})).1, "a layer never goes inside itself");
+        // `ids` sent as null by a client: the `id` given is used.
+        assert!(!tool(&store, "delete", json!({"ids": null, "id": body})).1);
+        assert!(store.load("demo").unwrap().find(&body).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn page_settings_reach_every_screen() {
+        let (dir, store) = store("set-device");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        // Screens whose type is inferred (layout → frame), top-level and in a section.
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"name": "Loose", "layout": "column", "h": 844}, {"type": "section", "name": "1 · Onboarding", "children": [{"name": "Welcome", "layout": "column", "h": 844}]}]}));
+        let (loose, welcome) = (id_named(&store, "Loose"), id_named(&store, "Welcome"));
+        let (out, failed) = tool(&store, "pages", json!({"action": "set_device", "page": "Mobile", "w": 400}));
+        assert!(!failed && out.contains("400×844"), "the height is kept when not given: {out}");
+        assert_eq!((width(&store, &loose), width(&store, &welcome)), (Some(400.0), Some(400.0)));
+        assert_eq!(store.load("demo").unwrap().page(Some("Mobile")).unwrap().device, Some((400.0, 844.0)));
+        assert!(tool(&store, "pages", json!({"action": "set_device", "page": "Mobile"})).1);
+        // Modes per page, as the app's theme switch reads them.
+        assert!(!tool(&store, "pages", json!({"action": "set_modes", "page": "Mobile", "modes": {"Colors": "dark"}})).1);
+        assert_eq!(store.load("demo").unwrap().page(Some("Mobile")).unwrap().modes.get("Colors").map(String::as_str), Some("dark"));
+        // A standard page deleted comes back.
+        assert!(!tool(&store, "pages", json!({"action": "delete", "page": "Icons"})).1);
+        let (out, _) = tool(&store, "pages", json!({"action": "ensure_standard"}));
+        assert!(out.contains("added \"Icons\""), "{out}");
+        assert!(store.load("demo").unwrap().page(Some("Icons")).is_ok());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn replacing_children_says_what_goes() {
+        let (dir, store) = store("children");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Home", "w": 390, "h": 844, "children": [{"name": "A", "text": "A"}, {"type": "frame", "name": "Row", "children": [{"name": "B", "text": "B"}]}]}]}));
+        let (home, a) = (id_named(&store, "Home"), id_named(&store, "A"));
+        // null would delete the whole subtree: refused, nothing changes.
+        let (out, failed) = tool(&store, "update", json!({"updates": [{"id": home, "fill": "#fff"}, {"id": home, "children": null}]}));
+        assert!(failed && out.contains("`delete`"), "{out}");
+        assert!(store.load("demo").unwrap().find(&a).is_some());
+        assert!(store.load("demo").unwrap().find(&home).unwrap().get("fill").is_none());
+        // New children: the layers they replace are counted (A, Row and B), even one given
+        // again, which gets a new id.
+        let (out, failed) = tool(&store, "update", json!({"updates": [{"id": home, "children": [{"id": a, "name": "A", "text": "A"}, {"name": "C", "text": "C"}]}]}));
+        assert!(!failed && out.contains("the 3 layers inside it replaced"), "{out}");
+        let (out, _) = tool(&store, "update", json!({"updates": [{"id": home, "children": []}]}));
+        assert!(out.contains("the 2 layers inside it replaced"), "{out}");
+        assert!(store.load("demo").unwrap().find(&a).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn history_undoes_and_redoes_only_when_asked() {
+        let (dir, store) = store("history");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Home", "w": 390, "h": 844}]}));
+        let home = id_named(&store, "Home");
+        let (out, failed) = tool(&store, "history", json!({"action": "redp"}));
+        assert!(failed && out.contains("undo or redo"), "{out}");
+        assert!(store.load("demo").unwrap().find(&home).is_some(), "a typo undoes nothing");
+        assert_eq!(tool(&store, "history", json!({"action": "undo"})).0, "undid 1 step(s)");
+        assert!(store.load("demo").unwrap().find(&home).is_none());
+        assert_eq!(tool(&store, "history", json!({"action": "redo"})).0, "redid 1 step(s)");
+        assert!(store.load("demo").unwrap().find(&home).is_some());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn mistakes_are_refused_before_they_cost_data() {
+        let (dir, store) = store("mistakes");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        // A collection needs a mode; empty names are dropped.
+        for modes in [json!([]), json!(""), json!([""])] {
+            let (out, failed) = tool(&store, "variables", json!({"action": "set", "collection": "Colors", "modes": modes, "vars": {"color.a": "#111111"}}));
+            assert!(failed && out.contains("at least one mode"), "{modes}: {out}");
+        }
+        assert!(store.load("demo").unwrap().variables.is_empty());
+        assert!(!tool(&store, "variables", json!({"action": "set", "collection": "Colors", "modes": ["", "light"]})).1);
+        assert_eq!(store.load("demo").unwrap().variables[0].modes, ["light"]);
+        // A version is never described with nothing.
+        tool(&store, "versions", json!({"action": "describe", "id": 0, "description": "As shipped"}));
+        for description in [json!(null), json!(""), json!("  ")] {
+            let (out, failed) = tool(&store, "versions", json!({"action": "describe", "id": 0, "description": description}));
+            assert!(failed && out.contains("description"), "{out}");
+        }
+        assert!(tool(&store, "versions", json!({})).0.contains("- 0 default: As shipped"));
+        // A maquette without pages opens and copies, without a crash.
+        let mut p = store.load("demo").unwrap();
+        p.pages.clear();
+        store.save(&p).unwrap();
+        let (out, failed) = tool(&store, "projects", json!({"action": "open", "project": "demo"}));
+        assert!(!failed && out.starts_with("active project: demo"), "{out}");
+        let (out, failed) = tool(&store, "projects", json!({"action": "duplicate", "project": "demo", "name": "Copy"}));
+        assert!(!failed && out.starts_with("duplicated demo"), "{out}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_app_keeps_showing_its_maquette_while_the_agent_works_on_another() {
+        let (dir, store) = store("elsewhere");
+        tool(&store, "projects", json!({"action": "create", "name": "Alpha"}));
+        tool(&store, "projects", json!({"action": "create", "name": "Beta"}));
+        let note = "(you work on alpha; the user's app shows beta)";
+        // Adding, making a page or suggesting one changes nothing in the app: every answer says so.
+        let (out, _) = tool(&store, "add", json!({"project": "alpha", "page": "Mobile", "nodes": [{"type": "frame", "name": "Home", "w": 390, "h": 844}]}));
+        assert!(out.contains(note), "{out}");
+        let (out, _) = tool(&store, "pages", json!({"action": "create", "name": "Extra"}));
+        assert!(out.contains(note), "{out}");
+        let (out, _) = tool(&store, "show", json!({"page": "Mobile"}));
+        assert!(out.contains(note), "{out}");
+        assert_eq!(store.active_project().as_deref(), Some("beta"));
+        // The page this session made stays its own: a rename without `page` is about it.
+        tool(&store, "pages", json!({"action": "create", "name": "Extra"}));
+        assert!(!tool(&store, "pages", json!({"action": "rename", "name": "Checkout"})).1);
+        let alpha = store.load("alpha").unwrap();
+        assert_eq!(alpha.pages.last().map(|pg| pg.name.as_str()), Some("Checkout"));
+        assert!(alpha.page(Some("Mobile")).is_ok());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn exports_never_replace_a_file_of_the_user() {
+        let (dir, store) = store("exports");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Home", "w": 390, "h": 844, "fill": "#3366ff"}]}));
+        let home = id_named(&store, "Home");
+        // A file of the user's: kept, unless the agent says to replace it.
+        let rc = dir.join("rc");
+        std::fs::write(&rc, "keep").unwrap();
+        let (out, failed) = tool(&store, "export", json!({"id": home, "format": "svg", "path": rc.to_string_lossy()}));
+        assert!(failed && out.contains("overwrite"), "{out}");
+        assert_eq!(std::fs::read_to_string(&rc).unwrap(), "keep");
+        assert!(!tool(&store, "export", json!({"id": home, "format": "svg", "path": rc.to_string_lossy(), "overwrite": true})).1);
+        assert!(std::fs::read_to_string(&rc).unwrap().starts_with("<svg"));
+        // The maquette's exports/ are its own: written again freely.
+        for _ in 0..2 {
+            assert!(!tool(&store, "export", json!({"id": home})).1);
+            assert!(!tool(&store, "export_tokens", json!({"format": "css"})).1);
+        }
+        // Several files go in a folder, never in one named like a file.
+        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": dir.join("tokens.js").to_string_lossy()}));
+        assert!(failed && out.contains("folder"), "{out}");
+        assert!(!dir.join("tokens.js").exists());
+        let out_dir = dir.join("theme");
+        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": out_dir.to_string_lossy()}));
+        assert!(!failed && out_dir.join("tailwind.config.js").exists() && out_dir.join("tokens.css").exists(), "{out}");
+        // Written there once: the next time needs `overwrite`, and nothing is half written.
+        std::fs::remove_file(out_dir.join("tailwind.config.js")).unwrap();
+        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": out_dir.to_string_lossy()}));
+        assert!(failed && out.contains("tokens.css") && !out_dir.join("tailwind.config.js").exists(), "{out}");
+        assert!(!tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": out_dir.to_string_lossy(), "overwrite": true})).1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn only_svg_files_are_taken_as_svg() {
+        let (dir, store) = store("svg");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("settings.xml");
+        std::fs::write(&settings, "<?xml version=\"1.0\"?>\n<settings><password>secret</password></settings>").unwrap();
+        let icon = dir.join("icon.svg");
+        std::fs::write(&icon, "\u{feff}<?xml version=\"1.0\"?>\n<!-- drawn by hand -->\n<!DOCTYPE svg>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"/>").unwrap();
+        let (out, _) = tool(&store, "add", json!({"page": "Mobile", "nodes": [{"name": "Secret", "src": settings.to_string_lossy()}, {"name": "Icon", "src": icon.to_string_lossy()}]}));
+        assert!(out.contains("settings.xml' is not a supported image"), "{out}");
+        let assets: Vec<String> = std::fs::read_dir(store.project_dir("demo").join("assets")).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        assert!(assets.len() == 1 && assets[0].ends_with(".svg"), "{assets:?}");
+        assert!(std::fs::read_to_string(store.project_dir("demo").join("assets").join(&assets[0])).unwrap().contains("<svg"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_page_too_large_for_one_answer_asks_for_a_screen() {
+        let (dir, store) = store("large-json");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let rows: Vec<Value> = (0..400).map(|i| json!({"name": format!("Row {i}"), "text": "A line long enough to make the page's JSON grow fast"})).collect();
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Long", "w": 390, "layout": "column", "children": rows}]}));
+        // One tool per operation: an answer too large to read says what to ask instead.
+        let (out, failed) = tool(&store, "get_tree", json!({"page": "Mobile", "format": "json"}));
+        assert!(failed && out.len() < 1_000 && out.contains("`id`"), "{} bytes", out.len());
+        // Code mode: the whole JSON, for the code to filter.
+        let code = r#"async () => JSON.parse(await botgma.get_tree({page: "Mobile", format: "json"}))[0].children.length"#;
+        let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "execute", "arguments": {"code": code}}});
+        assert_eq!(handle(&store, &msg, true).unwrap()["result"]["content"][0]["text"], "400");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn components_detach_and_arrange() {
+        let (dir, store) = store("detach");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        tool(&store, "add", json!({"page": "Components", "nodes": [{"type": "frame", "name": "Chip", "layout": "row", "children": [{"name": "Label", "text": "{label}"}]}]}));
+        let chip = id_named(&store, "Chip");
+        assert!(!tool(&store, "components", json!({"action": "create", "id": chip, "name": "Chip", "props": {"label": "New"}})).1);
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Home", "w": 390, "h": 844, "children": [{"name": "Tag", "of": "Chip", "props": {"label": "Hot"}}]}]}));
+        let tag = id_named(&store, "Tag");
+        // Detached: a frame of its own, its layers with ids of their own and the text it showed.
+        let (out, failed) = tool(&store, "components", json!({"action": "detach", "id": tag}));
+        assert!(!failed, "{out}");
+        let p = store.load("demo").unwrap();
+        let node = p.find(&tag).unwrap();
+        assert!(node.get("of").is_none() && node["children"][0]["text"] == "Hot", "{node}");
+        let label = node["children"][0]["id"].as_str().unwrap();
+        assert!(p.find(label).is_some() && label != id_named(&store, "Label"));
+        assert!(tool(&store, "components", json!({"action": "detach", "id": tag})).0.contains("not an instance"));
+        let (out, _) = tool(&store, "components", json!({"action": "arrange"}));
+        assert_eq!(out, "arranged 1 component set(s) on page Components");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -720,6 +1134,23 @@ mod tests {
         // One name as a string is that variable, never its whole collection.
         assert!(!tool(&store, "variables", json!({"action": "delete", "collection": "Colors", "names": "color.b"})).1);
         assert_eq!(store.load("demo").unwrap().variables.len(), 2);
+        // `name` is one variable too: with its collection it deletes that variable, not the
+        // collection.
+        assert!(!tool(&store, "variables", json!({"action": "set", "collection": "Spacing", "vars": {"space.2": 8}})).1);
+        // Written as in a layer ("$space.2"), with the unused properties of the schema as null.
+        let args = json!({"action": "delete", "collection": "Spacing", "name": "$space.2", "vars": null, "to": null});
+        assert!(!tool(&store, "variables", args).1);
+        let p = store.load("demo").unwrap();
+        let left: Vec<Vec<&String>> = p.variables.iter().map(|c| c.vars.keys().collect()).collect();
+        assert_eq!(left, [vec![], vec!["space.8"]]);
+        // `names` and `name` together: both go.
+        assert!(!tool(&store, "variables", json!({"action": "set", "collection": "Spacing", "vars": {"space.2": 8, "space.4": 16}})).1);
+        assert!(!tool(&store, "variables", json!({"action": "delete", "collection": "Spacing", "names": ["space.2"], "name": "space.4"})).1);
+        assert_eq!(store.load("demo").unwrap().variables[1].vars.keys().collect::<Vec<_>>(), ["space.8"]);
+        // A word it does not know on a delete: an error, nothing deleted.
+        let (unknown, failed) = tool(&store, "variables", json!({"action": "delete", "collection": "Spacing", "variable": "space.8"}));
+        assert!(failed && unknown.contains("'variable'"), "{unknown}");
+        assert_eq!(store.load("demo").unwrap().variables.len(), 2);
         // Modes as text: a comma-separated list; one left out is said, not dropped in silence.
         assert!(!tool(&store, "variables", json!({"action": "set", "collection": "Colors", "modes": "light, dark"})).1);
         assert_eq!(store.load("demo").unwrap().variables[0].modes, ["light", "dark"]);
@@ -729,6 +1160,40 @@ mod tests {
         tool(&store, "versions", json!({"action": "create", "description": "Tabs"}));
         assert_eq!(tool(&store, "versions", json!({"action": "describe", "description": "Tabs on top"})).0, "described alternative 1");
         assert!(tool(&store, "versions", json!({})).0.contains("- 1 alternative 1: Tabs on top (current"));
+        // The version named by `version`, or by a number as text, never the current one instead.
+        assert_eq!(tool(&store, "versions", json!({"action": "describe", "version": 0, "description": "As shipped"})).0, "described the default version");
+        assert_eq!(tool(&store, "versions", json!({"action": "describe", "id": "1", "description": "Tabs"})).0, "described alternative 1");
+        assert!(tool(&store, "versions", json!({})).0.contains("- 0 default: As shipped\n- 1 alternative 1: Tabs (current"));
+        assert!(tool(&store, "versions", json!({"action": "describe", "id": "one", "description": "?"})).1);
+        // null is no version: the current one.
+        assert_eq!(tool(&store, "versions", json!({"action": "describe", "id": null, "description": "Tabs"})).0, "described alternative 1");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_session_keeps_its_maquette_when_the_app_opens_another() {
+        let (dir, store) = store("session");
+        assert!(!tool(&store, "projects", json!({"action": "create", "name": "Alpha"})).1);
+        assert!(!tool(&store, "projects", json!({"action": "create", "name": "Beta"})).1);
+        // A call that names a maquette makes it the session's, without changing the app's.
+        // By its name too.
+        assert!(!tool(&store, "annotations", json!({"project": "Alpha", "action": "add", "text": "One"})).1);
+        assert_eq!(store.active_project().as_deref(), Some("beta"));
+        // The user opens another maquette in the app: the agent's next calls stay on alpha, and
+        // say so.
+        store.set_state("project", json!("beta"));
+        let (text, failed) = tool(&store, "annotations", json!({"action": "add", "text": "Two"}));
+        assert!(!failed && text.contains("(you work on alpha; the user's app shows beta)"), "{text}");
+        assert_eq!(botgma_core::annotations::list(&store, "alpha").len(), 2);
+        assert!(botgma_core::annotations::list(&store, "beta").is_empty());
+        // In code mode, a script gets the tool's text alone; the note follows its result.
+        let code = r#"async () => (await botgma.get_tree({format: "json"})).endsWith("]")"#;
+        let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "execute", "arguments": {"code": code}}});
+        let text = handle(&store, &msg, true).unwrap()["result"]["content"].to_string();
+        assert!(text.contains("true") && text.contains("you work on alpha"), "{text}");
+        // The same maquette as the app: nothing to say.
+        store.set_state("project", json!("alpha"));
+        assert!(!tool(&store, "annotations", json!({})).0.contains("you work on"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -798,7 +1263,7 @@ mod tests {
         // The prompts: one per skill, short names; get returns the workflow as a user message.
         let prompts = rpc("prompts/list", json!({}));
         let names: Vec<&str> = prompts["result"]["prompts"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["design", "annotations", "design-system", "figma", "from-code", "handoff", "reorganize"]);
+        assert_eq!(names, ["design", "annotations", "design-system", "directions", "figma", "from-code", "handoff", "reorganize"]);
         let got = rpc("prompts/get", json!({"name": "annotations"}));
         let text = got["result"]["messages"][0]["content"]["text"].as_str().unwrap();
         assert_eq!(got["result"]["messages"][0]["role"], "user");
@@ -814,12 +1279,12 @@ mod tests {
     const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHxkz4BAAAOS3D/FW93wHAAAAAElFTkSuQmCC";
 
     #[test]
-    fn project_md_directions_and_references() {
+    fn project_md_and_references() {
         let (dir, store) = store("brief");
         let (created, _) = tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
         assert!(created.contains("Start with project.md"), "{created}");
         assert!(store.load("demo").unwrap().page(Some("Inspiration")).is_ok());
-        assert!(tool(&store, "brief", json!({})).0.contains("no graphic directions or references for demo yet"));
+        assert!(tool(&store, "brief", json!({})).0.contains("no references for demo yet"));
 
         // project.md: its template first, with what to do with it.
         let (files, failed) = tool(&store, "brief", json!({"action": "files"}));
@@ -895,7 +1360,7 @@ mod tests {
 
         // What the project is for goes in project.md, not in the brief.
         let (set, failed) = tool(&store, "brief", json!({"action": "set", "goal": "Split expenses"}));
-        assert!(failed && set.contains("give the fields: references, directions (what the project is for, its flows and its look go in project.md"), "{set}");
+        assert!(failed && set.contains("give the fields: references (what the project is for, its flows and its look go in project.md"), "{set}");
         let (set, failed) = tool(&store, "brief", json!({"action": "add", "goal": "Split expenses", "references": [{"note": "Calm"}]}));
         assert!(!failed && set.contains("added to references") && set.contains("'goal' is not kept here"), "{set}");
         tool(&store, "brief", json!({"action": "remove", "ids": ["r1"]}));
@@ -905,27 +1370,20 @@ mod tests {
         let p = store.load("demo").unwrap();
         assert!(p.brief.references[0].src.starts_with("asset:"), "the image is copied into the maquette");
 
-        // Graphic directions: the agent proposes, the user ticks one in the Library.
-        let (added, failed) = tool(&store, "brief", json!({"action": "add", "directions": [
-            {"name": "A · Neo-brutal", "note": "ink and lime", "screen": {"type": "frame", "w": 240, "h": 520, "children": [{"text": "Expenses"}]}},
-            {"name": "B · Soft"}, {"name": "C · Pastel"}]}));
-        assert!(!failed && added.contains("added to directions"), "{added}");
-        let mut p = store.load("demo").unwrap();
-        p.brief.choose("d2").unwrap();
-        store.save(&p).unwrap();
-        let (dirs, _) = tool(&store, "brief", json!({"action": "get"}));
-        assert!(dirs.starts_with("directions and references of demo (Library, Inspiration):\nDirections (3):") && dirs.contains("d2 B · Soft (chosen by the user"), "{dirs}");
-        assert!(tool(&store, "brief", json!({"action": "remove", "ids": ["d3"]})).0.contains("removed 1"));
+        // Graphic directions are alternatives now: the agent is told so, and nothing changes.
+        let (dirs, failed) = tool(&store, "brief", json!({"action": "add", "directions": [{"name": "A · Neo-brutal"}]}));
+        assert!(failed && dirs.contains("graphic directions are alternatives now") && dirs.contains("`versions` action=create"), "{dirs}");
         let (brief, _) = tool(&store, "brief", json!({"action": "get"}));
+        assert!(brief.starts_with("references of demo (Library, Inspiration):\nReferences (2):"), "{brief}");
         assert!(brief.contains("r1 [layout] Soft cards") && brief.contains("r2 (link) Tone — https://example.com"), "{brief}");
-        // Opening the maquette gives the agent its directions.
-        assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("d1 A · Neo-brutal"));
+        // Opening the maquette gives the agent its references.
+        assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("r1 [layout] Soft cards"));
 
         // The Inspiration page is generated: it renders, it cannot be edited.
         let (_, failed) = tool(&store, "render", json!({"page": "Inspiration"}));
         assert!(!failed);
         let (tree, _) = tool(&store, "get_tree", json!({"page": "Inspiration"}));
-        assert!(tree.contains("\"Directions\"") && tree.contains("\"References\""), "{tree}");
+        assert!(tree.contains("\"References\""), "{tree}");
         assert!(tool(&store, "add", json!({"page": "Inspiration", "nodes": [{"text": "x"}]})).1);
 
         let (missing, failed) = tool(&store, "brief", json!({"action": "add", "references": ["/nope/shot.png"]}));
@@ -938,12 +1396,12 @@ mod tests {
         tool(&store, "history", json!({"action": "undo"}));
         assert_eq!(store.load("demo").unwrap().brief.references.len(), 2);
 
-        // A maquette without the Inspiration page gets it with its first direction.
+        // A maquette without the Inspiration page gets it with its first reference.
         let mut old = store.load("demo").unwrap();
         old.pages.retain(|pg| pg.kind.as_deref() != Some("inspiration"));
         old.brief = Default::default();
         store.save(&old).unwrap();
-        let (set, _) = tool(&store, "brief", json!({"action": "add", "directions": [{"name": "A"}]}));
+        let (set, _) = tool(&store, "brief", json!({"action": "add", "references": [{"note": "A"}]}));
         assert!(set.contains("added \"Inspiration\" page"), "{set}");
         // An existing code project: its maquette goes in its botgma/ folder, its own Markdown
         // files are listed for context and never changed.
@@ -994,7 +1452,8 @@ mod tests {
         batch.push(json!({"id": label, "opacity": 0.5}));
         batch.push(json!({"id": row, "gap": 4}));
         let (text, _) = tool(&store, "update", json!({"updates": batch.clone()}));
-        assert_eq!(text, format!("updated 4 layers: {}, {row}, {profile}, {label} (`outline: true` lists them)\n", ids[0]));
+        // Only the first line: a machine without the default font adds a warning below it.
+        assert_eq!(text.lines().next(), Some(format!("updated 4 layers: {}, {row}, {profile}, {label} (`outline: true` lists them)", ids[0]).as_str()));
         let (text, _) = tool(&store, "update", json!({"updates": batch, "outline": true}));
         assert!(text.contains(&format!("{profile} frame \"Profile\"")) && !text.contains("updated 4 layers"), "{text}");
 
@@ -1027,7 +1486,7 @@ mod tests {
 
         // The reference comes by topic.
         let (topics, _) = tool(&store, "reference", json!({}));
-        assert!(topics.contains("brief — project.md, graphic directions and references"), "{topics}");
+        assert!(topics.contains("brief — project.md and references"), "{topics}");
         let (layout, _) = tool(&store, "reference", json!({"topic": "layout, brief"}));
         assert!(layout.starts_with("## layout") && layout.contains("## brief") && !layout.contains("## figma"), "{layout}");
         assert!(tool(&store, "reference", json!({"topic": "nope"})).1);
@@ -1068,6 +1527,84 @@ mod tests {
     }
 
     #[test]
+    fn a_change_keeps_what_another_process_saved_meanwhile() {
+        let (dir, store) = store("lock");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let names = || -> Vec<Value> { store.load("demo").unwrap().page(Some("Desktop")).unwrap().children.iter().map(|c| c["name"].clone()).collect() };
+        std::thread::scope(|scope| {
+            let (ready, wait) = std::sync::mpsc::channel();
+            let store = &store;
+            // Another writer (the app), on another thread as in another process: it holds the
+            // maquette's lock while it changes the maquette.
+            scope.spawn(move || {
+                let _lock = store.lock("demo").unwrap();
+                ready.send(()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                let mut p = store.load("demo").unwrap();
+                let i = p.page_index(Some("Desktop")).unwrap();
+                p.pages[i].children.push(json!({"id": "n900", "type": "frame", "name": "Other"}));
+                store.save(&p).unwrap();
+            });
+            wait.recv().unwrap();
+            let (text, failed) = tool(store, "add", json!({"page": "Desktop", "nodes": [{"type": "frame", "name": "Home"}]}));
+            assert!(!failed, "{text}");
+        });
+        let names = names();
+        assert!(names.contains(&json!("Other")) && names.contains(&json!("Home")), "{names:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_state_goes_right_after_its_screen_and_the_audit_flags_disorder() {
+        let (dir, store) = store("states");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let screen = |name: &str| json!({"type": "frame", "name": name});
+        let section = |name: &str, screens: &[&str]| json!({"type": "section", "name": name, "children": screens.iter().map(|s| screen(s)).collect::<Vec<_>>()});
+        tool(&store, "add", json!({"page": "Desktop", "nodes": [section("1 · Sign in", &["Sign in", "Sign in · error", "Forgot password"]), section("2 · Home", &["Home"])]}));
+        let names = |i: usize| -> Vec<String> {
+            let p = store.load("demo").unwrap();
+            p.page(Some("Desktop")).unwrap().children[i]["children"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect()
+        };
+        // Added to the page, a state lands in its screen's section, after the screen's other states.
+        let (text, failed) = tool(&store, "add", json!({"page": "Desktop", "nodes": [screen("Sign in · loading")]}));
+        assert!(!failed && text.contains("placed after its screen, in section '1 · Sign in'"), "{text}");
+        assert_eq!(names(0), ["Sign in", "Sign in · error", "Sign in · loading", "Forgot password"]);
+        // An index the agent gives wins.
+        let home = store.load("demo").unwrap().page(Some("Desktop")).unwrap().children[1]["id"].as_str().unwrap().to_string();
+        tool(&store, "add", json!({"parent": home, "index": 0, "nodes": [screen("Home · empty")]}));
+        assert_eq!(names(1), ["Home · empty", "Home"]);
+        let (audit, _) = tool(&store, "audit", json!({}));
+        assert!(audit.contains("'Home · empty' (page Desktop): not right after 'Home'"), "{audit}");
+        assert!(!audit.contains("'Sign in ·"), "{audit}");
+        // A gap in the numbers, a catch-all section and a state away from its screen.
+        tool(&store, "add", json!({"page": "Desktop", "nodes": [section("4 · States", &["Forgot password · sent"])]}));
+        let (audit, _) = tool(&store, "audit", json!({}));
+        for expected in [
+            "page Desktop: sections numbered 1, 2, 4; number them 1, 2, 3…",
+            "section '4 · States' (page Desktop): a catch-all",
+            "'Forgot password · sent' (page Desktop) is in '4 · States', its screen 'Forgot password' in '1 · Sign in'",
+        ] {
+            assert!(audit.contains(expected), "{expected}\n{audit}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn components_list_their_description_and_uses() {
+        let (dir, store) = store("uses");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let (text, _) = tool(&store, "add", json!({"page": "Components", "nodes": [{"type": "frame", "name": "Chip", "layout": "row", "children": [{"text": "{label}"}]}]}));
+        let id = text.split(|c: char| !c.is_alphanumeric()).find(|w| w.starts_with('n') && w[1..].parse::<u32>().is_ok()).unwrap().to_string();
+        let (made, failed) = tool(&store, "components", json!({"action": "create", "id": id, "name": "Chip", "props": {"label": "New"},
+            "description": "A short status next to a title; use Badge for counts."}));
+        assert!(!failed, "{made}");
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Home", "layout": "column", "children": [{"of": "Chip"}, {"of": "Chip"}]}]}));
+        let (list, _) = tool(&store, "components", json!({"action": "list"}));
+        assert!(list.contains("Chip (") && list.contains("· 2 instances — A short status next to a title; use Badge for counts."), "{list}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn styles_warn_about_bad_device_values() {
         let (dir, store) = store("styles");
         assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);
@@ -1075,6 +1612,16 @@ mod tests {
         assert!(!failed && !text.contains("Warnings"), "{text}");
         let (text, _) = tool(&store, "styles", json!({"text": {"lead": {"size": 18, "tablet": 20}}}));
         assert!(text.contains("Warnings:") && text.contains("lead"), "{text}");
+        // A change merges into the style: what it does not name stays; null removes a key.
+        assert!(!tool(&store, "styles", json!({"text": {"title": {"weight": 700, "lineHeight": 1.1}}})).1);
+        assert!(!tool(&store, "styles", json!({"text": {"title": {"lineHeight": null}}})).1);
+        // A device the style did not have yet loses its nulls too.
+        assert!(!tool(&store, "styles", json!({"text": {"title": {"tablet": {"size": 36, "lineHeight": null}}}})).1);
+        let title = &store.load("demo").unwrap().styles.text["title"];
+        assert_eq!(title, &json!({"size": 28, "weight": 700, "desktop": {"size": 48}, "tablet": {"size": 36}}));
+        // null for the whole style removes it.
+        assert!(!tool(&store, "styles", json!({"text": {"lead": null}})).1);
+        assert!(!store.load("demo").unwrap().styles.text.contains_key("lead"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1202,6 +1749,9 @@ mod tests {
         assert_eq!(focus()["version"].as_u64(), Some(1));
         assert!(!tool(&store, "render", json!({"page": "Mobile"})).1);
         assert_eq!(focus()["version"].as_u64(), Some(1));
+        // Every call above counts once: projects, add, update, 2 annotations, add, move, brief,
+        // versions (said twice, counted once) and render.
+        assert_eq!(focus()["calls"].as_u64(), Some(10));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

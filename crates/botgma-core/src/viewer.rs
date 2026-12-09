@@ -2,6 +2,7 @@
 //! (`app://main/`; each request is answered with a status, a content type and bytes). Live
 //! updates (the app's events) come from [`Changes`].
 
+use crate::model::is_section;
 use crate::render;
 use crate::store::{Project, Store, safe_name};
 use crate::svg::Mode;
@@ -227,6 +228,8 @@ fn projects(store: &Store) -> Response {
                 "id": p.id, "name": p.name, "updated": mtime, "folder": folder_json(store, &p.id),
                 "pages": p.pages.iter().map(|pg| json!({"id": pg.id, "name": pg.name, "kind": pg.kind, "empty": !pg.generated() && pg.children.is_empty()})).collect::<Vec<_>>(),
                 "modes": modes(&p),
+                // What a tokens export holds: its variables and text styles.
+                "tokens": {"variables": p.variables.iter().map(|c| c.vars.len()).sum::<usize>(), "styles": p.styles.text.len()},
             })
         })
         .collect();
@@ -399,7 +402,7 @@ fn search(store: &Store, project: &str) -> Response {
         };
         let top = if pg.is_device() { "screen" } else { "frame" };
         for c in pg.children.iter().filter(|c| is_frame(c)) {
-            if c.get("type").and_then(Value::as_str) == Some("section") {
+            if is_section(c) {
                 // An untitled section ("Screens") is not on the canvas either: only its screens.
                 if !render::generic_section(c.get("name").and_then(Value::as_str).unwrap_or("")) {
                     push(c, "section");
@@ -420,7 +423,7 @@ fn search(store: &Store, project: &str) -> Response {
 fn first_screen(page: &crate::store::Page) -> Option<String> {
     let id = |v: &Value| v.get("id").and_then(Value::as_str).map(str::to_string);
     page.children.iter().filter(|c| is_frame(c)).find_map(|c| {
-        if c.get("type").and_then(Value::as_str) == Some("section") {
+        if is_section(c) {
             c.get("children").and_then(Value::as_array)?.iter().find(|k| is_frame(k)).and_then(id)
         } else {
             id(c)
@@ -505,48 +508,56 @@ pub fn import_file(store: &Store, file: &Path, name: Option<String>) -> Result<c
 /// Add image files to a maquette's brief as references (images dropped on the app). Returns
 /// the Inspiration page (in the Library) and the new reference ids.
 pub fn add_references(store: &Store, project: &str, paths: &[String]) -> Result<Value, String> {
-    let mut p = store.load(project)?;
+    let id = store.load_shared(project)?.id.clone();
     let mut refs: Vec<crate::brief::Reference> = paths
         .iter()
         .map(|path| crate::brief::Reference { src: path.clone(), ..Default::default() })
         .collect();
-    let warnings = crate::brief::import_references(store, &p.id, &mut refs);
+    let warnings = crate::brief::import_references(store, &id, &mut refs);
     refs.retain(|r| !r.src.is_empty());
     if refs.is_empty() {
         return Err(warnings.join("; "));
     }
-    let ids = p.brief.add_references(refs);
-    p.ensure_page("inspiration");
-    store.save(&p)?;
-    let page = p.pages.iter().find(|pg| pg.kind.as_deref() == Some("inspiration")).map(|pg| pg.id.clone());
-    Ok(json!({"page": page, "ids": ids, "warnings": warnings}))
+    store.edit(&id, |p| {
+        let ids = p.brief.add_references(refs);
+        p.ensure_page("inspiration");
+        let page = p.pages.iter().find(|pg| pg.kind.as_deref() == Some("inspiration")).map(|pg| pg.id.clone());
+        Ok(json!({"page": page, "ids": ids, "warnings": warnings}))
+    })
 }
 
-/// File name and content of a node (or page) export: png | svg | pdf.
-pub fn export_file(
-    store: &Store,
-    project: &str,
-    id: Option<&str>,
-    page: Option<&str>,
-    format: &str,
-    mode: Option<&str>,
-) -> Result<(String, Vec<u8>), String> {
+/// File name and content of a layer's export: png, webp, svg or pdf.
+pub fn export_file(store: &Store, project: &str, id: &str, format: &str, mode: Option<&str>) -> Result<(String, Vec<u8>), String> {
     let p = themed(store.load_shared(project)?, mode);
-    let idx = match id {
-        Some(_) => 0,
-        None => p.page_index(page)?,
-    };
-    let bytes = render::export(store, &p, id, idx, format, render::EXPORT_SCALE)?;
-    let base = match id {
-        Some(id) => node_name(&p, id).unwrap_or_else(|| id.to_string()),
-        None => p.pages[idx].name.clone(),
-    };
+    let bytes = render::export(store, &p, Some(id), 0, format, render::EXPORT_SCALE)?;
+    let base = node_name(&p, id).unwrap_or_else(|| id.to_string());
     // Maquette and layer names are free text: no `/` or `..` may reach the file name.
     let safe = |name: &str| -> String {
         let name: String = name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == ' ' { c } else { '-' }).collect();
         name.trim().to_string()
     };
     Ok((format!("{} - {}.{format}", safe(&p.name), safe(&base)), bytes))
+}
+
+/// The clipboard's content for a layer copied as `format`: PNG or lossless WebP at the export
+/// scale, or SVG (text as outlines) as an image and as its markup, which design tools and code
+/// editors paste. Each entry is a MIME type and its data.
+pub fn copy_export(
+    store: &Store,
+    project: &str,
+    id: &str,
+    format: &str,
+    mode: Option<&str>,
+) -> Result<Vec<(&'static str, Vec<u8>)>, String> {
+    if !["png", "webp", "svg"].contains(&format) {
+        return Err(format!("copy: unknown format '{format}' (png, webp or svg)"));
+    }
+    let (name, bytes) = export_file(store, project, id, format, mode)?;
+    let mut out = vec![(render::mime(&name), bytes)];
+    if format == "svg" {
+        out.push(("text/plain", out[0].1.clone()));
+    }
+    Ok(out)
 }
 
 /// Name of a node (or of the instance layer "n12/n3"), for file names.
@@ -558,15 +569,15 @@ fn node_name(p: &crate::store::Project, id: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// One pass over <workspace>/inbox: files are imported, then moved to inbox/imported
-/// (or inbox/failed with an .error.txt). Call it every couple of seconds.
+/// One pass over the inbox (`Store::inbox_dir`, ~/.botgma/inbox): files are imported, then moved
+/// to inbox/imported (or inbox/failed with an .error.txt). Call it every couple of seconds.
 pub fn import_inbox(store: &Store) {
     let inbox = store.inbox_dir();
     let Ok(rd) = std::fs::read_dir(&inbox) else {
         return;
     };
     for e in rd.flatten() {
-        let path = e.path();
+        let (path, name) = (e.path(), e.file_name());
         let ext = path
             .extension()
             .and_then(|x| x.to_str())
@@ -585,7 +596,7 @@ pub fn import_inbox(store: &Store) {
             continue;
         }
         // Claim the file first: when two app windows watch the inbox, only one imports it.
-        let claimed = inbox.join("importing").join(path.file_name().unwrap());
+        let claimed = inbox.join("importing").join(&name);
         let _ = std::fs::create_dir_all(inbox.join("importing"));
         if std::fs::rename(&path, &claimed).is_err() {
             continue;
@@ -594,12 +605,8 @@ pub fn import_inbox(store: &Store) {
         let _ = std::fs::create_dir_all(&done);
         let result = import_file(store, &claimed, None);
         let target = match &result {
-            Ok(r) => done.join(format!(
-                "{}-{}",
-                r.project,
-                path.file_name().unwrap().to_string_lossy()
-            )),
-            Err(_) => inbox.join("failed").join(path.file_name().unwrap()),
+            Ok(r) => done.join(format!("{}-{}", r.project, name.to_string_lossy())),
+            Err(_) => inbox.join("failed").join(&name),
         };
         if let Err(err) = &result {
             let _ = std::fs::create_dir_all(inbox.join("failed"));
@@ -671,7 +678,7 @@ fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Respo
     let path = dir.join(name);
     match imagesize::size(&path) {
         // Vectors and GIFs (animations) are served as they are.
-        Ok(size) if size.width as u32 > width && !name.ends_with(".svg") && !name.ends_with(".gif") => {}
+        Ok(size) if size.width as u32 > width && !matches!(render::mime(name), "image/svg+xml" | "image/gif") => {}
         _ => return serve_file(&dir, file),
     }
     // A folder per project: "a" + "b-c.png" and "a-b" + "c.png" never share a name.
@@ -817,6 +824,18 @@ fn query_param(query: &str, key: &str) -> Option<String> {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
         (percent_decode(&k.replace('+', " ")) == key).then(|| percent_decode(&v.replace('+', " ")))
     })
+}
+
+/// A path segment with every byte but letters, digits and `-._~` percent-encoded: a file name
+/// with `#`, `?`, `%` or a space reaches [`handle`] whole.
+pub(crate) fn percent_encode(segment: &str) -> String {
+    segment
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 fn percent_decode(s: &str) -> String {
@@ -1034,6 +1053,19 @@ mod tests {
         let (dir, store, screen) = demo("viewer-views");
         let (_, list) = get(&store, "/api/projects", "");
         assert_eq!(list["projects"][0]["modes"], json!(["Light", "Dark"]));
+        // The demo's one variable ($bg) and no text style.
+        assert_eq!(list["projects"][0]["tokens"], json!({"variables": 1, "styles": 0}));
+
+        // ⌘C: the screen as PNG, WebP (RIFF…WEBP) or SVG, the SVG also as text.
+        crate::text::init(&store.font_dirs());
+        let png = copy_export(&store, "demo", &screen, "png", None).unwrap();
+        assert_eq!((png.len(), png[0].0, &png[0].1[..4]), (1, "image/png", &b"\x89PNG"[..]));
+        let webp = copy_export(&store, "demo", &screen, "webp", None).unwrap();
+        assert_eq!((webp[0].0, &webp[0].1[..4], &webp[0].1[8..12]), ("image/webp", &b"RIFF"[..], &b"WEBP"[..]));
+        let svg = copy_export(&store, "demo", &screen, "svg", None).unwrap();
+        assert_eq!((svg[0].0, svg[1].0), ("image/svg+xml", "text/plain"));
+        assert!(String::from_utf8_lossy(&svg[1].1).contains("<svg"));
+        assert!(copy_export(&store, "demo", &screen, "pdf", None).is_err());
 
         // Light / dark switch: the same page rendered with the other mode's values.
         let (status, light) = get(&store, "/api/page", "project=demo&page=Mobile");
@@ -1093,28 +1125,28 @@ mod tests {
 
         // Exports of the selection, in the theme shown.
         for (format, magic) in [("png", &b"\x89PNG"[..]), ("webp", b"RIFF"), ("pdf", b"%PDF"), ("svg", b"<svg")] {
-            let (name, bytes) = export_file(&store, "demo", Some(&screen), None, format, Some("dark")).unwrap();
+            let (name, bytes) = export_file(&store, "demo", &screen, format, Some("dark")).unwrap();
             assert_eq!(name, format!("Demo - Home.{format}"));
             assert!(bytes.starts_with(magic), "{format}");
         }
         // Images at 3×: the 390×844 screen gives 1170×2532, in PNG and in a WebP that decodes.
-        let (_, png) = export_file(&store, "demo", Some(&screen), None, "png", None).unwrap();
+        let (_, png) = export_file(&store, "demo", &screen, "png", None).unwrap();
         let size = imagesize::blob_size(&png).unwrap();
         assert_eq!((size.width, size.height), (1170, 2532));
-        let (_, webp) = export_file(&store, "demo", Some(&screen), None, "webp", Some("dark")).unwrap();
+        let (_, webp) = export_file(&store, "demo", &screen, "webp", Some("dark")).unwrap();
         let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(&webp)).unwrap();
         assert_eq!(decoder.dimensions(), (1170, 2532));
         let mut pixels = vec![0; decoder.output_buffer_size().unwrap()];
         decoder.read_image(&mut pixels).unwrap();
         assert_eq!(&pixels[..4], &[0x12, 0x34, 0x56, 0xff]);
-        assert_eq!(export_file(&store, "demo", Some(&screen), None, "gif", None).unwrap_err(), "unknown format 'gif': png, webp, svg or pdf");
-        let (_, svg) = export_file(&store, "demo", Some(&screen), None, "svg", Some("dark")).unwrap();
+        assert_eq!(export_file(&store, "demo", &screen, "gif", None).unwrap_err(), "unknown format 'gif': png, webp, svg or pdf");
+        let (_, svg) = export_file(&store, "demo", &screen, "svg", Some("dark")).unwrap();
         assert!(String::from_utf8(svg).unwrap().contains("#123456"));
         // Free-text maquette names never put a folder in the file name.
         let mut p = store.load("demo").unwrap();
         p.name = "Web / ../x".into();
         store.save(&p).unwrap();
-        let (name, _) = export_file(&store, "demo", Some(&screen), None, "svg", None).unwrap();
+        let (name, _) = export_file(&store, "demo", &screen, "svg", None).unwrap();
         assert_eq!(name, "Web - ---x - Home.svg");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1225,6 +1257,109 @@ mod tests {
         for mode in [Mode::Web, Mode::Raster] {
             assert!(!render::page(&store, &p, mobile, mode, 0.0, false).svg.contains("mq-bars"));
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_image_whose_name_needs_escaping_is_served() {
+        let (dir, store, home) = demo("viewer-image-href");
+        crate::text::init(&store.font_dirs());
+        let mut p = store.load("demo").unwrap();
+        let png = crate::render::png("<svg xmlns='http://www.w3.org/2000/svg' width='4' height='3'/>", 1.0).unwrap();
+        let assets = store.project_assets("demo");
+        std::fs::create_dir_all(&assets).unwrap();
+        std::fs::write(assets.join("logo #2 é%.png"), &png).unwrap();
+        p.find_mut(&home).unwrap()["children"] = json!([{"id": "i1", "type": "image", "src": "asset:logo #2 é%.png", "w": 40, "h": 30}]);
+        store.save(&p).unwrap();
+        let (_, page) = get(&store, "/api/page", "project=demo&page=Mobile");
+        let svg = page["parts"][0]["svg"].as_str().unwrap();
+        let href = svg.split("<image href=\"").nth(1).unwrap().split('"').next().unwrap();
+        let (path, query) = href.split_once('?').unwrap_or((href, ""));
+        assert_eq!(path, "/assets/demo/logo%20%232%20%C3%A9%25.png");
+        let served = handle(&store, &Request { method: "GET", path, query });
+        assert_eq!((served.status, served.body), (200, png));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn inbox_files_are_imported_once_and_failures_kept_with_their_error() {
+        let dir = std::env::temp_dir().join(format!("botgma-viewer-inbox-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        crate::text::init(&store.font_dirs());
+        let inbox = store.inbox_dir();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/figma-components.json");
+        std::fs::copy(&fixture, inbox.join("Kit.json")).unwrap();
+        std::fs::write(inbox.join("broken.json"), "{").unwrap();
+        std::fs::write(inbox.join("notes.txt"), "not a Figma file").unwrap();
+        // Written long enough ago to be whole; a file just written may still be copying.
+        let old = std::time::SystemTime::now() - Duration::from_secs(10);
+        for f in ["Kit.json", "broken.json", "notes.txt"] {
+            std::fs::File::options().write(true).open(inbox.join(f)).unwrap().set_modified(old).unwrap();
+        }
+        std::fs::write(inbox.join("fresh.json"), std::fs::read(&fixture).unwrap()).unwrap();
+
+        // Two app windows watch the inbox: each file is claimed, and imported, once.
+        let windows: Vec<_> = (0..2)
+            .map(|_| {
+                let dir = dir.clone();
+                std::thread::spawn(move || import_inbox(&Store::open_at(dir.join("machine"), dir.join("workspace"))))
+            })
+            .collect();
+        for w in windows {
+            w.join().unwrap();
+        }
+        let names = |d: &str| -> Vec<String> {
+            let mut v: Vec<String> = std::fs::read_dir(inbox.join(d)).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+            v.sort();
+            v
+        };
+        let projects: Vec<String> = store.ids().into_iter().map(|(id, _)| id).collect();
+        assert_eq!(projects, ["kit"]);
+        assert_eq!(store.load("kit").unwrap().name, "Kit");
+        assert_eq!(names("imported"), ["kit-Kit.json"]);
+        assert_eq!(names("failed"), ["broken.error.txt", "broken.json"]);
+        assert!(!std::fs::read_to_string(inbox.join("failed/broken.error.txt")).unwrap().is_empty());
+        assert!(names("importing").is_empty());
+        // Files that are not Figma files, and a file still being written, stay where they are.
+        assert!(inbox.join("notes.txt").exists() && inbox.join("fresh.json").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn fonts_are_served_and_listed_in_fonts_css() {
+        let dir = std::env::temp_dir().join(format!("botgma-viewer-fonts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let get = |path: &str| handle(&store, &Request { method: "GET", path, query: "" });
+        // An installed font file (any font of this machine, copied in Botgma's fonts folder).
+        crate::text::init(&[]);
+        let system = text::db().faces().find_map(|f| match &f.source {
+            resvg::usvg::fontdb::Source::File(p) | resvg::usvg::fontdb::Source::SharedFile(p, _) if p.extension().is_some_and(|e| e == "ttf") => Some(p.to_path_buf()),
+            _ => None,
+        });
+        let system = system.expect("a .ttf font on this machine");
+        let bytes = std::fs::read(&system).unwrap();
+        std::fs::write(store.fonts_dir().join("Brand Sans.ttf"), &bytes).unwrap();
+        // A font left in the older folder of maquettes is served too.
+        std::fs::create_dir_all(store.workspace().join("fonts")).unwrap();
+        std::fs::write(store.workspace().join("fonts/old.ttf"), b"old").unwrap();
+
+        let font = get("/fonts/Brand%20Sans.ttf");
+        assert_eq!((font.status, font.content_type, font.body.len()), (200, "font/ttf", bytes.len()));
+        assert_eq!(get("/fonts/old.ttf").body, b"old");
+        assert_eq!(get("/fonts/missing.ttf").status, 404);
+        assert_eq!(get("/fonts/..%2Fconfig.json").status, 400);
+
+        // fonts.css declares the installed fonts, and only them. Every test shares the font
+        // database, and another one may load its own fonts in between: try a few times.
+        let listed = (0..5).any(|_| {
+            text::init(&store.font_dirs());
+            let css = get("/fonts.css");
+            let body = String::from_utf8(css.body).unwrap();
+            css.content_type == "text/css" && body.contains("src:url('/fonts/Brand Sans.ttf')") && !body.contains(&system.display().to_string())
+        });
+        assert!(listed);
         let _ = std::fs::remove_dir_all(dir);
     }
 

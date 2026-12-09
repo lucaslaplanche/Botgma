@@ -1,6 +1,7 @@
 //! What each MCP tool does.
 
 use super::*;
+use std::collections::HashSet;
 
 /// For a layer inside a component instance ("n12/n3", annotated in the app): where to change it.
 fn inside_instance(id: &str) -> String {
@@ -14,10 +15,21 @@ fn inside_instance(id: &str) -> String {
 pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
     use botgma_core::versions::{self, DEFAULT, label};
     let p = load_project(store, a)?;
-    let number = |k: &str| a.get(k).and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok());
-    let need = |k: &str| number(k).ok_or_else(|| format!("give `{k}`: the version (0 = default)"));
+    // `version` names it too; a number as text ("1") is that number. A value that is no
+    // version number is an error, never the current version in its place.
+    let number = |k: &str| -> Result<Option<u32>, String> {
+        let given = |k: &str| a.get(k).filter(|v| !v.is_null());
+        let Some(v) = given(k).or_else(|| (k == "id").then(|| given("version")).flatten()) else { return Ok(None) };
+        let n = match v {
+            Value::String(t) if t.eq_ignore_ascii_case("default") => Some(u64::from(DEFAULT)),
+            Value::String(t) => t.trim().parse().ok(),
+            other => other.as_u64(),
+        };
+        n.and_then(|n| u32::try_from(n).ok()).map(Some).ok_or_else(|| format!("`{k}` is a version number (0 = default), not {v}"))
+    };
+    let need = |k: &str| number(k)?.ok_or_else(|| format!("give `{k}`: the version (0 = default)"));
     // Without it: the version the agent works in.
-    let or_current = |k: &str| number(k).map_or_else(|| versions::list(store, &p.id).map(|l| l.index.current), Ok);
+    let or_current = |k: &str| number(k)?.map_or_else(|| versions::list(store, &p.id).map(|l| l.index.current), Ok);
     let description = s(a, "description").unwrap_or("");
     let text = match s(a, "action").unwrap_or("list") {
         "list" => {
@@ -48,6 +60,9 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
         "switch" => format!("the maquette is now {}", label(versions::switch(store, &p.id, need("id")?)?.id)),
         "describe" => {
             let id = or_current("id")?;
+            if description.trim().is_empty() {
+                return Err("give a `description`: what this version holds (the user reads it in the app)".into());
+            }
             format!("described {}", label(versions::describe(store, &p.id, id, description)?.id))
         }
         other => return Err(format!("unknown action '{other}': list, create, switch or describe")),
@@ -176,16 +191,15 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
 }
 
-/// The graphic directions and references as the agent reads them (also when a maquette is
-/// opened).
+/// The references as the agent reads them (also when a maquette is opened).
 pub(super) fn brief_text(p: &Project) -> String {
-    if p.brief.directions.is_empty() && p.brief.references.is_empty() {
+    if p.brief.references.is_empty() {
         return format!(
-            "no graphic directions or references for {} yet: once project.md says what the project is for, propose directions with brief action=add {{directions:[{{name, note, screen}}]}}",
+            "no references for {} yet: the user drops images on the app, or add some with brief action=add {{references:[…]}}; another look to compare is an alternative (`versions` action=create)",
             p.id
         );
     }
-    format!("directions and references of {} (Library, Inspiration):\n{}", p.id, p.brief.summary())
+    format!("references of {} (Library, Inspiration):\n{}", p.id, p.brief.summary())
 }
 
 /// The maquette's documents (project.md, docs/): their paths, then the project's own Markdown files.
@@ -263,7 +277,7 @@ fn project_hints(store: &Store, p: &Project, text: &str) -> Result<String, Strin
             if sources.len() > 30 { "…" } else { "" }
         );
     }
-    out += "\n\nKeep project.md current (action=write with `section`, e.g. Decisions, or `append`; the whole `text` only to rewrite it): each decision as soon as it is made, with why and where it was settled (a note, an alternative, the Library's directions, the chat); the open questions; the code you find or change.";
+    out += "\n\nKeep project.md current (action=write with `section`, e.g. Decisions, or `append`; the whole `text` only to rewrite it): each decision as soon as it is made, with why and where it was settled (a note, an alternative kept or dropped, the chat); the open questions; the code you find or change.";
     if text.chars().count() > PROJECT_MD_SIZE {
         out += &format!(
             "\n\nproject.md is {} characters, read by every session: keep it the current state, under {PROJECT_MD_SIZE}. Move the older decisions to docs/decisions.md (action=write name=decisions.md `append`), read only when needed, and leave a line saying so.",
@@ -337,14 +351,6 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
         refs.retain(|r| !r.src.is_empty() || r.source.is_some() || r.note.is_some());
         fields.insert("references".into(), serde_json::to_value(&refs).map_err(|e| e.to_string())?);
     }
-    // The type screens of directions: their images go into the maquette's assets, as in `add`.
-    if let Some(Value::Array(dirs)) = fields.get_mut("directions") {
-        for d in dirs.iter_mut() {
-            if let Some(screen) = d.get_mut("screen") {
-                import_assets(store, &p.id, screen, &mut warnings);
-            }
-        }
-    }
     let before: Vec<String> = p.brief.references.iter().map(|r| r.id.clone()).collect();
     let mut done = vec![];
     match action {
@@ -357,7 +363,7 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let ids = id_list(a)?;
             let n = p.brief.remove(&ids);
             if n == 0 {
-                return Err(format!("no reference or direction {} (brief lists them)", ids.join(", ")));
+                return Err(format!("no reference {} (brief lists them)", ids.join(", ")));
             }
             done.push(format!("removed {n}"));
         }
@@ -367,7 +373,7 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if !new_refs.is_empty() {
         done.push(format!("new references {}", new_refs.join(", ")));
     }
-    // A maquette without the page gets it with its first direction or reference.
+    // A maquette without the page gets it with its first reference.
     if let Some(change) = p.ensure_page("inspiration") {
         done.push(format!("{change} page"));
     }
@@ -440,9 +446,10 @@ pub(super) fn skills(a: &Map<String, Value>) -> ToolResult {
     Ok(vec![Content::Text(text)])
 }
 
-/// The `ids` of a call: a list or one id; agents often give one as `id`, taken too.
+/// The `ids` of a call: a list or one id; agents often give one as `id`, taken too (also when
+/// a client sends `ids` as null).
 pub(super) fn id_list(a: &Map<String, Value>) -> Result<Vec<String>, String> {
-    let key = if a.contains_key("ids") { "ids" } else { "id" };
+    let key = if a.get("ids").is_some_and(|v| !v.is_null()) { "ids" } else { "id" };
     strings(a, key).filter(|ids| !ids.is_empty()).ok_or_else(|| "'ids' is required".into())
 }
 
@@ -480,20 +487,19 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
             // a new folder in the workspace.
             let p = match s(a, "folder") {
                 Some(folder) => {
-                    let mut p = store.open_folder(&botgma_core::store::shellexpand(folder))?;
-                    if p.name != name {
-                        p.name = name.to_string();
-                        store.save(&p)?;
+                    let p = store.open_folder(&botgma_core::store::shellexpand(folder))?;
+                    if p.name == name {
+                        p
+                    } else {
+                        store.edit(&p.id.clone(), |p| {
+                            p.name = name.to_string();
+                            Ok(p.clone())
+                        })?
                     }
-                    p
                 }
                 None => store.create(name)?,
             };
-            store.set_active(&p.id, Some("p1"));
-            store.set_state(
-                "show",
-                json!({"project": p.id, "page": "p1", "t": now_ms()}),
-            );
+            open_in_app(store, &p);
             let pages: Vec<String> = p
                 .pages
                 .iter()
@@ -503,7 +509,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then propose graphic directions (action=add directions). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated (the Library).",
+                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then design the key screens; another look to compare is an alternative (`versions` action=create). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated (the Library).",
                 p.id,
                 store.project_dir(&p.id).display(),
                 pages.join(", ")
@@ -515,11 +521,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 Some(folder) => store.open_folder(&botgma_core::store::shellexpand(folder))?,
                 None => load_project(store, a)?,
             };
-            store.set_active(&p.id, Some(&p.pages[0].id));
-            store.set_state(
-                "show",
-                json!({"project": p.id, "page": p.pages[0].id, "t": now_ms()}),
-            );
+            open_in_app(store, &p);
             Ok(vec![Content::Text(format!("active project: {}\n{}\n{}", p.id, docs_text(store, &p.id), brief_text(&p)))])
         }
         "duplicate" => {
@@ -528,7 +530,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .map(str::to_string)
                 .unwrap_or_else(|| format!("{} copy", p.name));
             let copy = store.duplicate(&p.id, &name)?;
-            store.set_active(&copy.id, Some(&copy.pages[0].id));
+            open_in_app(store, &copy);
             Ok(vec![Content::Text(format!(
                 "duplicated {} as {} ({})",
                 p.id,
@@ -537,13 +539,12 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
             ))])
         }
         "rename" => {
-            let mut p = load_project(store, a)?;
-            p.name = s(a, "name").ok_or("'name' is required")?.to_string();
-            store.save(&p)?;
-            Ok(vec![Content::Text(format!(
-                "renamed {} to \"{}\"",
-                p.id, p.name
-            ))])
+            let name = s(a, "name").ok_or("'name' is required")?.to_string();
+            let id = store.edit(&project_id(store, a)?, |p| {
+                p.name = name.clone();
+                Ok(p.id.clone())
+            })?;
+            Ok(vec![Content::Text(format!("renamed {id} to \"{name}\""))])
         }
         "delete" => {
             let id = s(a, "project").ok_or("'project' is required to delete")?;
@@ -625,7 +626,7 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 page.device = botgma_core::store::standard_page(kind).and_then(|(_, device)| device);
             }
             p.pages.push(page);
-            store.set_active(&p.id, Some(&id));
+            store.work_on(&p.id, &id);
             format!("created page {id} \"{name}\" (now active)")
         }
         "rename" => {
@@ -670,28 +671,18 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .get("w")
                 .and_then(Value::as_f64)
                 .ok_or("'w' is required")? as f32;
-            let h = a.get("h").and_then(Value::as_f64).unwrap_or(900.0) as f32;
+            // Without `h`, the page keeps its screens' height.
+            let h = a
+                .get("h")
+                .and_then(Value::as_f64)
+                .map(|h| h as f32)
+                .or(p.pages[i].device.map(|(_, h)| h))
+                .unwrap_or(900.0);
             p.pages[i].device = Some((w, h));
-            // Re-apply the width to the screens already on the page.
-            let mut kids = std::mem::take(&mut p.pages[i].children);
-            for k in kids.iter_mut() {
-                if k.get("type").and_then(Value::as_str) == Some("section") {
-                    if let Some(Value::Array(screens)) = k.get_mut("children") {
-                        for sc in screens.iter_mut() {
-                            if sc.get("type").and_then(Value::as_str) == Some("frame")
-                                && sc.get("component").is_none()
-                            {
-                                sc["w"] = json!(w);
-                            }
-                        }
-                    }
-                } else if k.get("type").and_then(Value::as_str) == Some("frame")
-                    && k.get("component").is_none()
-                {
-                    k["w"] = json!(w);
-                }
+            // Re-apply the width to the screens already on the page, top-level or in a section.
+            for sc in p.pages[i].screens_mut().filter(|v| botgma_core::rules::is_screen_candidate(v)) {
+                sc["w"] = json!(w);
             }
-            p.pages[i].children = kids;
             format!("page {} screens are now {w}×{h}", p.pages[i].name)
         }
         "set_modes" => {
@@ -872,20 +863,22 @@ pub(super) fn auto_scale(w: f32, h: f32) -> f32 {
 /// Below this scale a page render is unreadable: the agent gets its screens to render instead.
 const MIN_PAGE_SCALE: f32 = 0.4;
 
-/// Ids of the given nodes and of every layer inside them.
-fn subtree_ids(p: &Project, ids: &[String]) -> std::collections::HashSet<String> {
-    fn walk(v: &Value, out: &mut std::collections::HashSet<String>) {
-        if let Some(id) = v.get("id").and_then(Value::as_str) {
-            out.insert(id.to_string());
-        }
-        for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
-            walk(k, out);
-        }
+/// The id of layer `v` and of every layer inside it.
+fn collect_ids(v: &Value, out: &mut HashSet<String>) {
+    if let Some(id) = v.get("id").and_then(Value::as_str) {
+        out.insert(id.to_string());
     }
-    let mut out = std::collections::HashSet::new();
+    for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
+        collect_ids(k, out);
+    }
+}
+
+/// Ids of the given nodes and of every layer inside them.
+fn subtree_ids(p: &Project, ids: &[String]) -> HashSet<String> {
+    let mut out = HashSet::new();
     for id in ids {
         match p.find(id) {
-            Some(v) => walk(v, &mut out),
+            Some(v) => collect_ids(v, &mut out),
             None => {
                 out.insert(id.clone());
             }
@@ -896,7 +889,7 @@ fn subtree_ids(p: &Project, ids: &[String]) -> std::collections::HashSet<String>
 
 /// Warnings about the given layers only ("n12: …", "n12/n3: …"); warnings that name no
 /// layer (missing fonts) are kept. Problems elsewhere on the page are not repeated.
-fn warnings_for(warnings: Vec<String>, ids: &std::collections::HashSet<String>) -> Vec<String> {
+fn warnings_for(warnings: Vec<String>, ids: &HashSet<String>) -> Vec<String> {
     warnings
         .into_iter()
         .filter(|w| {
@@ -904,6 +897,12 @@ fn warnings_for(warnings: Vec<String>, ids: &std::collections::HashSet<String>) 
             head.contains(' ') || ids.contains(head.split('/').next().unwrap_or(head))
         })
         .collect()
+}
+
+/// A `parent` as the agent names it: a page by id or name (so the page's rules apply to what
+/// goes in it), else a layer id.
+fn parent_id(p: &Project, parent: &str) -> String {
+    p.page_index(Some(parent)).map_or_else(|_| parent.to_string(), |i| p.pages[i].id.clone())
 }
 
 pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -922,11 +921,22 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         p.assign_ids(n, false);
         check_keys(n, &mut warnings);
     }
-    let parent = match s(a, "parent") {
-        Some(par) => par.to_string(),
+    let mut parent = match s(a, "parent") {
+        Some(par) => parent_id(&p, par),
         None => p.pages[page_idx(store, &p, a)?].id.clone(),
     };
     botgma_core::rules::prepare_nodes(&p, &parent, &mut nodes, &mut warnings)?;
+    let mut index = a.get("index").and_then(Value::as_u64).map(|i| i as usize);
+    // A state ("Screen · state") goes right after its screen unless the agent says where.
+    if let (None, Some(first)) = (index, nodes.first())
+        && let Some((section, at)) = botgma_core::rules::state_place(&p, &parent, first)
+    {
+        if section != parent {
+            let title = p.find(&section).and_then(|v| v.get("name")).and_then(Value::as_str).unwrap_or(&section);
+            warnings.push(format!("placed after its screen, in section '{title}'"));
+        }
+        (parent, index) = (section, Some(at));
+    }
     let adds_components = botgma_core::rules::has_component(&nodes);
     let ids: Vec<String> = nodes
         .iter()
@@ -934,11 +944,7 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         .collect();
     {
         let list = p.children_mut(&parent)?;
-        let at = a
-            .get("index")
-            .and_then(Value::as_u64)
-            .map(|i| (i as usize).min(list.len()))
-            .unwrap_or(list.len());
+        let at = index.map_or(list.len(), |i| i.min(list.len()));
         for (k, n) in nodes.into_iter().enumerate() {
             list.insert(at + k, n);
         }
@@ -959,7 +965,7 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
     save_edit(store, &mut p, &mut warnings)?;
     if let Some(idx) = ids.first().and_then(|id| p.page_of(id)) {
-        store.set_active(&p.id, Some(&p.pages[idx].id));
+        store.work_on(&p.id, &p.pages[idx].id);
     }
     report(
         store,
@@ -1010,12 +1016,25 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
         let mut patch = u.as_object().cloned().unwrap_or_default();
         patch.remove("id");
         // New children get their ids first; `null` (remove the prop) is applied below.
-        if let Some(Value::Array(list)) = patch.get_mut("children") {
-            new_children = true;
-            for k in list.iter_mut() {
-                check_keys(k, &mut warnings);
-                p.assign_ids(k, false);
+        match patch.get_mut("children") {
+            Some(Value::Null) => {
+                return Err(format!("{id}: `children: null` would delete every layer inside it: `delete` the layers to remove, or give the new `children`; nothing changed"));
             }
+            Some(Value::Array(list)) => {
+                new_children = true;
+                for k in list.iter_mut() {
+                    check_keys(k, &mut warnings);
+                    p.assign_ids(k, false);
+                }
+                // Every layer inside goes (new children get new ids): said, so that a patch
+                // meant for one child is not a silent loss.
+                let mut gone = HashSet::new();
+                p.find(&id).and_then(|n| n.get("children")).and_then(Value::as_array).into_iter().flatten().for_each(|k| collect_ids(k, &mut gone));
+                if !gone.is_empty() {
+                    warnings.push(format!("{id}: the {} layers inside it replaced by the new children (`history` action=undo brings them back)", gone.len()));
+                }
+            }
+            _ => {}
         }
         let device = screen_device(&p, &id);
         let node = p
@@ -1064,16 +1083,20 @@ pub(super) fn move_nodes(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let ids = id_list(a)?;
     let mut msgs = vec![];
+    let mut warnings = vec![];
     let mut index = a.get("index").and_then(Value::as_u64).map(|i| i as usize);
+    let target = s(a, "parent").map(|par| parent_id(&p, par));
     for id in &ids {
-        let (node, old_parent, old_idx) = p
+        let (mut node, old_parent, old_idx) = p
             .remove(id)
             .ok_or_else(|| format!("node '{id}' not found"))?;
-        let parent = s(a, "parent")
-            .map(str::to_string)
-            .unwrap_or(old_parent.clone());
+        let parent = target.clone().unwrap_or(old_parent.clone());
         if botgma_core::store::find_in(std::slice::from_ref(&node), &parent).is_some() {
             return Err(format!("cannot move '{id}' inside itself"));
+        }
+        // Into another parent: that page's rules, as for a layer added there.
+        if parent != old_parent {
+            botgma_core::rules::prepare_nodes(&p, &parent, std::slice::from_mut(&mut node), &mut warnings)?;
         }
         let list = p.children_mut(&parent)?;
         let at = index
@@ -1089,19 +1112,23 @@ pub(super) fn move_nodes(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         msgs.push(format!("{id} → {parent}[{at}]"));
     }
-    saved(store, &mut p, format!("moved {}", msgs.join(", ")))
+    let mut text = format!("moved {}", msgs.join(", "));
+    append_warnings(&mut text, &warnings);
+    saved(store, &mut p, text)
 }
 
 pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     let ids = id_list(a)?;
     let mut new_ids = vec![];
+    let mut notes = vec![];
+    let target = s(a, "parent").map(|par| parent_id(&p, par));
     for id in &ids {
         let mut copy = p
             .find(id)
             .cloned()
             .ok_or_else(|| format!("node '{id}' not found"))?;
-        let parent = p.parent_of(id).unwrap();
+        let parent = p.parent_of(id).ok_or_else(|| format!("node '{id}' not found"))?;
         let top_level = p.pages.iter().any(|pg| pg.id == parent);
         // Top-level copies go to the right of everything on the page, so they never overlap.
         let dx = a
@@ -1131,8 +1158,12 @@ pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 }
             }
         }
-        let new_id = copy["id"].as_str().unwrap().to_string();
-        let target = s(a, "parent").map(str::to_string).unwrap_or(parent.clone());
+        let new_id = copy["id"].as_str().unwrap_or_default().to_string();
+        let target = target.clone().unwrap_or(parent.clone());
+        // Into another parent: that page's rules, as for a layer added there.
+        if target != parent {
+            botgma_core::rules::prepare_nodes(&p, &target, std::slice::from_mut(&mut copy), &mut notes)?;
+        }
         let list = p.children_mut(&target)?;
         let pos = list
             .iter()
@@ -1142,7 +1173,6 @@ pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
         list.insert(pos, copy);
         new_ids.push(new_id);
     }
-    let mut notes = vec![];
     save_edit(store, &mut p, &mut notes)?;
     report(store, &p, &new_ids, false, notes, false, 1)
 }
@@ -1212,11 +1242,34 @@ pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
             .exports_dir(&p.id)
             .join(format!("{}.{format}", id.unwrap_or("page").replace('/', "_"))),
     };
+    may_write(store, &p.id, std::slice::from_ref(&path), a)?;
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
     std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
     Ok(vec![Content::Text(format!("exported {}", path.display()))])
+}
+
+/// Refuses to replace a file outside the maquette's exports/ unless the agent says
+/// `overwrite`: an agent's `path` could name any file of the user's. Checks every path before
+/// one is written, so nothing is half done.
+fn may_write(store: &Store, project: &str, paths: &[std::path::PathBuf], a: &Map<String, Value>) -> Result<(), String> {
+    if a.get("overwrite").and_then(Value::as_bool).unwrap_or(false) {
+        return Ok(());
+    }
+    // Resolved, so that neither `..` nor a link leads out of exports/.
+    let exports = store.exports_dir(project).canonicalize().ok();
+    let taken: Vec<String> = paths
+        .iter()
+        // A link to nowhere counts: writing it would create its target.
+        .filter(|path| std::fs::symlink_metadata(path).is_ok())
+        .filter(|path| !exports.as_ref().zip(path.canonicalize().ok()).is_some_and(|(d, f)| f.starts_with(d)))
+        .map(|path| path.display().to_string())
+        .collect();
+    if taken.is_empty() {
+        return Ok(());
+    }
+    Err(format!("{} already exists: nothing written; pass `overwrite: true` to replace it, or another `path`", taken.join(", ")))
 }
 
 pub(super) fn variables_summary(p: &Project) -> String {
@@ -1297,8 +1350,11 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
         "get" | "list" => Ok(vec![Content::Text(variables_summary(&p))]),
         "set" => {
             let name = s(a, "collection").unwrap_or("Tokens").to_string();
-            let modes = strings(a, "modes");
+            let modes = strings(a, "modes").map(|m| m.into_iter().filter(|x| !x.trim().is_empty()).collect::<Vec<_>>());
             if p.collection_mut(&name).is_none() {
+                if modes.as_ref().is_some_and(Vec::is_empty) {
+                    return Err(format!("`modes` of new collection {name} is empty: give at least one mode, e.g. [\"light\", \"dark\"] (or leave it out: one mode, default)"));
+                }
                 p.variables.push(botgma_core::store::Collection {
                     name: name.clone(),
                     modes: modes.clone().unwrap_or_else(|| vec!["default".into()]),
@@ -1362,20 +1418,32 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
             Ok(vec![Content::Text(text)])
         }
         "delete" => {
+            // A word it does not know could be meant as the variable: deleting the whole
+            // collection instead would lose it all.
+            known_args(a, &["action", "project", "collection", "names", "name"])?;
             let collection = s(a, "collection");
             if let Some(name) = collection
                 && p.collection_mut(name).is_none()
             {
                 return Err(format!("collection '{name}' not found"));
             }
-            match strings(a, "names") {
+            // `names` and `name` both given: every one of them.
+            let names = match (strings(a, "names"), strings(a, "name")) {
+                (Some(mut many), Some(one)) => {
+                    many.extend(one);
+                    Some(many)
+                }
+                (many, one) => many.or(one),
+            };
+            match names {
                 // Without `collection`, from every collection that holds it.
                 Some(names) => {
                     let mut missing = vec![];
                     for n in &names {
+                        let n = n.trim_start_matches('$');
                         let holders = p.variables.iter_mut().filter(|c| collection.is_none_or(|w| c.name.eq_ignore_ascii_case(w)));
                         if holders.filter_map(|c| c.vars.remove(n)).count() == 0 {
-                            missing.push(n.as_str());
+                            missing.push(n);
                         }
                     }
                     if !missing.is_empty() {
@@ -1427,13 +1495,35 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     n += rename_refs(c, &old, &new);
                 }
             }
-            // The directions' type screens use the variables too.
-            for screen in p.brief.directions.iter_mut().filter_map(|d| d.screen.as_mut()) {
-                n += rename_refs(screen, &old, &new);
-            }
             saved(store, &mut p, format!("renamed ${old} to ${new} ({n} references updated)"))
         }
         other => Err(format!("unknown action '{other}'")),
+    }
+}
+
+/// `patch` merged into `target`: objects key by key (a device's values too), null removes a key.
+fn merge(target: &mut Value, patch: &Value) {
+    let (Some(t), Some(p)) = (target.as_object_mut(), patch.as_object()) else {
+        *target = patch.clone();
+        return;
+    };
+    for (k, v) in p {
+        match (v, t.get_mut(k)) {
+            (Value::Null, _) => {
+                t.remove(k);
+            }
+            // A new object loses its nulls too.
+            (Value::Object(_), _) => {
+                let slot = t.entry(k.clone()).or_insert_with(|| json!({}));
+                if !slot.is_object() {
+                    *slot = json!({});
+                }
+                merge(slot, v);
+            }
+            _ => {
+                t.insert(k.clone(), v.clone());
+            }
+        }
     }
 }
 
@@ -1445,8 +1535,10 @@ pub(super) fn styles(store: &Store, a: &Map<String, Value>) -> ToolResult {
             if v.is_null() {
                 p.styles.text.remove(k);
             } else if v.is_object() {
-                warnings.extend(botgma_core::layout::text_style_warnings(k, v));
-                p.styles.text.insert(k.clone(), v.clone());
+                // Merged into the style: a change names only what changes.
+                let style = p.styles.text.entry(k.clone()).or_insert_with(|| json!({}));
+                merge(style, v);
+                warnings.extend(botgma_core::layout::text_style_warnings(k, style));
             } else {
                 return Err(format!("text style '{k}' must be an object"));
             }
@@ -1473,21 +1565,46 @@ pub(super) fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult
     let format = s(a, "format").unwrap_or("tailwind");
     let files = botgma_core::tokens_export::files(&p, format)?;
     let target = s(a, "path").map(botgma_core::store::shellexpand);
-    let mut text = String::new();
-    for (name, content) in &files {
-        let path = match &target {
-            Some(t) if files.len() == 1 && t.extension().is_some() => t.clone(),
+    // A file name for several files would become a folder of that name.
+    let file_like = target.as_ref().is_some_and(|t| t.extension().is_some() && !t.is_dir());
+    if file_like && files.len() > 1 {
+        let names: Vec<&str> = files.iter().map(|(name, _)| *name).collect();
+        return Err(format!("format {format} writes {} files ({}): give `path` a folder, not a file", files.len(), names.join(", ")));
+    }
+    let paths: Vec<std::path::PathBuf> = files
+        .iter()
+        .map(|(name, _)| match &target {
+            Some(t) if file_like => t.clone(),
             Some(t) => t.join(name),
             None => store.exports_dir(&p.id).join(name),
-        };
+        })
+        .collect();
+    may_write(store, &p.id, &paths, a)?;
+    let mut text = String::new();
+    for ((_, content), path) in files.iter().zip(&paths) {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
-        std::fs::write(&path, content).map_err(|e| e.to_string())?;
+        std::fs::write(path, content).map_err(|e| e.to_string())?;
         // The file is on disk: its content is not repeated here (read or copy the file).
         text += &format!("wrote {} ({} lines)\n", path.display(), content.lines().count());
     }
     Ok(vec![Content::Text(text)])
+}
+
+/// How many instances of each component the maquette holds, on every page.
+fn instance_counts(p: &Project) -> std::collections::HashMap<String, usize> {
+    fn walk(v: &Value, out: &mut std::collections::HashMap<String, usize>) {
+        if let Some(of) = v.get("of").and_then(Value::as_str) {
+            *out.entry(of.to_string()).or_default() += 1;
+        }
+        for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
+            walk(k, out);
+        }
+    }
+    let mut out = std::collections::HashMap::new();
+    p.pages.iter().flat_map(|pg| &pg.children).for_each(|c| walk(c, &mut out));
+    out
 }
 
 pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -1509,6 +1626,7 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .collect();
             let sizes = render::sizes(store, &p, &ids);
             let size_of = |id: &str| sizes.get(id).map(|b| format!(" {}×{}", b.0.round(), b.1.round())).unwrap_or_default();
+            let uses = instance_counts(&p);
             for (key, mains) in lib {
                 let name = mains[0]
                     .get("component")
@@ -1548,6 +1666,11 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 if let Some(props) = mains[0].get("props").filter(|v| v.as_object().is_some_and(|o| !o.is_empty())) {
                     line += &format!(" · props {props}");
                 }
+                let n = uses.get(name).copied().unwrap_or(0);
+                line += &format!(" · {n} instance{}", if n == 1 { "" } else { "s" });
+                if let Some(note) = mains[0].get("note").and_then(Value::as_str) {
+                    line += &format!(" — {note}");
+                }
                 out += &line;
                 out.push('\n');
             }
@@ -1571,6 +1694,9 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 return Err(format!("'{id}' is an instance: detach it first"));
             }
             o.insert("component".into(), Value::String(name.clone()));
+            if let Some(d) = s(a, "description") {
+                o.insert("note".into(), Value::String(d.to_string()));
+            }
             for k in ["variant", "props"] {
                 if let Some(v) = a.get(k).filter(|v| v.is_object()) {
                     o.insert(k.into(), v.clone());

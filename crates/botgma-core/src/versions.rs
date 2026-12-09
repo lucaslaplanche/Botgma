@@ -6,17 +6,13 @@
 //! from any version; switching keeps the current one's state in its file first, so nothing is
 //! lost. Images stay in the maquette's `assets/`, shared by its versions.
 
-use crate::store::{Project, Store, now_ms, write_atomic};
+use crate::store::{Lock, Project, Store, now_ms, write_atomic};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// The id of the default version; alternatives count from 1.
 pub const DEFAULT: u32 = 0;
-
-/// One change of versions at a time: each reads `index.json`, may pick an id, and writes the
-/// maquette and the index back (the app runs them off its main thread, so two can overlap).
-static WRITING: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Version {
@@ -51,6 +47,14 @@ pub struct Versions {
     #[serde(flatten)]
     pub index: Index,
     pub next: u32,
+}
+
+/// The maquette, read under its lock: a change of versions reads `index.json`, may pick an id,
+/// and writes the maquette and the index back, which no other change (another thread of the
+/// app, an agent's MCP server) may interleave with.
+fn locked(store: &Store, project: &str) -> Result<(Lock, Arc<Project>), String> {
+    let lock = store.lock(project)?;
+    Ok((lock, store.load_shared(project)?))
 }
 
 fn dir(store: &Store, project: &str) -> PathBuf {
@@ -170,8 +174,7 @@ pub fn list(store: &Store, project: &str) -> Result<Versions, String> {
 /// A new alternative, from version `from` (the current one or any other), described by
 /// `description`; the maquette becomes it.
 pub fn create(store: &Store, project: &str, from: u32, description: &str) -> Result<Version, String> {
-    let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
-    let live = store.load_shared(project)?;
+    let (_lock, live) = locked(store, project)?;
     let mut index = read_index(store, &live.id)?;
     find(&index, project, from)?;
     let source = if from == index.current { (*live).clone() } else { read_version(store, &live.id, from)? };
@@ -185,8 +188,7 @@ pub fn create(store: &Store, project: &str, from: u32, description: &str) -> Res
 
 /// Make the maquette version `id`.
 pub fn switch(store: &Store, project: &str, id: u32) -> Result<Version, String> {
-    let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
-    let live = store.load_shared(project)?;
+    let (_lock, live) = locked(store, project)?;
     let mut index = read_index(store, &live.id)?;
     let version = index.versions[find(&index, project, id)?].clone();
     if id != index.current {
@@ -199,8 +201,7 @@ pub fn switch(store: &Store, project: &str, id: u32) -> Result<Version, String> 
 
 /// Describe version `id` (an empty text clears it).
 pub fn describe(store: &Store, project: &str, id: u32, description: &str) -> Result<Version, String> {
-    let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
-    let p = store.load_shared(project)?;
+    let (_lock, p) = locked(store, project)?;
     let mut index = read_index(store, &p.id)?;
     let at = find(&index, project, id)?;
     index.versions[at].description = description.trim().to_string();
@@ -211,8 +212,7 @@ pub fn describe(store: &Store, project: &str, id: u32, description: &str) -> Res
 /// Make version `id` the default: the default and `id` trade places (files, descriptions, the
 /// notes about them), so the former default waits as alternative `id` and nothing is lost.
 pub fn set_default(store: &Store, project: &str, id: u32) -> Result<Version, String> {
-    let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
-    let p = store.load_shared(project)?;
+    let (_lock, p) = locked(store, project)?;
     let mut index = read_index(store, &p.id)?;
     let at = find(&index, project, id)?;
     if id == DEFAULT {
@@ -256,11 +256,10 @@ pub fn set_default(store: &Store, project: &str, id: u32) -> Result<Version, Str
 /// trash first. The maquette becomes the default when it is `id`. The last alternative gone,
 /// `versions/` goes too: the maquette is its default version again, as before it had any.
 pub fn delete(store: &Store, project: &str, id: u32) -> Result<Version, String> {
-    let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     if id == DEFAULT {
         return Err("the default version cannot be deleted: make another one the default first".into());
     }
-    let live = store.load_shared(project)?;
+    let (_lock, live) = locked(store, project)?;
     let mut index = read_index(store, &live.id)?;
     let at = find(&index, project, id)?;
     let (dir, current) = (dir(store, &live.id), index.current == id);
@@ -539,6 +538,34 @@ mod tests {
         std::fs::remove_file(dir.join("workspace/demo/botgma/versions/default.json")).unwrap();
         assert!(switch(&store, "demo", DEFAULT).unwrap_err().starts_with("the default version of \"demo\" is missing"));
         assert_eq!((title(&store), ids(&store).1), ("One".to_string(), 1));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn processes_making_alternatives_at_once_keep_them_all() {
+        let (dir, _) = demo("concurrent");
+        // The app and an agent's MCP server: a store each, like separate processes.
+        let writers: Vec<_> = (0..2)
+            .map(|w| {
+                let dir = dir.clone();
+                std::thread::spawn(move || {
+                    let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+                    for i in 0..4 {
+                        create(&store, "demo", DEFAULT, &format!("try {w}-{i}")).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for w in writers {
+            w.join().unwrap();
+        }
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let (versions, current, next) = ids(&store);
+        assert_eq!(versions, (0..=8).collect::<Vec<_>>());
+        assert!(current > DEFAULT && next == 9);
+        for id in 1..=8 {
+            assert!(id == current || read_version(&store, "demo", id).is_ok(), "alternative {id} has its file");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

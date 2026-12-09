@@ -29,9 +29,10 @@ macro_rules! skills {
 
 /// Every skill of `skills/` (a test checks that none is missing).
 pub const ALL: &[Skill] = skills!(
-    ("botgma", "design", "design or change screens, polish or restyle them"),
+    ("botgma", "design", "design or change screens, polish the current look"),
     ("botgma-annotations", "annotations", "fix the user's annotations"),
     ("botgma-design-system", "design-system", "variables, text styles, components, dark mode, tokens"),
+    ("botgma-directions", "directions", "graphic directions, a style or a look"),
     ("botgma-figma", "figma", "import a Figma link or .fig file into Botgma"),
     ("botgma-from-code", "from-code", "mockups of an existing app from its code"),
     ("botgma-handoff", "handoff", "code a screen or component, Tailwind"),
@@ -114,7 +115,8 @@ pub fn install(target: Option<PathBuf>) -> Result<Vec<String>, String> {
 fn pointer(skill: &Skill) -> String {
     format!(
         "---\nname: {name}\ndescription: {}\n---\n\nThis workflow comes from the Botgma MCP server, in the version of the installed app: \
-         call its `skills` tool with `{{\"action\": \"read\", \"name\": \"{name}\"}}` and follow what it returns.\n",
+         read it with its `execute` tool, `async () => await botgma.skills({{\"action\": \"read\", \"name\": \"{name}\"}})` \
+         (with `botgma mcp --tools`: its `skills` tool with those arguments), and follow what it returns.\n",
         skill.description(),
         name = skill.name,
     )
@@ -238,6 +240,8 @@ mod tests {
         assert!(find("nope").is_none());
         let index = index("`skills` action=read");
         assert!(index.contains("- fix the user's annotations: `botgma-annotations`"), "{index}");
+        assert!(index.contains("- graphic directions, a style or a look: `botgma-directions`"), "{index}");
+        assert_eq!(find("directions").map(|k| k.name), Some("botgma-directions"));
     }
 
     #[test]

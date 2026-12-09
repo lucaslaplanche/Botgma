@@ -7,6 +7,130 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- Annotations can go to a T3 Code thread already started in the project, chosen next to the
+  agent app, instead of a new thread each time.
+- The agent's activity list starts with its run: how many calls it made, since when, on which
+  mockup and version; Search also lists commands.
+- ⌘C copies the selection as PNG, WebP or SVG, chosen in Export, which also counts the
+  mockup's variables and text styles.
+- `audit` also lists components set to a width around their text, texts that do not fit their
+  box, controls of different heights in one row, components drawn alike under different names
+  and variables nothing uses.
+- A component prop written `"{!showIcon}"` shows a layer when the prop is false, so one
+  boolean switches between two layers of a component.
+- Naming a `project` in a call keeps the agent's session on it, and a result says when the
+  user's app shows another maquette.
+- Graphic directions start from the styles most used in web and service apps (minimal, flat,
+  soft cards, bento, dark and dense, editorial, bold blocks), shaped to the project, with one
+  that plays the field's usual look well and others that change the layout or density, each
+  an alternative of the mockup with its key screen (`botgma-directions` skill,
+  `/botgma:directions`).
+- The design skill checks every flow for its states, dead ends, touch targets, form errors
+  and status shown by color alone.
+- Agents keep every screen and situation when they restyle a whole maquette or draw an app from
+  its code: dialogs, menus, panels, toasts, first launch, empty, loading, error and
+  narrow-window cases.
+- `audit` also lists containers placed by x/y instead of an auto-layout, spacing off the scale
+  (or instead of `$space.*` variables, with the nearest one) and components nothing uses; it
+  no longer counts screens as repeated structures, nor asks states of a row of buttons.
+- `components` list shows how many instances use each component and what it is for, written
+  with `create` and a `description`; the design skill has the agent check every screen of the
+  flows it touched and make a component of anything drawn twice.
+- Screens stay in order: a state named "Screen · state" lands right after its screen, in that
+  screen's flow, and `audit` lists screens outside a section, sections numbered with a gap, a
+  catch-all section of states and a state away from its screen.
+- The agent skills ask for components that follow their text, variants or props instead of new
+  components, fixes made everywhere a note's pattern shows, and nothing the user did not ask
+  for.
+
+### Changed
+
+- `botgma mcp` starts in code mode (two tools, `search` and `execute`, that run the agent's
+  JavaScript), for far fewer round trips and tokens. A client that writes no code takes
+  `botgma mcp --tools` (one tool per operation); `--code-mode` in an older setup still works.
+- Each agent skill shows its steps as `execute` code.
+- Graphic directions are alternatives of the mockup: compare them in **Versions** and keep
+  one.
+- Bars, menus, panels and dialogs share one spacing: their text 20 px from the edge, their
+  buttons and fields 8, and rounder corners that follow the buttons'. Export is one panel with
+  the selection, the tokens and what ⌘C copies.
+- The logo in the app is the B as five rounded blocks in brighter colors, without outline or
+  handle.
+- The welcome is a panel under the mockup's bar that says what Botgma does and the three steps
+  to start.
+- The Library has no button in the bar any more: open it from Search (⌘K, "Library").
+- In code mode, `botgma.<tool>()` returns a promise (`await`, `.then`, `.catch`); a rejection
+  nothing handles, or a result that is not plain JSON, fails the run instead of passing
+  silently. Agents in code mode get the same rules as with `--tools`.
+- An agent that names no mockup works on the one it used last, else its folder's, else the
+  one the app shows (now kept up to date when you switch mockup); adding a layer or a page no
+  longer switches the mockup the app shows.
+- `update` refuses `children: null` (use `delete`) and says how many layers new children
+  replaced.
+- A Figma import downloads at most 10 missing fonts and lists the others to install.
+- "Open thread" opens only T3 Code thread links.
+- Skills and agent docs: one spacing rule (Tailwind's scale), one list of component states,
+  every call written `await botgma.<tool>()`, and examples that pass `audit`.
+- Large mockups, many images, keeping layers apart and agent refreshes are faster.
+
+### Removed
+
+- The zoom buttons: zoom with the trackpad, the wheel or `+`, `-`, `0`, `1`.
+- The Library's graphic directions to tick: its Inspiration page shows the inspiration images
+  only, and `brief` refuses `directions` and says to make a version instead. An older mockup's
+  directions stay in its file, no longer shown.
+
+### Fixed
+
+- Reorganizing keeps the width of a component moved out of a screen, so its texts and its
+  instances no longer stretch.
+- `variables` delete with `name` deletes that variable only, not its whole collection, and
+  refuses an argument it does not read; with both `names` and `name`, it deletes them all.
+- `styles` merges the given keys into a text style instead of replacing the whole style.
+- `versions` describe reads `version` as the version to describe, instead of describing the
+  current one.
+- The missing states of `components` action=states and `audit` match whole words of a
+  component's name (plurals and compounds such as IconButton or textfield included): a table,
+  a tablet or a research page is no longer taken for a tab or a search field.
+- The app and agents changing the same mockup, its notes or its versions at once keep each
+  other's changes, and a page changed on disk (a git pull) is read again instead of being
+  overwritten by the next edit.
+- A page or notes file that cannot be read is reported instead of being saved back empty, and
+  new layers never reuse an id already in the mockup after a git merge.
+- Values written as "inf" or "NaN" (grid columns, gradients, colors, sizes) fall back to their
+  defaults instead of breaking the layout or the generated code.
+- Agents hear about a missing font on every render; token exports keep each mode's value in
+  its own mode; Figma imports no longer lose images to expired links.
+- Images whose names have spaces, # or %, or an upper-case extension (PHOTO.JPG), show in the
+  app; a component prop whose value contains `{other}` is kept as written; generated code
+  keeps component names in any script apart.
+- A `parent` given by page name follows the page's rules (generated pages refused, screen
+  widths) in `add`, `move` and `duplicate`; `pages set_device` resizes every screen and keeps
+  its height; `history` no longer undoes on a misspelled action; a version cannot be described
+  empty; a variables collection needs a mode.
+- Live updates keep working after an internal error, and the Botgma menus work even if the
+  first page fails to load.
+- An open note closes when you switch mockup or page, click elsewhere or press Esc, follows
+  its pin as the view moves, and Delete removes that note, never one of another mockup.
+  "Show" on another version's note waits for the switch, and on an agent's suggestion applies
+  its light or dark mode to the mockup it opens.
+- Keyboard focus stays in place in the Annotations and Versions lists while the agent works;
+  Tab stays inside dialogs; ⌘K no longer opens Search over a dialog; the active search result
+  stays in view; the canvas shows a focus ring; keys on lime and yellow buttons and code in
+  notes are easier to read; screen readers announce messages reliably.
+- Files dropped with a .fig that are not imported are deleted at once; the keyboard shortcuts
+  dialog lists panning and says ⌘C copies in the format chosen in Export.
+
+### Security
+
+- A crafted .fig file or image header can no longer make the app run out of memory.
+- `export` and `export_tokens` no longer overwrite an existing file outside the mockup's
+  `exports/` folder without `overwrite: true`.
+- Only a real SVG file is taken as an image: other XML files are no longer copied into the
+  mockup.
+
 ## [0.17.1] - 2026-12-04
 
 ### Changed

@@ -117,19 +117,31 @@ pub fn page_parts(store: &Store, p: &Project, page_idx: usize) -> PageParts {
 }
 
 /// A layer's id and its box: x, y, w, h in page coordinates.
-pub type Placed = (String, (f32, f32, f32, f32));
+pub type Placed = (String, Bounds);
+
+/// x, y, w, h in page coordinates.
+pub type Bounds = (f32, f32, f32, f32);
 
 /// Boxes of the layers `ids` of a page, from one layout pass.
 pub fn boxes(ctx: &Ctx, p: &Project, page_idx: usize, ids: &[&str]) -> Vec<Placed> {
     let (_, root) = page_tree(ctx, p, page_idx);
     let laid = layout::layout_page(&root, ctx);
     text::take_missing();
-    ids.iter()
-        .filter_map(|id| {
-            let (l, x, y, ..) = find_with_parent(&laid, id, 0.0, 0.0)?;
-            Some((id.to_string(), (x, y, l.w, l.h)))
-        })
-        .collect()
+    let mut found: HashMap<&str, Option<Bounds>> = ids.iter().map(|id| (*id, None)).collect();
+    place_all(&laid, 0.0, 0.0, &mut found);
+    ids.iter().filter_map(|id| Some((id.to_string(), (*found.get(id)?)?))).collect()
+}
+
+/// Fills the boxes of the ids in `found` in one walk of the laid-out tree, the first layer of an
+/// id in tree order winning (as with [`find_with_parent`]).
+fn place_all(l: &Laid, px: f32, py: f32, found: &mut HashMap<&str, Option<Bounds>>) {
+    let (x, y) = (px + l.x, py + l.y);
+    if let Some(b @ None) = found.get_mut(l.n.id.as_str()) {
+        *b = Some((x, y, l.w, l.h));
+    }
+    for c in l.children.iter() {
+        place_all(c, x, y, found);
+    }
 }
 
 /// A page's layers (its own, or the generated ones) and the tree to lay out.
@@ -326,11 +338,8 @@ pub fn sizes(
     let ctx = ctx(store, p);
     (0..p.pages.len())
         .flat_map(|page_idx| {
-            let wanted: Vec<&str> = ids
-                .iter()
-                .map(String::as_str)
-                .filter(|id| crate::store::find_in(&p.pages[page_idx].children, id).is_some())
-                .collect();
+            let on_page = index_by_id(&p.pages[page_idx].children);
+            let wanted: Vec<&str> = ids.iter().map(String::as_str).filter(|id| on_page.contains_key(id)).collect();
             if wanted.is_empty() { vec![] } else { boxes(&ctx, p, page_idx, &wanted) }
         })
         .map(|(id, (.., w, h))| (id, (w, h)))
@@ -425,7 +434,12 @@ fn page_holding(p: &Project, node_id: &str) -> Option<usize> {
 pub fn resized(path: &std::path::Path, width: u32) -> Result<Vec<u8>, String> {
     use base64::Engine;
     let size = imagesize::size(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let height = (size.height as f64 * f64::from(width) / size.width.max(1) as f64).round().max(1.0) as u32;
+    let height = (size.height as f64 * f64::from(width) / size.width.max(1) as f64).round().max(1.0);
+    // The header's size is the file's: checked before anything that size is allocated.
+    if f64::from(width) * height > MAX_PIXELS as f64 {
+        return Err(format!("{} is too large to draw at {width} px wide", path.display()));
+    }
+    let height = height as u32;
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let svg = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"><image width="{width}" height="{height}" preserveAspectRatio="none" href="data:{};base64,{}"/></svg>"#,
@@ -507,7 +521,7 @@ fn webp(pix: &resvg::tiny_skia::Pixmap) -> Result<Vec<u8>, String> {
 
 /// MIME type of a file, from its extension.
 pub(crate) fn mime(f: &str) -> &'static str {
-    match f.rsplit('.').next().unwrap_or("") {
+    match f.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
@@ -541,12 +555,15 @@ pub(crate) fn parse_with(svg: &str, style_sheet: Option<String>) -> Result<resvg
     resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))
 }
 
+/// Most pixels of an image drawn (120 Mpx, 480 MB of RGBA).
+const MAX_PIXELS: f32 = 120_000_000.0;
+
 fn pixmap(svg: &str, scale: f32, max_height: Option<u32>) -> Result<resvg::tiny_skia::Pixmap, String> {
     let tree = parse(svg)?;
     let size = tree.size();
-    // A large page at a high scale takes the largest scale that fits in 120 Mpx, rather than
-    // failing.
-    let scale = scale.min((120_000_000.0 / (size.width() * size.height()).max(1.0)).sqrt());
+    // A large page at a high scale takes the largest scale that fits in MAX_PIXELS, rather
+    // than failing.
+    let scale = scale.min((MAX_PIXELS / (size.width() * size.height()).max(1.0)).sqrt());
     let w = (size.width() * scale).ceil().max(1.0) as u32;
     let h = (size.height() * scale).ceil().max(1.0) as u32;
     let h = max_height.map_or(h, |m| h.min(m.max(1)));
@@ -749,6 +766,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn file_types_ignore_the_case_of_their_extension() {
+        assert_eq!(mime("PHOTO.JPG"), "image/jpeg");
+        assert_eq!(mime("anim.Gif"), "image/gif");
+        assert_eq!(mime("logo.SVG"), "image/svg+xml");
+        assert_eq!(mime("notes"), "application/octet-stream");
+    }
+
+    #[test]
+    fn an_image_too_large_to_draw_is_refused_before_it_is_allocated() {
+        // A PNG header (signature, then the IHDR chunk) for 1 × 2 000 000 000 px: at 256 px wide,
+        // 512 billion pixels.
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        png.extend(1u32.to_be_bytes());
+        png.extend(2_000_000_000u32.to_be_bytes());
+        png.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        let path = std::env::temp_dir().join(format!("botgma-tall-{}.png", std::process::id()));
+        std::fs::write(&path, png).unwrap();
+        let resized = resized(&path, 256);
+        let _ = std::fs::remove_file(&path);
+        assert!(resized.unwrap_err().contains("too large"));
+    }
+
+    #[test]
     fn compact_values() {
         assert_eq!(compact(&json!({"gap": 16.0, "x": null, "padding": [8.0, 16.5]})), json!({"gap": 16, "padding": [8, 16.5]}));
     }
@@ -786,6 +826,20 @@ mod tests {
         let id = |i: usize| p.pages[idx].children[i]["id"].as_str().unwrap().to_string();
         assert_eq!(laid_size(&p, idx, &id(0)), (1.0, 1.0, 49.0, 49.0));
         assert_eq!(laid_size(&p, idx, &id(1)).2, 10.0);
+    }
+
+    #[test]
+    fn every_render_reports_a_font_that_is_not_installed() {
+        crate::text::init(&[]);
+        let (p, idx) = project(vec![json!({"type": "text", "text": "Hi", "font": "Botgma Missing Sans"})]);
+        let dir = std::env::temp_dir().join(format!("botgma-render-missing-font-{}", std::process::id()));
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let warned = |r: Rendered| r.warnings.iter().any(|w| w.contains("font 'Botgma Missing Sans' is not installed"));
+        // The viewer draws the page first (and shows no warnings), then an agent renders it twice.
+        page_parts(&store, &p, idx);
+        assert!(warned(page(&store, &p, idx, Mode::Raster, 0.0, false)));
+        assert!(warned(page(&store, &p, idx, Mode::Raster, 0.0, false)));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// The SVG of a Mobile page holding `layers` (texts of the page warnings appended).

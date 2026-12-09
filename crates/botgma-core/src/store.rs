@@ -1,17 +1,21 @@
-//! On-disk storage: one JSON file per project, undo/redo snapshots, imported assets and the
-//! small shared state file (active project, "show" requests for the viewer).
+//! On-disk storage: each project's maquette (`maquette.json` and `pages/<page>.json`), undo/redo
+//! snapshots, imported assets and the small shared state file (active project, "show" requests
+//! for the viewer).
 
 use crate::brief::Brief;
 use crate::history;
+use crate::model::is_section;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::fs;
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_HISTORY: usize = 100;
 /// Largest image imported from a file or a URL.
@@ -59,7 +63,7 @@ pub struct Page {
     pub kind: Option<String>,
     /// Screen size (w, h) of a device page; every screen of the page gets this width.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub device: Option<(f32, f32)>,
+    pub device: Option<DeviceSize>,
     #[serde(default)]
     pub children: Vec<Value>,
 }
@@ -73,8 +77,11 @@ fn older_brief_section(versions: &str, fields: &str) -> String {
     format!("## Brief (former Moodboard: {versions})\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n{fields}")
 }
 
+/// The screen size (w, h) of a device page.
+pub type DeviceSize = (f32, f32);
+
 /// Standard pages of a maquette: (kind, name, device size).
-pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
+pub const STANDARD_PAGES: &[(&str, &str, Option<DeviceSize>)] = &[
     ("components", "Components", None),
     ("design-system", "Design system", None),
     ("icons", "Icons", None),
@@ -85,7 +92,7 @@ pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
 ];
 
 /// Name and device size of the standard page of `kind`.
-pub fn standard_page(kind: &str) -> Option<(&'static str, Option<(f32, f32)>)> {
+pub fn standard_page(kind: &str) -> Option<(&'static str, Option<DeviceSize>)> {
     STANDARD_PAGES.iter().find(|(k, ..)| *k == kind).map(|(_, name, device)| (*name, *device))
 }
 
@@ -114,7 +121,7 @@ impl Page {
     /// The page's screens: its top-level layers, and the layers of its top-level sections.
     pub fn screens(&self) -> impl Iterator<Item = &Value> {
         self.children.iter().flat_map(|c| {
-            if c.get("type").and_then(Value::as_str) == Some("section") {
+            if is_section(c) {
                 c.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()
             } else {
                 std::slice::from_ref(c)
@@ -132,7 +139,7 @@ impl Page {
     /// [`Page::screens`], to change them.
     pub fn screens_mut(&mut self) -> impl Iterator<Item = &mut Value> {
         self.children.iter_mut().flat_map(|c| {
-            if c.get("type").and_then(Value::as_str) == Some("section") {
+            if is_section(c) {
                 c.get_mut("children").and_then(Value::as_array_mut).map(Vec::as_mut_slice).unwrap_or_default()
             } else {
                 std::slice::from_mut(c)
@@ -218,8 +225,7 @@ pub struct Project {
     pub variables: Vec<Collection>,
     #[serde(default)]
     pub styles: Styles,
-    /// The graphic directions and the inspiration images (the Library's Inspiration page, the
-    /// `brief` tool).
+    /// The inspiration images (the Library's Inspiration page, the `brief` tool).
     #[serde(default, skip_serializing_if = "Brief::is_empty")]
     pub brief: Brief,
     #[serde(default, skip_serializing)]
@@ -339,9 +345,23 @@ impl Project {
             .find(|c| c.name.eq_ignore_ascii_case(name))
     }
 
+    /// The highest number of the ids `new_id` gives ("n12" layers, "p3" pages) in the maquette.
+    fn highest_id(&self) -> u64 {
+        fn walk(list: &[Value]) -> u64 {
+            list.iter()
+                .map(|v| {
+                    let own = v.get("id").and_then(Value::as_str).and_then(|id| id.strip_prefix('n')?.parse().ok()).unwrap_or(0);
+                    own.max(v.get("children").and_then(Value::as_array).map_or(0, |c| walk(c)))
+                })
+                .max()
+                .unwrap_or(0)
+        }
+        let pages = self.pages.iter().filter_map(|pg| pg.id.strip_prefix('p')?.parse().ok());
+        pages.chain(self.pages.iter().map(|pg| walk(&pg.children))).max().unwrap_or(0)
+    }
+
     pub fn new_id(&mut self, prefix: &str) -> String {
-        self.next_id += 1;
-        format!("{prefix}{}", self.next_id)
+        take_id(&mut self.next_id, prefix)
     }
 
     pub fn page(&self, id_or_name: Option<&str>) -> Result<&Page, String> {
@@ -539,24 +559,30 @@ fn remove_in(list: &mut Vec<Value>, id: &str, parent: &str) -> Option<(Value, St
 
 // ---------------------------------------------------------------------------------------------
 
-/// Storage. Maquettes live in a **workspace** folder meant to be versioned (one folder per
-/// maquette: `maquette.json`, `pages/<page>.json`, `assets/`, `exports/`, plus shared
-/// `fonts/` and an `inbox/` for files to import). Machine state stays in `root`
-/// (~/.botgma): undo history, Figma cache and token, viewer state, thumbnails.
-/// Projects are cached in memory and re-read only when their files change.
+/// Storage. Each project's maquette lives in its folder, `<project>/botgma/` (`maquette.json`,
+/// `pages/<page>.json`, `assets/`, `exports/`), versioned with the project; `config.json` lists
+/// the project folders. Machine state stays in `root` (~/.botgma): undo history, Figma cache and
+/// token, viewer state, thumbnails, the shared `fonts/`, the `.fig` `inbox/` and the maquettes'
+/// locks. Projects are cached in memory and re-read only when their files change.
 #[derive(Clone)]
 pub struct Store {
     pub root: PathBuf,
     /// Where new projects are made (`<workspace>/<name>/botgma/`), and where maquettes of the
     /// older layout (one folder of maquettes) are still found.
     workspace: Arc<RwLock<PathBuf>>,
-    cache: Arc<Mutex<HashMap<String, (u128, Arc<Project>)>>>,
+    cache: Arc<Mutex<HashMap<String, Cached>>>,
     /// config.json with its mtime: every path lookup reads the registry in it.
     config: Arc<Mutex<(u128, Map<String, Value>)>>,
     /// The project this process last made active (an agent's session): it wins over the
     /// project of the folder the agent was started in.
     chosen: Arc<Mutex<Option<String>>>,
+    /// The page of each maquette this process's session worked on last: its calls without a
+    /// `page` go there, whatever the app shows.
+    session_pages: Arc<Mutex<HashMap<String, String>>>,
 }
+
+/// A project as read, with the stamp of its files then ([`changed_at`]).
+type Cached = (u128, Arc<Project>);
 
 /// On-disk project header (pages without their nodes).
 #[derive(Serialize, Deserialize)]
@@ -585,7 +611,7 @@ struct PageMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    device: Option<(f32, f32)>,
+    device: Option<DeviceSize>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -628,6 +654,13 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
 /// The file of page `id` in a maquette's `pages/` folder; an error for an id that would leave it.
 fn page_file(pages_dir: &Path, id: &str) -> Result<PathBuf, String> {
     safe_name(id).map(|id| pages_dir.join(format!("{id}.json"))).ok_or_else(|| format!("bad page id '{id}'"))
+}
+
+/// A new id from a maquette's counter ([`Project::new_id`]), for code that holds its pages
+/// mutably while it makes layers: `take_id(&mut p.next_id, "n")`.
+pub(crate) fn take_id(next_id: &mut u64, prefix: &str) -> String {
+    *next_id += 1;
+    format!("{prefix}{next_id}")
 }
 
 /// The next free id with this prefix after the `used` ones: "a3", "r2"…
@@ -675,6 +708,49 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The last change of a maquette's files (0 without maquette.json): maquette.json, or its pages
+/// folder, whose time moves whenever a page file is replaced, added or removed (Botgma writes
+/// pages by renaming a new file over the old one, and a git pull or checkout writes new files),
+/// so one page changed alone is seen with two stats, polled several times a second.
+fn changed_at(meta: &Path) -> u128 {
+    let m = mtime(meta);
+    if m == 0 {
+        return m;
+    }
+    m.max(mtime(&meta.with_file_name("pages")))
+}
+
+/// How long a change of a maquette waits for another process to finish its own.
+const LOCK_WAIT: Duration = Duration::from_secs(10);
+
+thread_local! {
+    /// The maquette locks this thread holds, with how many guards share each: a save inside
+    /// [`Store::edit`] takes the lock its caller holds.
+    static HELD: RefCell<HashMap<PathBuf, usize>> = RefCell::default();
+}
+
+/// A maquette's advisory lock, held until dropped ([`Store::lock`]).
+pub struct Lock {
+    path: PathBuf,
+    /// The locked file, kept by the outermost guard of the thread: closing it releases the lock.
+    _file: Option<fs::File>,
+    /// A lock belongs to the thread that took it.
+    _thread: PhantomData<*const ()>,
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        HELD.with_borrow_mut(|held| {
+            if let Some(n) = held.get_mut(&self.path) {
+                *n -= 1;
+                if *n == 0 {
+                    held.remove(&self.path);
+                }
+            }
+        });
+    }
 }
 
 pub(crate) fn mtime(path: &Path) -> u128 {
@@ -732,6 +808,7 @@ impl Store {
             cache: Arc::new(Mutex::new(HashMap::new())),
             config: Arc::new(Mutex::new((0, Map::new()))),
             chosen: Arc::new(Mutex::new(None)),
+            session_pages: Arc::new(Mutex::new(HashMap::new())),
         };
         store.prepare_workspace();
         store
@@ -741,7 +818,7 @@ impl Store {
         self.workspace.read().unwrap().clone()
     }
 
-    /// Machine settings (<root>/config.json): workspace, sync…
+    /// Machine settings (<root>/config.json): `workspace`, `projects`.
     pub fn config(&self) -> Map<String, Value> {
         self.with_config(Map::clone)
     }
@@ -902,7 +979,7 @@ impl Store {
     /// folders Botgma knows, and the maquettes of the older layout in the workspace folder.
     pub fn ids(&self) -> Vec<(String, u64)> {
         let registry = self.registry();
-        let stamp = |meta: &Path| meta.exists().then(|| (mtime(meta) / 1_000_000) as u64);
+        let stamp = |meta: &Path| meta.exists().then(|| (changed_at(meta) / 1_000_000) as u64);
         let mut out: Vec<(String, u64)> = registry.keys().filter_map(|id| Some((id.clone(), stamp(&self.meta_path(id))?))).collect();
         for e in fs::read_dir(self.workspace()).into_iter().flatten().flatten() {
             let id = e.file_name().to_string_lossy().into_owned();
@@ -1018,7 +1095,7 @@ impl Store {
             return by_name
                 .ok_or_else(|| format!("maquette '{id}' not found (use projects action=list)"));
         }
-        let m = mtime(&meta_path);
+        let m = changed_at(&meta_path);
         if let Some((cm, p)) = self.cache.lock().unwrap().get(id)
             && *cm == m
         {
@@ -1034,7 +1111,9 @@ impl Store {
             let content: PageFile = match fs::read(&file) {
                 Ok(b) => serde_json::from_slice(&b)
                     .map_err(|e| format!("corrupt {}: {e}", file.display()))?,
-                Err(_) => PageFile::default(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => PageFile::default(),
+                // Not an empty page: saving it so would lose its layers.
+                Err(e) => return Err(format!("cannot read {}: {e}", file.display())),
             };
             pages.push(Page {
                 id: pm.id,
@@ -1057,7 +1136,9 @@ impl Store {
             next_id: meta.next_id,
         };
         p.migrate();
-        let m = if self.move_older_brief(&mut p, m) { mtime(&meta_path) } else { m };
+        // A git merge brings layers made elsewhere, or maquette.json lost its counter.
+        p.next_id = p.next_id.max(p.highest_id());
+        let m = if self.move_older_brief(&mut p, m) { changed_at(&meta_path) } else { m };
         let p = Arc::new(p);
         self.cache
             .lock()
@@ -1107,7 +1188,7 @@ impl Store {
         p.brief.clear_older();
         // Saved meanwhile (another app): that save stays; the next load finds the section there.
         // Only maquette.json: a page this load could not read must not be written over empty.
-        mtime(&self.meta_path(&p.id)) == read_at && self.write_meta(p).is_ok()
+        changed_at(&self.meta_path(&p.id)) == read_at && self.write_meta(p).is_ok()
     }
 
     /// Editable copy of a project.
@@ -1115,8 +1196,56 @@ impl Store {
         Ok((*self.load_shared(id)?).clone())
     }
 
+    /// The maquette's advisory lock, held until the guard is dropped: the app and the agents'
+    /// MCP servers are separate processes changing the same files, so each read → change →
+    /// write of a maquette, its notes or its versions happens under it. It waits for another
+    /// process to finish its change (up to [`LOCK_WAIT`]); a thread already holding it gets it
+    /// again. The file is in Botgma's machine folder (`locks/<id>.lock`), never in the
+    /// project's repository. `id` may be the maquette's name: one lock per maquette.
+    pub fn lock(&self, id: &str) -> Result<Lock, String> {
+        // A name locks its maquette's id; a maquette being created has no file to resolve yet.
+        let resolved = if self.meta_path(id).exists() { None } else { self.load_shared(id).ok().map(|p| p.id.clone()) };
+        let id = resolved.as_deref().unwrap_or(id);
+        let name = safe_name(id).ok_or_else(|| format!("bad maquette id '{id}'"))?;
+        let dir = self.root.join("locks");
+        let path = dir.join(format!("{name}.lock"));
+        let lock = |file| Lock { path: path.clone(), _file: file, _thread: PhantomData };
+        if HELD.with_borrow_mut(|held| held.get_mut(&path).map(|n| *n += 1).is_some()) {
+            return Ok(lock(None));
+        }
+        fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+        let (start, mut nap) = (Instant::now(), Duration::from_millis(5));
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(fs::TryLockError::WouldBlock) if start.elapsed() < LOCK_WAIT => {
+                    std::thread::sleep(nap);
+                    nap = (nap * 2).min(Duration::from_millis(80));
+                }
+                Err(fs::TryLockError::WouldBlock) => {
+                    return Err(format!("maquette '{id}' is busy: another Botgma process has been changing it for {} s, try again", LOCK_WAIT.as_secs()));
+                }
+                Err(fs::TryLockError::Error(e)) => return Err(format!("cannot lock {}: {e}", path.display())),
+            }
+        }
+        HELD.with_borrow_mut(|held| held.insert(path.clone(), 1));
+        Ok(lock(Some(file)))
+    }
+
+    /// Change a maquette as one step no other process interleaves with: under its [`Lock`], read
+    /// it as it is on disk, apply `f`, save (with an undo step). Nothing is saved when `f` fails.
+    pub fn edit<T>(&self, id: &str, f: impl FnOnce(&mut Project) -> Result<T, String>) -> Result<T, String> {
+        let _lock = self.lock(id)?;
+        let mut p = self.load(id)?;
+        let out = f(&mut p)?;
+        self.save(&p)?;
+        Ok(out)
+    }
+
     /// Save, recording an undo step (a patch of what changed, not a full copy).
     pub fn save(&self, p: &Project) -> Result<(), String> {
+        let _lock = self.lock(&p.id)?;
         if let Ok(prev) = self.load_shared(&p.id)
             && let Some(patch) = history::diff(&prev, p)
         {
@@ -1173,9 +1302,7 @@ impl Store {
     /// Write without recording history. Only pages that changed are rewritten; the meta
     /// file is written last and acts as the version stamp.
     pub fn write(&self, p: &Project) -> Result<(), String> {
-        if safe_name(&p.id).is_none() {
-            return Err(format!("bad maquette id '{}'", p.id));
-        }
+        let _lock = self.lock(&p.id)?;
         let dir = self.project_dir(&p.id);
         let pages_dir = dir.join("pages");
         fs::create_dir_all(&pages_dir).map_err(|e| e.to_string())?;
@@ -1216,7 +1343,7 @@ impl Store {
         self.cache
             .lock()
             .unwrap()
-            .insert(p.id.clone(), (mtime(&meta_path), Arc::new(p.clone())));
+            .insert(p.id.clone(), (changed_at(&meta_path), Arc::new(p.clone())));
         Ok(())
     }
 
@@ -1381,11 +1508,32 @@ impl Store {
             .map(str::to_string)
     }
 
-    pub fn set_active(&self, project: &str, page: Option<&str>) {
+    /// Makes `project` this process's (an agent's session), without changing the app's.
+    pub fn choose(&self, project: &str) {
         *self.chosen.lock().unwrap() = Some(project.to_string());
-        self.set_state("project", json!(project));
-        if let Some(p) = page {
-            self.set_state("page", json!(p));
+    }
+
+    /// The session works on `page` of `project` from now on, without changing what the app
+    /// shows (its maquette is the user's choice).
+    pub fn work_on(&self, project: &str, page: &str) {
+        self.choose(project);
+        self.session_pages.lock().unwrap_or_else(|e| e.into_inner()).insert(project.to_string(), page.to_string());
+    }
+
+    /// The page of `project` this process's session worked on last.
+    pub fn session_page(&self, project: &str) -> Option<String> {
+        self.session_pages.lock().unwrap_or_else(|e| e.into_inner()).get(project).cloned()
+    }
+
+    /// The maquette and page the app shows (no page: none recorded, so another maquette's page
+    /// id is never taken for one of this one), made this process's too.
+    pub fn set_active(&self, project: &str, page: Option<&str>) {
+        self.choose(project);
+        let mut s = self.state();
+        s.insert("project".into(), json!(project));
+        s.insert("page".into(), json!(page));
+        if let Ok(data) = pretty(&s) {
+            let _ = write_atomic(&self.state_path(), &data);
         }
     }
 
@@ -1435,12 +1583,32 @@ impl Store {
     }
 
     fn store_asset(&self, project: &str, bytes: Vec<u8>, src: &str) -> Result<String, String> {
+        // SVG: the root element is <svg>, after a byte order mark, the XML declaration, comments
+        // and a doctype. Any other XML file (a settings file…) is no image.
+        let svg = || {
+            let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
+            let mut rest = head.trim_start_matches('\u{feff}').trim_start();
+            loop {
+                let end = if rest.starts_with("<?") {
+                    "?>"
+                } else if rest.starts_with("<!--") {
+                    "-->"
+                } else if rest.starts_with("<!") {
+                    ">"
+                } else {
+                    break;
+                };
+                let Some(at) = rest.find(end) else { return false };
+                rest = rest[at + end.len()..].trim_start();
+            }
+            rest.strip_prefix("<svg").is_some_and(|r| r.starts_with(|c: char| c.is_whitespace() || c == '>' || c == '/'))
+        };
         let ext = match imagesize::image_type(&bytes) {
             Ok(imagesize::ImageType::Png) => "png",
             Ok(imagesize::ImageType::Jpeg) => "jpg",
             Ok(imagesize::ImageType::Gif) => "gif",
             Ok(imagesize::ImageType::Webp) => "webp",
-            _ if bytes.starts_with(b"<svg") || bytes.starts_with(b"<?xml") => "svg",
+            _ if svg() => "svg",
             _ => {
                 return Err(format!(
                     "'{src}' is not a supported image (png, jpg, gif, webp, svg)"
@@ -1725,6 +1893,102 @@ mod tests {
         assert_eq!(open().brief.older["goal"], "Split bills with friends");
         let kept: Value = serde_json::from_slice(&fs::read(&meta).unwrap()).unwrap();
         assert_eq!(kept["brief"]["goal"], "Split bills with friends");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_page_changed_on_disk_alone_is_read_again() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-page-stamp-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let app = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let p = app.create("Demo").unwrap();
+        let before = app.ids()[0].1;
+        assert!(app.load_shared(&p.id).unwrap().pages[3].children.is_empty());
+        // A git pull that changes one page file only (maquette.json stays as it was): git
+        // removes the file and writes a new one.
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let page = app.project_dir(&p.id).join("pages").join(format!("{}.json", p.pages[3].id));
+        fs::remove_file(&page).unwrap();
+        fs::write(&page, r#"{"children": [{"id": "n40", "type": "frame"}]}"#).unwrap();
+        assert_eq!(app.load_shared(&p.id).unwrap().pages[3].children, vec![json!({"id": "n40", "type": "frame"})]);
+        // Another process reading the maquette sees it too, and the list counts it as a change.
+        let agent = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        assert_eq!(agent.load_shared(&p.id).unwrap().pages[3].children.len(), 1);
+        assert!(app.ids()[0].1 > before, "{} > {before}", app.ids()[0].1);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn new_ids_never_take_one_already_in_the_maquette() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-next-id-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let p = store.create("Demo").unwrap();
+        // A git merge brings layers made on another machine; maquette.json lost next_id.
+        let pages = store.project_dir(&p.id).join("pages");
+        fs::write(pages.join(format!("{}.json", p.pages[3].id)), r#"{"children": [{"id": "n41", "children": [{"id": "n57"}]}]}"#).unwrap();
+        let meta = store.meta_path(&p.id);
+        let mut m: Value = serde_json::from_slice(&fs::read(&meta).unwrap()).unwrap();
+        m.as_object_mut().unwrap().remove("next_id");
+        fs::write(&meta, serde_json::to_vec(&m).unwrap()).unwrap();
+        let mut p = store.load(&p.id).unwrap();
+        assert_eq!(p.new_id("n"), "n58");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_page_that_cannot_be_read_is_an_error_not_an_empty_page() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-unreadable-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let p = store.create("Demo").unwrap();
+        let page = store.project_dir(&p.id).join("pages").join(format!("{}.json", p.pages[0].id));
+        // A read that fails (here a folder in its place) is not a missing page.
+        fs::remove_file(&page).unwrap();
+        fs::create_dir(&page).unwrap();
+        assert!(Store::open_at(dir.join("machine"), dir.join("workspace")).load_shared(&p.id).is_err());
+        // A page file that is missing is an empty page.
+        fs::remove_dir(&page).unwrap();
+        assert!(Store::open_at(dir.join("machine"), dir.join("workspace")).load_shared(&p.id).unwrap().pages[0].children.is_empty());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn processes_editing_one_maquette_keep_each_others_changes() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-edit-lock-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let id = Store::open_at(dir.join("machine"), dir.join("workspace")).create("Demo").unwrap().id;
+        // The app and two agents' MCP servers: a store each, like separate processes.
+        let writers: Vec<_> = (0..3)
+            .map(|w| {
+                let (dir, id) = (dir.clone(), id.clone());
+                std::thread::spawn(move || {
+                    let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+                    for i in 0..10 {
+                        store
+                            .edit(&id, |p| {
+                                let mut node = json!({"name": format!("w{w}-{i}")});
+                                p.assign_ids(&mut node, false);
+                                p.pages[3].children.push(node);
+                                Ok(())
+                            })
+                            .unwrap();
+                    }
+                })
+            })
+            .collect();
+        for w in writers {
+            w.join().unwrap();
+        }
+        let p = Store::open_at(dir.join("machine"), dir.join("workspace")).load(&id).unwrap();
+        let mut ids: Vec<&str> = p.pages[3].children.iter().filter_map(|n| n["id"].as_str()).collect();
+        assert_eq!(ids.len(), 30);
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), 30, "every layer has its own id");
+        // The lock lives in Botgma's machine folder, never in the project's repository.
+        let maquette = Store::open_at(dir.join("machine"), dir.join("workspace")).project_dir(&id);
+        assert!(!fs::read_dir(maquette).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().contains("lock")));
         let _ = fs::remove_dir_all(dir);
     }
 }

@@ -107,7 +107,7 @@ fn parse_color_depth(s: &str, depth: u8) -> Result<Color, String> {
     // "<color>/<opacity%>" shorthand, e.g. "$primary/50" or "#000/10".
     if !lower.contains('(')
         && let Some((base, pct)) = s.rsplit_once('/')
-        && let Ok(p) = pct.trim_end_matches('%').parse::<f32>()
+        && let Some(p) = finite(pct.trim_end_matches('%'))
     {
         return Ok(parse_color_depth(base, depth + 1)?.with_alpha(p / 100.0));
     }
@@ -176,9 +176,9 @@ fn parse_color_fn(s: &str) -> Option<Color> {
     }
     let num = |p: &str, scale: f32| -> Option<f32> {
         if let Some(pc) = p.strip_suffix('%') {
-            Some(pc.parse::<f32>().ok()? / 100.0 * scale)
+            Some(finite(pc)? / 100.0 * scale)
         } else {
-            p.trim_end_matches("deg").parse::<f32>().ok()
+            finite(p.trim_end_matches("deg"))
         }
     };
     let alpha = match parts.get(3) {
@@ -379,7 +379,7 @@ fn parse_stop_str(s: &str, default_pos: f32) -> Result<Stop, String> {
             .last()
             .unwrap()
             .strip_suffix('%')
-            .and_then(|p| p.parse::<f32>().ok())
+            .and_then(finite)
     {
         let color = words[..words.len() - 1].join(" ");
         return Ok(Stop {
@@ -411,10 +411,10 @@ fn parse_paint_str(s: &str) -> Result<Paint, String> {
     let mut has_head = false;
     if is_linear {
         if let Some(a) = first.strip_suffix("deg") {
-            angle = a.trim().parse().map_err(|_| "bad gradient angle")?;
+            angle = finite(a.trim()).ok_or("bad gradient angle")?;
             has_head = true;
         } else if let Some(a) = first.strip_suffix("turn") {
-            angle = a.trim().parse::<f32>().map_err(|_| "bad gradient angle")? * 360.0;
+            angle = finite(a.trim()).ok_or("bad gradient angle")? * 360.0;
             has_head = true;
         } else if let Some(dir) = first.strip_prefix("to ") {
             let has = |w: &str| dir.contains(w);
@@ -438,7 +438,7 @@ fn parse_paint_str(s: &str) -> Result<Paint, String> {
                     "center" => Some(50.0),
                     "left" | "top" => Some(0.0),
                     "right" | "bottom" => Some(100.0),
-                    _ => w.trim_end_matches('%').parse().ok(),
+                    _ => finite(w.trim_end_matches('%')),
                 })
                 .collect();
             cx = p.first().copied().unwrap_or(50.0) / 100.0;
@@ -698,7 +698,13 @@ pub fn as_num_str(s: &str) -> Option<f32> {
     finite(s.trim().trim_end_matches("px"))
 }
 
-fn finite(s: &str) -> Option<f32> {
+/// Whether a layer is a section (a group of screens on a page, as in Figma).
+pub(crate) fn is_section(v: &Value) -> bool {
+    v.get("type").and_then(Value::as_str) == Some("section")
+}
+
+/// A number written in text, never NaN or infinite ("inf", "NaN", "1e99").
+pub(crate) fn finite(s: &str) -> Option<f32> {
     s.parse::<f32>().ok().filter(|f| f.is_finite())
 }
 
@@ -1001,4 +1007,80 @@ pub fn unknown_keys(p: &Props) -> Vec<String> {
         .filter(|k| !KNOWN_KEYS.contains(&k.as_str()))
         .cloned()
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn rgba(s: &str) -> (String, f32) {
+        let c = parse_color(s).unwrap();
+        (c.hex(), c.a)
+    }
+
+    fn linear(s: &str) -> Result<(f32, Vec<f32>), String> {
+        match parse_paint(&json!(s))? {
+            Paint::Linear { angle, stops } => Ok((angle, stops.iter().map(|s| s.pos).collect())),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn colors() {
+        // CSS Color 4: hsl(120 100% 50%) and hsl(120deg, 100%, 50%) are lime, #00ff00.
+        assert_eq!(rgba("hsl(120 100% 50%)"), ("#00ff00".into(), 1.0));
+        assert_eq!(rgba("hsl(120deg, 100%, 50%)"), ("#00ff00".into(), 1.0));
+        assert_eq!(rgba("hsl(0 100% 50% / 50%)"), ("#ff0000".into(), 0.5));
+        assert_eq!(rgba("rgba(0, 0, 255, 0.25)"), ("#0000ff".into(), 0.25));
+        assert_eq!(rgba("#0f08"), ("#00ff00".into(), 136.0 / 255.0));
+        // "<color>/<opacity>": a variable resolves to a color first, then the opacity applies.
+        assert_eq!(rgba("red/50"), ("#ff0000".into(), 0.5));
+        assert_eq!(rgba("#000/10%"), ("#000000".into(), 0.1));
+        assert!(parse_color("$brand/50").unwrap_err().contains("unknown variable '$brand'"));
+        // Never an opacity or a channel that is not a number.
+        for bad in ["red/inf", "red/NaN", "rgb(NaN, 0, 0)", "hsl(inf 100% 50%)"] {
+            assert!(parse_color(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn gradients() {
+        // CSS Images 3: "to top" is 0deg, "to right" 90deg, the default "to bottom" 180deg, and
+        // 1turn is 360deg.
+        assert_eq!(linear("linear-gradient(to top, red, blue)").unwrap(), (0.0, vec![0.0, 1.0]));
+        assert_eq!(linear("linear-gradient(to right, red, blue)").unwrap().0, 90.0);
+        assert_eq!(linear("linear-gradient(red, blue)").unwrap().0, 180.0);
+        assert_eq!(linear("linear-gradient(0.25turn, red, blue)").unwrap().0, 90.0);
+        assert_eq!(linear("linear-gradient(45deg, red 20%, blue 80%)").unwrap(), (45.0, vec![0.2, 0.8]));
+        for bad in ["linear-gradient(infdeg, red, blue)", "linear-gradient(NaNturn, red, blue)", "linear-gradient(red inf%, blue)"] {
+            assert!(linear(bad).is_err(), "{bad}");
+        }
+        let Paint::Radial { cx, cy, .. } = parse_paint(&json!("radial-gradient(circle at 25% 75%, red, blue)")).unwrap() else { panic!() };
+        assert_eq!((cx, cy), (0.25, 0.75));
+        let Paint::Radial { cx, cy, .. } = parse_paint(&json!("radial-gradient(circle at inf% NaN%, red, blue)")).unwrap() else { panic!() };
+        assert_eq!((cx, cy), (0.5, 0.5), "positions that are not numbers stay centered");
+    }
+
+    #[test]
+    fn boxes_and_dimensions() {
+        // CSS box shorthand: 1 value all sides; 2 vertical, horizontal; 3 top, horizontal,
+        // bottom; 4 top, right, bottom, left.
+        assert_eq!(parse_box(Some(&json!(8))), [8.0; 4]);
+        assert_eq!(parse_box(Some(&json!("8 16"))), [8.0, 16.0, 8.0, 16.0]);
+        assert_eq!(parse_box(Some(&json!([1, 2, 3]))), [1.0, 2.0, 3.0, 2.0]);
+        assert_eq!(parse_box(Some(&json!([1, 2, 3, 4]))), [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(parse_box(Some(&json!({"x": 4, "top": 1}))), [1.0, 4.0, 0.0, 4.0]);
+        assert_eq!(parse_dim(Some(&json!("50%"))), Some(Dim::Pct(0.5)));
+        assert_eq!(parse_dim(Some(&json!("fill:2"))), Some(Dim::Fill(2.0)));
+        assert_eq!(parse_dim(Some(&json!("inf%"))), None);
+    }
+
+    #[test]
+    fn shadows() {
+        let s = &parse_shadows(&json!("0 4px 8px rgba(0,0,0,0.25), inset 1 2 red")).unwrap();
+        assert_eq!((s[0].x, s[0].y, s[0].blur, s[0].spread, s[0].inset), (0.0, 4.0, 8.0, 0.0, false));
+        assert_eq!((s[0].color.hex(), s[0].color.a), ("#000000".into(), 0.25));
+        assert_eq!((s[1].x, s[1].y, s[1].blur, s[1].inset, s[1].color.hex()), (1.0, 2.0, 0.0, true, "#ff0000".into()));
+    }
 }

@@ -3,7 +3,7 @@
 | Crate | Role |
 | --- | --- |
 | `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, code-to-maquette links (`sync.rs`: `source` props, the Claude Code hook), the app's viewer page (`viewer.html`), its bridge to the app (`bridge.js`: commands, live events, file drops) and its routes (`viewer.rs`) |
-| `crates/botgma-cli` | `botgma` binary: CLI (with `botgma hook`, run by Claude Code after each edit), skills built in from `skills/` (`skills.rs`, served by the `skills` tool and as MCP prompts), MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the `--code-mode` JavaScript sandbox) |
+| `crates/botgma-cli` | `botgma` binary: CLI (with `botgma hook`, run by Claude Code after each edit), skills built in from `skills/` (`skills.rs`, served by the `skills` tool and as MCP prompts), MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the JavaScript sandbox of code mode, the default; `--tools` serves `schema.rs`'s tools one by one) |
 | `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`), sending notes to the agent apps installed (`agent_apps.rs`: T3 Code through its `t3` command, Claude Code and Codex in a terminal) |
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
@@ -15,7 +15,7 @@ them in the same pull request.
 ## Run and test
 
 Tools and commands go through [mise](https://mise.jdx.dev) (`mise.toml`); Rust comes from
-rustup.
+rustup, at the release `rust-toolchain.toml` names (the CI and release workflows use it too).
 
 ```sh
 mise install                     # bun (runs the Tauri CLI's `signer` for update archives)
@@ -24,15 +24,16 @@ mise run test                    # cargo test: engine, viewer routes, live event
                                  # viewer.html check (scripts compile, no function declared
                                  # twice, ids and app commands exist),
                                  # versioning rules (docs/versioning.md)
-mise run lint                    # clippy on the workspace
+mise run lint                    # clippy on the workspace, warnings as errors
 mise run version                 # current version (cargo xtask version; `-- bump minor` for a release)
 mise run app -- --out /Applications   # Botgma.app for this Mac
 mise run install                 # botgma CLI, MCP server in Claude Code, skills
 mise tasks ls                    # every task
 ```
 
-Pull requests have no CI: run `mise run test` before opening one. Each merge into `main` with
-lines under Unreleased publishes a version (the Release workflow; `mise run release` and
+A branch is checked locally with `mise run test` and `mise run lint` before its pull request.
+Each push to `main` runs them again in the [CI workflow](../.github/workflows/ci.yml) on Linux
+(Ubuntu 24.04) and macOS: clippy with warnings as errors and `cargo test`. Each merge into `main` with lines under Unreleased publishes a version (the Release workflow; `mise run release` and
 `mise run publish` from a Mac: [Versioning › Release a version](versioning.md#release-a-version)).
 
 Environment: `BOTGMA_WORKSPACE` (folder for new projects), `BOTGMA_DATA` (machine state, default
@@ -40,7 +41,7 @@ Environment: `BOTGMA_WORKSPACE` (folder for new projects), `BOTGMA_DATA` (machin
 
 ## Window
 
-The macOS window has no title bar (`WindowChrome::Custom`, traffic lights at 16, 25). The page
+The macOS window has no title bar (`WindowChrome::Custom`, traffic lights at 16, 21). The page
 asks the room they take (`window_chrome`) to place its bars, and reports the empty parts of its
 top edge (`drag_regions`): the app lays transparent `.window_drag()` views over the web view
 there, which move and zoom the window.
@@ -50,7 +51,7 @@ there, which move and zoom the window.
 - The app polls the projects' maquettes every 250 ms (`viewer::Changes`): file stamps of each
   maquette, its annotations, its `project.md` and `state.json` (`show`, and `agent`: the MCP
   server writes it on each tool call with what the call works on, its maquette and version,
-  page, screen, note or document). It emits
+  page, screen, note or document, and `calls`: the agent's operations so far). It emits
   `change` (with the edited page), `annotations`, `project_doc`, `show` and `agent` events.
 - The viewer refreshes only the view on screen (debounced, slower when the window is in the
   background, skipped when hidden), with one heavy render at a time.
@@ -64,8 +65,8 @@ there, which move and zoom the window.
   (`/assets/<maquette>/<file>?w=256`), and the page asks for 512, 1024, 2048 px or the original
   as the view zooms in (`sizeImages`, ×2 on a Retina screen). `viewer::serve_resized` makes
   each size once and caches it in `~/.botgma/thumbs/images/<project>/`, outside the projects.
-- Polling was kept over a file-watcher crate: it costs a few `stat` calls per maquette, needs
-  no new dependency and behaves the same on every file system.
+- Changes are found by polling, not by a file watcher: a few `stat` calls per maquette, no
+  extra dependency, the same behavior on every file system.
 
 ## A maquette on disk
 
@@ -76,7 +77,7 @@ Each project is a folder of its own (an app's repository, or a new folder): its 
 <project>/
   …                      the project's code and Markdown files (agents read them, never change them)
   botgma/
-    maquette.json        name, pages, variables, text styles, graphic directions and references (Library)
+    maquette.json        name, pages, variables, text styles, inspiration references (Library)
     project.md           the project's document (goal, flows, platforms, code, constraints, decisions, questions), read and written over MCP
     docs/                other documents (folders of .md), read and written over MCP
     pages/<page>.json    the layers of each page
@@ -89,10 +90,14 @@ Each project is a folder of its own (an app's repository, or a new folder): its 
 one) and the folder where new projects go (`workspace`). Maquettes of the older layout, one
 folder each in that folder, still open: opening one of them (or a project's `botgma/`) gives
 back its project, and that folder itself is refused, so one maquette never has two ids. An
-agent's calls without `project` use the project its session made active, else the one of the
-folder it was started in (`Store::project_at`), else the app's. Machine state lives in `~/.botgma` too: undo history,
-Figma cache, thumbnails, app state, the fonts every project shares (`fonts/`) and the `.fig`
-inbox (`inbox/`).
+agent's calls without `project` use the project its session named last, else the one of the
+folder it was started in (`Store::project_at`), else the one the app shows (the page records it
+with `show_project`); without `page`, the page of that maquette the session worked on last. An
+agent's `add`, `pages create` and `show` never change the maquette the app shows. Machine state
+lives in `~/.botgma` too: undo history, Figma cache, thumbnails, app state, the fonts every
+project shares (`fonts/`), the `.fig` inbox (`inbox/`) and one lock file per maquette
+(`locks/<id>.lock`): the app and the agents' MCP servers are separate processes, so each change
+of a maquette, its notes or its versions (read, change, save) holds that lock.
 
 ## Dependencies
 
@@ -100,6 +105,10 @@ inbox (`inbox/`).
 the one of its subsetter, so one copy of usvg, tiny-skia, fontdb, svgtypes and skrifa is built.
 Update them together with `svg2pdf`. (kurbo stays twice: usvg and the subsetter use different
 versions.)
+
+Dependabot (`.github/dependabot.yml`) opens weekly pull requests: one for the workflows'
+actions (pinned by commit, the version in a comment), one for the minor and patch Cargo updates,
+one per major update; it leaves the four crates above to be updated with `svg2pdf`.
 
 Code mode runs JavaScript with `rquickjs` (QuickJS, MIT): about 1 MB in the release binary,
 against about 7 MB for boa, the pure-Rust engine.

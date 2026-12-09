@@ -41,8 +41,8 @@ pub const TEMPLATE: &str = "# Project\n\n\
     ## Platforms\n\n\
     Devices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n\
     ## Look and feel\n\n\
-    Brand, references, mood, keywords, what to avoid. The Library shows the graphic directions\n\
-    to choose from and the inspiration images.\n\n\
+    Brand, references, mood, keywords, what to avoid. The Library shows the inspiration images;\n\
+    another look to compare is an alternative of the mockup.\n\n\
     ## Code\n\n\
     How it is built and where: the folders and files that draw the screens and components (each\n\
     layer's `source` names its file), framework, styling (the tokens exported from the mockup),\n\
@@ -52,18 +52,28 @@ pub const TEMPLATE: &str = "# Project\n\n\
     already installed; deadlines, budget, legal.\n\n\
     ## Decisions\n\n\
     Newest first, one per choice: the date, what was decided and why, the options left aside, and\n\
-    where it was settled (a note, an alternative of the mockup, a direction ticked, the chat).\n\n\
+    where it was settled (a note, an alternative of the mockup, the chat).\n\n\
     ## Open questions\n\n\
     One `- ` item per question for you; once answered, it moves to Decisions.\n";
 
-/// The template of Botgma 0.16 and earlier, which named the Moodboard: such a project.md says
-/// nothing yet either.
-const OLDER_TEMPLATE: [(&str, &str); 2] = [
-    (
-        "The Library shows the graphic directions\nto choose from and the inspiration images.",
-        "The Moodboard shows the direction chosen.",
-    ),
-    ("a direction ticked, the chat", "the Moodboard, the chat"),
+/// The templates of older Botgmas, newest first, each as its changes to the next one: such a
+/// project.md says nothing yet either. Botgma 0.17 offered graphic directions in the Library;
+/// 0.16 and earlier named the Moodboard.
+const OLDER_TEMPLATES: [&[(&str, &str)]; 2] = [
+    &[
+        (
+            "The Library shows the inspiration images;\nanother look to compare is an alternative of the mockup.",
+            "The Library shows the graphic directions\nto choose from and the inspiration images.",
+        ),
+        ("an alternative of the mockup, the chat)", "an alternative of the mockup, a direction ticked, the chat)"),
+    ],
+    &[
+        (
+            "The Library shows the graphic directions\nto choose from and the inspiration images.",
+            "The Moodboard shows the direction chosen.",
+        ),
+        ("a direction ticked, the chat", "the Moodboard, the chat"),
+    ],
 ];
 
 /// The first line under the title of a `project.md` merged from older documents: the agent
@@ -528,8 +538,12 @@ pub fn file(store: &Store, project: &str, name: &str) -> Result<PathBuf, String>
 /// had no documents.
 pub fn untouched(store: &Store, project: &str) -> Result<bool, String> {
     let root = ready(store, project)?;
-    let older = OLDER_TEMPLATE.iter().fold(TEMPLATE.to_string(), |t, (now, then)| t.replace(now, then));
-    Ok(std::fs::read_to_string(root.join(FILE)).is_ok_and(|text| same(&text, "") || same(&text, TEMPLATE) || same(&text, &older)))
+    let mut templates = vec![TEMPLATE.to_string()];
+    for changes in OLDER_TEMPLATES {
+        let last = templates.last().cloned().unwrap_or_default();
+        templates.push(changes.iter().fold(last, |t, (now, then)| t.replace(now, then)));
+    }
+    Ok(std::fs::read_to_string(root.join(FILE)).is_ok_and(|text| same(&text, "") || templates.iter().any(|t| same(&text, t))))
 }
 
 #[cfg(test)]
@@ -551,11 +565,16 @@ mod tests {
         let (dir, store) = store("older-template");
         let p = store.create("Demo").unwrap();
         assert!(untouched(&store, &p.id).unwrap());
-        // project.md as Botgma 0.16 wrote it for a new maquette.
-        let older = TEMPLATE
+        // project.md as Botgma 0.17, then 0.16, wrote it for a new maquette.
+        let v17 = TEMPLATE
+            .replace("The Library shows the inspiration images;\nanother look to compare is an alternative of the mockup.", "The Library shows the graphic directions\nto choose from and the inspiration images.")
+            .replace("an alternative of the mockup, the chat)", "an alternative of the mockup, a direction ticked, the chat)");
+        let older = v17
             .replace("The Library shows the graphic directions\nto choose from and the inspiration images.", "The Moodboard shows the direction chosen.")
             .replace("a direction ticked, the chat", "the Moodboard, the chat");
-        assert_ne!(older, TEMPLATE);
+        assert!(older != v17 && v17 != TEMPLATE);
+        std::fs::write(store.project_dir(&p.id).join(FILE), &v17).unwrap();
+        assert!(untouched(&store, &p.id).unwrap());
         std::fs::write(store.project_dir(&p.id).join(FILE), older.replace('\n', "\r\n")).unwrap();
         assert!(untouched(&store, &p.id).unwrap());
         std::fs::write(store.project_dir(&p.id).join(FILE), older + "\nSplit bills.\n").unwrap();

@@ -3,6 +3,7 @@ name = "botgma-core"
 description = "Botgma engine: maquettes store, layout, rendering, tokens export and Figma import"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 base64.workspace = true

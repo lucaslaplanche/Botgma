@@ -3,9 +3,10 @@ name = "botgma-app"
 description = "Botgma desktop app: the maquettes viewer in a native window"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [build-dependencies]
-prism-build = { package = "prismsdk-build", version = "0.7.1" }
+prism-build = { package = "prismsdk-build", version = "0.7.3" }
 
 [dependencies]
 botgma-core.workspace = true
@@ -14,7 +15,7 @@ base64.workspace = true
 flate2.workspace = true
 # The window, menus, dialogs and the web view showing the viewer page. `web-view`: the web
 # view on Linux (WebKitGTK 6.0); macOS and Windows have it without the feature.
-prism = { package = "prismsdk", version = "0.7.1", features = ["web-view"] }
+prism = { package = "prismsdk", version = "0.7.3", features = ["web-view"] }
 # Updates: the update archive's signature (minisign, the key releases are signed with)
 # and the archive itself (.app.tar.gz). No default features: no extended attributes.
 minisign-verify = "0.3.0"

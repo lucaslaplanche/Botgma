@@ -3,7 +3,8 @@
 //!   differ by `"variant": {"size": "lg", "state": "hover"}`;
 //! - component properties are declared on the main with `"props": {"label": "Button",
 //!   "showIcon": true}` and used inside it as placeholders: `"text": "{label}"`,
-//!   `"visible": "{showIcon}"`, `"of": "{iconComponent}"` (instance swap);
+//!   `"visible": "{showIcon}"` (or `"{!showIcon}"`, its opposite), `"of": "{iconComponent}"`
+//!   (instance swap), a nested instance's `"variant": {"size": "{size}"}`;
 //! - an instance is `{"of": "Name", "variant": {...}, "props": {...}, "overrides": {...}}`.
 //!   Overrides target descendants by name, "Parent/Child" path or id, and reach into nested
 //!   instances.
@@ -151,23 +152,33 @@ pub fn fill_placeholders(v: &mut Value, props: &Map<String, Value>) {
     match v {
         Value::String(s) if s.contains('{') => {
             let t = s.trim();
-            if let Some(name) = t.strip_prefix('{').and_then(|r| r.strip_suffix('}'))
-                && let Some(val) = props.get(name)
-            {
-                *v = val.clone();
-                return;
-            }
-            let mut out = s.clone();
-            for (k, val) in props {
-                let key = format!("{{{k}}}");
-                if out.contains(&key) {
-                    let text = match val {
-                        Value::String(s) => s.clone(),
-                        other => other.to_string(),
-                    };
-                    out = out.replace(&key, &text);
+            if let Some(name) = t.strip_prefix('{').and_then(|r| r.strip_suffix('}')) {
+                // `{!flag}`: the opposite of a boolean prop, so one state shows one layer and
+                // hides another.
+                let not = name.strip_prefix('!').and_then(|n| props.get(n)).and_then(Value::as_bool);
+                if let Some(val) = not.map(|b| Value::Bool(!b)).or_else(|| props.get(name).cloned()) {
+                    *v = val;
+                    return;
                 }
             }
+            // One pass over the text as written: a prop's value is never read for placeholders.
+            let mut out = String::with_capacity(s.len());
+            let mut rest = s.as_str();
+            while let Some(open) = rest.find('{') {
+                out.push_str(&rest[..open]);
+                let after = &rest[open + 1..];
+                match after.find('}').and_then(|close| Some((close, props.get(&after[..close])?))) {
+                    Some((close, v)) => {
+                        out.push_str(&v.as_str().map_or_else(|| v.to_string(), str::to_string));
+                        rest = &after[close + 1..];
+                    }
+                    None => {
+                        out.push('{');
+                        rest = after;
+                    }
+                }
+            }
+            out.push_str(rest);
             *v = Value::String(out);
         }
         Value::Array(a) => a.iter_mut().for_each(|x| fill_placeholders(x, props)),
@@ -415,6 +426,14 @@ mod tests {
     }
 
     #[test]
+    fn a_prop_value_is_never_read_as_a_placeholder() {
+        let props = json!({"a": "{b}", "b": "X", "n": 3}).as_object().cloned().unwrap();
+        let mut v = json!({"text": "{a} and {b}, {n} {missing} {", "label": "{b}"});
+        fill_placeholders(&mut v, &props);
+        assert_eq!(v, json!({"text": "{b} and X, 3 {missing} {", "label": "X"}));
+    }
+
+    #[test]
     fn variants_props_and_nested_overrides() {
         let lib = lib();
         let mut warn = |w: String| panic!("{w}");
@@ -440,5 +459,34 @@ mod tests {
         assert!(e["children"][1].get("fill").is_none());
         assert_eq!(label["color"], "#fff");
         assert_eq!(label["id"], "i3/n8/n3");
+    }
+
+    /// One prop is a state: `{!prop}` shows a layer while `{prop}` hides another, and a prop
+    /// picks the variant of an instance inside the component.
+    #[test]
+    fn a_prop_switches_layers_and_nested_variants() {
+        let mut lib = lib();
+        let reply = json!({"id": "n9", "component": "Reply", "props": {"editing": false, "size": "md", "action": "Edit"},
+            "children": [{"id": "n10", "name": "Bubble", "text": "Yes", "visible": "{!editing}"},
+                         {"id": "n11", "name": "Field", "text": "Yes", "visible": "{editing}"},
+                         {"id": "n12", "name": "Action", "of": "Button", "variant": {"size": "{size}"}, "props": {"label": "{action}"}}]});
+        lib.entry("Reply".into()).or_default().push(reply.clone());
+        lib.entry("n9".into()).or_default().push(reply);
+        let mut warn = |w: String| panic!("{w}");
+        let shown = |e: &Value| -> Vec<bool> { e["children"].as_array().unwrap()[..2].iter().map(|c| c["visible"] == true).collect() };
+
+        let e = expand_all(&json!({"id": "i5", "of": "Reply"}), &lib, &mut warn);
+        assert_eq!(shown(&e), [true, false]);
+        assert_eq!(e["children"][2]["children"][1]["size"], 14);
+        let e = expand_all(&json!({"id": "i6", "of": "Reply", "props": {"editing": true, "size": "lg", "action": "Save"}}), &lib, &mut warn);
+        assert_eq!(shown(&e), [false, true]);
+        let label = &e["children"][2]["children"][0];
+        assert_eq!((label["text"].as_str(), label["size"].as_i64()), (Some("Save"), Some(18)));
+        // `{!prop}` of a prop that is no boolean stays as written, like any unknown placeholder.
+        let mut props = Map::new();
+        props.insert("size".into(), json!("lg"));
+        let mut v = json!({"visible": "{!size}"});
+        fill_placeholders(&mut v, &props);
+        assert_eq!(v["visible"], "{!size}");
     }
 }

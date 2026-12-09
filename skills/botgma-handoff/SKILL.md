@@ -7,17 +7,16 @@ description: Turn maquette mockups into code — export design tokens to Tailwin
 
 ## 1. project.md
 
-`brief {action: "files"}`: `project.md` says what the app must do, its data and rules, its
-platforms, how it is built and where its code is, what must keep working, and what was
-decided. The code does what it says; the screens show how it looks. Build tokens first, then
-components, then the screens flow by flow. As you go, keep it true (`brief {action: "write"}`):
-the Code section (the files you create, how to run and test), a choice you make or the user
-makes in Decisions, and questions for the user in Open questions.
+`botgma.brief({action: "files"})`: the code does what `project.md` says; the screens show how
+it looks. Build tokens first, then components, then the screens flow by flow. Keep
+`project.md` true as you go (the `botgma` skill, project.md comes first), its Code section
+above all: the files you create, how to run and test.
 
 ## 2. Tokens
 
-`export_tokens {format: "tailwind"}` (Tailwind v4, `@theme`) or `"tailwind-v3"`, after the
-project's version (`package.json`); copy the file into the CSS entry point. Variables become
+`botgma.export_tokens({format: "tailwind"})` (Tailwind v4, `@theme`) or `"tailwind-v3"`,
+after the project's version (`package.json`); copy the file into the CSS entry point (a
+`path` over an existing file needs `overwrite: true`). Variables become
 utilities: `color.text` → `text-text`, `space.4` → `p-4`, `radius.md` → `rounded-md`, text
 style `h1` → `text-h1`, `breakpoint.md` → `md:`. Mode-dependent colors switch with `.dark` /
 `[data-theme="dark"]` on an ancestor. Responsive tokens (a device-mode collection, a text
@@ -26,7 +25,7 @@ style with `tablet` / `desktop` values) change in the exported media queries: `t
 
 ## 3. Code from the design
 
-`code {id: "<screen or component id>", format: "jsx"}` (or `"html"`, e.g. for Liquid) gives
+`botgma.code({id, format: "jsx"})` (or `"html"`, e.g. for Liquid) on a screen or component gives
 markup with those utilities (auto-layout → flex/grid, `as` → elements, `link` → anchors,
 `scroll` → `fixed`/`sticky`); on a component, a React function with its props and variants.
 A screen drawn on several devices comes merged, mobile first: what changes on tablet has
@@ -38,13 +37,24 @@ lists what is left:
 - **Not merged**: what kept the mobile version (a different text, instance props, the
   order of children): handle it by hand, e.g. with `order-*` or a prop per breakpoint.
 - **Notes**: what is not translated (gradients, image fills, overrides): read it with
-  `get_tree {id, props: true}` (authored props, instances with their variant / props /
-  overrides) and
-  `render {id}`.
+  `botgma.get_tree({id, props: true})` (authored props, instances with their variant / props
+  / overrides) and `botgma.render({id})`.
 
-Check the result at each width against `render` of each device version.
+Check the result at each width against `render` of each device version, and with a longer
+text than the maquette's (a label, a name): components size themselves as the maquette's mains
+do (the `botgma-design-system` skill, Components).
 
 It is a faithful start: adapt it to the project (routing, data, state, existing components).
+
+In code mode, the tokens and a screen's code in one `execute`:
+
+```js
+async () => {
+  const project = "kwitzy";
+  const tokens = await botgma.export_tokens({project, format: "tailwind"});
+  return tokens + "\n" + await botgma.code({project, id: "n12", format: "jsx"});
+}
+```
 
 ## 4. Rules
 
