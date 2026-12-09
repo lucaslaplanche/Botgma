@@ -270,18 +270,12 @@ pub fn wait_within(child: &mut std::process::Child, timeout: Duration) -> Result
     }
 }
 
-/// Opens a thread's link: in the T3 Code app for a T3 Code link (its `t3code://` form), else, or
-/// when that app is not here, with the system's opener (the browser for a web link).
+/// Opens a T3 Code thread's link: in the T3 Code app (its `t3code://` form), else, when that app
+/// is not here, in the browser. Any other link is refused: it comes from `annotations.json`,
+/// which a cloned repository can bring.
 pub fn open_link(link: &str) -> Result<(), String> {
-    if !(link.starts_with("https://") || link.starts_with("t3code://")) {
-        return Err(format!("not a thread link: {link}"));
-    }
-    if let Some(app_link) = t3_app_link(link)
-        && crate::system_open(app_link.as_ref()).is_ok()
-    {
-        return Ok(());
-    }
-    crate::system_open(link.as_ref())
+    let app_link = t3_app_link(link).ok_or_else(|| format!("not a T3 Code thread link: {link}"))?;
+    crate::system_open(app_link.as_ref()).or_else(|_| crate::system_open(link.as_ref()))
 }
 
 /// The T3 Code app's link for a thread of T3 Code's web app (`t3code://threads/<env>/<thread>`).
@@ -447,7 +441,10 @@ mod tests {
         for other in ["https://app.t3.codes/threads/a b/c", "https://app.t3.codes/threads/a/b#c", "https://app.t3.codes/threads/a", "https://app.t3.codes/threads/a/b/c", "https://example.com/threads/a/b", "https://app.t3.codes/threads/a/b?x=1"] {
             assert_eq!(t3_app_link(other), None, "{other}");
         }
-        assert!(open_link("file:///etc/passwd").is_err() && open_link("javascript:alert(1)").is_err());
+        // Only T3 Code thread links open: nothing else reaches the system's opener.
+        for other in ["file:///etc/passwd", "javascript:alert(1)", "https://example.com/x", "t3code://threads/a/b", "https://app.t3.codes/threads/a/b?x=1"] {
+            assert!(open_link(other).is_err(), "{other}");
+        }
     }
 
     #[test]
