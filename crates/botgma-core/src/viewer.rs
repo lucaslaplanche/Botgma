@@ -591,7 +591,7 @@ pub fn import_inbox(store: &Store) {
         return;
     };
     for e in rd.flatten() {
-        let path = e.path();
+        let (path, name) = (e.path(), e.file_name());
         let ext = path
             .extension()
             .and_then(|x| x.to_str())
@@ -610,7 +610,7 @@ pub fn import_inbox(store: &Store) {
             continue;
         }
         // Claim the file first: when two app windows watch the inbox, only one imports it.
-        let claimed = inbox.join("importing").join(path.file_name().unwrap());
+        let claimed = inbox.join("importing").join(&name);
         let _ = std::fs::create_dir_all(inbox.join("importing"));
         if std::fs::rename(&path, &claimed).is_err() {
             continue;
@@ -619,12 +619,8 @@ pub fn import_inbox(store: &Store) {
         let _ = std::fs::create_dir_all(&done);
         let result = import_file(store, &claimed, None);
         let target = match &result {
-            Ok(r) => done.join(format!(
-                "{}-{}",
-                r.project,
-                path.file_name().unwrap().to_string_lossy()
-            )),
-            Err(_) => inbox.join("failed").join(path.file_name().unwrap()),
+            Ok(r) => done.join(format!("{}-{}", r.project, name.to_string_lossy())),
+            Err(_) => inbox.join("failed").join(&name),
         };
         if let Err(err) = &result {
             let _ = std::fs::create_dir_all(inbox.join("failed"));
@@ -1296,6 +1292,88 @@ mod tests {
         assert_eq!(path, "/assets/demo/logo%20%232%20%C3%A9%25.png");
         let served = handle(&store, &Request { method: "GET", path, query });
         assert_eq!((served.status, served.body), (200, png));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn inbox_files_are_imported_once_and_failures_kept_with_their_error() {
+        let dir = std::env::temp_dir().join(format!("botgma-viewer-inbox-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        crate::text::init(&store.font_dirs());
+        let inbox = store.inbox_dir();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/figma-components.json");
+        std::fs::copy(&fixture, inbox.join("Kit.json")).unwrap();
+        std::fs::write(inbox.join("broken.json"), "{").unwrap();
+        std::fs::write(inbox.join("notes.txt"), "not a Figma file").unwrap();
+        // Written long enough ago to be whole; a file just written may still be copying.
+        let old = std::time::SystemTime::now() - Duration::from_secs(10);
+        for f in ["Kit.json", "broken.json", "notes.txt"] {
+            std::fs::File::options().write(true).open(inbox.join(f)).unwrap().set_modified(old).unwrap();
+        }
+        std::fs::write(inbox.join("fresh.json"), std::fs::read(&fixture).unwrap()).unwrap();
+
+        // Two app windows watch the inbox: each file is claimed, and imported, once.
+        let windows: Vec<_> = (0..2)
+            .map(|_| {
+                let dir = dir.clone();
+                std::thread::spawn(move || import_inbox(&Store::open_at(dir.join("machine"), dir.join("workspace"))))
+            })
+            .collect();
+        for w in windows {
+            w.join().unwrap();
+        }
+        let names = |d: &str| -> Vec<String> {
+            let mut v: Vec<String> = std::fs::read_dir(inbox.join(d)).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
+            v.sort();
+            v
+        };
+        let projects: Vec<String> = store.ids().into_iter().map(|(id, _)| id).collect();
+        assert_eq!(projects, ["kit"]);
+        assert_eq!(store.load("kit").unwrap().name, "Kit");
+        assert_eq!(names("imported"), ["kit-Kit.json"]);
+        assert_eq!(names("failed"), ["broken.error.txt", "broken.json"]);
+        assert!(!std::fs::read_to_string(inbox.join("failed/broken.error.txt")).unwrap().is_empty());
+        assert!(names("importing").is_empty());
+        // Files that are not Figma files, and a file still being written, stay where they are.
+        assert!(inbox.join("notes.txt").exists() && inbox.join("fresh.json").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn fonts_are_served_and_listed_in_fonts_css() {
+        let dir = std::env::temp_dir().join(format!("botgma-viewer-fonts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let get = |path: &str| handle(&store, &Request { method: "GET", path, query: "" });
+        // An installed font file (any font of this machine, copied in Botgma's fonts folder).
+        crate::text::init(&[]);
+        let system = text::db().faces().find_map(|f| match &f.source {
+            resvg::usvg::fontdb::Source::File(p) | resvg::usvg::fontdb::Source::SharedFile(p, _) if p.extension().is_some_and(|e| e == "ttf") => Some(p.to_path_buf()),
+            _ => None,
+        });
+        let system = system.expect("a .ttf font on this machine");
+        let bytes = std::fs::read(&system).unwrap();
+        std::fs::write(store.fonts_dir().join("Brand Sans.ttf"), &bytes).unwrap();
+        // A font left in the older folder of maquettes is served too.
+        std::fs::create_dir_all(store.workspace().join("fonts")).unwrap();
+        std::fs::write(store.workspace().join("fonts/old.ttf"), b"old").unwrap();
+
+        let font = get("/fonts/Brand%20Sans.ttf");
+        assert_eq!((font.status, font.content_type, font.body.len()), (200, "font/ttf", bytes.len()));
+        assert_eq!(get("/fonts/old.ttf").body, b"old");
+        assert_eq!(get("/fonts/missing.ttf").status, 404);
+        assert_eq!(get("/fonts/..%2Fconfig.json").status, 400);
+
+        // fonts.css declares the installed fonts, and only them. Every test shares the font
+        // database, and another one may load its own fonts in between: try a few times.
+        let listed = (0..5).any(|_| {
+            text::init(&store.font_dirs());
+            let css = get("/fonts.css");
+            let body = String::from_utf8(css.body).unwrap();
+            css.content_type == "text/css" && body.contains("src:url('/fonts/Brand Sans.ttf')") && !body.contains(&system.display().to_string())
+        });
+        assert!(listed);
         let _ = std::fs::remove_dir_all(dir);
     }
 
