@@ -399,7 +399,8 @@ fn truncate(mut text: String) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::handle;
+    use super::super::{handle, schema};
+    use super::{Function, Js};
     use botgma_core::store::Store;
     use serde_json::{Value, json};
 
@@ -625,6 +626,101 @@ mod tests {
         let (out, failed) = run("async () => { const a = {}; a.self = a; return a; }");
         assert!(failed && out.contains("circular"), "{out}");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A `botgma` that runs nothing: each call checks its arguments against the tool's input
+    /// schema (names, types, enum values, required ones; `update` never replaces `children`)
+    /// and returns a placeholder holding an id ("[]" for JSON).
+    const STUB: &str = r#"(api) => {
+        const kind = (v) => Array.isArray(v) ? "array" : v === null ? "null" : typeof v;
+        const fits = (s, v) => !s.type || (s.type === "integer" ? Number.isInteger(v) : s.type === kind(v));
+        return Object.fromEntries(api.map((t) => [t.name, async (args = {}) => {
+            const call = `botgma.${t.name}`;
+            if (kind(args) !== "object") throw new TypeError(`${call} takes one object argument`);
+            const props = t.inputSchema.properties || {};
+            for (const [k, v] of Object.entries(args)) {
+                const s = props[k];
+                if (!s) throw new Error(`${call}: unknown argument '${k}' (it takes ${Object.keys(props).join(", ")})`);
+                if (!fits(s, v)) throw new Error(`${call}: '${k}' is ${s.type}, not ${kind(v)}`);
+                if (s.enum && !s.enum.includes(v)) throw new Error(`${call}: ${k} '${v}' is not one of ${s.enum.join(", ")}`);
+            }
+            for (const k of t.inputSchema.required || []) if (!(k in args)) throw new Error(`${call}: '${k}' is required`);
+            if (t.name === "update" && (args.updates || []).some((u) => u && "children" in u)) {
+                throw new Error(`${call} with \`children\` replaces every layer inside: add new layers with add {parent}, remove some with delete`);
+            }
+            return args.format === "json" ? "[]" : `(${t.name} result: n1)`;
+        }]));
+    }"#;
+
+    /// Runs `code` against [`STUB`].
+    fn run_stub(code: &str) -> Result<String, String> {
+        super::run(code, |ctx, _| {
+            let api = ctx.json_parse(schema::tools().to_string())?;
+            let make: Function = super::eval(ctx, STUB.into(), "stub.js")?;
+            let botgma: Js = make.call((api,))?;
+            ctx.globals().set("botgma", botgma.clone())?;
+            Ok(vec![botgma])
+        })
+    }
+
+    /// The ```js blocks of a skill.
+    fn js_blocks(body: &str) -> Vec<String> {
+        let (mut blocks, mut open): (Vec<String>, Option<Vec<&str>>) = (vec![], None);
+        for line in body.lines() {
+            match (open.as_mut(), line.trim()) {
+                (None, "```js") => open = Some(vec![]),
+                (Some(_), "```") => blocks.extend(open.take().map(|b| b.join("\n"))),
+                (Some(b), _) => b.push(line),
+                (None, _) => {}
+            }
+        }
+        blocks
+    }
+
+    /// Each ```js example of the skills runs against the tools' schemas. A block that is an
+    /// async arrow function (after its comments) runs as it is; another that calls `botgma.` runs
+    /// inside `async () => { … }`; others are skipped.
+    #[test]
+    fn every_skill_example_runs_against_the_schemas() {
+        // The stub refuses what the server would not take.
+        for bad in [
+            r#"async () => botgma.pages({action: "nope"})"#,
+            r#"async () => botgma.add({nodes: [], colour: "red"})"#,
+            r#"async () => botgma.render({id: 12})"#,
+            r#"async () => botgma.update({updates: [{id: "n1", children: []}]})"#,
+            r#"async () => { botgma.delete({}); }"#,
+        ] {
+            assert!(run_stub(bad).is_err(), "{bad}");
+        }
+        assert_eq!(run_stub(r#"async () => botgma.add({page: "Mobile", nodes: [{name: "Home"}]})"#), Ok("(add result: n1)".into()));
+        let tools = schema::tools();
+        let names: Vec<&str> = tools.as_array().into_iter().flatten().filter_map(|t| t["name"].as_str()).collect();
+        let mut failures = vec![];
+        for k in crate::skills::ALL {
+            let body = k.body();
+            assert!(body.contains("await botgma."), "{}: no code-mode example", k.name);
+            // Every `botgma.<tool>(` it shows, in its examples or its text, is a tool of the server.
+            for call in body.split("botgma.").skip(1) {
+                let name: String = call.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                if call[name.len()..].starts_with('(') && !names.contains(&name.as_str()) {
+                    failures.push(format!("{}: botgma.{name}( is no tool", k.name));
+                }
+            }
+            for (i, block) in js_blocks(body).into_iter().enumerate() {
+                let first = block.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("//")).unwrap_or("");
+                let code = if first.starts_with("async") {
+                    block
+                } else if block.contains("botgma.") {
+                    format!("async () => {{\n{block}\n}}")
+                } else {
+                    continue;
+                };
+                if let Err(e) = run_stub(&code) {
+                    failures.push(format!("{} example {}: {e}", k.name, i + 1));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]

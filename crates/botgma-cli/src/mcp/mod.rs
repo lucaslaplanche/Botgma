@@ -719,23 +719,6 @@ mod tests {
         assert_eq!(names, ["search", "execute"]);
     }
 
-    #[test]
-    fn every_skill_shows_its_calls_in_code_mode() {
-        let tools = schema::tools();
-        let names: Vec<&str> = tools.as_array().into_iter().flatten().filter_map(|t| t["name"].as_str()).collect();
-        for k in crate::skills::ALL {
-            let body = k.body();
-            assert!(body.contains("await botgma."), "{}: no code-mode example", k.name);
-            // Every `botgma.<tool>(` it shows is a tool of the server.
-            for call in body.split("botgma.").skip(1) {
-                let name: String = call.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-                if call[name.len()..].starts_with('(') {
-                    assert!(names.contains(&name.as_str()), "{}: botgma.{name}( is no tool", k.name);
-                }
-            }
-        }
-    }
-
     /// Calls a tool like an agent does; returns its text and whether it failed.
     fn tool(store: &Store, name: &str, args: Value) -> (String, bool) {
         let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}});
