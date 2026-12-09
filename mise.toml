@@ -1,6 +1,7 @@
 # Project tools and commands: `mise install`, then `mise run <task>` (`mise tasks ls` lists them).
-# Rust comes from rustup; bun runs the prebuilt Tauri CLI that signs the update archives (never
-# compiled). Project tasks are Rust too: `cargo xtask` (crates/xtask).
+# Rust comes from rustup, at the release rust-toolchain.toml names; bun runs the prebuilt Tauri
+# CLI that signs the update archives (never compiled). Project tasks are Rust too: `cargo xtask`
+# (crates/xtask).
 [tools]
 bun = "1.4.5"
 
@@ -12,8 +13,8 @@ description = "Rust tests, viewer page check and versioning rules (all in cargo 
 run = "cargo test --workspace --locked"
 
 [tasks.lint]
-description = "Clippy on the workspace (add no warning in the files you touch)"
-run = "cargo clippy --workspace --all-targets"
+description = "Clippy on the workspace, warnings as errors (as the CI)"
+run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
 
 [tasks.version]
 description = "Version: show | bump <major|minor|patch|auto|X.Y.Z> | check | notes [X.Y.Z] (docs/versioning.md)"
