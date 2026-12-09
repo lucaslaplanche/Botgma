@@ -843,6 +843,18 @@ fn query_param(query: &str, key: &str) -> Option<String> {
     })
 }
 
+/// A path segment with every byte but letters, digits and `-._~` percent-encoded: a file name
+/// with `#`, `?`, `%` or a space reaches [`handle`] whole.
+pub(crate) fn percent_encode(segment: &str) -> String {
+    segment
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
 fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = vec![];
@@ -1262,6 +1274,27 @@ mod tests {
         for mode in [Mode::Web, Mode::Raster] {
             assert!(!render::page(&store, &p, mobile, mode, 0.0, false).svg.contains("mq-bars"));
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_image_whose_name_needs_escaping_is_served() {
+        let (dir, store, home) = demo("viewer-image-href");
+        crate::text::init(&store.font_dirs());
+        let mut p = store.load("demo").unwrap();
+        let png = crate::render::png("<svg xmlns='http://www.w3.org/2000/svg' width='4' height='3'/>", 1.0).unwrap();
+        let assets = store.project_assets("demo");
+        std::fs::create_dir_all(&assets).unwrap();
+        std::fs::write(assets.join("logo #2 é%.png"), &png).unwrap();
+        p.find_mut(&home).unwrap()["children"] = json!([{"id": "i1", "type": "image", "src": "asset:logo #2 é%.png", "w": 40, "h": 30}]);
+        store.save(&p).unwrap();
+        let (_, page) = get(&store, "/api/page", "project=demo&page=Mobile");
+        let svg = page["parts"][0]["svg"].as_str().unwrap();
+        let href = svg.split("<image href=\"").nth(1).unwrap().split('"').next().unwrap();
+        let (path, query) = href.split_once('?').unwrap_or((href, ""));
+        assert_eq!(path, "/assets/demo/logo%20%232%20%C3%A9%25.png");
+        let served = handle(&store, &Request { method: "GET", path, query });
+        assert_eq!((served.status, served.body), (200, png));
         let _ = std::fs::remove_dir_all(dir);
     }
 

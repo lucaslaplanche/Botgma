@@ -519,7 +519,10 @@ impl<'c> Emitter<'c> {
             return None;
         }
         Some(match self.mode {
-            Mode::Web => format!("/assets/{}/{file}", self.ctx.project),
+            Mode::Web => {
+                use crate::viewer::percent_encode;
+                format!("/assets/{}/{}", percent_encode(&self.ctx.project), percent_encode(file))
+            }
             Mode::Raster => path.to_string_lossy().into_owned(),
         })
     }
