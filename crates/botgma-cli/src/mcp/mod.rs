@@ -22,13 +22,15 @@ use std::io::{BufRead, Write};
 pub const INSTRUCTIONS: &str = include_str!("../instructions.md");
 pub const REFERENCE: &str = include_str!("../reference.md");
 
-/// The instructions sent at `initialize`, ending with the task → skill list.
+/// The instructions sent at `initialize`: the rules, in both modes, then how code mode calls
+/// the tools, ending with the task → skill list.
 fn instructions(code_mode: bool) -> String {
+    let rules = INSTRUCTIONS.trim_end();
     if code_mode {
         let read = "`await botgma.skills({action: \"read\", name})`";
-        format!("{}\n{}", code_mode::INSTRUCTIONS, crate::skills::index(read))
+        format!("{rules}\n\n{}\n\n{}", code_mode::INSTRUCTIONS, crate::skills::index(read))
     } else {
-        format!("{}\n\n{}", INSTRUCTIONS.trim_end(), crate::skills::index("`skills` action=read `name`"))
+        format!("{rules}\n\n{}", crate::skills::index("`skills` action=read `name`"))
     }
 }
 
@@ -36,13 +38,19 @@ fn rpc_error(id: Value, code: i64, message: impl std::fmt::Display) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message.to_string()}})
 }
 
-/// Sections of the reference by topic ("## node — …"), or the topics list.
+/// The reference's sections ("## node — …"): (topic, text after "## ").
+fn reference_sections() -> Vec<(&'static str, &'static str)> {
+    REFERENCE.split("\n## ").skip(1).map(|s| (s.split(' ').next().unwrap_or(""), s)).collect()
+}
+
+/// The reference's topics, in order: what the `reference` tool takes.
+fn reference_topics() -> Vec<&'static str> {
+    reference_sections().into_iter().map(|(k, _)| k).collect()
+}
+
+/// Sections of the reference by topic, or the topics list.
 fn reference(topics: &[String]) -> Result<String, String> {
-    let sections: Vec<(&str, &str)> = REFERENCE
-        .split("\n## ")
-        .skip(1)
-        .map(|s| (s.split(' ').next().unwrap_or(""), s))
-        .collect();
+    let sections = reference_sections();
     // An empty topic would match every section.
     let topics: Vec<&str> = topics.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
     if topics.is_empty() {
@@ -697,6 +705,21 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         (text, res["result"]["isError"] == true)
+    }
+
+    #[test]
+    fn every_reference_topic_is_named_where_agents_read_them() {
+        let topics = reference_topics();
+        assert!(topics.len() > 5 && topics.contains(&"layout"), "{topics:?}");
+        let words = |text: &str| text.split(|c: char| !c.is_alphanumeric() && c != '-').map(str::to_string).collect::<Vec<_>>();
+        // The instructions' line about `reference`, and the tool's description.
+        let line = INSTRUCTIONS.lines().find(|l| l.contains("`reference`") && l.contains("topic")).unwrap_or_default();
+        let tools = schema::tools();
+        let tool = tools.as_array().into_iter().flatten().find(|t| t["name"] == "reference").map(|t| t["description"].to_string()).unwrap_or_default();
+        for t in topics {
+            assert!(words(line).iter().any(|w| w == t), "instructions.md does not name topic {t}: {line}");
+            assert!(words(&tool).iter().any(|w| w == t), "the reference tool does not name topic {t}: {tool}");
+        }
     }
 
     #[test]
