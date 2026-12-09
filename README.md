@@ -22,9 +22,8 @@ JSON files you can version with git.
   designs, codes or fixes anything, keeps it current, and proposes graphic directions as
   alternatives you compare and keep one of, from your inspiration images in the **Library**
   (drop images on the app, or let the agent add them).
-- **Browse a maquette** by view: **Library** (inspiration, design system, icons
-  and components on one canvas), **Screens** (Mobile, Tablet, Desktop); ⌘K search, light /
-  dark switch.
+- **Browse a maquette** by device (Mobile, Tablet, Desktop), and its **Library** (inspiration,
+  design system, icons and components on one canvas) from ⌘K search; light / dark switch.
 - **Create, delete** maquettes from the Mockups dialog; **export** the selection as PNG, WebP,
   vector PDF or SVG (⌘C copies it as PNG, WebP or SVG).
 - **Alternatives** of a mockup, from the tag beside its name: next to its default version, try

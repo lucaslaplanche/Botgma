@@ -47,6 +47,9 @@ the Homebrew tap and in the update manifest.
   the selection, the tokens and what ⌘C copies.
 - The logo in the app is the B as five rounded blocks in brighter colors, without outline or
   handle.
+- The welcome is a panel under the mockup's bar that says what Botgma does and the three steps
+  to start.
+- The Library has no button in the bar any more: open it from Search (⌘K, "Library").
 
 ### Removed
 

@@ -469,42 +469,36 @@
   #start-prompt { padding: 8px 12px; border-radius: var(--r-control); background: var(--subtle); user-select: text; -webkit-user-select: text; }
   #start .row { justify-content: flex-start; }
 
-  /* First run: tiles over the whole window. The brand and the main shortcuts on the left, the
-     three steps on the right. */
+  /* First run: a panel under the mockup's bar that says what Botgma is, how it works and the
+     three steps to start. */
   #welcome {
-    position: fixed; inset: 0; z-index: 9; display: none; padding: 8px; gap: 8px; background: var(--void);
-    grid-template-columns: 200px 3fr 2fr; grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr);
+    position: fixed; z-index: 9; top: calc(var(--bar-h) + 32px); left: 50%; transform: translateX(-50%);
+    width: min(600px, calc(100vw - 16px)); max-height: calc(100vh - var(--bar-h) - 40px); overflow: auto;
+    display: none; gap: 16px; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14);
   }
-  #welcome.on { display: grid; }
-  #welcome ol { display: contents; list-style: none; counter-reset: step; }
-  #welcome .tile { position: relative; padding: 20px; overflow: auto; }
-  #welcome-brand { grid-column: 1; grid-row: 1; justify-content: flex-end; }
-  #welcome-brand h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 20px; letter-spacing: -0.02em; }
-  #welcome-brand h2 svg { height: 24px; width: auto; }
-  #welcome-brand p { margin: 0; color: var(--muted); line-height: 1.4; }
-  #welcome-keys { grid-column: 1; grid-row: 2; }
-  #welcome-keys h3, #welcome li h3 { margin: 0; font-size: 11px; }
-  #welcome-keys ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-  #welcome-keys li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  #welcome li.tile { gap: 10px; line-height: 1.5; counter-increment: step; }
-  #welcome li.tile::before { content: counter(step); width: 22px; height: 22px; border-radius: var(--r-small); background: var(--handle); color: var(--fixed-ink); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
-  #welcome ol > li:nth-child(1) { grid-column: 2 / 4; grid-row: 1; justify-content: flex-end; background: var(--pink); color: var(--on-pastel); }
-  #welcome ol > li:nth-child(1) h3 { font-size: 20px; letter-spacing: -0.02em; }
-  #welcome ol > li:nth-child(1) p { max-width: 460px; }
-  #welcome ol > li:nth-child(2) { grid-column: 2; grid-row: 2; }
-  #welcome ol > li:nth-child(3) { grid-column: 3; grid-row: 2; }
-  #welcome p { margin: 0; }
-  #welcome .row { justify-content: flex-start; align-items: center; flex-wrap: wrap; }
-  #welcome .hint { display: inline-flex; align-items: center; gap: 6px; }
-  #welcome code { padding: 1px 5px; border-radius: var(--r-small); background: var(--subtle); user-select: text; -webkit-user-select: text; }
-  #welcome-command { display: block; padding: 8px 12px; border-radius: var(--r-control); overflow-wrap: anywhere; }
-  #welcome-copy { align-self: flex-start; }
-  #welcome-agent { color: var(--muted); }
-  #welcome-close { position: absolute; top: 12px; right: 12px; background: rgba(255, 255, 255, 0.45); color: var(--on-pastel); }
-  @media (max-width: 760px) {
-    #welcome { grid-template-columns: 1fr; grid-template-rows: none; overflow: auto; }
-    #welcome > .tile, #welcome li.tile { grid-column: 1 !important; grid-row: auto !important; }
-  }
+  #welcome.on { display: flex; }
+  #welcome header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 0 0 12px; }
+  #welcome h2 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+  #welcome header p { margin: 6px 0 0; color: var(--muted); line-height: 1.5; }
+  #welcome ul, #welcome ol { list-style: none; margin: 0; }
+  #welcome-how { padding: 0 12px; display: flex; flex-direction: column; gap: 12px; }
+  #welcome-how li { display: flex; align-items: flex-start; gap: 12px; }
+  #welcome-how li > svg { flex: none; width: 28px; height: 28px; padding: 7px; border-radius: var(--r-control); background: var(--subtle); }
+  #welcome-how span { display: flex; flex-direction: column; gap: 2px; }
+  #welcome code { padding: 0 4px; border-radius: var(--r-small); background: var(--subtle); }
+  #welcome-start { margin: 0 0 -8px; padding: 0 12px; font-size: 11px; font-weight: 400; color: var(--muted); }
+  #welcome ol { padding: 0; display: flex; flex-direction: column; gap: 8px; counter-reset: step; }
+  #welcome ol > li { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--r-control); background: var(--subtle); counter-increment: step; }
+  #welcome ol h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 12px; }
+  #welcome ol h3::before { content: counter(step); flex: none; width: 22px; height: 22px; border-radius: var(--r-small); background: var(--handle); color: var(--fixed-ink); display: inline-flex; align-items: center; justify-content: center; }
+  #welcome ol p { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.45; }
+  #welcome .row { justify-content: flex-start; align-items: center; flex-wrap: nowrap; gap: 12px; }
+  #welcome .hint { font-size: 11px; color: var(--muted); }
+  #welcome #welcome-command { flex: 1; min-width: 0; padding: 6px 10px; border-radius: var(--r-control); background: var(--ui); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; -webkit-user-select: text; }
+  #welcome-agent { font-size: 11px; color: var(--muted); }
+  #welcome-keys-list { padding: 0 12px 12px; display: flex; flex-wrap: wrap; gap: 16px; }
+  #welcome-keys-list li { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+  #welcome-keys-list kbd { order: -1; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
@@ -527,7 +521,6 @@
   <symbol id="icon-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
   <symbol id="icon-folder-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g></symbol>
   <symbol id="icon-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></g></symbol>
-  <symbol id="icon-library" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></g></symbol>
   <symbol id="icon-smartphone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></g></symbol>
   <symbol id="icon-tablet" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></g></symbol>
   <symbol id="icon-monitor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></g></symbol>
@@ -686,20 +679,23 @@
     </div>
   </section>
 </div>
-<div id="welcome" role="region" aria-labelledby="welcome-title">
-  <section id="welcome-brand" class="tile">
-    <h2 id="welcome-title"><svg viewBox="0 0 82 104" aria-hidden="true" focusable="false"><use href="#logo"/></svg>Botgma</h2>
-    <p>Mockups your agent draws, live beside your terminal.</p>
-  </section>
-  <section id="welcome-keys" class="tile" aria-labelledby="welcome-keys-title">
-    <h3 id="welcome-keys-title">Shortcuts</h3>
-    <ul id="welcome-keys-list"></ul>
-  </section>
-  <ol>
-    <li class="tile"><h3>Open a project folder</h3><p>An existing project (code, README…) or an empty folder: Botgma keeps the mockup in its <code>botgma/</code> folder, next to the code.</p><div class="row"><button id="welcome-folder" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg>Open a folder…</button><span class="hint">or drop a .fig file on the window</span></div><button id="welcome-close" class="icon-btn" aria-label="Close the welcome"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></li>
-    <li class="tile"><p>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:</p><code id="welcome-command"></code><button id="welcome-copy"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy the command</button><span id="welcome-agent" role="status" hidden></span></li>
-    <li class="tile"><p>Ask it: “design a sign-in screen”. It shows up here; you annotate it and the agent fixes each note. In Claude Code, ask it once to “add the Botgma hook”: your code changes then update the mockups too.</p></li>
+<div id="welcome" class="tile" role="region" aria-labelledby="welcome-title">
+  <header>
+    <div><h2 id="welcome-title">Mockups your AI agent draws</h2><p>Your agent (Claude Code, Codex, Cursor…) designs the screens of your app through Botgma; this window shows them as it works. You look, point at what to change and compare: the agent does the drawing.</p></div>
+    <button id="welcome-close" class="icon-btn" aria-label="Close the welcome"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button>
+  </header>
+  <ul id="welcome-how" aria-label="How it works">
+    <li><svg aria-hidden="true" focusable="false"><use href="#icon-bot"/></svg><span><strong>Your agent draws</strong><small>Screens, components and a design system, live, in the <code>botgma/</code> folder of your project, next to its code.</small></span></li>
+    <li><svg aria-hidden="true" focusable="false"><use href="#icon-note-plus"/></svg><span><strong>You annotate</strong><small>Annotate (N), click a layer and say what to change; the agent fixes each note and you watch it happen.</small></span></li>
+    <li><svg aria-hidden="true" focusable="false"><use href="#icon-git-branch"/></svg><span><strong>You compare, then export</strong><small>Alternatives in Versions to try another take; PNG, SVG, PDF or design tokens for your code.</small></span></li>
+  </ul>
+  <h3 id="welcome-start">Start in three steps</h3>
+  <ol aria-labelledby="welcome-start">
+    <li><h3>Open a project folder</h3><p>An app you start (an empty folder) or an existing one (its code, its README).</p><div class="row"><button id="welcome-folder" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg>Open a folder…</button><span class="hint">or drop a .fig file on the window</span></div></li>
+    <li><h3>Connect your agent, once</h3><p>Add Botgma's MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:</p><div class="row"><code id="welcome-command"></code><button id="welcome-copy"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy</button></div><span id="welcome-agent" role="status" hidden></span></li>
+    <li><h3>Ask it for a screen</h3><p>“Design a sign-in screen”: it shows up here. In Claude Code, ask it once to “add the Botgma hook”: your code changes then update the mockups too.</p></li>
   </ol>
+  <ul id="welcome-keys-list" aria-label="Shortcuts"></ul>
 </div>
 <script>
 (() => {
@@ -734,11 +730,7 @@
     ["These shortcuts", ["?"]],
   ];
   // The main ones, on the welcome.
-  const WELCOME_KEYS = [
-    ["Mockups", ["M"]], ["Annotate", ["N"]], ["Search", ["mod", "K"]], ["Light / dark", ["T"]],
-    ["Copy as PNG", ["mod", "C"]], ["Fit to window", ["0"]],
-    ["Next screen", ["]"]], ["All shortcuts", ["?"]],
-  ];
+  const WELCOME_KEYS = [["search", ["mod", "K"]], ["mockups", ["M"]], ["annotate", ["N"]], ["every shortcut", ["?"]]];
   function keyRow([label, keys]) {
     const li = document.createElement("li"), text = document.createElement("span"), kbd = document.createElement("kbd");
     text.textContent = label;
@@ -888,17 +880,8 @@
     document.body.dataset.view = view || "";
     $("picker-name").textContent = cur ? cur.name : "Mockups";
     $("actions").style.display = cur ? "" : "none";
-    // Library, then the devices of the Screens view, in one bar.
-    const bar = $("views");
-    bar.replaceChildren();
-    if (!cur) return;
-    if (pagesOf(cur, "library").length) {
-      const lib = iconButton("#icon-library", "Library");
-      lib.setAttribute("aria-pressed", String(view === "library"));
-      lib.onclick = () => { if (view !== "library") openView("library"); };
-      bar.appendChild(lib);
-    }
-    bar.append(...deviceButtons(cur, view));
+    // The devices of the Screens view, in one bar (the Library opens from Search).
+    $("views").replaceChildren(...(cur ? deviceButtons(cur, view) : []));
   }
 
   const visibleBounds = () => data && data.bounds;
@@ -2619,6 +2602,7 @@
     if (!$("theme").hidden) command(currentMode() === "dark" ? "Light theme" : "Dark theme", "T", () => setMode(currentMode() === "dark" ? "light" : "dark"));
     command("Keyboard shortcuts", "?", () => openKeys(true));
     const cur = currentProject();
+    if (cur && pagesOf(cur, "library").length) items.push({ label: "Library", hint: "design system and references", run: () => openView("library") });
     for (const pg of cur ? cur.pages : []) items.push({ label: pageLabel(pg), hint: "page", page: pg.id });
     const pageName = (id) => { const pg = cur && cur.pages.find((x) => x.id === id); return pg ? pageLabel(pg) : ""; };
     // The page shown (generated pages included), then the other pages once the index is here.

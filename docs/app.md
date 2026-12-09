@@ -6,7 +6,7 @@ Cursor… through MCP). You look, select, annotate, export, and compare alternat
 ## Layout
 
 The canvas fills the window under small bars: the mockup (the logo, its name, its version,
-**Search**) at the top left, the views in the middle (under the other bars when the window is
+**Search**) at the top left, the devices in the middle (under the other bars when the window is
 too narrow), **Annotate** and **Export** at the top right, and the agent at the bottom left
 while it works. Annotations open on the right with `N`. Menus and panels open under their bar,
 dialogs in the middle of the window.
@@ -20,10 +20,10 @@ there zooms it. Linux keeps its standard title bar.
 Each project is a folder of its own: an app you are starting (empty at first, its code comes
 later) or an existing project (its code, its README…). Botgma keeps the project's mockups
 and its `project.md` in its `botgma/` folder, next to the code, and never changes the project's other
-files. A welcome page, in tiles over the window, offers to open a folder, gives the MCP command to give your agent (with a
-copy button), what to ask it first (in Claude Code, also the Botgma hook), the main shortcuts
-and, once an agent
-has used Botgma, "✓ Connected" with its name. It stays while there is no mockup, and until an
+files. A welcome panel, under the mockup's bar, says what Botgma is (your agent draws, you annotate,
+you compare and export), then the three steps to start: open a folder, give your agent the MCP
+command (with a copy button; "✓ Connected" and its name once an agent has used Botgma), and
+what to ask it first (in Claude Code, also the Botgma hook); the main shortcuts close it. It stays while there is no mockup, and until an
 agent has used Botgma on this Mac (a new Mac still needs its agent connected). Close it with ×; **File › Connect an Agent…** shows it again. While no mockup is
 open, only the mockup's bar shows (no views, versions, theme or export). The first mockup an
 agent makes opens on the page it edited.
@@ -52,8 +52,8 @@ In the order a design is built:
 
 | View | Shows |
 | --- | --- |
-| **Library** | one canvas, its blocks side by side: the **Inspiration** (the inspiration images, generated), the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side |
-| **Screens** | the Mobile, Tablet or Desktop page: a button per device that has screens, the one shown with its name (in the views bar) |
+| **Library** (⌘K, "Library": it has no button, its content is mostly the agent's) | one canvas, its blocks side by side: the **Inspiration** (the inspiration images, generated), the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side |
+| **Screens** | the Mobile, Tablet or Desktop page: a button per device that has screens, the one shown with its name, in the bar at the top center |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
 
@@ -222,8 +222,9 @@ until you close it (× or `Esc`), so it can be read and copied.
 ## The mockup's light and dark
 
 When the mockup has light and dark variable modes, the moon / sun button (at the end of the views
-bar, `T`) switches the whole mockup between them; without a dark mode it does not show. The choice
-is kept per mockup. The app itself follows the system, light or dark.
+bar, `T`) switches the mockup's screens and its canvas between them, never the app around them; without
+a dark mode it does not show. The choice is kept per mockup. The app itself follows the system,
+light or dark.
 
 ## Updates
 
@@ -238,7 +239,7 @@ page). How updates work: [Install, update, release](install.md#in-app-updates).
 
 ## Search
 
-⌘K (Ctrl+K on Linux), or **Search** after the logo, searches commands (Annotate, light / dark, the keyboard shortcuts), pages, other mockups, and the screens,
+⌘K (Ctrl+K on Linux), or **Search** after the logo, searches commands (Annotate, light / dark, the keyboard shortcuts, the Library), pages, other mockups, and the screens,
 sections, components and frames of every page of the mockup: a result on another page opens
 it. Buttons with a shortcut show it (⌘ on a Mac, Ctrl elsewhere).
 
