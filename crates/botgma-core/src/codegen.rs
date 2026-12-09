@@ -1916,8 +1916,6 @@ impl Gen<'_> {
 
     // --- definitions and header ------------------------------------------------------------------
 
-    /// A main component as a React function: its props (declared defaults, then variant
-    /// properties) and its markup, where `{prop}` placeholders are expressions.
     /// The JSX name of component `name`: [`pascal`], numbered when another component of the
     /// maquette gets the same one ("Button Primary", then "Button/Primary" → `ButtonPrimary2`),
     /// so instances and the definition agree in every file.
@@ -1931,6 +1929,8 @@ impl Gen<'_> {
         }
     }
 
+    /// A main component as a React function: its props (declared defaults, then variant
+    /// properties) and its markup, where `{prop}` placeholders are expressions.
     fn component_definition(&mut self, main: &Value, name: &str, root: Option<&Item>) {
         let mut params: Vec<String> = vec![];
         for (k, v) in main.get("props").and_then(Value::as_object).into_iter().flatten().filter(|(k, _)| is_ident(k, false)) {

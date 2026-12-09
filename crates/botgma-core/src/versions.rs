@@ -14,7 +14,6 @@ use std::sync::Arc;
 /// The id of the default version; alternatives count from 1.
 pub const DEFAULT: u32 = 0;
 
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Version {
     pub id: u32,
@@ -54,9 +53,8 @@ pub struct Versions {
 /// and writes the maquette and the index back, which no other change (another thread of the
 /// app, an agent's MCP server) may interleave with.
 fn locked(store: &Store, project: &str) -> Result<(Lock, Arc<Project>), String> {
-    let id = store.load_shared(project)?.id.clone();
-    let lock = store.lock(&id)?;
-    Ok((lock, store.load_shared(&id)?))
+    let lock = store.lock(project)?;
+    Ok((lock, store.load_shared(project)?))
 }
 
 fn dir(store: &Store, project: &str) -> PathBuf {

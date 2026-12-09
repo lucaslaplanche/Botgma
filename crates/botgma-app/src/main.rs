@@ -682,16 +682,12 @@ fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, S
 
 /// Records the maquette and page the page shows, for the agents' MCP servers: their calls
 /// without a `project` or `page` go to them, and their answers say when they work on another
-/// maquette. Without a page, no page is recorded (another maquette's page id would match an
-/// unrelated page).
+/// maquette.
 fn show_project(store: &Store, project: &str, page: Option<&str>) -> Result<(), String> {
     if !store.exists(project) {
         return Err(format!("no maquette '{project}'"));
     }
     store.set_active(project, page);
-    if page.is_none() {
-        store.set_state("page", Value::Null);
-    }
     Ok(())
 }
 

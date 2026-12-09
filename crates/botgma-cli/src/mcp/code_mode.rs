@@ -162,7 +162,7 @@ fn tool_function<'js>(
             }
         };
         let started = Instant::now();
-        let res = run_tool(&store, &name, &args, true);
+        let res = run_tool(&store, &name, &args);
         clock.pause(started.elapsed());
         let contents = res.map_err(|e| Exception::throw_message(&ctx, &e))?;
         let mut images = images.borrow_mut();
@@ -320,7 +320,7 @@ fn install_console<'js>(ctx: &Ctx<'js>, out: &Rc<RefCell<String>>) -> rquickjs::
     for level in ["log", "info", "warn", "error", "debug"] {
         let out = out.clone();
         let f = Function::new(ctx.clone(), move |ctx: Ctx<'js>, args: Rest<Js<'js>>| {
-            let line: Vec<String> = args.0.iter().map(|v| describe(&ctx, v, false).unwrap_or_else(|why| format!("[not JSON: {why}]"))).collect();
+            let line: Vec<String> = args.0.iter().map(|v| shown(&ctx, v)).collect();
             let mut out = out.borrow_mut();
             if out.len() <= MAX_OUTPUT {
                 out.push_str(&line.join(" "));
@@ -330,6 +330,11 @@ fn install_console<'js>(ctx: &Ctx<'js>, out: &Rc<RefCell<String>>) -> rquickjs::
         console.set(level, f)?;
     }
     ctx.globals().set("console", console)
+}
+
+/// A logged or thrown value as the agent reads it, saying when it is not JSON.
+fn shown<'js>(ctx: &Ctx<'js>, v: &Js<'js>) -> String {
+    describe(ctx, v, false).unwrap_or_else(|why| format!("[not JSON: {why}]"))
 }
 
 /// A value as the agent reads it: strings as they are, errors as "Name: message", the rest as
@@ -364,7 +369,7 @@ fn error_line(e: &Exception) -> String {
 /// An uncaught exception with where it happened in the agent's code ("at code.js:3:9").
 fn thrown<'js>(ctx: &Ctx<'js>, v: Js<'js>) -> String {
     let Some(e) = v.as_exception() else {
-        return format!("Uncaught {}", describe(ctx, &v, false).unwrap_or_else(|why| format!("[not JSON: {why}]")));
+        return format!("Uncaught {}", shown(ctx, &v));
     };
     // MCP already prefixes errors with "Error: ".
     let line = error_line(e);

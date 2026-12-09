@@ -1402,7 +1402,7 @@
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
-      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (pinNote) { const pin = [...$("pins").children].find((b) => b.dataset.id === pinNote.id); closePin(); (pin || stage).focus(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openActivity(false); closePin(); setSelection(null); break;
+      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (pinNote) { const pin = pinButton(); closePin(); (pin || stage).focus(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openActivity(false); closePin(); setSelection(null); break;
       case "t": case "T": if (!$("theme").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "?": openKeys(true); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
@@ -2072,8 +2072,8 @@
     }
     // The open note follows its pin, and closes with it.
     if (!pinNote) return;
-    const pin = [...$("pins").children].find((b) => b.dataset.id === pinNote.id);
-    if (pin && pinNote.project === current.project) placePinPop(pin);
+    const pin = pinButton();
+    if (pin) placePinPop(pin);
     else closePin();
   }
   // Where a note is: its layer, the screen holding it and its page ("On Title, in Home
@@ -2108,7 +2108,11 @@
   }
   function closePin() { $("pin-pop").classList.remove("open"); pinNote = null; }
   // The open pin's note, while its mockup is the one shown.
-  const pinned = () => (pinNote && pinNote.project === current.project ? notes.find((x) => x.id === pinNote.id) : null);
+  // The open note's pin, and the note, while its mockup is shown.
+  // Declarations (hoisted): renderPins and the keys use them.
+  function pinOpen() { return !!pinNote && pinNote.project === current.project; }
+  function pinButton() { return pinOpen() ? [...$("pins").children].find((b) => b.dataset.id === pinNote.id) : null; }
+  const pinned = () => (pinOpen() ? notes.find((x) => x.id === pinNote.id) : null);
   $("pin-delete").onclick = async () => {
     const note = pinNote;
     closePin();
@@ -2868,7 +2872,7 @@
     const files = paths.filter((p) => /\.(fig|json)$/i.test(p));
     const images = paths.filter((p) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p));
     const used = images.length && !files.length ? images : files.slice(0, 1);
-    if (images.length && !files.length) addDroppedImages(images);
+    if (used === images) addDroppedImages(images);
     else importDropped(files[0]);
     // The app keeps each dropped file until it is used: the others go now.
     const unused = paths.filter((p) => !used.includes(p));

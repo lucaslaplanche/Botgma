@@ -168,12 +168,8 @@ pub fn fill_placeholders(v: &mut Value, props: &Map<String, Value>) {
                 out.push_str(&rest[..open]);
                 let after = &rest[open + 1..];
                 match after.find('}').and_then(|close| Some((close, props.get(&after[..close])?))) {
-                    Some((close, Value::String(text))) => {
-                        out.push_str(text);
-                        rest = &after[close + 1..];
-                    }
-                    Some((close, other)) => {
-                        out.push_str(&other.to_string());
+                    Some((close, v)) => {
+                        out.push_str(&v.as_str().map_or_else(|| v.to_string(), str::to_string));
                         rest = &after[close + 1..];
                     }
                     None => {

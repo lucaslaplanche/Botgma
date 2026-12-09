@@ -158,7 +158,7 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
                     )),
                 })
             } else {
-                run_tool(store, name, &args, false)
+                run_tool(store, name, &args).and_then(|contents| within_one_answer(name, &args, contents))
             };
             match res {
                 Ok(mut contents) => {
@@ -215,10 +215,20 @@ fn prompt(params: &Value, code_mode: bool) -> Result<Value, String> {
     }))
 }
 
+/// One tool per operation (no code mode to filter it): `get_tree` JSON too long for one answer
+/// is refused rather than cut (cut JSON does not parse); code mode's scripts get it whole.
+fn within_one_answer(name: &str, args: &Map<String, Value>, contents: Vec<Content>) -> ToolResult {
+    let json = name == "get_tree" && s(args, "format") == Some("json");
+    let len = contents.iter().map(|c| if let Content::Text(t) = c { t.len() } else { 0 }).sum::<usize>();
+    if json && len > MAX_TEXT {
+        return Err(format!("this JSON is {len} characters, more than one answer holds ({MAX_TEXT}): pass the `id` of one screen or layer (get_tree without `format` lists them)"));
+    }
+    Ok(contents)
+}
+
 /// Runs one tool for the agent; the app shows it as working, on what the call targets.
-/// Its target is read on the agent's arguments, so inside the panic guard too. `for_code`: called
-/// from code mode's JavaScript ([`call`]).
-fn run_tool(store: &Store, name: &str, args: &Map<String, Value>, for_code: bool) -> ToolResult {
+/// Its target is read on the agent's arguments, so inside the panic guard too.
+fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult {
     catch_panic(|| {
         // A maquette named (by id or name) is the session's from now on, whatever the app
         // opens next.
@@ -233,7 +243,7 @@ fn run_tool(store: &Store, name: &str, args: &Map<String, Value>, for_code: bool
             // No such maquette: the tool says so.
             _ => None,
         };
-        let res = call(store, name, args, for_code);
+        let res = call(store, name, args);
         // A version created or switched to is the one its next edits go to: say it now.
         if name == "versions" {
             set_agent(store, name, args, false);
@@ -471,31 +481,15 @@ fn project_id(store: &Store, a: &Map<String, Value>) -> Result<String, String> {
     }
 }
 
-/// The page each maquette was last worked on in this session (by machine folder and maquette):
-/// calls without `page` go there, whatever the app shows.
-static SESSION_PAGES: std::sync::Mutex<std::collections::BTreeMap<(std::path::PathBuf, String), String>> =
-    std::sync::Mutex::new(std::collections::BTreeMap::new());
-
-fn session_page(store: &Store, project: &str) -> Option<String> {
-    let pages = SESSION_PAGES.lock().unwrap_or_else(|e| e.into_inner());
-    pages.get(&(store.root.clone(), project.to_string())).cloned()
-}
-
-/// The session works on `page` of `project` from now on, without changing what the user's app
-/// shows (its maquette is the user's choice).
-fn work_on(store: &Store, project: &str, page: &str) {
-    store.choose(project);
-    let mut pages = SESSION_PAGES.lock().unwrap_or_else(|e| e.into_inner());
-    pages.insert((store.root.clone(), project.to_string()), page.to_string());
-}
-
-/// A maquette opened (created, opened or duplicated) at `page`: the session's, and the one the
-/// app opens.
-fn open_in_app(store: &Store, project: &str, page: Option<&str>) {
-    store.set_active(project, page);
-    if let Some(page) = page {
-        work_on(store, project, page);
+/// A maquette opened (created, opened or duplicated): the session's, and the one the app opens
+/// and shows, at its first page.
+fn open_in_app(store: &Store, p: &Project) {
+    let first = p.pages.first().map(|pg| pg.id.as_str());
+    store.set_active(&p.id, first);
+    if let Some(page) = first {
+        store.work_on(&p.id, page);
     }
+    store.set_state("show", json!({"project": p.id, "page": first, "t": now_ms()}));
 }
 
 /// Page index: explicit param, else the page this session works on in this project, else the
@@ -504,7 +498,7 @@ fn page_idx(store: &Store, p: &Project, a: &Map<String, Value>) -> Result<usize,
     if let Some(pg) = s(a, "page") {
         return p.page_index(Some(pg));
     }
-    if let Some(i) = session_page(store, &p.id).and_then(|pg| p.page_index(Some(&pg)).ok()) {
+    if let Some(i) = store.session_page(&p.id).and_then(|pg| p.page_index(Some(&pg)).ok()) {
         return Ok(i);
     }
     let st = store.state();
@@ -533,8 +527,7 @@ fn removed_view(p: &Project, name: &str) -> Option<usize> {
     }
 }
 
-/// `for_code`: the call comes from code mode's JavaScript, which reads whole JSON answers.
-fn call(store: &Store, name: &str, a: &Map<String, Value>, for_code: bool) -> ToolResult {
+fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
     match name {
         "workspace" => workspace(store, a),
         "projects" => projects(store, a),
@@ -560,10 +553,6 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>, for_code: bool) -> To
                     }
                     None => serde_json::to_string(&p.pages[idx].children).map_err(|e| e.to_string())?,
                 };
-                if !for_code && text.len() > MAX_TEXT {
-                    let what = id.map_or_else(|| format!("page \"{}\"", p.pages[idx].name), |id| format!("layer {id}"));
-                    return Err(format!("the JSON of {what} is {} characters, more than one answer holds ({MAX_TEXT}): pass the `id` of one screen or layer (get_tree without `format` lists them)", text.len()));
-                }
                 return Ok(vec![Content::Text(text)]);
             }
             // A page: its sections and screens. A node: its whole subtree; props when asked,
@@ -651,7 +640,7 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>, for_code: bool) -> To
             let bounds = id.and_then(|id| render::bounds(store, &p, id));
             let page_id = p.pages[idx].id.clone();
             // A suggestion: the app's view stays where the user put it.
-            work_on(store, &p.id, &page_id);
+            store.work_on(&p.id, &page_id);
             store.set_state(
                 "show",
                 json!({"project": p.id, "page": page_id, "id": id, "bounds": bounds.map(|b| [b.0, b.1, b.2, b.3]), "mode": s(a, "mode"), "t": now_ms()}),

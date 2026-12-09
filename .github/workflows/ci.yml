@@ -1,10 +1,13 @@
-# Checks every pull request on Linux and macOS: `cargo test` (what `mise run test` runs) and
-# clippy with warnings as errors. The Rust release comes from rust-toolchain.toml. Not on pushes:
-# a branch with a pull request would run twice.
+# Checks every pull request on Linux and macOS: clippy with warnings as errors, then `cargo test`
+# (what `mise run test` runs). The Rust release comes from rust-toolchain.toml. Pushes run only on
+# main: a pull request restores only its own caches and main's, so main's run keeps them warm
+# (a branch with a pull request would run twice).
 name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -31,7 +34,7 @@ jobs:
       - name: GTK 4 and WebKitGTK 6.0
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-4-dev libwebkitgtk-6.0-dev
-      - name: Tests
-        run: cargo test --workspace --locked
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked

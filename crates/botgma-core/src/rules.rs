@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const SCENARIO_GAP: f64 = 160.0;
 
-fn is_screen_candidate(v: &Value) -> bool {
+pub fn is_screen_candidate(v: &Value) -> bool {
     v.as_object().map(|o| node_type(o) == "frame" && !o.contains_key("component") && !o.contains_key("set")).unwrap_or(false)
 }
 

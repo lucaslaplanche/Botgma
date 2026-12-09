@@ -576,6 +576,9 @@ pub struct Store {
     /// The project this process last made active (an agent's session): it wins over the
     /// project of the folder the agent was started in.
     chosen: Arc<Mutex<Option<String>>>,
+    /// The page of each maquette this process's session worked on last: its calls without a
+    /// `page` go there, whatever the app shows.
+    session_pages: Arc<Mutex<HashMap<String, String>>>,
 }
 
 /// A project as read, with the stamp of its files then ([`changed_at`]).
@@ -707,16 +710,16 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The last change of a maquette's files (0 without maquette.json): maquette.json, and its pages
-/// folder and page files, since a git pull may change, add or remove one page alone.
+/// The last change of a maquette's files (0 without maquette.json): maquette.json, or its pages
+/// folder, whose time moves whenever a page file is replaced, added or removed (Botgma writes
+/// pages by renaming a new file over the old one, and a git pull or checkout writes new files),
+/// so one page changed alone is seen with two stats, polled several times a second.
 fn changed_at(meta: &Path) -> u128 {
     let m = mtime(meta);
     if m == 0 {
         return m;
     }
-    let pages = meta.with_file_name("pages");
-    let files = fs::read_dir(&pages).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".json"));
-    files.map(|e| mtime(&e.path())).chain([m, mtime(&pages)]).max().unwrap_or(m)
+    m.max(mtime(&meta.with_file_name("pages")))
 }
 
 /// How long a change of a maquette waits for another process to finish its own.
@@ -805,6 +808,7 @@ impl Store {
             cache: Arc::new(Mutex::new(HashMap::new())),
             config: Arc::new(Mutex::new((0, Map::new()))),
             chosen: Arc::new(Mutex::new(None)),
+            session_pages: Arc::new(Mutex::new(HashMap::new())),
         };
         store.prepare_workspace();
         store
@@ -1197,8 +1201,11 @@ impl Store {
     /// write of a maquette, its notes or its versions happens under it. It waits for another
     /// process to finish its change (up to [`LOCK_WAIT`]); a thread already holding it gets it
     /// again. The file is in Botgma's machine folder (`locks/<id>.lock`), never in the
-    /// project's repository.
+    /// project's repository. `id` may be the maquette's name: one lock per maquette.
     pub fn lock(&self, id: &str) -> Result<Lock, String> {
+        // A name locks its maquette's id; a maquette being created has no file to resolve yet.
+        let resolved = if self.meta_path(id).exists() { None } else { self.load_shared(id).ok().map(|p| p.id.clone()) };
+        let id = resolved.as_deref().unwrap_or(id);
         let name = safe_name(id).ok_or_else(|| format!("bad maquette id '{id}'"))?;
         let dir = self.root.join("locks");
         let path = dir.join(format!("{name}.lock"));
@@ -1208,11 +1215,14 @@ impl Store {
         }
         fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
         let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
-        let start = Instant::now();
+        let (start, mut nap) = (Instant::now(), Duration::from_millis(5));
         loop {
             match file.try_lock() {
                 Ok(()) => break,
-                Err(fs::TryLockError::WouldBlock) if start.elapsed() < LOCK_WAIT => std::thread::sleep(Duration::from_millis(5)),
+                Err(fs::TryLockError::WouldBlock) if start.elapsed() < LOCK_WAIT => {
+                    std::thread::sleep(nap);
+                    nap = (nap * 2).min(Duration::from_millis(80));
+                }
                 Err(fs::TryLockError::WouldBlock) => {
                     return Err(format!("maquette '{id}' is busy: another Botgma process has been changing it for {} s, try again", LOCK_WAIT.as_secs()));
                 }
@@ -1226,9 +1236,8 @@ impl Store {
     /// Change a maquette as one step no other process interleaves with: under its [`Lock`], read
     /// it as it is on disk, apply `f`, save (with an undo step). Nothing is saved when `f` fails.
     pub fn edit<T>(&self, id: &str, f: impl FnOnce(&mut Project) -> Result<T, String>) -> Result<T, String> {
-        let id = self.load_shared(id)?.id.clone();
-        let _lock = self.lock(&id)?;
-        let mut p = self.load(&id)?;
+        let _lock = self.lock(id)?;
+        let mut p = self.load(id)?;
         let out = f(&mut p)?;
         self.save(&p)?;
         Ok(out)
@@ -1504,11 +1513,27 @@ impl Store {
         *self.chosen.lock().unwrap() = Some(project.to_string());
     }
 
+    /// The session works on `page` of `project` from now on, without changing what the app
+    /// shows (its maquette is the user's choice).
+    pub fn work_on(&self, project: &str, page: &str) {
+        self.choose(project);
+        self.session_pages.lock().unwrap_or_else(|e| e.into_inner()).insert(project.to_string(), page.to_string());
+    }
+
+    /// The page of `project` this process's session worked on last.
+    pub fn session_page(&self, project: &str) -> Option<String> {
+        self.session_pages.lock().unwrap_or_else(|e| e.into_inner()).get(project).cloned()
+    }
+
+    /// The maquette and page the app shows (no page: none recorded, so another maquette's page
+    /// id is never taken for one of this one), made this process's too.
     pub fn set_active(&self, project: &str, page: Option<&str>) {
         self.choose(project);
-        self.set_state("project", json!(project));
-        if let Some(p) = page {
-            self.set_state("page", json!(p));
+        let mut s = self.state();
+        s.insert("project".into(), json!(project));
+        s.insert("page".into(), json!(page));
+        if let Ok(data) = pretty(&s) {
+            let _ = write_atomic(&self.state_path(), &data);
         }
     }
 
@@ -1879,9 +1904,11 @@ mod tests {
         let p = app.create("Demo").unwrap();
         let before = app.ids()[0].1;
         assert!(app.load_shared(&p.id).unwrap().pages[3].children.is_empty());
-        // A git pull that changes one page file only (maquette.json stays as it was).
+        // A git pull that changes one page file only (maquette.json stays as it was): git
+        // removes the file and writes a new one.
         std::thread::sleep(std::time::Duration::from_millis(5));
         let page = app.project_dir(&p.id).join("pages").join(format!("{}.json", p.pages[3].id));
+        fs::remove_file(&page).unwrap();
         fs::write(&page, r#"{"children": [{"id": "n40", "type": "frame"}]}"#).unwrap();
         assert_eq!(app.load_shared(&p.id).unwrap().pages[3].children, vec![json!({"id": "n40", "type": "frame"})]);
         // Another process reading the maquette sees it too, and the list counts it as a change.

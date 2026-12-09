@@ -499,9 +499,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 }
                 None => store.create(name)?,
             };
-            let first = p.pages.first().map(|pg| pg.id.as_str());
-            open_in_app(store, &p.id, first);
-            store.set_state("show", json!({"project": p.id, "page": first, "t": now_ms()}));
+            open_in_app(store, &p);
             let pages: Vec<String> = p
                 .pages
                 .iter()
@@ -523,9 +521,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 Some(folder) => store.open_folder(&botgma_core::store::shellexpand(folder))?,
                 None => load_project(store, a)?,
             };
-            let first = p.pages.first().map(|pg| pg.id.as_str());
-            open_in_app(store, &p.id, first);
-            store.set_state("show", json!({"project": p.id, "page": first, "t": now_ms()}));
+            open_in_app(store, &p);
             Ok(vec![Content::Text(format!("active project: {}\n{}\n{}", p.id, docs_text(store, &p.id), brief_text(&p)))])
         }
         "duplicate" => {
@@ -534,7 +530,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .map(str::to_string)
                 .unwrap_or_else(|| format!("{} copy", p.name));
             let copy = store.duplicate(&p.id, &name)?;
-            open_in_app(store, &copy.id, copy.pages.first().map(|pg| pg.id.as_str()));
+            open_in_app(store, &copy);
             Ok(vec![Content::Text(format!(
                 "duplicated {} as {} ({})",
                 p.id,
@@ -630,7 +626,7 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 page.device = botgma_core::store::standard_page(kind).and_then(|(_, device)| device);
             }
             p.pages.push(page);
-            work_on(store, &p.id, &id);
+            store.work_on(&p.id, &id);
             format!("created page {id} \"{name}\" (now active)")
         }
         "rename" => {
@@ -683,18 +679,9 @@ pub(super) fn pages(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .or(p.pages[i].device.map(|(_, h)| h))
                 .unwrap_or(900.0);
             p.pages[i].device = Some((w, h));
-            // Re-apply the width to the screens already on the page, top-level or in a section,
-            // whether their type is written or inferred.
-            let kind = |v: &Value| v.as_object().map(model::node_type).unwrap_or_default();
-            let is_screen = |v: &Value| kind(v) == "frame" && v.get("component").is_none();
-            for k in p.pages[i].children.iter_mut() {
-                if kind(k) == "section" {
-                    for sc in k.get_mut("children").and_then(Value::as_array_mut).into_iter().flatten().filter(|sc| is_screen(sc)) {
-                        sc["w"] = json!(w);
-                    }
-                } else if is_screen(k) {
-                    k["w"] = json!(w);
-                }
+            // Re-apply the width to the screens already on the page, top-level or in a section.
+            for sc in p.pages[i].screens_mut().filter(|v| botgma_core::rules::is_screen_candidate(v)) {
+                sc["w"] = json!(w);
             }
             format!("page {} screens are now {w}×{h}", p.pages[i].name)
         }
@@ -978,7 +965,7 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
     save_edit(store, &mut p, &mut warnings)?;
     if let Some(idx) = ids.first().and_then(|id| p.page_of(id)) {
-        work_on(store, &p.id, &p.pages[idx].id);
+        store.work_on(&p.id, &p.pages[idx].id);
     }
     report(
         store,
