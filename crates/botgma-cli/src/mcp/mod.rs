@@ -1452,7 +1452,8 @@ mod tests {
         batch.push(json!({"id": label, "opacity": 0.5}));
         batch.push(json!({"id": row, "gap": 4}));
         let (text, _) = tool(&store, "update", json!({"updates": batch.clone()}));
-        assert_eq!(text, format!("updated 4 layers: {}, {row}, {profile}, {label} (`outline: true` lists them)\n", ids[0]));
+        // Only the first line: a machine without the default font adds a warning below it.
+        assert_eq!(text.lines().next(), Some(format!("updated 4 layers: {}, {row}, {profile}, {label} (`outline: true` lists them)", ids[0]).as_str()));
         let (text, _) = tool(&store, "update", json!({"updates": batch, "outline": true}));
         assert!(text.contains(&format!("{profile} frame \"Profile\"")) && !text.contains("updated 4 layers"), "{text}");
 
