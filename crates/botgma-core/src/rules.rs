@@ -316,11 +316,14 @@ fn push_apart(layers: &mut [Value], mut boxes: Vec<(String, Rect)>, old: &HashMa
     };
     // The layers already there first, then the highest, then the leftmost.
     let key = |b: &(String, Rect)| (!old.contains_key(&b.0), b.1[1], b.1[0]);
+    // The moves still to make, by pair (in order: the first of equal keys wins). A plan depends
+    // on its two boxes only, so a move plans again just the pairs it changed.
+    let mut plans: BTreeMap<(usize, usize), (usize, f32)> =
+        (0..n).flat_map(|i| (0..n).map(move |j| (i, j))).filter_map(|(i, j)| Some(((i, j), plan(&boxes, i, j)?))).collect();
+    let index: HashMap<String, usize> = layers.iter().enumerate().filter_map(|(at, c)| Some((c.get("id")?.as_str()?.to_string(), at))).collect();
     for _ in 0..4 * n * n {
-        let Some((i, j, (axis, d))) = (0..n)
-            .flat_map(|i| (0..n).map(move |j| (i, j)))
-            .filter_map(|(i, j)| Some((i, j, plan(&boxes, i, j)?)))
-            .min_by(|x, y| key(&boxes[x.1]).partial_cmp(&key(&boxes[y.1])).unwrap_or(std::cmp::Ordering::Equal))
+        let Some((&(i, j), &(axis, d))) =
+            plans.iter().min_by(|x, y| key(&boxes[x.0.1]).partial_cmp(&key(&boxes[y.0.1])).unwrap_or(std::cmp::Ordering::Equal))
         else {
             break;
         };
@@ -332,13 +335,15 @@ fn push_apart(layers: &mut [Value], mut boxes: Vec<(String, Rect)>, old: &HashMa
         let follows = |k: usize, r: &Rect| {
             k == j || (block && k != i && r[axis] >= b[axis] - 0.5 && (axis == 1 || (r[1] < bottom && r[3] > top)))
         };
+        let mut moved = vec![false; n];
         for (k, (id, r)) in boxes.iter_mut().enumerate() {
             if !follows(k, r) {
                 continue;
             }
             r[axis] += d;
             r[axis + 2] += d;
-            let Some(o) = layers.iter_mut().find(|c| c.get("id").and_then(Value::as_str) == Some(id.as_str())).and_then(Value::as_object_mut) else {
+            moved[k] = true;
+            let Some(o) = index.get(id.as_str()).and_then(|&at| layers[at].as_object_mut()) else {
                 continue;
             };
             // A top-level layer's laid-out position is its x / y (written as a number).
@@ -346,6 +351,18 @@ fn push_apart(layers: &mut [Value], mut boxes: Vec<(String, Rect)>, old: &HashMa
             let name = o.get("name").and_then(Value::as_str).unwrap_or(id).to_string();
             if !names.contains(&name) {
                 names.push(name);
+            }
+        }
+        // Two boxes that moved together keep their plan: it depends on how they lie relative to
+        // each other.
+        plans.retain(|&(a, b), _| moved[a] == moved[b]);
+        for k in (0..n).filter(|&k| moved[k]) {
+            for x in (0..n).filter(|&x| !moved[x]) {
+                for (a, b) in [(k, x), (x, k)] {
+                    if let Some(step) = plan(&boxes, a, b) {
+                        plans.insert((a, b), step);
+                    }
+                }
             }
         }
     }
