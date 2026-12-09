@@ -17,11 +17,12 @@
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Medium.woff2") format("woff2"); font-weight: 500; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
-  /* Bento: every part of the app is a tile on one grid (8 px gaps), the canvas the largest, and
-     nothing floats over the mockup. Compact mode (⌘\) puts the canvas under the whole window
-     with small bars. Values from the maquette's variables (botgma/, Theme): radius 16 for a
-     tile, 12 for a bar, a card or a toast, 8 for a control or a box inside a tile, 4 for a
-     badge. Text colors checked for WCAG 2.2 AA (4.5:1) on their backgrounds. */
+  /* The canvas takes the whole window under small bars. One rule for every container: a control
+     has radius 8, and a container's radius is that plus its padding, so corners stay concentric:
+     bars and toasts (40 px high, padding 4) 12; menus, panels and dialogs (padding 8) 16, their
+     text 20 px from the edge (8 + 12); a badge in a toast 4. Values from the maquette's
+     variables (botgma/, Theme). Text colors checked for WCAG 2.2 AA (4.5:1) on their
+     backgrounds. */
   :root {
     --ui: #fbfaf7;
     --ink: #181611;
@@ -88,9 +89,6 @@
      text areas scroll. */
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
   body {
-    /* Where the canvas tile sits (Bento: between the columns; compact: the whole window). */
-    --left-w: 200px; --right-w: 300px;
-    --cl: calc(var(--left-w) + 16px); --cr: calc(var(--right-w) + 16px); --ct: 8px; --cb: 8px;
     font: 11px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-ligatures: contextual common-ligatures;
     font-feature-settings: "calt" 1, "liga" 1;
@@ -100,17 +98,13 @@
     user-select: none;
     -webkit-user-select: none;
   }
-  body.no-mockup { --cr: 8px; }
-  body.compact { --cl: 0px; --cr: 0px; --ct: 0px; --cb: 0px; }
-  body.compact .bento-only, body:not(.compact) .compact-only { display: none !important; }
-  /* The canvas tile, and what covers it: the drop zone and a new project's first step. */
-  #stage, #drop, #start { position: fixed; inset: var(--ct) var(--cr) var(--cb) var(--cl); }
+  /* The canvas, and what covers it: a new project's first step, the drop zone. */
+  #stage, #start { position: fixed; inset: 0; }
   #stage {
-    border-radius: var(--r-tile); overflow: hidden; cursor: grab; outline: none;
-    /* The page's own background once a mockup is open; the canvas tile's color before. */
+    overflow: hidden; cursor: grab; outline: none;
+    /* The page's own background once a mockup is open; the canvas color before. */
     background-color: var(--canvas, var(--subtle));
   }
-  body.compact #stage { border-radius: 0; }
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
   #layer > svg { position: absolute; left: 0; top: 0; overflow: visible; }
@@ -149,22 +143,14 @@
     color: var(--label); font-size: 13px; text-align: center; padding: 16px; pointer-events: none;
   }
 
-  /* Surfaces: tiles (Bento), bars (compact), menus, dialogs and panels. No outlines: the
-     surface color against the window's sets them apart. */
+  /* Surfaces: bars, menus, panels and dialogs. No outlines: the surface color against the
+     canvas sets them apart. */
   .tile, .bar, .menu, .dialog, #picker, #version-tip, #pin-pop { background: var(--ui); color: var(--ink); }
   .tile { border-radius: var(--r-tile); padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
   .bar { position: fixed; z-index: 5; display: flex; align-items: center; gap: 4px; height: var(--bar-h); padding: 4px; border-radius: var(--r-card); }
-  .column { position: fixed; top: 8px; bottom: 8px; z-index: 5; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-  .column > * { pointer-events: auto; }
-  #left { left: 8px; width: var(--left-w); }
-  #right { right: 8px; width: var(--right-w); }
-  body.no-mockup :is(#right, #views-tile, #versions-tile, #top-views, #actions, #version) { display: none !important; }
-  /* Compact: the Annotations panel floats on the right, under the bars, while it is open. */
-  body.compact #right { top: calc(var(--bar-h) + 16px); }
+  body.no-mockup :is(#top-views, #actions, #version) { display: none !important; }
   .tile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding-left: 12px; }
   .tile-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 11px; font-weight: 700; }
-  /* Text inside a tile sits 20 px from its edge (8 of the tile + 12). */
-  .inset { padding: 0 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   small, .small { font-size: 11px; color: var(--muted); }
 
   /* Controls: filled, radius 8, 28 px high. */
@@ -214,16 +200,6 @@
   .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border-radius: var(--r-small); background: var(--subtle); font-weight: 700; font-variant-numeric: tabular-nums; }
   .version-tag svg { width: 12px; height: 12px; flex: none; }
 
-  /* Bento, the left column: Project, Views, Versions, Agent. */
-  #project-tile .window-row { height: 20px; flex: none; }
-  .tile-row { display: flex; align-items: center; gap: 8px; }
-  #project-top { padding-left: 4px; }
-  #project-top #search-btn { flex: 1; }
-  #project-info h2 { margin: 0; font-size: 20px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #project-folder { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  #project-folder svg { width: 14px; height: 14px; flex: none; }
-  #project-folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #project-tile > button { width: 100%; }
   /* The logo checks for an update, or installs the one waiting; where things stand shows
      beside it: a spinner while checking or downloading, then the result (no toast). */
   #logo-btn { padding: 0 6px; gap: 6px; }
@@ -244,21 +220,6 @@
   svg:has(> use[href="#icon-loader"]) { animation: spin 1s linear infinite; }
   @media (prefers-reduced-motion: reduce) { svg:has(> use[href="#icon-loader"]) { animation: none; } }
   @media (prefers-reduced-motion: reduce) { [data-state="busy"] > #update-state::before { animation: none; border-top-color: currentColor; opacity: 0.5; } }
-  /* A view: a box with what it holds; the one shown takes its color, the Screens one holds the
-     devices and light / dark. */
-  .view-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--r-control); background: var(--button); }
-  .view-box.on { background: var(--view); color: var(--on-pastel); }
-  .view-box.on small { color: var(--on-pastel); }
-  button.view-box { align-items: stretch; height: auto; }
-  .view-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .view-head > span { display: flex; flex-direction: column; gap: 2px; text-align: left; min-width: 0; }
-  .view-head small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .view-box.on button { background: rgba(255, 255, 255, 0.45); color: var(--on-pastel); }
-  .view-box.on button:hover { background: rgba(255, 255, 255, 0.7); }
-  .devices { display: flex; gap: 8px; }
-  .devices button { flex: 1; border-radius: var(--r-small); }
-  .devices button[aria-pressed="true"] { flex: 2; font-weight: 700; }
-  .view-box.on .devices button[aria-pressed="true"] { background: var(--fixed-ink); color: var(--view); }
   /* Versions: a row per version (a click switches), the actions under the one shown. */
   #version-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
   #version-list > div { display: flex; flex-direction: column; gap: 6px; }
@@ -273,28 +234,12 @@
   #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 12px; border-radius: var(--r-card); font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(24, 22, 17, 0.12); }
   #version-title { display: flex; align-items: center; gap: 8px; }
   #version-new-hint { margin: 0; color: var(--muted); }
-  #version-dialog label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
-  /* The agent: lime while it works or just did, its name on ink; what it does under it. */
-  #agent-tile { flex: 1; overflow: hidden; align-items: stretch; justify-content: flex-start; gap: 6px; height: auto; text-align: left; white-space: normal; cursor: pointer; }
-  #agent-tile.idle { background: var(--ui); }
-  #agent-tile:not(.idle) { background: var(--lime); color: var(--on-pastel); }
-  #agent-tile:hover { filter: brightness(0.98); }
-  #agent-tile .cell { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--r-control); background: rgba(24, 22, 17, 0.08); min-width: 0; }
-  #agent-tile .cell b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
-  #agent-tile .cell :is(b, small) { color: var(--on-pastel); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #agent-tile .who { background: var(--fixed-ink); color: var(--lime); gap: 6px; padding: 10px; }
-  #agent-tile .who small { color: var(--lime); }
-  #agent-tile .who > span { display: flex; align-items: center; gap: 8px; font-weight: 700; }
-  #agent-tile .who svg { width: 16px; height: 16px; flex: none; }
-  #agent-tile .who .state svg { width: 14px; height: 14px; margin-left: auto; }
-  #agent-tile .cells { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  #agent-tile .idle-text { padding: 8px 12px; display: flex; flex-direction: column; gap: 10px; }
-  #agent-tile .idle-text b { display: flex; align-items: center; gap: 8px; }
-  #agent-tile .idle-text svg { width: 16px; height: 16px; }
-  #agent-tile .idle-text span { color: var(--muted); }
+  /* A field's name 20 px from the dialog's edge, the field itself 8. */
+  #version-dialog label { display: flex; flex-direction: column; gap: 6px; padding: 0 12px; font-weight: 600; }
+  #version-dialog label > * { margin: 0 -12px; }
 
-  /* Bento, the right column: Annotations (always open), then Export. */
-  .panel { flex: 1; overflow: auto; }
+  /* Annotations: on the right, under the bars, while annotating. */
+  #notes-panel { position: fixed; z-index: 5; top: calc(var(--bar-h) + 16px); right: 8px; bottom: 8px; width: 300px; overflow: auto; }
   #notes-new { width: 100%; }
   /* Send the notes to an agent app installed here: [app | Send N]. */
   #notes-send { flex: none; display: flex; align-items: center; gap: 8px; }
@@ -319,12 +264,8 @@
   .thread li { padding: 8px 12px; border-radius: var(--r-control); background: var(--subtle); }
   .thread .who { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; color: var(--muted); }
   .thread .who svg { width: 14px; height: 14px; flex: none; }
-  #export-tile { flex: none; }
-  /* The same panel in its tile and under the Export button: what ⌘C copies, the selection, the
-     tokens. */
-  #export-menu { flex-direction: column; gap: 16px; }
-  body:not(.compact) #export-menu { display: flex; }
-  #export-menu.menu { width: 300px; padding: 8px; gap: 16px; border-radius: var(--r-tile); }
+  /* Export, under its button: what ⌘C copies, the selection, the tokens. */
+  #export-menu { width: 300px; gap: 16px; }
   #copy-as { display: flex; align-items: center; gap: 8px; color: var(--muted); }
   #copy-as label { display: flex; align-items: center; gap: 4px; }
   #copy-format { min-height: 28px; padding: 0 28px 0 10px; }
@@ -335,7 +276,7 @@
   .formats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .formats button { padding: 0 4px; }
 
-  /* Compact: three bars at the top (the mockup, the views, the actions), the agent at the
+  /* Three bars at the top (the mockup, the views, the actions), the agent at the
      bottom left. The window's buttons sit inside the first bar. */
   #top { top: 8px; left: 8px; padding-left: calc(4px + var(--chrome-left, 0px)); max-width: calc(50vw - 180px); }
   #picker-btn { font-weight: 700; max-width: 26vw; min-width: 0; }
@@ -349,7 +290,7 @@
   #views button:hover { background: var(--subtle); }
   #views button[aria-pressed="true"] { background: var(--fixed-ink); color: var(--view); font-weight: 700; }
   #actions { top: 8px; right: calc(8px + var(--chrome-right, 0px)); }
-  #annotate-btn[aria-expanded="true"], #notes-annotate[aria-pressed="true"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
+  #annotate-btn[aria-expanded="true"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
   #activity-wrap { position: fixed; bottom: 8px; left: 8px; z-index: 5; max-width: calc(100vw - 16px); }
   #activity { position: static; padding: 4px 12px 4px 4px; gap: 10px; background: var(--lime); color: var(--on-pastel); cursor: pointer; min-width: 0; max-width: 100%; }
   #activity.idle { background: var(--ui); color: var(--ink); }
@@ -357,10 +298,9 @@
   #activity .agent svg { width: 14px; height: 14px; flex: none; }
   #activity .info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #activity-text { font-weight: 700; }
-  /* The list of what agents did: beside the agent tile (Bento), above the agent bar (compact). */
-  #activity-panel { position: fixed; left: var(--cl); bottom: 8px; width: min(440px, calc(100vw - var(--cl) - 16px)); max-height: 60vh; overflow: auto; }
-  body.compact #activity-panel { left: 8px; bottom: calc(var(--bar-h) + 16px); width: min(440px, calc(100vw - 16px)); }
-  .log-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; }
+  /* The list of what agents did, above the agent bar. */
+  #activity-panel { position: fixed; left: 8px; bottom: calc(var(--bar-h) + 16px); width: min(440px, calc(100vw - 16px)); max-height: 60vh; overflow: auto; }
+  .log-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 12px; }
   .log-head span { display: flex; flex-direction: column; gap: 2px; }
   .log-row { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 12px; border-radius: var(--r-control); background: var(--subtle); }
   .log-row.latest { background: var(--lime); color: var(--on-pastel); }
@@ -368,21 +308,15 @@
   .log-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .log-empty { padding: 8px 12px; color: var(--muted); }
 
-  /* Menus (compact: under their bar). */
-  .menu { position: fixed; display: none; flex-direction: column; gap: 2px; min-width: 200px; padding: 4px; border-radius: var(--r-card); z-index: 12; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
+  /* Menus and panels under their bar. */
+  .menu { position: fixed; display: none; flex-direction: column; gap: 8px; min-width: 200px; padding: 8px; border-radius: var(--r-tile); z-index: 12; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
   .menu.open { display: flex; }
-  /* Its rows (a version's actions stay bordered). */
-  .menu > button { justify-content: flex-start; width: 100%; background: transparent; padding: 0 8px; min-height: 32px; }
-  :is(.menu > button, .menu .version-item):hover { background: var(--subtle); }
-  .menu [role="group"] { display: flex; flex-direction: column; gap: 2px; }
+  .version-item:hover { background: var(--subtle); }
   #version-menu { width: 300px; }
   #version-menu #version-list { max-height: 50vh; }
-  #version-menu .version-item { padding: 0 8px; min-height: 32px; }
-  #version-menu .version-options { padding: 0 8px 4px; }
 
-  /* Mockups: a scrolling grid of cards (Bento: in place of the canvas). */
+  /* Mockups: a scrolling grid of cards, under the mockup's bar. */
   #picker { position: fixed; display: none; flex-direction: column; gap: 12px; padding: 8px; border-radius: var(--r-tile); z-index: 10; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
-  body:not(.compact) #picker { box-shadow: none; }
   #picker.open { display: flex; }
   #picker header { display: flex; align-items: center; gap: 10px; padding-left: 12px; }
   #picker header .spacer { flex: 1; }
@@ -429,20 +363,19 @@
   #hover .tag { background: var(--handle); color: var(--fixed-ink); }
 
   #drop {
-    display: none; align-items: center; justify-content: center; z-index: 20;
+    position: fixed; inset: 8px; display: none; align-items: center; justify-content: center; z-index: 20;
     border-radius: var(--r-tile); background: rgba(254, 239, 132, 0.35); outline: 3px dashed var(--line); outline-offset: -3px; color: var(--ink); font-size: 16px; font-weight: 700;
   }
   #drop.on { display: flex; }
-  /* Messages: on ink, at the bottom of the canvas (compact: bottom right), a badge before the
-     text: a check, a spinner while it works, ! for an error. */
+  /* Messages: on ink, bottom right, a badge before the text: a check, a spinner while it works,
+     ! for an error. */
   #toast {
-    position: fixed; bottom: 16px; left: calc(var(--cl) + (100vw - var(--cl) - var(--cr)) / 2); transform: translateX(-50%); display: none; z-index: 30;
+    position: fixed; right: 8px; bottom: 8px; display: none; z-index: 30;
     min-height: var(--bar-h); max-width: min(480px, calc(100vw - 32px)); padding: 8px 12px 8px 8px; align-items: center; gap: 10px;
     border-radius: var(--r-card); background: var(--ink); color: var(--ui);
     /* A message only: clicks go through to the canvas (e.g. in annotate mode)… */
     pointer-events: none;
   }
-  body.compact #toast { left: auto; right: 8px; bottom: 8px; transform: none; }
   #toast.on { display: flex; }
   /* …unless it has a button: an error stays until closed (it can be read and selected), an
      action (Undo) stays a few seconds. */
@@ -472,9 +405,11 @@
   .pin.working { outline: 3px solid var(--lavender); outline-offset: 1px; animation: pin-work 1.4s ease-in-out infinite; }
   @keyframes pin-work { 50% { outline-offset: 4px; } }
   @media (prefers-reduced-motion: reduce) { .pin.working { animation: none; } }
-  #pin-pop { position: fixed; display: none; flex-direction: column; width: 280px; z-index: 13; padding: 12px; gap: 8px; border-radius: var(--r-card); box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
+  #pin-pop { position: fixed; display: none; flex-direction: column; width: 280px; z-index: 13; padding: 8px; gap: 8px; border-radius: var(--r-tile); box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
   #pin-pop.open { display: flex; }
   #pin-text { user-select: text; -webkit-user-select: text; }
+  #pin-on, #pin-text { padding: 0 12px; }
+  #pin-on { padding-top: 4px; }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
   /* Annotate mode: click a layer or a spot; the layer under the pointer is outlined. */
   body.annotating #stage { cursor: crosshair; }
@@ -484,9 +419,13 @@
   .dialog {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 32px)); z-index: 14;
     max-height: calc(100vh - 32px); overflow: auto; border-radius: var(--r-tile);
-    display: none; flex-direction: column; gap: 12px; padding: 16px;
+    display: none; flex-direction: column; gap: 8px; padding: 8px;
   }
-  #search { top: 18vh; transform: translateX(-50%); max-height: 76vh; width: min(540px, calc(100vw - 32px)); padding: 8px; gap: 8px; }
+  /* Their title and text 20 px from the edge, their fields and buttons 8. */
+  .dialog > h2 { padding: 12px 12px 4px; }
+  .dialog > p { margin: 0; padding: 0 12px; }
+  .dialog > .row { padding-top: 4px; }
+  #search { top: 18vh; transform: translateX(-50%); max-height: 76vh; width: min(540px, calc(100vw - 32px)); }
   #scrim { position: fixed; inset: 0; z-index: 13; display: none; background: rgba(24, 22, 17, 0.32); }
   body:has(.dialog.open) #scrim { display: block; }
   .dialog.open { display: flex; }
@@ -513,8 +452,8 @@
   #search-list small { color: inherit; opacity: 0.75; }
   #search-none { margin: 4px 12px 8px; color: var(--muted); }
   /* The keyboard shortcuts (?). */
-  #keys-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  #keys-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  #keys-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-left: 12px; }
+  #keys-list { list-style: none; margin: 0; padding: 0 12px; display: flex; flex-direction: column; }
   #keys-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
   .icon-btn { padding: 0; width: 28px; }
   .icon-btn svg { width: 16px; height: 16px; }
@@ -534,7 +473,7 @@
      three steps on the right. */
   #welcome {
     position: fixed; inset: 0; z-index: 9; display: none; padding: 8px; gap: 8px; background: var(--void);
-    grid-template-columns: var(--left-w) 3fr 2fr; grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr);
+    grid-template-columns: 200px 3fr 2fr; grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr);
   }
   #welcome.on { display: grid; }
   #welcome ol { display: contents; list-style: none; counter-reset: step; }
@@ -567,14 +506,9 @@
     #welcome > .tile, #welcome li.tile { grid-column: 1 !important; grid-row: auto !important; }
   }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .slot { display: none; }
 </style>
 </head>
 <body>
-<script>
-  // Compact or Bento, as the user left it: set before the page draws, so it does not jump.
-  if (store.get("compact")) document.body.classList.add("compact");
-</script>
 <h1 class="sr">Botgma</h1>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -593,9 +527,6 @@
   <symbol id="icon-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
   <symbol id="icon-folder-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g></symbol>
   <symbol id="icon-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></g></symbol>
-  <symbol id="icon-layers" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></g></symbol>
-  <symbol id="icon-minimize" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/></g></symbol>
-  <symbol id="icon-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></g></symbol>
   <symbol id="icon-library" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></g></symbol>
   <symbol id="icon-smartphone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></g></symbol>
   <symbol id="icon-tablet" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></g></symbol>
@@ -638,108 +569,72 @@
 </div>
 <span class="sr" id="selection-status" role="status" aria-live="polite"></span>
 
-<!-- Elements that sit in one place in Bento and another in compact mode: placeSlots moves each
-     after its slot (data-slot) of the mode shown. -->
-<button id="logo-btn" class="ghost" aria-label="Botgma (check for updates)" title="Check for updates"><svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false"><use href="#logo"/></svg><span id="update-state" hidden></span></button>
-<span class="sr" id="update-notes"></span>
-<button id="search-btn" aria-haspopup="dialog" aria-controls="search"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg><span>Search</span><kbd data-key="K"></kbd></button>
-<button id="theme" aria-pressed="false" aria-label="Dark theme" title="Light / dark (T)" hidden></button>
-<button id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-branch-plus"/></svg><span class="bento-only">New</span><span class="compact-only">New alternative…</span></button>
-<div role="group" aria-label="Versions" id="version-list"></div>
-
-<!-- Bento: the left column. -->
-<div id="left" class="column bento-only">
-  <section id="project-tile" class="tile" aria-label="Mockup">
-    <div class="window-row"></div>
-    <div class="tile-row" id="project-top"><span class="slot" data-slot="logo-btn" data-layout="bento"></span><span class="slot" data-slot="search-btn" data-layout="bento"></span></div>
-    <div class="inset" id="project-info">
-      <h2 id="project-name">Botgma</h2>
-      <span id="project-folder" class="small" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg><span id="project-folder-text"></span></span>
-    </div>
-    <button id="mockups-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><svg aria-hidden="true" focusable="false"><use href="#icon-layers"/></svg>Mockups<kbd>M</kbd></button>
-    <button id="compact-btn" title="Compact mode: the canvas under the whole window, with small bars"><svg aria-hidden="true" focusable="false"><use href="#icon-minimize"/></svg>Compact<kbd data-key="\"></kbd></button>
-  </section>
-  <section id="views-tile" class="tile" aria-label="View"></section>
-  <section id="versions-tile" class="tile" aria-labelledby="versions-title" hidden>
-    <div class="tile-head"><h2 id="versions-title">Versions</h2><span class="slot" data-slot="version-new" data-layout="bento"></span></div>
-    <span class="slot" data-slot="version-list" data-layout="bento"></span>
-  </section>
-  <button id="agent-tile" class="tile idle" aria-expanded="false" aria-controls="activity-panel"></button>
-</div>
-
-<!-- Compact: the bars. -->
-<nav id="top" class="bar compact-only" aria-label="Mockup">
-  <span class="slot" data-slot="logo-btn" data-layout="compact"></span>
+<!-- The bars. -->
+<nav id="top" class="bar" aria-label="Mockup">
+  <button id="logo-btn" class="ghost" aria-label="Botgma (check for updates)" title="Check for updates"><svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false"><use href="#logo"/></svg><span id="update-state" hidden></span></button>
+  <span class="sr" id="update-notes"></span>
   <button id="picker-btn" class="ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span></button>
   <div id="version" hidden>
     <button id="version-btn" class="ghost" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe, make one the default, delete one)"><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="version-menu" class="menu" role="menu" aria-label="Versions" data-align="start">
-      <span class="slot" data-slot="version-new" data-layout="compact"></span>
-      <span class="slot" data-slot="version-list" data-layout="compact"></span>
+      <div class="tile-head"><h2>Versions</h2><button id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-branch-plus"/></svg>New</button></div>
+      <div role="group" aria-label="Versions" id="version-list"></div>
     </div>
   </div>
-  <span class="slot" data-slot="search-btn" data-layout="compact"></span>
+  <button id="search-btn" aria-haspopup="dialog" aria-controls="search"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg><span>Search</span><kbd data-key="K"></kbd></button>
 </nav>
-<nav id="top-views" class="bar compact-only" aria-label="View">
+<nav id="top-views" class="bar" aria-label="View">
   <div id="views" role="group" aria-label="View"></div>
-  <span class="slot" data-slot="theme" data-layout="compact"></span>
+  <button id="theme" aria-pressed="false" aria-label="Dark theme" title="Light / dark (T)" hidden></button>
 </nav>
-<div id="actions" class="bar compact-only">
+<div id="actions" class="bar">
   <button id="annotate-btn" hidden aria-expanded="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it, ⇧ click for a spot without a layer; every annotation is listed. Click again to close."><svg aria-hidden="true" focusable="false"><use href="#icon-note-plus"/></svg>Annotate<span id="notes-count" class="count" hidden></span><kbd>N</kbd></button>
   <div id="export">
     <button id="export-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="export-menu"><svg aria-hidden="true" focusable="false"><use href="#icon-download"/></svg>Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
-    <span class="slot" data-slot="export-menu" data-layout="compact"></span>
+    <div id="export-menu" class="menu" role="group" aria-labelledby="export-title">
+      <div class="tile-head">
+        <h2 id="export-title">Export</h2>
+        <span id="copy-as"><label for="copy-format"><kbd data-key="C"></kbd> copies</label>
+          <select id="copy-format" title="What ⌘C copies the selection as: PNG or WebP (lossless) at 3×, or SVG with its text as outlines">
+            <option value="png">PNG</option><option value="webp">WebP</option><option value="svg">SVG</option>
+          </select></span>
+      </div>
+      <div id="export-selection" role="group" aria-labelledby="export-name">
+        <div class="export-what"><small>Selection</small><strong id="export-name">Nothing selected</strong><small id="export-detail">Click a layer or a screen on the canvas to export it.</small></div>
+        <div class="formats">
+          <button data-node-format="png" title="PNG image at 3×">PNG</button>
+          <button data-node-format="webp" title="WebP image at 3×, lossless and smaller">WebP</button>
+          <button data-node-format="pdf" title="PDF document">PDF</button>
+          <button data-node-format="svg" title="SVG vector, text as outlines">SVG</button>
+        </div>
+      </div>
+      <div role="group" aria-labelledby="export-tokens">
+        <div class="export-what"><small>Tokens</small><strong id="export-tokens">Variables and text styles</strong><small id="export-tokens-detail">Every mode, for your code</small></div>
+        <div class="formats">
+          <button data-format="json" title="JSON (W3C design tokens)">JSON</button>
+          <button data-format="tailwind" title="Tailwind v4 (theme.css)">Tailwind</button>
+          <button data-format="tailwind-v3" title="Tailwind v3 (config.js)">Tailwind 3</button>
+          <button data-format="css" title="CSS variables (tokens.css)">CSS</button>
+        </div>
+      </div>
+    </div>
   </div>
-  <button id="bento-btn" title="Bento mode: every part of the app in its tile, beside the canvas"><svg aria-hidden="true" focusable="false"><use href="#icon-grid"/></svg>Bento<kbd data-key="\"></kbd></button>
 </div>
-<div id="activity-wrap" class="compact-only" hidden>
+<div id="activity-wrap" hidden>
   <button id="activity" class="bar" aria-expanded="false" aria-controls="activity-panel"><span class="agent"><svg aria-hidden="true" focusable="false"><use href="#icon-bot"/></svg><span id="activity-name"></span><svg class="state" aria-hidden="true" focusable="false"><use id="activity-state" href="#icon-loader"/></svg></span><span class="info"><span id="activity-text"></span> <span id="activity-where"></span></span><span id="activity-count" class="count" hidden></span></button>
 </div>
 
-<!-- Bento: the right column (compact: the Annotations panel alone, while it is open). -->
-<div id="right" class="column">
-  <aside id="notes-panel" class="tile panel" aria-labelledby="notes-title" hidden>
-    <div class="tile-head"><h2 id="notes-title">Annotations<span id="notes-total" class="count" hidden></span></h2><button id="notes-annotate" aria-pressed="false" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it, ⇧ click for a spot without a layer"><svg aria-hidden="true" focusable="false"><use href="#icon-note-plus"/></svg>Annotate<kbd>N</kbd></button></div>
-    <button id="notes-new" title="A note on the whole mockup, whatever the page, without choosing a layer"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg>Note on the whole mockup</button>
-    <div id="notes-send" hidden>
-      <label for="notes-app" class="sr">Send to</label>
-      <select id="notes-app"></select>
-      <button id="notes-send-btn" class="primary" title="A new thread of this agent app fixes the notes not sent yet"></button>
-    </div>
-    <ul id="notes-list" aria-label="Annotations"></ul>
-  </aside>
-  <section id="export-tile" class="tile bento-only" aria-label="Export">
-    <span class="slot" data-slot="export-menu" data-layout="bento"></span>
-  </section>
-</div>
-<!-- Export: in its tile (Bento), or under its button (compact). -->
-<div id="export-menu" role="group" aria-labelledby="export-title">
-  <div class="tile-head">
-    <h2 id="export-title">Export</h2>
-    <span id="copy-as"><label for="copy-format"><kbd data-key="C"></kbd> copies</label>
-      <select id="copy-format" title="What ⌘C copies the selection as: PNG or WebP (lossless) at 3×, or SVG with its text as outlines">
-        <option value="png">PNG</option><option value="webp">WebP</option><option value="svg">SVG</option>
-      </select></span>
+<!-- Annotations: open while annotating. -->
+<aside id="notes-panel" class="tile" aria-labelledby="notes-title" hidden>
+  <div class="tile-head"><h2 id="notes-title">Annotations<span id="notes-total" class="count" hidden></span></h2></div>
+  <button id="notes-new" title="A note on the whole mockup, whatever the page, without choosing a layer"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg>Note on the whole mockup</button>
+  <div id="notes-send" hidden>
+    <label for="notes-app" class="sr">Send to</label>
+    <select id="notes-app"></select>
+    <button id="notes-send-btn" class="primary" title="A new thread of this agent app fixes the notes not sent yet"></button>
   </div>
-  <div id="export-selection" role="group" aria-labelledby="export-name">
-    <div class="export-what"><small>Selection</small><strong id="export-name">Nothing selected</strong><small id="export-detail">Click a layer or a screen on the canvas to export it.</small></div>
-    <div class="formats">
-      <button data-node-format="png" title="PNG image at 3×">PNG</button>
-      <button data-node-format="webp" title="WebP image at 3×, lossless and smaller">WebP</button>
-      <button data-node-format="pdf" title="PDF document">PDF</button>
-      <button data-node-format="svg" title="SVG vector, text as outlines">SVG</button>
-    </div>
-  </div>
-  <div role="group" aria-labelledby="export-tokens">
-    <div class="export-what"><small>Tokens</small><strong id="export-tokens">Variables and text styles</strong><small id="export-tokens-detail">Every mode, for your code</small></div>
-    <div class="formats">
-      <button data-format="json" title="JSON (W3C design tokens)">JSON</button>
-      <button data-format="tailwind" title="Tailwind v4 (theme.css)">Tailwind</button>
-      <button data-format="tailwind-v3" title="Tailwind v3 (config.js)">Tailwind 3</button>
-      <button data-format="css" title="CSS variables (tokens.css)">CSS</button>
-    </div>
-  </div>
-</div>
+  <ul id="notes-list" aria-label="Annotations"></ul>
+</aside>
 <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
 
 <div id="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
@@ -831,15 +726,12 @@
     k.innerHTML = (MOD === "⌘" ? ["⌘", k.dataset.key] : ["Ctrl", k.dataset.key]).map(keyPart).join("");
   }
   $("search-btn").title = `Search screens, components, pages and commands (${MOD}K)`;
-  $("compact-btn").title += ` (${MOD}\\)`;
-  $("bento-btn").title += ` (${MOD}\\)`;
   // The keyboard shortcuts dialog (?): [what it does, keys]; "mod" is ⌘ on a Mac, Ctrl elsewhere.
   const SHORTCUTS = [
     ["Search screens, components, pages, commands", ["mod", "K"]],
     ["Mockups", ["M"]],
     ["Annotate (again: close)", ["N"]],
     ["Light / dark", ["T"]],
-    ["Compact or Bento mode", ["mod", "\\"]],
     ["Zoom in / out, fit, 100%", ["+", "-", "0", "1"]],
     ["Previous / next frame", ["[", "]"]],
     ["Copy the selection as PNG", ["mod", "C"]],
@@ -851,7 +743,7 @@
   // The main ones, on the welcome.
   const WELCOME_KEYS = [
     ["Mockups", ["M"]], ["Annotate", ["N"]], ["Search", ["mod", "K"]], ["Light / dark", ["T"]],
-    ["Compact mode", ["mod", "\\"]], ["Copy as PNG", ["mod", "C"]], ["Fit to window", ["0"]],
+    ["Copy as PNG", ["mod", "C"]], ["Fit to window", ["0"]],
     ["Next screen", ["]"]], ["All shortcuts", ["?"]],
   ];
   function keyRow([label, keys]) {
@@ -870,79 +762,30 @@
   // (bridge.js, put before this script): commands and events over the web view's messages.
   const app = window.botgma;
 
-  // Bento (tiles beside the canvas) or compact (the canvas under the whole window, small bars):
-  // the user's choice, kept on this Mac.
-  let compact = document.body.classList.contains("compact");
-  // Some elements sit in a tile in Bento and in a bar or a menu in compact mode: each goes after
-  // its slot of the mode shown (`data-slot`: its id, `data-layout`: the mode).
-  function placeSlots() {
-    const layout = compact ? "compact" : "bento";
-    for (const slot of document.querySelectorAll(`.slot[data-layout="${layout}"]`)) {
-      const el = $(slot.dataset.slot);
-      if (slot.nextElementSibling !== el) slot.after(el);
-    }
-    // Export, in its tile, is always shown; in a bar, a panel that opens under its button.
-    $("export-menu").classList.toggle("menu", compact);
-  }
-  function setCompact(on) {
-    if (on === compact) return;
-    closeMenus();
-    openActivity(false);
-    // The canvas changes size: the spot in its middle stays there.
-    const before = viewSize(), mid = { x: cam.x + before.w / 2 / cam.z, y: cam.y + before.h / 2 / cam.z };
-    compact = on;
-    store.set("compact", on);
-    document.body.classList.toggle("compact", on);
-    const after = viewSize();
-    cam.x = mid.x - after.w / 2 / cam.z;
-    cam.y = mid.y - after.h / 2 / cam.z;
-    fillNav();
-    fillActions();
-    setAnnotating(annotating);
-    renderActivity();
-    placeTopBars();
-    if ($("picker").classList.contains("open")) placePicker();
-    apply();
-    commit();
-    toast(on ? `Compact mode: ${MOD}\\ brings the tiles back.` : "Bento mode: every part in its tile.", 3000);
-  }
-  $("compact-btn").onclick = () => setCompact(true);
-  $("bento-btn").onclick = () => setCompact(false);
 
-  // Compact: the views bar sits in the middle of the room between the other top bars, as in a
+  // The views bar sits in the middle of the room between the other top bars, as in a
   // space-between row, or under them, at the center, when they leave it no room.
   function placeTopBars() {
-    if (compact) {
-      const views = $("top-views"), gap = 8;
-      const from = $("top").getBoundingClientRect().right, to = $("actions").getBoundingClientRect().left;
-      const below = views.offsetWidth > 0 && views.offsetWidth + 2 * gap > to - from;
-      views.classList.toggle("below", below);
-      views.style.left = below ? "" : `${(from + to) / 2}px`;
-    }
+    const views = $("top-views"), gap = 8;
+    const from = $("top").getBoundingClientRect().right, to = $("actions").getBoundingClientRect().left;
+    const below = views.offsetWidth > 0 && views.offsetWidth + 2 * gap > to - from;
+    views.classList.toggle("below", below);
+    views.style.left = below ? "" : `${(from + to) / 2}px`;
     reportDragRegions();
   }
   // The window has no title bar: the app says how much room its buttons take, and the page
   // tells it where the top edge is empty, so that pressing there moves the window: the band
-  // above the tiles and the rest of the first tile's top row (Bento), or the band above the
-  // bars, around and between them (compact).
-  let dragKey = "", chromeLeft = 0;
+  // above the bars, around and between them.
+  let dragKey = "";
   function reportDragRegions() {
-    const w = window.innerWidth, band = 8;
-    const rects = [[0, 0, w, band]];
-    if (!compact) {
-      // The first tile's row of window buttons, right of them.
-      const row = document.querySelector("#project-tile .window-row").getBoundingClientRect();
-      const from = Math.max(chromeLeft, row.left);
-      if (!$("welcome").classList.contains("on") && row.right > from) rects.push([from, band, row.right - from, row.bottom - band]);
-    } else {
-      // The bars of the top row, left to right (a hidden one has no width), then the window's edge.
-      const bar = barsBottom();
-      const bars = ["top", "top-views", "actions"].map((id) => $(id).getBoundingClientRect()).filter((r) => r.width && r.top < bar);
-      let from = 0;
-      for (const r of [...bars, { left: w + 8, right: w }]) {
-        if (r.left - 8 > from) rects.push([from, 0, r.left - 8 - from, bar]);
-        from = r.right + 8;
-      }
+    const w = window.innerWidth, bar = barsBottom();
+    const rects = [[0, 0, w, 8]];
+    // The bars of the top row, left to right (a hidden one has no width), then the window's edge.
+    const bars = ["top", "top-views", "actions"].map((id) => $(id).getBoundingClientRect()).filter((r) => r.width && r.top < bar);
+    let from = 0;
+    for (const r of [...bars, { left: w + 8, right: w }]) {
+      if (r.left - 8 > from) rects.push([from, 0, r.left - 8 - from, bar]);
+      from = r.right + 8;
     }
     const key = JSON.stringify(rects.map((r) => r.map(Math.round)));
     if (key === dragKey) return;
@@ -953,7 +796,6 @@
   // asked at start until known (never on Linux, which keeps its title bar), and on each resize.
   function placeForChrome(tries = 0) {
     app.invoke("window_chrome").then(({ left, right }) => {
-      chromeLeft = left;
       document.body.style.setProperty("--chrome-left", `${left}px`);
       document.body.style.setProperty("--chrome-right", `${right}px`);
       placeTopBars();
@@ -1046,31 +888,14 @@
       return b;
     });
   }
-  // What a view holds, under its name.
-  function viewHint(cur, id) {
-    const pages = pagesOf(cur, id);
-    if (id === "screens") return pages.map(pageLabel).join(" · ") || "No screen yet";
-    return pages.some((pg) => pg.kind === "components") ? "Design system, components" : "Design system";
-  }
 
   function fillNav() {
     const cur = currentProject(), view = currentView();
     // The active view's color (CSS --view), from the logo's blocks.
     document.body.dataset.view = view || "";
     $("picker-name").textContent = cur ? cur.name : "Mockups";
-    $("project-name").textContent = cur ? cur.name : "Botgma";
-    // Its folder, and its branch in a git repository.
-    const git = cur && cur.folder && cur.folder.git;
-    $("project-folder").hidden = !(cur && cur.folder);
-    $("project-folder").title = cur && cur.folder ? cur.folder.path : "";
-    $("project-folder").querySelector("use").setAttribute("href", git ? (git.github ? "#logo-github" : "#icon-git-branch") : "#icon-folder");
-    $("project-folder-text").textContent = cur && cur.folder ? cur.folder.label + (git ? ` · ${git.branch || "detached"}` : "") : "";
     $("actions").style.display = cur ? "" : "none";
-    if (compact) fillViewsBar(cur, view); else fillViewsTile(cur, view);
-    placeSlots();
-  }
-  // Compact: Library, then the devices of the Screens view, in one bar.
-  function fillViewsBar(cur, view) {
+    // Library, then the devices of the Screens view, in one bar.
     const bar = $("views");
     bar.replaceChildren();
     if (!cur) return;
@@ -1081,50 +906,6 @@
       bar.appendChild(lib);
     }
     bar.append(...deviceButtons(cur, view));
-  }
-  // Bento: a box per view, the one shown in its color; Screens holds the devices, and the view
-  // shown light / dark.
-  function fillViewsTile(cur, view) {
-    const tile = $("views-tile");
-    // Light / dark is in the box rebuilt: it waits in its compact place meanwhile.
-    if (tile.contains($("theme"))) document.querySelector('.slot[data-slot="theme"][data-layout="compact"]').after($("theme"));
-    tile.replaceChildren();
-    if (!cur) return;
-    for (const id of ["library", "screens"]) {
-      if (!pagesOf(cur, id).length) continue;
-      const on = id === view, name = VIEWS.find((v) => v.id === id).label;
-      const head = document.createElement("span"), text = document.createElement("strong"), hint = document.createElement("small");
-      text.textContent = name;
-      hint.textContent = viewHint(cur, id);
-      head.append(text, hint);
-      if (!on) {
-        const b = document.createElement("button");
-        b.className = "view-box";
-        b.setAttribute("aria-label", `${name}: ${hint.textContent}`);
-        const row = document.createElement("span");
-        row.className = "view-head";
-        row.append(head);
-        row.insertAdjacentHTML("beforeend", iconSvg(id === "library" ? "#icon-library" : "#icon-smartphone"));
-        b.appendChild(row);
-        b.onclick = () => openView(id);
-        tile.appendChild(b);
-        continue;
-      }
-      const box = document.createElement("div"), row = document.createElement("div");
-      box.className = "view-box on";
-      box.setAttribute("role", "group");
-      box.setAttribute("aria-label", `${name}, shown`);
-      row.className = "view-head";
-      row.append(head, $("theme"));
-      box.appendChild(row);
-      if (id === "screens") {
-        const devices = document.createElement("div");
-        devices.className = "devices";
-        devices.append(...deviceButtons(cur, view));
-        box.appendChild(devices);
-      }
-      tile.appendChild(box);
-    }
   }
 
   const visibleBounds = () => data && data.bounds;
@@ -1141,25 +922,15 @@
   }
 
   function viewSize() { return { w: stage.clientWidth, h: stage.clientHeight }; }
-  // A point of the window (a pointer's clientX / clientY) in the canvas tile's coordinates.
-  // The canvas tile's place, measured again only when its size changes (a resize, Bento or
-  // compact, a mockup opened or closed): zooming asks it on every event.
-  let stageRect = null;
-  new ResizeObserver(() => { stageRect = null; }).observe(stage);
-  function toStage(x, y) {
-    const r = (stageRect ??= stage.getBoundingClientRect());
-    return [x - r.left, y - r.top];
-  }
 
   // --- camera limits: the content never gets lost ----------------------------------------------
   // The center of the view always stays on the content: any element, even one at an edge, can be
   // brought to the center when zoomed in, and the view cannot drift into empty space. No zooming
   // out past "everything fits" (margins in screen pixels; the top bar and the frame titles get
   // room above). Cheap (called on every pan and zoom event): no DOM work.
-  // Compact: the bars cover the top of the canvas.
-  // Compact: the bars cover the top of the canvas (their bottom, and the 8 px under them).
+  // The bars cover the top of the canvas (their bottom, and the 8 px under them).
   const barsBottom = () => $("top").getBoundingClientRect().bottom + 8;
-  const EDGE = 48, above = () => (compact ? barsBottom() : 0) + 24;
+  const EDGE = 48, above = () => barsBottom() + 24;
   function contentBounds() {
     if (!data || data.empty) return null;
     const b = data.bounds;
@@ -1435,7 +1206,7 @@
       const [c, d] = [...pointers.values()];
       const after = Math.hypot(c.x - d.x, c.y - d.y);
       const mx = (c.x + d.x) / 2, my = (c.y + d.y) / 2;
-      if (before > 0) zoomAt(after / before, ...toStage(mx, my));
+      if (before > 0) zoomAt(after / before, mx, my);
       cam.x -= (e.clientX - prev.x) / 2 / cam.z;
       cam.y -= (e.clientY - prev.y) / 2 / cam.z;
       apply();
@@ -1471,7 +1242,7 @@
     // big steps) zooms too, like most design tools.
     const mouseWheel = e.deltaMode !== 0 || (dx === 0 && Math.abs(dy) >= 50 && Number.isInteger(dy));
     if (e.ctrlKey || e.metaKey || mouseWheel) {
-      zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.002)), ...toStage(e.clientX, e.clientY));
+      zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.002)), e.clientX, e.clientY);
     } else {
       cam.x += dx / cam.z;
       cam.y += dy / cam.z;
@@ -1483,13 +1254,12 @@
   let gestureZ = 1;
   // The page itself never zooms (a pinch or ⌘ scroll anywhere); only the canvas does.
   window.addEventListener("gesturestart", (e) => { e.preventDefault(); gestureZ = 1; });
-  window.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomAt(e.scale / gestureZ, ...toStage(e.clientX, e.clientY)); gestureZ = e.scale; });
+  window.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomAt(e.scale / gestureZ, e.clientX, e.clientY); gestureZ = e.scale; });
   window.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
   window.addEventListener("gestureend", (e) => e.preventDefault());
 
   stage.addEventListener("dblclick", (e) => {
-    const [sx, sy] = toStage(e.clientX, e.clientY);
-    const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
+    const wx = cam.x + e.clientX / cam.z, wy = cam.y + e.clientY / cam.z;
     const f = data && data.frames.find((f) => wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h);
     fit(f ? [f.x, f.y, f.w, f.h] : visibleBounds());
   });
@@ -1508,8 +1278,8 @@
     return el;
   }
   function boxOf(el) {
-    const r = el.getBoundingClientRect(), [x, y] = toStage(r.left, r.top);
-    return [cam.x + x / cam.z, cam.y + y / cam.z, r.width / cam.z, r.height / cam.z];
+    const r = el.getBoundingClientRect();
+    return [cam.x + r.left / cam.z, cam.y + r.top / cam.z, r.width / cam.z, r.height / cam.z];
   }
   function setSelection(el) {
     selected = el ? { project: current.project, page: current.page, id: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), box: boxOf(el) } : null;
@@ -1595,12 +1365,6 @@
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       openSearch(true);
-      return;
-    }
-    // ⌘\ / Ctrl+\: compact or Bento mode (`code`: the key, whatever the keyboard layout gives).
-    if ((e.metaKey || e.ctrlKey) && (e.key === "\\" || e.code === "Backslash") && !document.querySelector(".dialog.open")) {
-      e.preventDefault();
-      setCompact(!compact);
       return;
     }
     // Keep the keyboard inside the open dialog (Mockups, annotation, version, search, a
@@ -1833,25 +1597,22 @@
   }
   // As wide as the navigation; 3 or 4 cards per row; half of the next row always peeks out
   // so it is clear the grid scrolls.
-  // Bento: in place of the canvas tile. Compact: under the mockup's bar, as wide as it or more.
+  // Under the mockup's bar, as wide as it or more.
   function placePicker() {
-    const el = $("picker");
-    const s = stage.getBoundingClientRect(), nav = $("top").getBoundingClientRect();
+    const el = $("picker"), nav = $("top").getBoundingClientRect();
     // Never wider or taller than the window, 8px from its edges.
-    const width = compact ? clamp(nav.width, 560, window.innerWidth - 16) : s.width;
-    const left = compact ? Math.max(8, Math.min(nav.left, window.innerWidth - 8 - width)) : s.left;
-    const top = compact ? nav.bottom + 8 : s.top;
+    const width = clamp(nav.width, 560, window.innerWidth - 16);
+    const left = Math.max(8, Math.min(nav.left, window.innerWidth - 8 - width));
+    const top = nav.bottom + 8;
     el.style.left = left + "px";
     el.style.top = top + "px";
     el.style.width = width + "px";
-    el.style.maxHeight = (compact ? window.innerHeight - top - 8 : s.height) + "px";
-    el.style.height = compact ? "" : s.height + "px";
+    el.style.maxHeight = window.innerHeight - top - 8 + "px";
     const cols = width >= 760 ? 4 : 3;
     $("cards").style.setProperty("--cols", cols);
     const card = $("cards").querySelector(".card");
     const scroll = $("cards-scroll");
-    // Bento: the grid fills the tile and scrolls.
-    if (!card || !compact) { scroll.style.maxHeight = ""; return; }
+    if (!card) { scroll.style.maxHeight = ""; return; }
     const rows = Math.ceil((shownProjects().length + 1) / cols); // + the New mockup card
     const rowH = card.getBoundingClientRect().height + 10;
     const room = parseFloat(el.style.maxHeight) - 16 - (el.offsetHeight - scroll.offsetHeight);
@@ -1864,7 +1625,7 @@
     const on = typeof open === "boolean" ? open : !el.classList.contains("open");
     if (on === el.classList.contains("open")) return;
     el.classList.toggle("open", on);
-    for (const id of ["picker-btn", "mockups-btn"]) $(id).setAttribute("aria-expanded", String(on));
+    $("picker-btn").setAttribute("aria-expanded", String(on));
     if (on) {
       pickerReturn = document.activeElement;
       $("picker-filter").value = "";
@@ -1878,7 +1639,7 @@
       pickerReturn.focus();
     }
   }
-  $("picker-btn").onclick = $("mockups-btn").onclick = () => openPicker();
+  $("picker-btn").onclick = () => openPicker();
   $("picker-filter").addEventListener("input", () => { renderCards(); placePicker(); });
   // Enter opens the first mockup left.
   $("picker-filter").addEventListener("keydown", (e) => {
@@ -1901,8 +1662,6 @@
     m.style.right = start ? "" : window.innerWidth - block.right + "px";
   }
   function openMenu(name, open) {
-    // Bento: the menus are inline in their tiles, always shown.
-    if (!compact) return;
     const m = $(`${name}-menu`), btn = $(`${name}-btn`);
     const on = typeof open === "boolean" ? open : !m.classList.contains("open");
     if (on === m.classList.contains("open")) return;
@@ -1944,7 +1703,7 @@
     });
   }
   document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest("#picker, #picker-btn, #mockups-btn, .dialog, #scrim")) openPicker(false);
+    if (!e.target.closest("#picker, #picker-btn, .dialog, #scrim")) openPicker(false);
     for (const name of MENUS) if (!e.target.closest(`#${name}`)) openMenu(name, false);
   });
 
@@ -2009,7 +1768,7 @@
     if (seq !== notesSeq) return;
     notes = next;
     renderPins();
-    // The agent tile counts them.
+    // The agent's bar names the note it fixes by its number.
     renderActivity();
   }
   const byAgent = (n) => n.author === "agent";
@@ -2418,16 +2177,15 @@
     syncAnnotating();
     renderNotes();
   }
-  // The Annotations panel is always open in Bento; in compact mode, while annotating.
+  // The Annotations panel is open while annotating.
   function syncAnnotating() {
     document.body.classList.toggle("annotating", annotating);
     if (!annotating) { $("hover").classList.remove("on"); hovered = null; }
-    const panel = $("notes-panel"), shown = !!current.project && (annotating || !compact);
+    const panel = $("notes-panel"), shown = !!current.project && annotating;
     // Focus would vanish with the panel: it goes back to the button that opens it.
-    if (!shown && panel.contains(document.activeElement)) (compact ? $("annotate-btn") : stage).focus();
+    if (!shown && panel.contains(document.activeElement)) $("annotate-btn").focus();
     panel.hidden = !shown;
     $("annotate-btn").setAttribute("aria-expanded", String(annotating));
-    $("notes-annotate").setAttribute("aria-pressed", String(annotating));
   }
   // The deepest layer under the pointer, or the layer holding it with `parent`.
   function annotatedAt(x, y, parent) {
@@ -2441,8 +2199,7 @@
       const box = boxOf(el);
       openNote({ node: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), x: box[0] + box[2], y: box[1] });
     } else {
-      const [sx, sy] = toStage(x, y);
-      openNote([cam.x + sx / cam.z, cam.y + sy / cam.z]);
+      openNote([cam.x + x / cam.z, cam.y + y / cam.z]);
     }
   }
   // The outline is redrawn only when the layer under the pointer (or the camera) changes: no
@@ -2458,7 +2215,7 @@
     $("hover-name").textContent = el.getAttribute("data-name") || el.getAttribute("data-id");
     placeBox(hover, boxOf(el));
   });
-  $("annotate-btn").onclick = $("notes-annotate").onclick = () => setAnnotating(!annotating);
+  $("annotate-btn").onclick = () => setAnnotating(!annotating);
 
   // The panel lists every note, numbered like its pin: the user's (show, edit or delete) and the
   // agent's (show, reply or delete), each with who wrote it.
@@ -2637,7 +2394,7 @@
   // The version under the pointer, its description shown beside the menu.
   let hoveredVersion = null;
   function renderVersions() {
-    $("version").hidden = $("versions-tile").hidden = !versions;
+    $("version").hidden = !versions;
     if (!versions) return;
     const now = currentVersion();
     versionTag(versions.current, $("version-name"));
@@ -2865,7 +2622,6 @@
     const items = [];
     // Commands first, with their shortcut.
     const command = (label, keys, run) => items.push({ label, hint: `command · ${keys}`, run });
-    command(compact ? "Bento mode" : "Compact mode", `${MOD}\\`, () => setCompact(!compact));
     if (current.project) command(annotating ? "Stop annotating" : "Annotate", "N", () => setAnnotating(!annotating));
     if (!$("theme").hidden) command(currentMode() === "dark" ? "Light theme" : "Dark theme", "T", () => setMode(currentMode() === "dark" ? "light" : "dark"));
     command("Keyboard shortcuts", "?", () => openKeys(true));
@@ -3097,63 +2853,11 @@
     agent = d;
     if (d.screen && VERBS.editing.includes(d.tool)) run.screens.add(`${d.project}/${d.screen}`);
   }
-  // How long from `from` to `to` (now unless said): "under a minute", "4 min".
-  const minutes = (from, to = Date.now()) => { const m = Math.round((to - from) / 60000); return m < 1 ? "under a minute" : `${m} min`; };
+  // How long since `from`: "40 s", "4 min".
+  const since = (from) => { const s = Math.max(0, Math.round((Date.now() - from) / 1000)); return s < 60 ? `${s} s` : `${Math.round(s / 60)} min`; };
   const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  // A cell of the agent tile: a key, a value and a line under it.
-  function agentCell(key, value, sub, wide) {
-    const cell = document.createElement("span"), k = document.createElement("small"), v = document.createElement("b"), u = document.createElement("small");
-    cell.className = "cell";
-    if (wide) cell.style.gridColumn = "1 / -1";
-    k.textContent = key;
-    v.textContent = value;
-    u.textContent = sub;
-    cell.append(k, v);
-    if (sub) cell.append(u);
-    return cell;
-  }
-  // Bento: the agent tile. Lime once an agent used Botgma: its name and state on ink, what it
-  // does (or did last), the version its edits go to, the notes and the screens of its run.
-  function renderAgentTile(working) {
-    const tile = $("agent-tile"), known = !!agent.name || !!agent.t;
-    tile.classList.toggle("idle", !known);
-    tile.setAttribute("aria-expanded", String($("activity-panel").classList.contains("open")));
-    if (!known) {
-      tile.innerHTML = `<span class="idle-text"><b>${iconSvg("#icon-bot")}No agent at work</b><span>Ask your agent in its terminal: it draws here, you watch and annotate.</span></span>`;
-      tile.setAttribute("aria-label", "No agent at work: what agents did");
-      return;
-    }
-    const who = document.createElement("span"), name = document.createElement("span"), state = document.createElement("small");
-    who.className = "cell who";
-    name.textContent = agentName();
-    name.insertAdjacentHTML("afterbegin", iconSvg("#icon-bot"));
-    const icon = document.createElement("span");
-    icon.className = "state";
-    icon.innerHTML = iconSvg(working ? "#icon-loader" : "#icon-circle-check");
-    name.append(icon);
-    if (unseen) { const c = document.createElement("span"); c.className = "count"; c.textContent = unseen; name.append(c); }
-    state.textContent = working ? `Working · ${minutes(run ? run.start : agent.t)}` : agent.t ? `Done · ${ago(agent.t)}` : "Idle";
-    who.append(name, state);
-    const cells = document.createElement("span");
-    cells.className = "cells";
-    const p = agent.project && projects.find((x) => x.id === agent.project);
-    cells.append(agentCell(working ? "Now" : "Last", capital(agentDoing()), p ? p.name : agent.project || "", true));
-    if (agent.version != null) {
-      const v = versions && agent.project === current.project && versions.versions.find((x) => x.id === agent.version);
-      cells.append(agentCell("Version", isDefault(agent.version) ? "Default" : String(agent.version), v && v.description ? mdPlain(v.description).split("\n")[0] : ""));
-    }
-    if (agent.project === current.project) cells.append(agentCell("Notes", String(notes.length), "open"));
-    if (run && run.screens.size) cells.append(agentCell("Changed", String(run.screens.size), run.screens.size === 1 ? "screen" : "screens"));
-    if (run && agent.calls) {
-      // The run's length, from its first call to its last: seconds under a minute.
-      const s = Math.max(0, Math.round((agent.t - run.start) / 1000));
-      cells.append(agentCell("Calls", String(agent.calls - run.before), `in ${s < 60 ? `${s} s` : minutes(run.start, agent.t)}`));
-    }
-    tile.replaceChildren(who, cells);
-    tile.setAttribute("aria-label", `${agentName()}, ${state.textContent}: ${agentDoing()}. What agents did`);
-  }
-  // Compact: a bar at the bottom left [robot, name | what it does], while an agent works and
-  // while its panel is open.
+  // A bar at the bottom left [robot, name | what it does], while an agent works and while its
+  // panel is open.
   function renderAgentBar(working, open) {
     $("activity-wrap").hidden = !working && !open;
     $("activity").classList.toggle("working", working);
@@ -3163,7 +2867,7 @@
     $("activity-text").textContent = working ? capital(agentDoing()) : "";
     // The mockup it works on, always named: it may not be the one open.
     const p = working && agent.project && projects.find((x) => x.id === agent.project);
-    $("activity-where").textContent = p ? `in ${p.name}${run ? ` · ${minutes(run.start)}` : ""}` : "";
+    $("activity-where").textContent = p ? `in ${p.name}${run ? ` · ${since(run.start)}` : ""}` : "";
     setCount($("activity-count"), unseen);
   }
   function renderActivity() {
@@ -3171,17 +2875,22 @@
     const working = agentWorking();
     const panel = $("activity-panel");
     const open = panel.classList.contains("open");
-    if (compact) renderAgentBar(working, open); else renderAgentTile(working);
+    renderAgentBar(working, open);
     // Pins of the note being fixed ring only while the agent works.
     if (working !== pinsWorking) { pinsWorking = working; renderPins(); }
     // Times age: "working" ends 10 s after the agent's last call, the minutes go on.
-    if (working || open || (!compact && agent.t)) activityTimer = setTimeout(renderActivity, working ? Math.min(agent.t + WORKING_MS - Date.now() + 50, 30000) : 30000);
+    if (working || open) activityTimer = setTimeout(renderActivity, working ? Math.min(agent.t + WORKING_MS - Date.now() + 50, 30000) : 30000);
     // The list is built when the panel opens (openActivity redraws).
     if (!open) return;
     const head = document.createElement("div"), title = document.createElement("span"), close = document.createElement("button");
     head.className = "log-head";
-    title.innerHTML = "<strong>What agents did</strong><small></small>";
-    title.querySelector("small").textContent = run ? `${agentName()} · since ${minutes(run.start)}` : "The last changes, newest first";
+    // The agent's run: its calls, since when, the mockup and the version its edits go to.
+    const strong = document.createElement("strong"), sub = document.createElement("small");
+    strong.textContent = run && agent.calls ? `${agentName()} · ${plural(agent.calls - run.before, "call")}` : "What agents did";
+    const p = run && agent.project && projects.find((x) => x.id === agent.project);
+    const version = agent.version != null && !isDefault(agent.version) ? ` · version ${agent.version}` : "";
+    sub.textContent = run ? `Since ${since(run.start)}${p ? `, on ${p.name}${version}` : ""}` : "The last changes, newest first";
+    title.append(strong, sub);
     close.innerHTML = "Close <kbd>Esc</kbd>";
     close.onclick = () => openActivity(false);
     head.append(title, close);
@@ -3234,7 +2943,7 @@
     renderActivity();
     if (!on && (panel.contains(document.activeElement) || ($("activity-wrap").hidden && $("activity-wrap").contains(document.activeElement)))) stage.focus();
   }
-  $("activity").onclick = $("agent-tile").onclick = () => openActivity();
+  $("activity").onclick = () => openActivity();
   renderActivity();
 
   // --- updates ---------------------------------------------------------------------------------

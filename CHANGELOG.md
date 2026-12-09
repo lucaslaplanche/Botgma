@@ -9,13 +9,8 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
-- A new look, Bento: each part of the app is a tile beside the canvas (the mockup, the views
-  with their devices and light / dark, the versions, the agent, the annotations always open,
-  and export), and nothing covers the mockup.
-- Compact mode (⌘\, the **Compact** button or the Search command): the canvas fills the window
-  under small bars, as before; the app remembers the mode you chose.
-- The agent tile says what the agent does or did last, for how long, the version it edits, the
-  open notes, the screens it changed and its calls; Search also lists commands.
+- The agent's activity list starts with its run: how many calls it made, since when, on which
+  mockup and version; Search also lists commands.
 - ⌘C copies the selection as PNG, WebP or SVG, chosen in Export, which also counts the
   mockup's variables and text styles.
 - `audit` also lists components set to a width around their text, texts that do not fit their
@@ -44,6 +39,9 @@ the Homebrew tap and in the update manifest.
 - Each agent skill shows its steps as `execute` code.
 - Graphic directions are alternatives of the mockup: compare them in **Versions** and keep
   one.
+- Bars, menus, panels and dialogs share one spacing: their text 20 px from the edge, their
+  buttons and fields 8, and rounder corners that follow the buttons'. Export is one panel with
+  the selection, the tokens and what ⌘C copies.
 
 ### Removed
 

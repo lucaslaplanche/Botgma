@@ -5,23 +5,15 @@ Cursor… through MCP). You look, select, annotate, export, and compare alternat
 
 ## Layout
 
-**Bento** (the default): every part of the app is a tile on one grid, the canvas the largest,
-and nothing floats over the mockup.
-
-- Left column: the **mockup** (the logo, **Search**, its name, folder and git branch,
-  **Mockups** and **Compact**), the **views** (Library, Screens with its devices and light /
-  dark), the **versions** and the **agent**.
-- Right column: the **Annotations**, always open, and **Export**.
-
-**Compact** (⌘\, the **Compact** button, or the Search command "Compact mode"): the canvas
-fills the window under small bars: the mockup (name, version, Search) at the top left, the
-views in the middle, Annotate, Export and **Bento** at the top right, and the agent at the
-bottom left while it works. Annotations open on the right with `N`. The app keeps the mode you
-chose.
+The canvas fills the window under small bars: the mockup (the logo, its name, its version,
+**Search**) at the top left, the views in the middle (under the other bars when the window is
+too narrow), **Annotate** and **Export** at the top right, and the agent at the bottom left
+while it works. Annotations open on the right with `N`. Menus and panels open under their bar,
+dialogs in the middle of the window.
 
 The window has no title bar on macOS: the page fills it and the window buttons sit inside the
-first tile (compact: the first bar). The empty top edge, and the rest of the window buttons'
-row, move the window; a double click there zooms it. Linux keeps its standard title bar.
+first bar. The empty top edge, above and between the bars, moves the window; a double click
+there zooms it. Linux keeps its standard title bar.
 
 ## First launch
 
@@ -33,13 +25,13 @@ copy button), what to ask it first (in Claude Code, also the Botgma hook), the m
 and, once an agent
 has used Botgma, "✓ Connected" with its name. It stays while there is no mockup, and until an
 agent has used Botgma on this Mac (a new Mac still needs its agent connected). Close it with ×; **File › Connect an Agent…** shows it again. While no mockup is
-open, only the mockup tile shows (no views, versions, theme or export). The first mockup an
+open, only the mockup's bar shows (no views, versions, theme or export). The first mockup an
 agent makes opens on the page it edited.
 
 ## Mockups
 
-- **Mockups** (`M`, or the mockup name in the compact bar) lists your projects in place of the
-  canvas, most recently edited first, with their first screen, when they were edited, their
+- **Mockups** (`M`, or the mockup name in the bar) lists your projects under the bar, most
+  recently edited first, with their first screen, when they were edited, their
   folder and its git branch (after GitHub's mark when the repository is on GitHub, a branch icon
   for another one); from 6 on, a field filters them by name (↩ opens the first one).
 - **New or existing folder…** (the first card), **Open a folder…** (top right of the dialog) or
@@ -61,7 +53,7 @@ In the order a design is built:
 | View | Shows |
 | --- | --- |
 | **Library** | one canvas, its blocks side by side: the **Inspiration** (the inspiration images, generated), the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side |
-| **Screens** | the Mobile, Tablet or Desktop page: a button per device that has screens, the one shown with its name (compact: in the views bar, under the other bars when the window is too narrow) |
+| **Screens** | the Mobile, Tablet or Desktop page: a button per device that has screens, the one shown with its name (in the views bar) |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
 
@@ -82,8 +74,8 @@ The view never gets lost in empty space: its center always stays on the content,
 An annotation is a note on the mockup: yours for the agent ("more spacing here"), or the
 agent's for you (a proposal, a question), which you answer.
 
-- **Annotate** (or `N`, at the top of the Annotations tile; compact: in the top right bar,
-  where it opens the panel) turns on annotate mode (the count of every note shows beside it): click a layer, or an empty spot, then type the note and
+- **Annotate** (or `N`, in the top right bar) opens the Annotations panel and turns on
+  annotate mode (the count of every note shows beside it): click a layer, or an empty spot, then type the note and
   **Add** (⌘↩). ⇧ click notes a spot without taking the layer under it; the **Note on the whole
   mockup** button, at the top of the panel, notes the mockup as a whole, without a pin, whatever
   page is open.
@@ -109,7 +101,7 @@ agent's for you (a proposal, a question), which you answer.
   version switches to it first. The agent fixes each note in its version.
 - The layer outlined under the pointer is the deepest one, with its name: a button inside a
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
-- **Annotate** again, `N` or `Esc` leaves annotate mode (compact: and closes the panel).
+- **Annotate** again, `N` or `Esc` leaves annotate mode and closes the panel.
 - Numbered pins show the notes on a layer or a spot. Click a pin to read it, then **Edit** (or
   **Reply** to one of the agent's) or **Delete** it. A deleted note can be brought back with
   **Undo** for 10 seconds (it waits while the pointer is on it), replies included.
@@ -165,18 +157,15 @@ can switch. For another one, leave a note: describe a style or a reference.
 
 ## Agent activity
 
-The agent tile (bottom left) turns lime once an agent used Botgma: a robot and the agent's
-name (Claude Code, Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed, or the name its MCP
-client gives), **Working** with a spinner and for how long, or **Done** and when. Under it,
-what it does (or did last), down to the screen its last call targets ("Editing Expenses in
-Mobile", "Checking Profile in Mobile", "Fixing note 2 on Expenses", "Writing project.md",
-"Working") and the mockup it works on (always, even the one open: an agent can edit another);
-then the version its edits go to, the open notes, the screens it changed and how many calls it
-made in how long (counted by its MCP server). It works for 10
-seconds after the agent's last call. Before any agent, it says how to start. Click it to open
-the activity list: what agents edited or suggested, newest first, with **Show** to go there.
-
-In compact mode, a bar at the bottom left shows the same while the agent works.
+While an agent works, a bar at the bottom left turns lime: a robot and the agent's name
+(Claude Code, Codex, Cursor, Gemini, GitHub Copilot, Windsurf, Zed, or the name its MCP client
+gives) with a spinner, then what it does, down to the screen its last call targets ("Editing
+Expenses in Mobile", "Checking Profile in Mobile", "Fixing note 2 on Expenses", "Writing
+project.md", "Working"), the mockup it works on (always, even the one open: an agent can edit
+another) and for how long. It hides 10 seconds after the agent's last call. Click it to open
+the activity list: at the top, the agent's run (how many calls it made, counted by its MCP
+server, since when, on which mockup and version), then what agents edited or suggested, newest
+first, with **Show** to go there.
 
 ## Versions
 
@@ -218,7 +207,7 @@ history for the agent: its steps belong to the version left.
 
 ## Export
 
-**Export** (a tile; compact: the same panel under its button) shows the selection (its view,
+**Export** opens a panel under its button that shows the selection (its view,
 size and mode) and how many variables and text styles the mockup has. It saves the selection as
 PNG, WebP (lossless, smaller), vector PDF or SVG, or the variables and text styles as JSON,
 Tailwind or CSS: the system's save panel opens for each file, with its name
@@ -232,8 +221,8 @@ until you close it (× or `Esc`), so it can be read and copied.
 
 ## The mockup's light and dark
 
-When the mockup has light and dark variable modes, the moon / sun button (in the view shown;
-compact: at the end of the views bar, `T`) switches the whole mockup between them; without a dark mode it does not show. The choice
+When the mockup has light and dark variable modes, the moon / sun button (at the end of the views
+bar, `T`) switches the whole mockup between them; without a dark mode it does not show. The choice
 is kept per mockup. The app itself follows the system, light or dark.
 
 ## Updates
@@ -249,8 +238,7 @@ page). How updates work: [Install, update, release](install.md#in-app-updates).
 
 ## Search
 
-⌘K (Ctrl+K on Linux), or **Search** after the logo, searches commands (Compact or Bento mode,
-Annotate, light / dark, the keyboard shortcuts), pages, other mockups, and the screens,
+⌘K (Ctrl+K on Linux), or **Search** after the logo, searches commands (Annotate, light / dark, the keyboard shortcuts), pages, other mockups, and the screens,
 sections, components and frames of every page of the mockup: a result on another page opens
 it. Buttons with a shortcut show it (⌘ on a Mac, Ctrl elsewhere).
 
@@ -271,7 +259,6 @@ tool `history`.
 | `T` | light / dark |
 | `N` | annotate: the Annotations panel, and a click annotates a layer or a spot (again: close) |
 | ⌘K | search |
-| ⌘\ | compact or Bento mode |
 | `?` | the keyboard shortcuts |
 | ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |
 | `Tab` / ⇧`Tab` | with a layer selected: the next / previous layer beside it |
