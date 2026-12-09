@@ -819,6 +819,20 @@ mod tests {
         assert_eq!(laid_size(&p, idx, &id(1)).2, 10.0);
     }
 
+    #[test]
+    fn every_render_reports_a_font_that_is_not_installed() {
+        crate::text::init(&[]);
+        let (p, idx) = project(vec![json!({"type": "text", "text": "Hi", "font": "Botgma Missing Sans"})]);
+        let dir = std::env::temp_dir().join(format!("botgma-render-missing-font-{}", std::process::id()));
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let warned = |r: Rendered| r.warnings.iter().any(|w| w.contains("font 'Botgma Missing Sans' is not installed"));
+        // The viewer draws the page first (and shows no warnings), then an agent renders it twice.
+        page_parts(&store, &p, idx);
+        assert!(warned(page(&store, &p, idx, Mode::Raster, 0.0, false)));
+        assert!(warned(page(&store, &p, idx, Mode::Raster, 0.0, false)));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// The SVG of a Mobile page holding `layers` (texts of the page warnings appended).
     fn page_svg(layers: Vec<Value>, components: Vec<Value>) -> (String, Vec<String>) {
         crate::text::init(&[]);

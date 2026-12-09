@@ -6,9 +6,10 @@ use crate::model::Paint;
 use resvg::usvg::fontdb::{Database, Family, ID, Query, Source, Style, Weight};
 use skrifa::instance::{LocationRef, Size};
 use skrifa::{FontRef, MetadataProvider};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 pub const DEFAULT_FONT: &str = "Helvetica Neue";
 const FALLBACKS: &[&str] = &["Helvetica Neue", "Helvetica", "Arial"];
@@ -24,12 +25,19 @@ struct FaceMetrics {
 struct FontState {
     db: Arc<Database>,
     fonts_dirs: Vec<PathBuf>,
-    faces: HashMap<(String, u16, bool), Option<ID>>,
+    /// The face found for each (family, weight, italic), and whether the family is missing
+    /// (the face is then a fallback): every render using it reports it again.
+    faces: HashMap<(String, u16, bool), (Option<ID>, bool)>,
     metrics: HashMap<(ID, u16), FaceMetrics>,
 }
 
 static STATE: OnceLock<RwLock<Option<FontState>>> = OnceLock::new();
-static MISSING: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+
+thread_local! {
+    /// Fonts the renders of this thread asked for that are not installed: a render reports its
+    /// own, never those of a render running on another thread.
+    static MISSING: RefCell<Vec<String>> = RefCell::default();
+}
 
 fn state() -> &'static RwLock<Option<FontState>> {
     STATE.get_or_init(|| RwLock::new(None))
@@ -128,7 +136,15 @@ pub fn families() -> Vec<String> {
 
 /// Fonts requested by a design that are not installed (reported back to Claude as warnings).
 pub fn take_missing() -> Vec<String> {
-    std::mem::take(&mut *MISSING.get_or_init(Default::default).lock().unwrap())
+    MISSING.take()
+}
+
+fn note_missing(family: &str) {
+    MISSING.with_borrow_mut(|missing| {
+        if !missing.iter().any(|m| m.eq_ignore_ascii_case(family)) {
+            missing.push(family.to_string());
+        }
+    });
 }
 
 /// System font aliases (CSS generic names and Apple names) -> installed family names.
@@ -157,8 +173,11 @@ pub fn system_stack(family: &str) -> Option<&'static str> {
 
 fn resolve_face(st: &mut FontState, family: &str, weight: u16, italic: bool) -> Option<ID> {
     let key = (family.to_ascii_lowercase(), weight, italic);
-    if let Some(id) = st.faces.get(&key) {
-        return *id;
+    if let Some(&(id, missing)) = st.faces.get(&key) {
+        if missing {
+            note_missing(family);
+        }
+        return id;
     }
     let style = if italic { Style::Italic } else { Style::Normal };
     let query = |name: &str| {
@@ -174,14 +193,12 @@ fn resolve_face(st: &mut FontState, family: &str, weight: u16, italic: bool) -> 
     } else {
         system_alias(family).and_then(|names| names.iter().filter(|n| has_family_in(&st.db, n)).find_map(|n| query(n)))
     };
-    if id.is_none() {
-        let mut missing = MISSING.get_or_init(Default::default).lock().unwrap();
-        if !missing.iter().any(|m| m.eq_ignore_ascii_case(family)) {
-            missing.push(family.to_string());
-        }
+    let missing = id.is_none();
+    if missing {
+        note_missing(family);
         id = FALLBACKS.iter().find_map(|f| query(f));
     }
-    st.faces.insert(key, id);
+    st.faces.insert(key, (id, missing));
     id
 }
 
