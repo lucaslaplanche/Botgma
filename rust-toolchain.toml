@@ -1,4 +1,4 @@
-# The Rust release every build uses, here and in the CI and release workflows (rustup reads this
+# The Rust release every build uses, here and in the CI workflow (rustup reads this
 # file). To move to a newer one: change `channel`, then `mise run test` and `mise run lint`.
 [toolchain]
 channel = "1.100.0"

@@ -59,7 +59,7 @@ One place per topic; update it in the same pull request as the code:
 - A change users or agents can notice adds a line under `## [Unreleased]` in `CHANGELOG.md`
   (Added, Changed, Deprecated, Removed, Fixed, Security), in the same pull request, written for
   users (what changes for them, not how the code changed). Internal changes add none.
-- Each merge into `main` with Unreleased lines publishes a version: the Release workflow bumps
+- Each merge into `main` with Unreleased lines publishes a version: the CI workflow bumps
   it from those lines ([which number](docs/versioning.md#which-number-to-bump)), builds, tags
   `main` and publishes ([Release a version](docs/versioning.md#release-a-version)). Do not bump
   in a feature pull request. `mise run release` then `mise run publish` on a Mac do the same,

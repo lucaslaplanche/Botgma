@@ -7,7 +7,7 @@
 #
 #   scripts/codesign-identity.sh <folder>
 #
-# Writes in <folder> (created, readable only by you) what the release workflow needs, for its
+# Writes in <folder> (created, readable only by you) what the CI workflow needs, for its
 # secrets (docs/install.md#code-signing-identity): codesign.p12.b64 (certificate and private
 # key) and codesign.password. Delete the folder once they are set. Losing the identity costs one
 # more permission prompt per user, with the next certificate.

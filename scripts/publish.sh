@@ -8,7 +8,7 @@
 #   2. the releases with the installers: botgma-vX.Y.Z in the Homebrew tap (with the update
 #      archive), and vX.Y.Z on Botgma's own repository (the README's download links);
 #   3. the cask and the update manifest in the tap: installed apps then see the update.
-# The tap is reached with $TAP_TOKEN when it is set (the release workflow), otherwise with gh's
+# The tap is reached with $TAP_TOKEN when it is set (the CI workflow), otherwise with gh's
 # and git's own sign-in.
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
