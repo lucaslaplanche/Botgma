@@ -763,15 +763,14 @@ impl<'c> Emitter<'c> {
         g.push('>');
         self.out += &g;
 
-        let shape_shadows =
-            shape.is_some() && !fills.is_empty() && n.ty != crate::model::Ty::Boolean;
+        // Shadows cast by the filled shape itself, else by the whole group.
+        let shadow_shape = shape.as_ref().filter(|_| !fills.is_empty() && n.ty != crate::model::Ty::Boolean);
         let drop: Vec<&Shadow> = shadows.iter().filter(|s| !s.inset).collect();
         let mut wrapped = false;
         if !drop.is_empty() {
-            if shape_shadows {
-                let s = shape.clone().unwrap();
+            if let Some(s) = shadow_shape {
                 for sh in drop.iter().rev() {
-                    self.shape_shadow(&s, sh, w, h);
+                    self.shape_shadow(s, sh, w, h);
                 }
             } else {
                 let id = self.shadow_filter(&drop, w, h);

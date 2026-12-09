@@ -12,7 +12,7 @@
 //!   order (a state, "Screen · state", right after its screen; `add` places it there).
 
 use crate::layout::{self, Laid};
-use crate::model::{Ty, node_type, parse_box, parse_shadows};
+use crate::model::{Ty, is_section, node_type, parse_box, parse_shadows};
 use crate::render;
 use crate::store::{Project, Store, media_label, take_id};
 use serde_json::{Value, json};
@@ -96,10 +96,6 @@ fn base_name(name: &str) -> &str {
 
 fn name_of(v: &Value) -> &str {
     v.get("name").and_then(Value::as_str).unwrap_or("")
-}
-
-fn is_section(v: &Value) -> bool {
-    v.get("type").and_then(Value::as_str) == Some("section")
 }
 
 /// Where a new screen named "Screen · state", added without an index, goes on a device page:
@@ -381,7 +377,7 @@ pub fn has_component(nodes: &[Value]) -> bool {
 /// A section of a device page that only holds components (Figma files often keep a
 /// "Components" section next to the screens).
 fn is_component_section(v: &Value) -> bool {
-    if v.get("type").and_then(Value::as_str) != Some("section") {
+    if !is_section(v) {
         return false;
     }
     let name = v.get("name").and_then(Value::as_str).unwrap_or("").to_lowercase();
@@ -413,7 +409,7 @@ fn add_to_components(p: &mut Project, target: usize, media: Option<&str>, nodes:
         return;
     };
     let existing = p.pages[target].children.iter().position(|c| {
-        c.get("type").and_then(Value::as_str) == Some("section") && c.get("name").and_then(Value::as_str) == Some(media)
+        is_section(c) && c.get("name").and_then(Value::as_str) == Some(media)
     });
     let at = match existing {
         Some(i) => i,
@@ -534,7 +530,7 @@ pub fn extract_nested_components(p: &mut Project) -> usize {
 const MEDIA: [&str; 3] = ["Mobile", "Tablet", "Desktop"];
 
 fn media_section(v: &Value) -> Option<&'static str> {
-    if v.get("type").and_then(Value::as_str) != Some("section") {
+    if !is_section(v) {
         return None;
     }
     let name = v.get("name").and_then(Value::as_str)?;
@@ -544,7 +540,7 @@ fn media_section(v: &Value) -> Option<&'static str> {
 /// The component a layer of the Components page holds: a set, a main, or a frame of variants
 /// (never a section, even one holding only the variants of a component).
 fn component_of(v: &Value) -> Option<&str> {
-    if v.get("type").and_then(Value::as_str) == Some("section") {
+    if is_section(v) {
         return None;
     }
     v.get("set")
@@ -770,8 +766,7 @@ pub fn sections_from_titles(p: &mut Project) -> usize {
         let mut out = vec![];
         let mut loose = vec![];
         for node in std::mem::take(&mut page.children) {
-            let is_section = node.get("type").and_then(Value::as_str) == Some("section");
-            if is_section && node.get("layout").is_none() {
+            if is_section(&node) && node.get("layout").is_none() {
                 let (ox, oy) = (num(&node, "x").unwrap_or(0.0), num(&node, "y").unwrap_or(0.0));
                 let kids = node.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
                 let (sections, rest) = group(kids, ox, oy, &mut p.next_id);
@@ -827,9 +822,9 @@ pub fn reorganize(store: &Store, p: &mut Project, arrange: bool) -> Vec<String> 
         changes.push(format!("made {sections} scenario sections from the row titles of the device pages"));
     }
     if let Some(i) = components_page(p).filter(|_| arrange || moved + nested + classified > 0) {
-        let before = serde_json::to_string(&p.pages[i].children).unwrap_or_default();
+        let before = p.pages[i].children.clone();
         let sets = arrange_components(store, p, i);
-        if serde_json::to_string(&p.pages[i].children).unwrap_or_default() != before {
+        if p.pages[i].children != before {
             changes.push(format!("arranged {sets} component sets on the Components page"));
         }
     }
@@ -927,7 +922,7 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
     let mut loose = vec![];
     let mut sections = vec![];
     for node in std::mem::take(&mut p.pages[page_idx].children) {
-        if node.get("type").and_then(Value::as_str) == Some("section") {
+        if is_section(&node) {
             sections.push(node);
         } else {
             loose.push(node);
@@ -977,12 +972,11 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
     // Real sizes: a media section is at least as wide as its widest layer, the shared sets
     // fill rows, and the sections line up to their right.
     let id_of = |c: &Value| c.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-    let is_section = |c: &&mut Value| c.get("type").and_then(Value::as_str) == Some("section");
     let mut ids: Vec<String> = vec![];
     for c in &p.pages[page_idx].children {
         if c.get("set").is_some() {
             ids.push(id_of(c));
-        } else if c.get("type").and_then(Value::as_str) == Some("section") {
+        } else if is_section(c) {
             ids.extend(c.get("children").and_then(Value::as_array).into_iter().flatten().map(id_of));
         }
     }
@@ -1001,7 +995,7 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
         x += w + SET_GAP;
     }
     let mut x = if right > 0.0 { right + GROUP_GAP } else { 0.0 };
-    for c in p.pages[page_idx].children.iter_mut().filter(is_section) {
+    for c in p.pages[page_idx].children.iter_mut().filter(|c| is_section(c)) {
         let widest = c.get("children").and_then(Value::as_array).into_iter().flatten().map(|k| size(k).0).fold(0.0, f64::max);
         let w = c.get("w").and_then(Value::as_f64).unwrap_or(0.0).max((widest + 2.0 * SECTION_PADDING).ceil());
         c["w"] = json!(w);
@@ -1569,10 +1563,10 @@ fn page_screens(page: &crate::store::Page) -> Vec<&Value> {
 /// that only line screens up (as in Figma files).
 fn collect_screens<'v>(v: &'v Value, out: &mut Vec<&'v Value>) {
     let kids = v.get("children").and_then(Value::as_array);
-    let is_section = v.get("type").and_then(Value::as_str) == Some("section");
+    let section = is_section(v);
     let is_row = v.get("fill").is_none()
         && kids.map(|k| !k.is_empty() && k.iter().all(|c| c.get("children").is_some())).unwrap_or(false);
-    if is_section || (is_row && is_screen_candidate(v)) {
+    if section || (is_row && is_screen_candidate(v)) {
         kids.into_iter().flatten().for_each(|k| collect_screens(k, out));
     } else if is_screen_candidate(v) {
         out.push(v);

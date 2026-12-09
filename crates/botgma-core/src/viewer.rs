@@ -2,6 +2,7 @@
 //! (`app://main/`; each request is answered with a status, a content type and bytes). Live
 //! updates (the app's events) come from [`Changes`].
 
+use crate::model::is_section;
 use crate::render;
 use crate::store::{Project, Store, safe_name};
 use crate::svg::Mode;
@@ -401,7 +402,7 @@ fn search(store: &Store, project: &str) -> Response {
         };
         let top = if pg.is_device() { "screen" } else { "frame" };
         for c in pg.children.iter().filter(|c| is_frame(c)) {
-            if c.get("type").and_then(Value::as_str) == Some("section") {
+            if is_section(c) {
                 // An untitled section ("Screens") is not on the canvas either: only its screens.
                 if !render::generic_section(c.get("name").and_then(Value::as_str).unwrap_or("")) {
                     push(c, "section");
@@ -422,7 +423,7 @@ fn search(store: &Store, project: &str) -> Response {
 fn first_screen(page: &crate::store::Page) -> Option<String> {
     let id = |v: &Value| v.get("id").and_then(Value::as_str).map(str::to_string);
     page.children.iter().filter(|c| is_frame(c)).find_map(|c| {
-        if c.get("type").and_then(Value::as_str) == Some("section") {
+        if is_section(c) {
             c.get("children").and_then(Value::as_array)?.iter().find(|k| is_frame(k)).and_then(id)
         } else {
             id(c)

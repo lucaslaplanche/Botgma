@@ -698,6 +698,11 @@ pub fn as_num_str(s: &str) -> Option<f32> {
     finite(s.trim().trim_end_matches("px"))
 }
 
+/// Whether a layer is a section (a group of screens on a page, as in Figma).
+pub(crate) fn is_section(v: &Value) -> bool {
+    v.get("type").and_then(Value::as_str) == Some("section")
+}
+
 /// A number written in text, never NaN or infinite ("inf", "NaN", "1e99").
 pub(crate) fn finite(s: &str) -> Option<f32> {
     s.parse::<f32>().ok().filter(|f| f.is_finite())

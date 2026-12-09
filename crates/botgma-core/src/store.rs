@@ -4,6 +4,7 @@
 
 use crate::brief::Brief;
 use crate::history;
+use crate::model::is_section;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
@@ -120,7 +121,7 @@ impl Page {
     /// The page's screens: its top-level layers, and the layers of its top-level sections.
     pub fn screens(&self) -> impl Iterator<Item = &Value> {
         self.children.iter().flat_map(|c| {
-            if c.get("type").and_then(Value::as_str) == Some("section") {
+            if is_section(c) {
                 c.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()
             } else {
                 std::slice::from_ref(c)
@@ -138,7 +139,7 @@ impl Page {
     /// [`Page::screens`], to change them.
     pub fn screens_mut(&mut self) -> impl Iterator<Item = &mut Value> {
         self.children.iter_mut().flat_map(|c| {
-            if c.get("type").and_then(Value::as_str) == Some("section") {
+            if is_section(c) {
                 c.get_mut("children").and_then(Value::as_array_mut).map(Vec::as_mut_slice).unwrap_or_default()
             } else {
                 std::slice::from_mut(c)
