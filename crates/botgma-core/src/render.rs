@@ -117,19 +117,31 @@ pub fn page_parts(store: &Store, p: &Project, page_idx: usize) -> PageParts {
 }
 
 /// A layer's id and its box: x, y, w, h in page coordinates.
-pub type Placed = (String, (f32, f32, f32, f32));
+pub type Placed = (String, Bounds);
+
+/// x, y, w, h in page coordinates.
+pub type Bounds = (f32, f32, f32, f32);
 
 /// Boxes of the layers `ids` of a page, from one layout pass.
 pub fn boxes(ctx: &Ctx, p: &Project, page_idx: usize, ids: &[&str]) -> Vec<Placed> {
     let (_, root) = page_tree(ctx, p, page_idx);
     let laid = layout::layout_page(&root, ctx);
     text::take_missing();
-    ids.iter()
-        .filter_map(|id| {
-            let (l, x, y, ..) = find_with_parent(&laid, id, 0.0, 0.0)?;
-            Some((id.to_string(), (x, y, l.w, l.h)))
-        })
-        .collect()
+    let mut found: HashMap<&str, Option<Bounds>> = ids.iter().map(|id| (*id, None)).collect();
+    place_all(&laid, 0.0, 0.0, &mut found);
+    ids.iter().filter_map(|id| Some((id.to_string(), (*found.get(id)?)?))).collect()
+}
+
+/// Fills the boxes of the ids in `found` in one walk of the laid-out tree, the first layer of an
+/// id in tree order winning (as with [`find_with_parent`]).
+fn place_all(l: &Laid, px: f32, py: f32, found: &mut HashMap<&str, Option<Bounds>>) {
+    let (x, y) = (px + l.x, py + l.y);
+    if let Some(b @ None) = found.get_mut(l.n.id.as_str()) {
+        *b = Some((x, y, l.w, l.h));
+    }
+    for c in l.children.iter() {
+        place_all(c, x, y, found);
+    }
 }
 
 /// A page's layers (its own, or the generated ones) and the tree to lay out.
@@ -326,11 +338,8 @@ pub fn sizes(
     let ctx = ctx(store, p);
     (0..p.pages.len())
         .flat_map(|page_idx| {
-            let wanted: Vec<&str> = ids
-                .iter()
-                .map(String::as_str)
-                .filter(|id| crate::store::find_in(&p.pages[page_idx].children, id).is_some())
-                .collect();
+            let on_page = index_by_id(&p.pages[page_idx].children);
+            let wanted: Vec<&str> = ids.iter().map(String::as_str).filter(|id| on_page.contains_key(id)).collect();
             if wanted.is_empty() { vec![] } else { boxes(&ctx, p, page_idx, &wanted) }
         })
         .map(|(id, (.., w, h))| (id, (w, h)))
