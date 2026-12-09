@@ -76,7 +76,7 @@ Each project is a folder of its own (an app's repository, or a new folder): its 
 <project>/
   …                      the project's code and Markdown files (agents read them, never change them)
   botgma/
-    maquette.json        name, pages, variables, text styles, graphic directions and references (Library)
+    maquette.json        name, pages, variables, text styles, inspiration references (Library)
     project.md           the project's document (goal, flows, platforms, code, constraints, decisions, questions), read and written over MCP
     docs/                other documents (folders of .md), read and written over MCP
     pages/<page>.json    the layers of each page

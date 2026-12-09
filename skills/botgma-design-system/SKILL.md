@@ -9,8 +9,8 @@ Same model as Figma: **variables** (in collections, with modes) → **text style
 **components** (variants + props) → screens made of instances. Changing a variable or a main
 component updates every screen.
 
-Start from the chosen graphic direction (`brief {action: "get"}`: the direction the user
-ticked, its type screen in the Library): its colors, fonts, shapes and density become the
+Start from the graphic direction the user kept (the version named in `project.md`'s
+Decisions, with its type screen): its colors, fonts, shapes and density become the
 variables, text styles and components. `project.md` gives the brand, the platforms and the
 constraints, and its key flows the components to make; write a choice the user makes (a
 palette, a type scale) in its Decisions.

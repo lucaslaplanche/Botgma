@@ -10,7 +10,7 @@ The goal is the structure every Botgma maquette follows, with nothing removed:
 | Page | After reorganizing |
 | --- | --- |
 | Components | every main component, in sets: in the section of the device it is specific to (Mobile, Tablet, Desktop), else outside the sections (Shared) |
-| Inspiration · Design system · Icons | generated from the directions, references and data (never edited) |
+| Inspiration · Design system · Icons | generated from the references and data (never edited) |
 | project.md, docs/ | the project's documents: kept as they are (the user's) |
 | Mobile · Tablet · Desktop | screens only, grouped in titled scenario sections |
 

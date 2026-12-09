@@ -218,8 +218,7 @@ pub struct Project {
     pub variables: Vec<Collection>,
     #[serde(default)]
     pub styles: Styles,
-    /// The graphic directions and the inspiration images (the Library's Inspiration page, the
-    /// `brief` tool).
+    /// The inspiration images (the Library's Inspiration page, the `brief` tool).
     #[serde(default, skip_serializing_if = "Brief::is_empty")]
     pub brief: Brief,
     #[serde(default, skip_serializing)]

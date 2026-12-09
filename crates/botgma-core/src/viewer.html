@@ -647,8 +647,8 @@
   <section class="panel" aria-labelledby="start-title">
     <header><h2 id="start-title">Describe the project</h2><button id="start-close" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
     <div class="start-body">
-      <p>Tell your agent what this project is for and how it will be made. It writes it in <strong>botgma/project.md</strong>, keeps the decisions there, then proposes three graphic directions here, in the Library.</p>
-      <p id="start-prompt">Ask me what this project is for and how it will be made, write it in botgma/project.md, and propose three graphic directions.</p>
+      <p>Tell your agent what this project is for and how it will be made. It writes it in <strong>botgma/project.md</strong>, keeps the decisions there, then draws the key screens; another take goes in a version.</p>
+      <p id="start-prompt">Ask me what this project is for and how it will be made, write it in botgma/project.md, then draw the key screens.</p>
       <div class="row"><button id="start-copy" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy the prompt</button><button id="start-open" class="outline"><svg aria-hidden="true" focusable="false"><use href="#icon-external-link"/></svg>Open project.md</button></div>
     </div>
   </section>
@@ -1177,8 +1177,7 @@
   const end = (e) => {
     // A click (no drag) selects the layer under the pointer.
     if (e.type === "pointerup" && press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4 && pointers.size === 1) {
-      if (!annotating && directionAction(e.clientX, e.clientY)) { /* handled */ }
-      else if (annotating) annotateAt(e.clientX, e.clientY, e.altKey, e.shiftKey);
+      if (annotating) annotateAt(e.clientX, e.clientY, e.altKey, e.shiftKey);
       else selectAt(e.clientX, e.clientY, e.metaKey || e.altKey);
     }
     if (pointers.size <= 1) press = null;
@@ -1254,28 +1253,6 @@
     shareTimer = setTimeout(() => app.invoke("set_selection", { selection: sel }).catch(() => {}), 150);
   }
   function selectAt(x, y, deep) { setSelection(layerAt(x, y, deep)); }
-  // The Library's directions: a click on a direction's checkbox or name chooses it (the agent
-  // builds the design system from it); a click on "Another direction" pins a note asking the
-  // agent for one more. False for any other click.
-  function directionAction(x, y) {
-    if (currentView() !== "library") return false;
-    const el = layerAt(x, y, true);
-    const target = el && el.closest('[data-name^="Choose direction "], [data-name="Another direction"]');
-    if (!target) return false;
-    // Only the generated Inspiration page's: a layer of the user's may have the same name.
-    const [bx, by, bw] = boxOf(target);
-    const page = currentProject().pages.find((pg) => pg.id === pageAt(bx, by));
-    if (!page || page.kind !== "inspiration") return false;
-    const name = target.getAttribute("data-name");
-    if (name === "Another direction") {
-      openNote({ node: target.getAttribute("data-id"), name, x: bx + bw, y: by }, "Another direction: ");
-      return true;
-    }
-    app.invoke("choose_direction", { project: current.project, id: name.slice("Choose direction ".length) })
-      .then((chosen) => toast(`${chosen} chosen: your agent builds the design system from it.`, 5000))
-      .catch((err) => fail(`Could not choose this direction: ${err.message || err}`));
-    return true;
-  }
   // An outline (the selection, the layer under the pointer) around box [x, y, w, h] of the page.
   function placeBox(el, [x, y, w, h]) {
     Object.assign(el.style, { left: (x - cam.x) * cam.z - 2 + "px", top: (y - cam.y) * cam.z - 2 + "px", width: w * cam.z + 4 + "px", height: h * cam.z + 4 + "px" });
@@ -1524,8 +1501,7 @@
     openPicker(false);
     showWelcome(false);
     await loadProjects();
-    // In its Library, where the directions to choose from show (and the first step while
-    // project.md is empty).
+    // In its Library (and the first step while project.md is empty).
     const p = projects.find((x) => x.id === project);
     const library = pagesOf(p, "library")[0];
     await select(project, library ? library.id : null);
@@ -2767,7 +2743,7 @@
     if (tool === "brief") {
       if (action === "write") return `writing ${doc || "project.md"}`;
       if (action === "files") return `reading ${doc || "the project's documents"}`;
-      return action && !["get", "list"].includes(action) ? "editing the directions" : "reading the directions";
+      return action && !["get", "list"].includes(action) ? "editing the references" : "reading the references";
     }
     if (tool === "history") return action === "redo" ? "redoing" : "undoing";
     const verb = Object.keys(VERBS).find((v) => VERBS[v].includes(tool));

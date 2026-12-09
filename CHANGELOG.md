@@ -18,8 +18,9 @@ the Homebrew tap and in the update manifest.
   user's app shows another maquette.
 - Graphic directions start from the styles most used in web and service apps (minimal, flat,
   soft cards, bento, dark and dense, editorial, bold blocks), shaped to the project, with one
-  that plays the field's usual look well and others that change the layout or density
-  (`botgma-directions` skill, `/botgma:directions`).
+  that plays the field's usual look well and others that change the layout or density, each
+  an alternative of the mockup with its key screen (`botgma-directions` skill,
+  `/botgma:directions`).
 - The design skill checks every flow for its states, dead ends, touch targets, form errors
   and status shown by color alone.
 - The agent skills ask for components that follow their text, variants or props instead of new
@@ -32,6 +33,10 @@ the Homebrew tap and in the update manifest.
   JavaScript), for far fewer round trips and tokens. A client that writes no code takes
   `botgma mcp --tools` (one tool per operation); `--code-mode` in an older setup still works.
 - Each agent skill shows its steps as `execute` code.
+- Graphic directions are alternatives of the mockup: compare them in **Versions** and keep
+  one. The Library's Inspiration page shows the inspiration images only; `brief` refuses
+  `directions` and says to make a version instead. An older maquette's directions stay in its
+  file, no longer shown.
 
 ### Fixed
 

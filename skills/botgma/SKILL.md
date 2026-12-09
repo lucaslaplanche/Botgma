@@ -49,7 +49,7 @@ section: "Decisions", text}`, or `append: true`), and short: the current state, 
 decisions in `docs/decisions.md`, never a log of your steps.
 
 - A decision as soon as it is made, newest first: the date, what and why, the options left
-  aside, where it was settled (a note, an alternative, the direction ticked, the chat).
+  aside, where it was settled (a note, an alternative kept, the chat).
 - Open questions, one `- ` item each, moved to Decisions once answered.
 - Code when you find or change it (files that draw the screens, stack, how to run, test and
   release), and the constraints the user names (what must keep working).
@@ -65,10 +65,10 @@ decisions in `docs/decisions.md`, never a log of your steps.
    then ask them to check `botgma/project.md` before you design.
 3. **Inspiration**: gather references for what `project.md` says of the look
    (`brief {action: "add", references}`); the Library shows them.
-4. **Directions** (new project): at least three graphic directions, each the key screen in
-   its style, starting from the styles users know: the `botgma-directions` skill. The user
-   ticks one in the Library; write the choice in Decisions.
-5. **Foundations**: from the chosen direction, variables (light/dark), text styles and
+4. **Directions** (new project): at least three graphic directions, each an alternative
+   with the key screen in its style, starting from the styles users know: the
+   `botgma-directions` skill. The user keeps one; write the choice in Decisions.
+5. **Foundations**: in the version kept, variables (light/dark), text styles and
    components with every state: the `botgma-design-system` skill.
 6. **Screens**: on a device page, one titled `section` per scenario, each screen a named frame
    built from instances and variables. Only the devices `project.md` asks for.

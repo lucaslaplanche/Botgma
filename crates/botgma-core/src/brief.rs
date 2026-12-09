@@ -1,7 +1,7 @@
-//! What the maquette proposes and gathers for its look, in `maquette.json`: the graphic
-//! directions the user chooses from and the inspiration images. The generated Inspiration page
-//! of the Library shows them, and agents read and write them with the `brief` MCP tool. What
-//! the project is for lives in project.md ([`crate::project_docs`]).
+//! What the maquette gathers for its look, in `maquette.json`: the inspiration images. The
+//! generated Inspiration page of the Library shows them, and agents read and write them with
+//! the `brief` MCP tool. What the project is for lives in project.md
+//! ([`crate::project_docs`]); another look to compare is an alternative ([`crate::versions`]).
 
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
@@ -12,32 +12,11 @@ pub struct Brief {
     /// Inspiration: images (screens, photos, textures, illustrations…) or links.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub references: Vec<Reference>,
-    /// Graphic directions the agent proposes at the start (at least three): each a type screen
-    /// of the project; the user ticks one in the Library, the design system follows it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub directions: Vec<Direction>,
     /// Fields an older Botgma kept here (goal, audience, flows, rules, mood, keywords, avoid,
-    /// colors, fonts), kept as written until [`Brief::older_text`] has moved them to project.md.
+    /// colors, fonts), kept as written until [`Brief::older_text`] has moved them to project.md,
+    /// and its graphic directions (`directions`), kept as written but no longer shown.
     #[serde(flatten)]
     pub older: Map<String, Value>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
-pub struct Direction {
-    /// "d1", "d2"… stable, like references.
-    pub id: String,
-    /// E.g. "A · Neo-brutal".
-    pub name: String,
-    /// The style in a few words (palette, fonts, shapes).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    /// The type screen: the project's key screen in this style, showing every kind of element
-    /// (titles, text, numbers, badges, cards, a field, buttons, navigation), as nodes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub screen: Option<Value>,
-    /// Ticked by the user in the Library (one at most).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub chosen: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
@@ -59,10 +38,13 @@ pub struct Reference {
 }
 
 /// Fields `set` accepts.
-pub const FIELDS: &[&str] = &["references", "directions"];
+pub const FIELDS: &[&str] = &["references"];
 
 /// Where what the brief no longer keeps goes.
 const PROJECT_MD: &str = "what the project is for, its flows and its look go in project.md (`brief` action=write)";
+
+/// What replaces the graphic directions an older Botgma proposed in the Library.
+pub const DIRECTIONS_ARE_VERSIONS: &str = "graphic directions are alternatives now: make each look a version (`versions` action=create, from 0, with a `description` of the style), design the key screen there, and let the user keep one";
 
 fn older_field(key: &str) -> bool {
     OLDER_FIELDS.iter().any(|(f, _)| *f == key)
@@ -93,12 +75,15 @@ impl Brief {
         self.apply(o, false)
     }
 
-    /// Like [`Brief::set`], but the given references and directions are appended.
+    /// Like [`Brief::set`], but the given references are appended.
     pub fn add(&mut self, o: &Map<String, Value>) -> Result<Vec<String>, String> {
         self.apply(o, true)
     }
 
     fn apply(&mut self, o: &Map<String, Value>, append: bool) -> Result<Vec<String>, String> {
+        if o.contains_key("directions") {
+            return Err(DIRECTIONS_ARE_VERSIONS.to_string());
+        }
         if !o.keys().any(|k| FIELDS.contains(&k.as_str())) {
             return Err(format!("give the fields: {} ({PROJECT_MD})", FIELDS.join(", ")));
         }
@@ -111,15 +96,6 @@ impl Brief {
                         self.references.clear();
                     }
                     self.add_references(references(v)?);
-                }
-                "directions" => {
-                    if !append {
-                        self.directions.clear();
-                    }
-                    for d in list(v, k, direction)? {
-                        let id = crate::store::next_id('d', self.directions.iter().map(|d| d.id.as_str()));
-                        self.directions.push(Direction { id, ..d });
-                    }
                 }
                 _ if ["project", "action", "ids"].contains(&k.as_str()) => {}
                 other if older_field(other) => warnings.push(format!("'{other}' is not kept here: {PROJECT_MD}")),
@@ -142,22 +118,11 @@ impl Brief {
         ids
     }
 
-    /// Removes references and directions by id. Returns how many were removed.
+    /// Removes references by id. Returns how many were removed.
     pub fn remove(&mut self, ids: &[String]) -> usize {
-        let before = self.references.len() + self.directions.len();
+        let before = self.references.len();
         self.references.retain(|r| !ids.contains(&r.id));
-        self.directions.retain(|d| !ids.contains(&d.id));
-        before - self.references.len() - self.directions.len()
-    }
-
-    /// Ticks a direction (the user's choice in the Library; the others stay, unticked).
-    /// Returns its name.
-    pub fn choose(&mut self, id: &str) -> Result<String, String> {
-        let name = self.directions.iter().find(|d| d.id == id).map(|d| d.name.clone()).ok_or_else(|| format!("no direction {id}"))?;
-        for d in &mut self.directions {
-            d.chosen = d.id == id;
-        }
-        Ok(name)
+        before - self.references.len()
     }
 
     /// The fields an older Botgma kept, as Markdown for project.md (none when there are none).
@@ -192,31 +157,15 @@ impl Brief {
         (!out.is_empty()).then(|| out.join("\n"))
     }
 
-    /// Drops the fields [`Brief::older_text`] gave; other unknown keys (a newer Botgma's) stay.
+    /// Drops the fields [`Brief::older_text`] gave; other keys (older directions, a newer
+    /// Botgma's fields) stay.
     pub fn clear_older(&mut self) {
         self.older.retain(|k, _| !older_field(k));
     }
 
-    /// Compact text for agents: the directions, then the references.
+    /// Compact text for agents: the references.
     pub fn summary(&self) -> String {
         let mut out = String::new();
-        if !self.directions.is_empty() {
-            out += &format!("Directions ({}):\n", self.directions.len());
-            for d in &self.directions {
-                let mut l = format!("  {} {}", d.id, d.name);
-                if d.chosen {
-                    l += " (chosen by the user: build the design system from it)";
-                }
-                if let Some(n) = &d.note {
-                    l += &format!(" — {n}");
-                }
-                if d.screen.is_none() {
-                    l += " [no type screen yet]";
-                }
-                out += &l;
-                out.push('\n');
-            }
-        }
         if !self.references.is_empty() {
             out += &format!("References ({}):\n", self.references.len());
             for r in &self.references {
@@ -273,24 +222,6 @@ fn opt(o: &Map<String, Value>, k: &str) -> Option<String> {
     o.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
 }
 
-/// A direction from an agent: `{"name", "note"?, "screen"?: {node}}`.
-fn direction(v: &Value) -> Result<Direction, String> {
-    let o = v.as_object().ok_or("a direction is an object: {\"name\", \"note\", \"screen\": {node}}")?;
-    let name = o.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).ok_or("a direction needs a 'name'")?;
-    let screen = match o.get("screen") {
-        None | Some(Value::Null) => None,
-        Some(s @ Value::Object(_)) => Some(s.clone()),
-        Some(_) => return Err(format!("direction '{name}': 'screen' is a node, e.g. {{\"type\":\"frame\",\"children\":[…]}}")),
-    };
-    Ok(Direction {
-        id: String::new(),
-        name: name.to_string(),
-        note: o.get("note").and_then(Value::as_str).map(str::to_string),
-        screen,
-        chosen: false,
-    })
-}
-
 /// References given to `set` / `add`: one or a list (see [`reference`]).
 pub fn references(v: Option<&Value>) -> Result<Vec<Reference>, String> {
     list(v, "references", reference)
@@ -327,26 +258,20 @@ mod tests {
     }
 
     #[test]
-    fn directions_to_choose_from() {
-        let mut b = Brief::default();
-        let screen = json!({"type": "frame", "name": "Expenses", "w": 240, "children": [{"type": "text", "text": "Expenses"}]});
-        b.add(json!({"directions": [{"name": "A · Neo-brutal", "note": "ink and lime", "screen": screen}, {"name": "B · Soft"}]}).as_object().unwrap()).unwrap();
-        b.add(json!({"directions": [{"name": "C · Pastel"}]}).as_object().unwrap()).unwrap();
-        assert_eq!(b.directions.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["d1", "d2", "d3"]);
-        assert_eq!(b.directions[0].screen.as_ref().unwrap()["name"], "Expenses");
-        // The user ticks one; ticking another moves the tick, the others stay.
-        assert_eq!(b.choose("d2").unwrap(), "B · Soft");
-        assert_eq!(b.choose("d1").unwrap(), "A · Neo-brutal");
-        assert_eq!(b.directions.iter().filter(|d| d.chosen).count(), 1);
-        assert!(b.choose("d9").is_err());
-        let summary = b.summary();
-        assert!(summary.contains("d1 A · Neo-brutal (chosen by the user"), "{summary}");
-        assert!(summary.contains("d3 C · Pastel [no type screen yet]"), "{summary}");
-        // Bad input says what a direction is.
-        assert!(b.add(json!({"directions": [{"note": "x"}]}).as_object().unwrap()).is_err());
-        assert!(b.add(json!({"directions": [{"name": "D", "screen": "big"}]}).as_object().unwrap()).is_err());
-        assert_eq!(b.remove(&["d3".into()]), 1);
-        assert_eq!(b.directions.len(), 2);
+    fn directions_are_versions_now() {
+        // An older maquette's directions are kept as written, not shown.
+        let mut b: Brief = serde_json::from_value(json!({"directions": [{"id": "d1", "name": "A · Neo-brutal"}], "references": [{"id": "r1", "note": "Calm"}]})).unwrap();
+        assert_eq!(serde_json::to_value(&b).unwrap()["directions"][0]["name"], "A · Neo-brutal");
+        assert!(!b.summary().contains("Neo-brutal"));
+        b.clear_older();
+        assert!(b.older.contains_key("directions"));
+        // An agent that proposes one is told to make an alternative instead, and nothing changes.
+        let before = b.clone();
+        for v in [json!({"directions": [{"name": "B"}]}), json!({"directions": [], "references": ["x.png"]})] {
+            let e = b.add(v.as_object().unwrap()).unwrap_err();
+            assert!(e.starts_with("graphic directions are alternatives now") && e.contains("`versions` action=create"), "{e}");
+        }
+        assert_eq!(b, before);
     }
 
     #[test]
@@ -376,11 +301,11 @@ mod tests {
         assert_eq!(serde_json::to_value(&moved.older).unwrap(), json!({"palette": "a newer Botgma's field"}));
         assert_eq!(moved.older_text(), None);
         assert_eq!(Brief::default().older_text(), None);
-        // A new brief only keeps directions and references: the rest goes to project.md.
+        // A new brief only keeps references: the rest goes to project.md.
         let mut b = Brief::default();
         let only_older = b.set(json!({"goal": "G"}).as_object().unwrap()).unwrap_err();
-        assert!(only_older.contains("give the fields: references, directions (what the project is for"), "{only_older}");
-        let w = set(&mut b, json!({"goal": "G", "mood": "x", "directions": []}));
+        assert!(only_older.contains("give the fields: references (what the project is for"), "{only_older}");
+        let w = set(&mut b, json!({"goal": "G", "mood": "x", "references": []}));
         assert!(w[0].contains("'goal' is not kept here") && w[1].contains("unknown brief field 'mood'"), "{w:?}");
         assert!(b.is_empty());
     }

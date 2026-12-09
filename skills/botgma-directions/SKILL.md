@@ -1,12 +1,13 @@
 ---
 name: botgma-directions
-description: Propose the graphic directions of a Botgma maquette — at least three styles, each drawn as the project's key screen — starting from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial). Use at the start of a new maquette, when the user asks for directions, a style, a look, a theme or "another direction", or wants to restyle a whole maquette.
+description: Propose the graphic directions of a Botgma maquette — at least three styles, each an alternative version with the project's key screen — starting from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial). Use at the start of a new maquette, when the user asks for directions, a style, a look, a theme or "another direction", or wants to restyle a whole maquette.
 ---
 
 # Graphic directions
 
-A direction is a look for the whole product, shown as its key screen; the user ticks one in
-the Library and the design system follows it. Syntax: `reference {topic: "brief"}`.
+A direction is a look for the whole product, shown as its key screen in an alternative version
+of the maquette; the user keeps one and the design system follows it. Syntax:
+`reference {topic: "brief"}` (references, Versions).
 
 ## 1. Before drawing
 
@@ -55,22 +56,24 @@ clay are effects, not directions: only when the domain calls for them.
   - the signature, and the honest risk (what may not work).
 - Check each plan against `project.md` and the generated look below: what you would draw for
   any similar app is a default, not a choice; change it.
-- The `screen` is the key screen in that style, with real content in the user's language and
-  every kind of element: titles, text, numbers, badges, a card, a field, buttons, navigation.
+- Each direction is an alternative (`versions` action=create from 0, its plan as the
+  `description`) holding the key screen in that style, with real content in the user's language
+  and every kind of element: titles, text, numbers, badges, a card, a field, buttons, navigation.
 
 ```js
 async () => {
   const project = "kwitzy";
-  await botgma.brief({project, action: "add", directions: [{name: "A · Ledger",
-    note: "Minimal: paper #fbfaf7, ink #181611, stamp red for actions; one serif for amounts; borders only",
-    screen: {name: "Expenses", w: 390, h: 844, layout: "column", padding: 20, gap: 16, fill: "#fbfaf7",
-      children: [{name: "Title", text: "Dépenses", size: 28, weight: 700, color: "#181611"}]}}]});
-  return await botgma.render({project, page: "Inspiration"});
+  await botgma.versions({project, action: "create", from: 0,
+    description: "A · Ledger — minimal: paper #fbfaf7, ink #181611, stamp red for actions; one serif for amounts; borders only"});
+  return await botgma.add({project, page: "Mobile", render: true, nodes: [{name: "Expenses", w: 390, h: 844,
+    layout: "column", padding: 20, gap: 16, fill: "#fbfaf7",
+    children: [{name: "Title", text: "Dépenses", size: 28, weight: 700, color: "#181611"}]}]});
 }
 ```
 
-The user ticks one (`brief {action: "get"}` says "chosen"); write it and why in Decisions.
-The others stay; a Library note "Another direction: …" asks for one more.
+Switch back to the default (`versions` action=switch `{"id": 0}`) when done. The user compares
+them in the app's Versions and keeps one: write it and why in Decisions, then build the design
+system in that version. The others stay; a note "Another direction: …" asks for one more.
 
 ## 4. The generated look
 

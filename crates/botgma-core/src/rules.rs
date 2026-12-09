@@ -1447,9 +1447,7 @@ fn unused_variables(p: &Project) -> Vec<String> {
     }
     let styles = p.styles.text.values();
     let values = p.variables.iter().flat_map(|c| c.vars.values());
-    // The directions' type screens use them too.
-    let screens = p.brief.directions.iter().filter_map(|d| d.screen.as_ref());
-    styles.chain(values).chain(screens).for_each(|v| crate::vars::Vars::referenced(v, &mut used));
+    styles.chain(values).for_each(|v| crate::vars::Vars::referenced(v, &mut used));
     p.variables.iter().flat_map(|c| c.vars.keys()).filter(|n| !used.contains(&n.to_ascii_lowercase())).cloned().collect()
 }
 
@@ -1586,10 +1584,7 @@ mod tests {
         let mut p = Project::new("demo", "Demo");
         p.pages = vec![device("p1", "mobile", "Mobile", (390.0, 844.0), [vec![screen], mains].concat())];
         p.styles.text.insert("body".into(), json!({"font": "$font.body", "size": 16}));
-        let vars = [("color.bg", "#fff"), ("color.base", "#000"), ("color.alias", "$color.base"), ("font.body", "Inter"), ("space.unused", "8"), ("color.ink", "#111")];
-        // A direction's type screen uses a variable too.
-        p.brief.directions = serde_json::from_value(json!([{"id": "d1", "name": "Ink", "screen": {"type": "frame", "fill": "$color.ink"}}])).unwrap_or_default();
-        assert_eq!(p.brief.directions.len(), 1);
+        let vars = [("color.bg", "#fff"), ("color.base", "#000"), ("color.alias", "$color.base"), ("font.body", "Inter"), ("space.unused", "8")];
         p.variables = vec![crate::store::Collection {
             name: "Tokens".into(),
             modes: vec!["default".into()],

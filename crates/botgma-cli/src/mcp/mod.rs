@@ -927,12 +927,12 @@ mod tests {
     const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHxkz4BAAAOS3D/FW93wHAAAAAElFTkSuQmCC";
 
     #[test]
-    fn project_md_directions_and_references() {
+    fn project_md_and_references() {
         let (dir, store) = store("brief");
         let (created, _) = tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
         assert!(created.contains("Start with project.md"), "{created}");
         assert!(store.load("demo").unwrap().page(Some("Inspiration")).is_ok());
-        assert!(tool(&store, "brief", json!({})).0.contains("no graphic directions or references for demo yet"));
+        assert!(tool(&store, "brief", json!({})).0.contains("no references for demo yet"));
 
         // project.md: its template first, with what to do with it.
         let (files, failed) = tool(&store, "brief", json!({"action": "files"}));
@@ -1008,7 +1008,7 @@ mod tests {
 
         // What the project is for goes in project.md, not in the brief.
         let (set, failed) = tool(&store, "brief", json!({"action": "set", "goal": "Split expenses"}));
-        assert!(failed && set.contains("give the fields: references, directions (what the project is for, its flows and its look go in project.md"), "{set}");
+        assert!(failed && set.contains("give the fields: references (what the project is for, its flows and its look go in project.md"), "{set}");
         let (set, failed) = tool(&store, "brief", json!({"action": "add", "goal": "Split expenses", "references": [{"note": "Calm"}]}));
         assert!(!failed && set.contains("added to references") && set.contains("'goal' is not kept here"), "{set}");
         tool(&store, "brief", json!({"action": "remove", "ids": ["r1"]}));
@@ -1018,27 +1018,20 @@ mod tests {
         let p = store.load("demo").unwrap();
         assert!(p.brief.references[0].src.starts_with("asset:"), "the image is copied into the maquette");
 
-        // Graphic directions: the agent proposes, the user ticks one in the Library.
-        let (added, failed) = tool(&store, "brief", json!({"action": "add", "directions": [
-            {"name": "A · Neo-brutal", "note": "ink and lime", "screen": {"type": "frame", "w": 240, "h": 520, "children": [{"text": "Expenses"}]}},
-            {"name": "B · Soft"}, {"name": "C · Pastel"}]}));
-        assert!(!failed && added.contains("added to directions"), "{added}");
-        let mut p = store.load("demo").unwrap();
-        p.brief.choose("d2").unwrap();
-        store.save(&p).unwrap();
-        let (dirs, _) = tool(&store, "brief", json!({"action": "get"}));
-        assert!(dirs.starts_with("directions and references of demo (Library, Inspiration):\nDirections (3):") && dirs.contains("d2 B · Soft (chosen by the user"), "{dirs}");
-        assert!(tool(&store, "brief", json!({"action": "remove", "ids": ["d3"]})).0.contains("removed 1"));
+        // Graphic directions are alternatives now: the agent is told so, and nothing changes.
+        let (dirs, failed) = tool(&store, "brief", json!({"action": "add", "directions": [{"name": "A · Neo-brutal"}]}));
+        assert!(failed && dirs.contains("graphic directions are alternatives now") && dirs.contains("`versions` action=create"), "{dirs}");
         let (brief, _) = tool(&store, "brief", json!({"action": "get"}));
+        assert!(brief.starts_with("references of demo (Library, Inspiration):\nReferences (2):"), "{brief}");
         assert!(brief.contains("r1 [layout] Soft cards") && brief.contains("r2 (link) Tone — https://example.com"), "{brief}");
-        // Opening the maquette gives the agent its directions.
-        assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("d1 A · Neo-brutal"));
+        // Opening the maquette gives the agent its references.
+        assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("r1 [layout] Soft cards"));
 
         // The Inspiration page is generated: it renders, it cannot be edited.
         let (_, failed) = tool(&store, "render", json!({"page": "Inspiration"}));
         assert!(!failed);
         let (tree, _) = tool(&store, "get_tree", json!({"page": "Inspiration"}));
-        assert!(tree.contains("\"Directions\"") && tree.contains("\"References\""), "{tree}");
+        assert!(tree.contains("\"References\""), "{tree}");
         assert!(tool(&store, "add", json!({"page": "Inspiration", "nodes": [{"text": "x"}]})).1);
 
         let (missing, failed) = tool(&store, "brief", json!({"action": "add", "references": ["/nope/shot.png"]}));
@@ -1051,12 +1044,12 @@ mod tests {
         tool(&store, "history", json!({"action": "undo"}));
         assert_eq!(store.load("demo").unwrap().brief.references.len(), 2);
 
-        // A maquette without the Inspiration page gets it with its first direction.
+        // A maquette without the Inspiration page gets it with its first reference.
         let mut old = store.load("demo").unwrap();
         old.pages.retain(|pg| pg.kind.as_deref() != Some("inspiration"));
         old.brief = Default::default();
         store.save(&old).unwrap();
-        let (set, _) = tool(&store, "brief", json!({"action": "add", "directions": [{"name": "A"}]}));
+        let (set, _) = tool(&store, "brief", json!({"action": "add", "references": [{"note": "A"}]}));
         assert!(set.contains("added \"Inspiration\" page"), "{set}");
         // An existing code project: its maquette goes in its botgma/ folder, its own Markdown
         // files are listed for context and never changed.
@@ -1140,7 +1133,7 @@ mod tests {
 
         // The reference comes by topic.
         let (topics, _) = tool(&store, "reference", json!({}));
-        assert!(topics.contains("brief — project.md, graphic directions and references"), "{topics}");
+        assert!(topics.contains("brief — project.md and references"), "{topics}");
         let (layout, _) = tool(&store, "reference", json!({"topic": "layout, brief"}));
         assert!(layout.starts_with("## layout") && layout.contains("## brief") && !layout.contains("## figma"), "{layout}");
         assert!(tool(&store, "reference", json!({"topic": "nope"})).1);

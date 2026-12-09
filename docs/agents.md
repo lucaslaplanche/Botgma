@@ -87,7 +87,7 @@ act as with `--tools` (`export` still writes its file).
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Describe the project (the card of a new project), `project.md` | `brief` files / write (`project.md`, and documents in `docs/`) |
 | Versions: the default one and alternatives to compare | `versions` list / create (from a version, with a description) / switch / describe any version (no titles: Default, then numbers; the agent writes the descriptions, the user edits them); the agent edits the current version, and its `history` starts over at each switch |
-| Library's Inspiration (drop images, tick a direction) | `brief` get / set / add / remove (directions, references) |
+| Library's Inspiration (drop images) | `brief` get / set / add / remove (references) |
 | — (no undo in the app) | `history` undo / redo |
 
 The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `variables`, `styles`,
@@ -100,16 +100,16 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   action=files, which names the other documents without their text) and keeps it current
   (action=write with `section`, e.g. Decisions, or `append`) and short (older decisions in
   `docs/decisions.md`; past 8,000 characters `files` asks to move them): the decisions as
-  they are made (the user's answer to a note, a direction ticked, an alternative kept or
+  they are made (the user's answer to a note, an alternative kept or
   dropped), the open
   questions, and the Code section (where the screens and components are drawn, how to run and
   test), so a design agent and a coding agent pick up where the other stopped, and a later one
   can improve or fix the project. After project.md, `files` says what to do with it now (the
   template to fill, older documents to reorganize), the maquette's alternatives and the
-  project files that draw its layers. The agent then proposes graphic directions (`brief`
-  action=add; the `botgma-directions` skill), shown in the Library next to the inspiration images, and keeps the screens in
-  line with project.md and the direction the user ticked. `projects` action=open lists the
-  documents and returns the directions and references.
+  project files that draw its layers. The agent then proposes graphic directions as
+  alternatives (`versions` action=create; the `botgma-directions` skill), and keeps the screens
+  in line with project.md and the version the user kept. `projects` action=open lists the
+  documents and returns the references.
 - **Which maquette**: a session keeps the project it works on (the last `project` it named, at
   first the maquette of its folder), even when the user opens another one in the app; a result
   then says which one the app shows.
@@ -167,7 +167,7 @@ always match its tools:
 | `botgma` | `design` | designing and changing screens, and polishing their look against reference products |
 | `botgma-annotations` | `annotations` | fixing every open annotation, resolving each one when done |
 | `botgma-design-system` | `design-system` | variables with modes, text styles, components, tokens, and the rules that keep them consistent (button colors by action, radii and shadows by role, one look per component) |
-| `botgma-directions` | `directions` | proposing graphic directions from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial, bold blocks), each drawn as the key screen |
+| `botgma-directions` | `directions` | proposing graphic directions from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial, bold blocks), each an alternative with its key screen |
 | `botgma-figma` | `figma` | importing a `.fig` file or a Figma link |
 | `botgma-from-code` | `from-code` | the maquette and project.md of an existing app |
 | `botgma-handoff` | `handoff` | turning screens into code with Tailwind |

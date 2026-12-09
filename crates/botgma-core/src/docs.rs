@@ -1,5 +1,4 @@
-//! Generated pages of the Library: "Inspiration" (the graphic directions to choose from and the
-//! inspiration images), "Design system" (variables per mode, text styles, spacing, radius,
+//! Generated pages of the Library: "Inspiration" (the inspiration images), "Design system" (variables per mode, text styles, spacing, radius,
 //! shadows) and "Icons" (icons used by the maquette and icon components). They are built from
 //! the maquette's data at render time, so they are always up to date.
 
@@ -313,23 +312,16 @@ fn literal(s: &str) -> String {
 /// Width of a reference tile on the Inspiration page.
 const TILE: f32 = 300.0;
 
-/// Generated "Inspiration" page: the graphic directions to choose from, then the inspiration
-/// images below.
+/// Generated "Inspiration" page: the inspiration images.
 pub fn inspiration(p: &Project) -> Vec<Value> {
     let ids = Ids::new('r');
     let b = &p.brief;
-    if b.directions.is_empty() && b.references.is_empty() {
+    if b.references.is_empty() {
         return vec![json!({"id": ids.next(), "type": "text", "name": "Inspiration", "x": 0, "y": 0, "w": 520, "size": 15,
             "lineHeight": 1.5, "color": MUTED,
-            "text": "No directions yet. Once project.md says what the project is for, your agent proposes graphic directions here to choose from. Drop images on the app: they become references."})];
+            "text": "No inspiration yet. Drop images on the app, or ask your agent for references: they show here."})];
     }
     let mut out = vec![];
-    let mut y = 0.0;
-    if !b.directions.is_empty() {
-        let (row, height) = directions(&ids, &b.directions);
-        out.push(row);
-        y = height + 120.0;
-    }
     // Inspiration in three columns (a masonry: images keep their ratio).
     let mut cols: Vec<Vec<Value>> = vec![vec![], vec![], vec![]];
     for (i, r) in b.references.iter().enumerate() {
@@ -361,65 +353,10 @@ pub fn inspiration(p: &Project) -> Vec<Value> {
         .map(|c| json!({"id": ids.next(), "type": "frame", "w": TILE, "layout": "column", "gap": 24, "clip": false, "children": c}))
         .collect();
     if !columns.is_empty() {
-        out.push(json!({"id": ids.next(), "type": "section", "name": "References", "x": 0, "y": y, "layout": "row", "gap": 24,
+        out.push(json!({"id": ids.next(), "type": "section", "name": "References", "x": 0, "y": 0, "layout": "row", "gap": 24,
                         "align": "start", "children": columns}));
     }
     out
-}
-
-/// The graphic directions to choose from: each its type screen under a checkbox and its name
-/// (the app ticks it from a click on "Choose direction <id>"), then a card to ask for another
-/// one ("Another direction": the app pins a note for the agent there). Returns the row and its
-/// height.
-fn directions(ids: &Ids, list: &[crate::brief::Direction]) -> (Value, f32) {
-    let mut kids = vec![];
-    let mut tallest: f32 = 0.0;
-    for d in list {
-        let tick: Vec<Value> = if d.chosen {
-            vec![json!({"id": ids.next(), "type": "icon", "icon": "check", "size": 13, "strokeWidth": 3, "color": "#111827"})]
-        } else {
-            vec![]
-        };
-        let choose = format!("Choose direction {}", d.id);
-        let checkbox = json!({"id": ids.next(), "type": "frame", "name": choose, "w": 18, "h": 18, "radius": 4, "stroke": "1.5 #111827",
-            "fill": if d.chosen { "#d8f999" } else { "#ffffff" }, "layout": "row", "align": "center", "justify": "center", "children": tick});
-        let head = json!({"id": ids.next(), "type": "frame", "name": choose, "layout": "row", "gap": 8, "align": "center", "clip": false,
-            "children": [checkbox, text(ids, &literal(&d.name), 15.0, 700, "#111827")]});
-        let mut col = vec![head];
-        match &d.screen {
-            Some(screen) => {
-                tallest = tallest.max(screen.get("h").and_then(Value::as_f64).unwrap_or(900.0) as f32);
-                col.push(with_ids(ids, screen));
-            }
-            None => col.push(text(ids, "No type screen yet: ask your agent to draw it.", 13.0, 400, MUTED)),
-        }
-        if let Some(n) = &d.note {
-            col.push(json!({"id": ids.next(), "type": "text", "text": literal(n), "size": 13, "lineHeight": 1.45, "color": MUTED, "w": 240}));
-        }
-        kids.push(json!({"id": ids.next(), "type": "frame", "name": format!("Direction {}", d.id), "layout": "column", "gap": 12, "clip": false, "children": col}));
-    }
-    kids.push(json!({"id": ids.next(), "type": "frame", "name": "Another direction", "w": 260, "layout": "column", "gap": 8, "padding": 20,
-        "radius": 14, "fill": "#ffffff", "stroke": "1 dashed #9ca3af", "children": [
-            {"id": ids.next(), "type": "frame", "layout": "row", "gap": 8, "align": "center", "children": [
-                {"id": ids.next(), "type": "icon", "icon": "plus", "size": 16, "color": "#111827"},
-                text(ids, "Another direction", 15.0, 700, "#111827")]},
-            {"id": ids.next(), "type": "text", "text": "Click to describe a style or a reference: your agent proposes one more.",
-             "size": 13, "lineHeight": 1.45, "color": MUTED, "w": "fill"}]}));
-    let row = json!({"id": ids.next(), "type": "section", "name": "Directions", "x": 0, "y": 0, "layout": "row", "gap": 48,
-        "align": "start", "children": kids});
-    // The name above and the note below.
-    (row, tallest + 160.0)
-}
-
-/// A copy of an agent's node tree with ids of the generated page.
-fn with_ids(ids: &Ids, v: &Value) -> Value {
-    let Some(src) = v.as_object() else { return v.clone() };
-    let mut o = crate::components::without_children(src);
-    o.insert("id".into(), json!(ids.next()));
-    if let Some(Value::Array(kids)) = src.get("children") {
-        o.insert("children".into(), Value::Array(kids.iter().map(|k| with_ids(ids, k)).collect()));
-    }
-    Value::Object(o)
 }
 
 #[cfg(test)]
@@ -427,36 +364,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn inspiration_directions_to_tick_then_references() {
+    fn inspiration_shows_the_references() {
         let mut p = Project::new("demo", "Demo");
-        assert!(inspiration(&p)[0]["text"].as_str().unwrap().starts_with("No directions yet."));
-        let screen = json!({"type": "frame", "name": "Expenses", "w": 240, "h": 520, "id": "n5", "children": [{"type": "text", "text": "Expenses", "id": "n6"}]});
-        p.brief.add(json!({"directions": [{"name": "A · Neo-brutal", "screen": screen}, {"name": "B · Soft"}],
-            "references": [{"note": "Calm"}, {"note": "Bold"}]}).as_object().unwrap()).unwrap();
-        p.brief.choose("d1").unwrap();
+        assert!(inspiration(&p)[0]["text"].as_str().unwrap().starts_with("No inspiration yet."));
+        p.brief.add(json!({"references": [{"note": "Calm"}, {"note": "Bold"}]}).as_object().unwrap()).unwrap();
         let nodes = inspiration(&p);
-        // First the directions, the references below them.
-        let names: Vec<&str> = nodes.iter().map(|n| n["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["Directions", "References"]);
-        assert!(nodes[1]["y"].as_f64().unwrap() >= 520.0);
-        assert_eq!(nodes[1]["children"].as_array().unwrap().len(), 2, "one column per reference, up to three");
-        let row = nodes[0]["children"].as_array().unwrap();
-        let names: Vec<&str> = row.iter().map(|d| d["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["Direction d1", "Direction d2", "Another direction"]);
-        let d1 = &row[0]["children"];
-        assert_eq!(d1[0]["name"], "Choose direction d1");
-        // Ticked: a lime box with a check.
-        assert_eq!(d1[0]["children"][0]["fill"], "#d8f999");
-        assert_eq!(row[1]["children"][0]["children"][0]["fill"], "#ffffff");
-        // The type screen, with ids of the generated page.
-        assert_eq!(d1[1]["name"], "Expenses");
-        assert!(d1[1]["id"].as_str().unwrap().starts_with("gr") && d1[1]["children"][0]["id"].as_str().unwrap().starts_with("gr"));
-        // Without a type screen yet, a line says so.
-        assert!(row[1]["children"][1]["text"].as_str().unwrap().contains("No type screen yet"));
-        // References alone start at the top.
-        p.brief.directions.clear();
-        let nodes = inspiration(&p);
-        assert_eq!((nodes.len(), nodes[0]["y"].as_f64()), (1, Some(0.0)));
+        assert_eq!((nodes.len(), nodes[0]["name"].as_str(), nodes[0]["y"].as_f64()), (1, Some("References"), Some(0.0)));
+        assert_eq!(nodes[0]["children"].as_array().unwrap().len(), 2, "one column per reference, up to three");
     }
 
     #[test]

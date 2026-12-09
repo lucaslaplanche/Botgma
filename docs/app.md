@@ -43,7 +43,7 @@ In the order a design is built:
 
 | View | Shows |
 | --- | --- |
-| **Library** | one canvas, its blocks side by side: the **Inspiration** (the graphic directions to choose from, then the inspiration images, generated), the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side |
+| **Library** | one canvas, its blocks side by side: the **Inspiration** (the inspiration images, generated), the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side |
 | **Screens** | the Mobile, Tablet or Desktop page (bar at the top, in the middle of the room between the other bars; under them, at the center, when the window is too narrow) |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
@@ -118,7 +118,7 @@ agent's for you (a proposal, a question), which you answer.
 key flows (with their screens), scope, content and rules, platforms, look and feel, its code
 (where the screens and components are drawn, how to run, test and release it), its
 constraints (what must keep working), the decisions taken (when, why, the options left aside,
-and where: a note, an alternative, a direction ticked) and the open questions. Your agent reads it
+and where: a note, an alternative) and the open questions. Your agent reads it
 before it designs, codes, improves or fixes anything and keeps it current as you decide; edit
 it in your editor whenever you like. Other documents go in `botgma/docs/` (folders allowed).
 
@@ -134,17 +134,17 @@ is told to look at it: nothing is lost. The goal, audience, flows, rules, mood, 
 fonts that an earlier Botgma kept in its Moodboard are added once at the end of `project.md`
 (**Brief (former Moodboard: …)**, one per brief, naming the versions of the mockup that held
 it), for your agent to move into its sections; the Moodboard's
-directions and images move to the Library.
+images move to the Library.
 
 ## Graphic directions
 
-At the start of a project, your agent proposes at least three graphic directions in the
-Library (Inspiration, above the inspiration images), each as a type screen of your app (titles, text, numbers, badges, a card, a field,
-buttons, navigation in that style). Each starts from a style common in web and service apps
+At the start of a project, your agent proposes at least three graphic directions, each an
+alternative of the mockup (**Versions**) holding a type screen of your app (titles, text,
+numbers, badges, a card, a field, buttons, navigation in that style). Each starts from a style common in web and service apps
 (minimal, flat, soft cards, bento, dark and dense, editorial, bold blocks), shaped to your
-project; one plays your field's usual look well, the others change the layout or density. Tick the box above one to choose it: your agent builds the
-design system from it; the others stay, so you can switch. **Another direction** opens a note
-for your agent: describe a style or a reference, or leave it as is to get its own idea.
+project; one plays your field's usual look well, the others change the layout or density. Switch between them in **Versions** and
+tell your agent which one you keep: it builds the design system there; the others stay, so you
+can switch. For another one, leave a note: describe a style or a reference.
 
 ## Agent activity
 

@@ -369,17 +369,6 @@ impl Shell {
                 return self.later(cx, id, "opening the thread", move |_| agent_apps::open_link(&link), |_, _, _| Ok(Value::Null));
             }
             "cli_command" => Ok(json!(cli_command())),
-            // A direction ticked in the Library: the agent builds the design system from it (off
-            // the main thread: saving a large maquette takes a moment).
-            "choose_direction" => {
-                let (project, direction) = (need("project"), need("id"));
-                return self.later(cx, id, "choosing the direction", move |store| {
-                    let mut p = store.load(&project?)?;
-                    let name = p.brief.choose(&direction?)?;
-                    store.save(&p)?;
-                    Ok(name)
-                }, |_, name, _| Ok(json!(name)));
-            }
             // The version selector: a new version from any other, switching, describing one,
             // making one the default and deleting one (off the main thread: a large maquette
             // takes a moment to copy).

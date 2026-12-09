@@ -31,7 +31,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "brief",
-            "description": "The project's documents and its graphic directions. project.md (botgma/project.md, written with the user: goal, flows, scope, rules, platforms, look, code, constraints, decisions, open questions; read it before you design, code, improve or fix, and keep it current: each decision as soon as it is made, the code you find or change) and other documents in botgma/docs/ (folders allowed): files (project.md, then what to do with it now, the maquette's alternatives, the code that draws it and the names of the other documents; `name` reads one); write (`name`, `text`; `section` or `append` changes part of it). Graphic directions and inspiration, shown in the Library (Inspiration page): get; set (replaces the given lists, null clears); add (appends: `directions`, at the start at least three, each a type screen the user ticks; inspiration `references`); remove (`ids`). Syntax: `reference` topic=brief.",
+            "description": "The project's documents and its inspiration. project.md (botgma/project.md, written with the user: goal, flows, scope, rules, platforms, look, code, constraints, decisions, open questions; read it before you design, code, improve or fix, and keep it current: each decision as soon as it is made, the code you find or change) and other documents in botgma/docs/ (folders allowed): files (project.md, then what to do with it now, the maquette's alternatives, the code that draws it and the names of the other documents; `name` reads one); write (`name`, `text`; `section` or `append` changes part of it). Inspiration images, shown in the Library (Inspiration page): get; set (replaces the list, null clears); add (appends `references`); remove (`ids`). Another look to compare is an alternative (`versions` action=create), not a brief field. Syntax: `reference` topic=brief.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["files", "write", "get", "set", "add", "remove"]},
                 "name": {"type": "string", "description": "files, write: project.md, or a document in docs/, e.g. research.md or research/notes.md (folders made when missing)"},
@@ -40,7 +40,6 @@ pub(super) fn tools() -> Value {
                 "append": {"type": "boolean", "description": "write: add `text` at the end"},
                 "project": project,
                 "references": {"type": "array", "description": "{src, note, tag, source}"},
-                "directions": {"type": "array", "description": "{name, note, screen: node} — screen: the project's key screen in that style, showing every kind of element"},
                 "ids": ids
             }}
         },

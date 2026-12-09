@@ -187,16 +187,15 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
     }
 }
 
-/// The graphic directions and references as the agent reads them (also when a maquette is
-/// opened).
+/// The references as the agent reads them (also when a maquette is opened).
 pub(super) fn brief_text(p: &Project) -> String {
-    if p.brief.directions.is_empty() && p.brief.references.is_empty() {
+    if p.brief.references.is_empty() {
         return format!(
-            "no graphic directions or references for {} yet: once project.md says what the project is for, propose directions with brief action=add {{directions:[{{name, note, screen}}]}}",
+            "no references for {} yet: the user drops images on the app, or add some with brief action=add {{references:[…]}}; another look to compare is an alternative (`versions` action=create)",
             p.id
         );
     }
-    format!("directions and references of {} (Library, Inspiration):\n{}", p.id, p.brief.summary())
+    format!("references of {} (Library, Inspiration):\n{}", p.id, p.brief.summary())
 }
 
 /// The maquette's documents (project.md, docs/): their paths, then the project's own Markdown files.
@@ -274,7 +273,7 @@ fn project_hints(store: &Store, p: &Project, text: &str) -> Result<String, Strin
             if sources.len() > 30 { "…" } else { "" }
         );
     }
-    out += "\n\nKeep project.md current (action=write with `section`, e.g. Decisions, or `append`; the whole `text` only to rewrite it): each decision as soon as it is made, with why and where it was settled (a note, an alternative, the Library's directions, the chat); the open questions; the code you find or change.";
+    out += "\n\nKeep project.md current (action=write with `section`, e.g. Decisions, or `append`; the whole `text` only to rewrite it): each decision as soon as it is made, with why and where it was settled (a note, an alternative kept or dropped, the chat); the open questions; the code you find or change.";
     if text.chars().count() > PROJECT_MD_SIZE {
         out += &format!(
             "\n\nproject.md is {} characters, read by every session: keep it the current state, under {PROJECT_MD_SIZE}. Move the older decisions to docs/decisions.md (action=write name=decisions.md `append`), read only when needed, and leave a line saying so.",
@@ -348,14 +347,6 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
         refs.retain(|r| !r.src.is_empty() || r.source.is_some() || r.note.is_some());
         fields.insert("references".into(), serde_json::to_value(&refs).map_err(|e| e.to_string())?);
     }
-    // The type screens of directions: their images go into the maquette's assets, as in `add`.
-    if let Some(Value::Array(dirs)) = fields.get_mut("directions") {
-        for d in dirs.iter_mut() {
-            if let Some(screen) = d.get_mut("screen") {
-                import_assets(store, &p.id, screen, &mut warnings);
-            }
-        }
-    }
     let before: Vec<String> = p.brief.references.iter().map(|r| r.id.clone()).collect();
     let mut done = vec![];
     match action {
@@ -368,7 +359,7 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let ids = id_list(a)?;
             let n = p.brief.remove(&ids);
             if n == 0 {
-                return Err(format!("no reference or direction {} (brief lists them)", ids.join(", ")));
+                return Err(format!("no reference {} (brief lists them)", ids.join(", ")));
             }
             done.push(format!("removed {n}"));
         }
@@ -378,7 +369,7 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if !new_refs.is_empty() {
         done.push(format!("new references {}", new_refs.join(", ")));
     }
-    // A maquette without the page gets it with its first direction or reference.
+    // A maquette without the page gets it with its first reference.
     if let Some(change) = p.ensure_page("inspiration") {
         done.push(format!("{change} page"));
     }
@@ -514,7 +505,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then propose graphic directions (action=add directions). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated (the Library).",
+                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then design the key screens; another look to compare is an alternative (`versions` action=create). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated (the Library).",
                 p.id,
                 store.project_dir(&p.id).display(),
                 pages.join(", ")
@@ -1441,10 +1432,6 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 for c in pg.children.iter_mut() {
                     n += rename_refs(c, &old, &new);
                 }
-            }
-            // The directions' type screens use the variables too.
-            for screen in p.brief.directions.iter_mut().filter_map(|d| d.screen.as_mut()) {
-                n += rename_refs(screen, &old, &new);
             }
             saved(store, &mut p, format!("renamed ${old} to ${new} ({n} references updated)"))
         }

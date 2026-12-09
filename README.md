@@ -19,10 +19,10 @@ JSON files you can version with git.
 - **One project.md**: tell your agent what the project is for and how it will be made; it
   writes it in `botgma/project.md` with the platforms, the code, what must keep working, the
   decisions and the open questions (open it in your editor to change it), reads it before it
-  designs, codes or fixes anything, keeps it current, and proposes graphic directions you
-  choose from in the **Library**, next to your inspiration images (drop images on the app, or
-  let the agent add them).
-- **Browse a maquette** by view: **Library** (directions and inspiration, design system, icons
+  designs, codes or fixes anything, keeps it current, and proposes graphic directions as
+  alternatives you compare and keep one of, from your inspiration images in the **Library**
+  (drop images on the app, or let the agent add them).
+- **Browse a maquette** by view: **Library** (inspiration, design system, icons
   and components on one canvas), **Screens** (Mobile, Tablet, Desktop); ⌘K search, light /
   dark switch.
 - **Create, delete** maquettes from the Mockups dialog; **export** the selection as PNG, WebP,
