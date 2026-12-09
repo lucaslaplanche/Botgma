@@ -519,7 +519,10 @@ impl<'c> Emitter<'c> {
             return None;
         }
         Some(match self.mode {
-            Mode::Web => format!("/assets/{}/{file}", self.ctx.project),
+            Mode::Web => {
+                use crate::viewer::percent_encode;
+                format!("/assets/{}/{}", percent_encode(&self.ctx.project), percent_encode(file))
+            }
             Mode::Raster => path.to_string_lossy().into_owned(),
         })
     }
@@ -760,15 +763,14 @@ impl<'c> Emitter<'c> {
         g.push('>');
         self.out += &g;
 
-        let shape_shadows =
-            shape.is_some() && !fills.is_empty() && n.ty != crate::model::Ty::Boolean;
+        // Shadows cast by the filled shape itself, else by the whole group.
+        let shadow_shape = shape.as_ref().filter(|_| !fills.is_empty() && n.ty != crate::model::Ty::Boolean);
         let drop: Vec<&Shadow> = shadows.iter().filter(|s| !s.inset).collect();
         let mut wrapped = false;
         if !drop.is_empty() {
-            if shape_shadows {
-                let s = shape.clone().unwrap();
+            if let Some(s) = shadow_shape {
                 for sh in drop.iter().rev() {
-                    self.shape_shadow(&s, sh, w, h);
+                    self.shape_shadow(s, sh, w, h);
                 }
             } else {
                 let id = self.shadow_filter(&drop, w, h);
@@ -1415,7 +1417,7 @@ impl<'c> Emitter<'c> {
         }
         // In the app, a raster image starts at the smallest width; the page asks for a bigger one
         // as it zooms in (viewer.html, sizeImages).
-        let href = if self.mode == Mode::Web && !href.ends_with(".svg") {
+        let href = if self.mode == Mode::Web && crate::render::mime(&href) != "image/svg+xml" {
             format!("{href}?w={}", crate::viewer::IMAGE_WIDTHS[0])
         } else {
             href

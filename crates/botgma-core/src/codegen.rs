@@ -18,7 +18,7 @@
 
 use crate::components::{self, Library};
 use crate::layout::{self, Align, Ctx, Justify};
-use crate::model::{Dim, Ty, box_sides, node_type, parse_dim, parse_weight, split_top};
+use crate::model::{Dim, Ty, as_num, box_sides, node_type, parse_dim, parse_weight, split_top};
 use crate::render;
 use crate::store::{Project, Store, media_label};
 use crate::svg::{Mode, esc};
@@ -248,22 +248,22 @@ fn screen_info(p: &Project, page: usize, id: &str) -> Option<Screen> {
     Some(Screen { name, me: version(kind, pg.device, me), others })
 }
 
-/// `Button/Primary` → `ButtonPrimary`.
+/// `Button/Primary` → `ButtonPrimary`, `ボタン` → `ボタン` (letters of any script are JavaScript
+/// identifier letters); `C` before a name that does not start with a letter.
 fn pascal(name: &str) -> String {
     let s: String = name
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(|w| w[..1].to_ascii_uppercase() + &w[1..])
+        .split(|c: char| !(c.is_alphabetic() || c.is_ascii_digit()))
+        .flat_map(|w| {
+            let mut chars = w.chars();
+            chars.next().into_iter().flat_map(char::to_uppercase).chain(chars)
+        })
         .collect();
-    if s.starts_with(|c: char| c.is_ascii_digit()) || s.is_empty() { format!("C{s}") } else { s }
+    if s.starts_with(|c: char| c.is_alphabetic()) { s } else { format!("C{s}") }
 }
 
+/// A number prop ([`as_num`]: never NaN or infinite) for the arithmetic of class names.
 fn num(v: &Value) -> Option<f64> {
-    match v {
-        Value::Number(n) => n.as_f64(),
-        Value::String(s) => s.trim().trim_end_matches("px").parse().ok(),
-        _ => None,
-    }
+    as_num(v).map(f64::from)
 }
 
 /// A number with up to 2 decimals.
@@ -1415,7 +1415,7 @@ impl Gen<'_> {
             let main = components::pick(self.lib, of, o.get("variant").and_then(Value::as_object));
             let comp = main.and_then(|m| m.get("component")).and_then(Value::as_str).unwrap_or(of).to_string();
             let source = self.component_source(&comp, main);
-            self.used.insert(format!("{} ({})", pascal(&comp), main.and_then(|m| m.get("id")).and_then(Value::as_str).unwrap_or("?")), source);
+            self.used.insert(format!("{} ({})", self.component_name(&comp), main.and_then(|m| m.get("id")).and_then(Value::as_str).unwrap_or("?")), source);
             if o.get("overrides").is_some() {
                 self.notes.insert(format!("instance {id} has overrides: compare with `get_tree`"));
             }
@@ -1443,7 +1443,7 @@ impl Gen<'_> {
                     Some(_) => "flex",
                     None => default_display(main.and_then(|m| m.get("as")).and_then(Value::as_str).unwrap_or("div")),
                 };
-                return Some(Item::El(El { attrs, classes, ..El::new(key, label, pascal(&comp), display, Body::Void) }));
+                return Some(Item::El(El { attrs, classes, ..El::new(key, label, self.component_name(&comp), display, Body::Void) }));
             }
             // One level: the instances inside come back here, under the same `nesting`.
             let mut warnings = vec![];
@@ -1918,6 +1918,19 @@ impl Gen<'_> {
 
     /// A main component as a React function: its props (declared defaults, then variant
     /// properties) and its markup, where `{prop}` placeholders are expressions.
+    /// The JSX name of component `name`: [`pascal`], numbered when another component of the
+    /// maquette gets the same one ("Button Primary", then "Button/Primary" → `ButtonPrimary2`),
+    /// so instances and the definition agree in every file.
+    fn component_name(&self, name: &str) -> String {
+        let base = pascal(name);
+        let is_component = |k: &String, mains: &Vec<Value>| mains.iter().any(|m| m.get("component").and_then(Value::as_str) == Some(k.as_str()));
+        let same = self.lib.iter().filter(|(k, mains)| is_component(k, mains) && pascal(k) == base);
+        match same.map(|(k, _)| k).position(|k| k == name) {
+            Some(i) if i > 0 => format!("{base}{}", i + 1),
+            _ => base,
+        }
+    }
+
     fn component_definition(&mut self, main: &Value, name: &str, root: Option<&Item>) {
         let mut params: Vec<String> = vec![];
         for (k, v) in main.get("props").and_then(Value::as_object).into_iter().flatten().filter(|(k, _)| is_ident(k, false)) {
@@ -1941,7 +1954,7 @@ impl Gen<'_> {
                 .collect();
             self.line(0, &format!("// {}", comment_text(&format!("Variants (call `code` on each id for its markup): {}", list.join(" · ")))));
         }
-        self.line(0, &format!("export function {}({{ {} }}) {{", pascal(name), params.join(", ")));
+        self.line(0, &format!("export function {}({{ {} }}) {{", self.component_name(name), params.join(", ")));
         self.line(1, "return (");
         match root {
             Some(r) => self.print(r, 2),
@@ -2199,6 +2212,41 @@ mod tests {
         let comments: String = html.split("<!--").skip(1).map(|c| c.split("-->").next().unwrap_or("")).collect();
         assert!(!comments.contains("--"), "{html}");
         assert_eq!(html.matches("<!--").count(), html.matches("-->").count(), "{html}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn component_names_in_any_script_stay_apart() {
+        let (dir, store, mut p) = maquette("names");
+        let comps = p.page_index(Some("Components")).unwrap();
+        for (id, name) in [("k1", "ボタン"), ("k2", "カード"), ("k3", "Button Primary"), ("k4", "Button/Primary"), ("k5", "2col")] {
+            p.pages[comps].children.push(json!({"id": id, "name": name, "component": name, "w": 10, "h": 10}));
+        }
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(json!({"id": "u1", "name": "Uses", "layout": "column", "children": [
+            {"id": "u2", "of": "ボタン"}, {"id": "u3", "of": "カード"}, {"id": "u4", "of": "Button Primary"}, {"id": "u5", "of": "Button/Primary"}, {"id": "u6", "of": "2col"}]}));
+        store.save(&p).unwrap();
+        let jsx = generate(&store, &p, "u1", Format::Jsx, false).unwrap();
+        for tag in ["<ボタン ", "<カード ", "<ButtonPrimary ", "<ButtonPrimary2 ", "<C2col "] {
+            assert!(jsx.contains(tag), "{tag}: {jsx}");
+        }
+        // A definition takes the name its instances use.
+        assert!(generate(&store, &p, "k4", Format::Jsx, false).unwrap().contains("export function ButtonPrimary2("));
+        assert!(generate(&store, &p, "k1", Format::Jsx, false).unwrap().contains("export function ボタン("));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn values_that_are_not_numbers_write_no_class() {
+        let (dir, store, mut p) = maquette("nan");
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(json!({"id": "x1", "name": "Odd", "layout": "column", "gap": "NaN", "padding": "1e300", "radius": "inf", "children": [
+            {"id": "x2", "text": "Go", "size": "NaN", "letterSpacing": "inf"}]}));
+        store.save(&p).unwrap();
+        let jsx = generate(&store, &p, "x1", Format::Jsx, false).unwrap();
+        for bad in ["NaN", "inf", "9223372036854775807"] {
+            assert!(!jsx.contains(bad), "{bad}: {jsx}");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 

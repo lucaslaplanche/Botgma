@@ -161,17 +161,28 @@ pub fn fill_placeholders(v: &mut Value, props: &Map<String, Value>) {
                     return;
                 }
             }
-            let mut out = s.clone();
-            for (k, val) in props {
-                let key = format!("{{{k}}}");
-                if out.contains(&key) {
-                    let text = match val {
-                        Value::String(s) => s.clone(),
-                        other => other.to_string(),
-                    };
-                    out = out.replace(&key, &text);
+            // One pass over the text as written: a prop's value is never read for placeholders.
+            let mut out = String::with_capacity(s.len());
+            let mut rest = s.as_str();
+            while let Some(open) = rest.find('{') {
+                out.push_str(&rest[..open]);
+                let after = &rest[open + 1..];
+                match after.find('}').and_then(|close| Some((close, props.get(&after[..close])?))) {
+                    Some((close, Value::String(text))) => {
+                        out.push_str(text);
+                        rest = &after[close + 1..];
+                    }
+                    Some((close, other)) => {
+                        out.push_str(&other.to_string());
+                        rest = &after[close + 1..];
+                    }
+                    None => {
+                        out.push('{');
+                        rest = after;
+                    }
                 }
             }
+            out.push_str(rest);
             *v = Value::String(out);
         }
         Value::Array(a) => a.iter_mut().for_each(|x| fill_placeholders(x, props)),
@@ -416,6 +427,14 @@ mod tests {
             l.entry(name).or_default().push(m);
         }
         l
+    }
+
+    #[test]
+    fn a_prop_value_is_never_read_as_a_placeholder() {
+        let props = json!({"a": "{b}", "b": "X", "n": 3}).as_object().cloned().unwrap();
+        let mut v = json!({"text": "{a} and {b}, {n} {missing} {", "label": "{b}"});
+        fill_placeholders(&mut v, &props);
+        assert_eq!(v, json!({"text": "{b} and X, 3 {missing} {", "label": "X"}));
     }
 
     #[test]

@@ -12,9 +12,9 @@
 //!   order (a state, "Screen · state", right after its screen; `add` places it there).
 
 use crate::layout::{self, Laid};
-use crate::model::{Ty, node_type, parse_box, parse_shadows};
+use crate::model::{Ty, is_section, node_type, parse_box, parse_shadows};
 use crate::render;
-use crate::store::{Project, Store, media_label};
+use crate::store::{Project, Store, media_label, take_id};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -96,10 +96,6 @@ fn base_name(name: &str) -> &str {
 
 fn name_of(v: &Value) -> &str {
     v.get("name").and_then(Value::as_str).unwrap_or("")
-}
-
-fn is_section(v: &Value) -> bool {
-    v.get("type").and_then(Value::as_str) == Some("section")
 }
 
 /// Where a new screen named "Screen · state", added without an index, goes on a device page:
@@ -316,11 +312,14 @@ fn push_apart(layers: &mut [Value], mut boxes: Vec<(String, Rect)>, old: &HashMa
     };
     // The layers already there first, then the highest, then the leftmost.
     let key = |b: &(String, Rect)| (!old.contains_key(&b.0), b.1[1], b.1[0]);
+    // The moves still to make, by pair (in order: the first of equal keys wins). A plan depends
+    // on its two boxes only, so a move plans again just the pairs it changed.
+    let mut plans: BTreeMap<(usize, usize), (usize, f32)> =
+        (0..n).flat_map(|i| (0..n).map(move |j| (i, j))).filter_map(|(i, j)| Some(((i, j), plan(&boxes, i, j)?))).collect();
+    let index: HashMap<String, usize> = layers.iter().enumerate().filter_map(|(at, c)| Some((c.get("id")?.as_str()?.to_string(), at))).collect();
     for _ in 0..4 * n * n {
-        let Some((i, j, (axis, d))) = (0..n)
-            .flat_map(|i| (0..n).map(move |j| (i, j)))
-            .filter_map(|(i, j)| Some((i, j, plan(&boxes, i, j)?)))
-            .min_by(|x, y| key(&boxes[x.1]).partial_cmp(&key(&boxes[y.1])).unwrap_or(std::cmp::Ordering::Equal))
+        let Some((&(i, j), &(axis, d))) =
+            plans.iter().min_by(|x, y| key(&boxes[x.0.1]).partial_cmp(&key(&boxes[y.0.1])).unwrap_or(std::cmp::Ordering::Equal))
         else {
             break;
         };
@@ -332,13 +331,15 @@ fn push_apart(layers: &mut [Value], mut boxes: Vec<(String, Rect)>, old: &HashMa
         let follows = |k: usize, r: &Rect| {
             k == j || (block && k != i && r[axis] >= b[axis] - 0.5 && (axis == 1 || (r[1] < bottom && r[3] > top)))
         };
+        let mut moved = vec![false; n];
         for (k, (id, r)) in boxes.iter_mut().enumerate() {
             if !follows(k, r) {
                 continue;
             }
             r[axis] += d;
             r[axis + 2] += d;
-            let Some(o) = layers.iter_mut().find(|c| c.get("id").and_then(Value::as_str) == Some(id.as_str())).and_then(Value::as_object_mut) else {
+            moved[k] = true;
+            let Some(o) = index.get(id.as_str()).and_then(|&at| layers[at].as_object_mut()) else {
                 continue;
             };
             // A top-level layer's laid-out position is its x / y (written as a number).
@@ -346,6 +347,18 @@ fn push_apart(layers: &mut [Value], mut boxes: Vec<(String, Rect)>, old: &HashMa
             let name = o.get("name").and_then(Value::as_str).unwrap_or(id).to_string();
             if !names.contains(&name) {
                 names.push(name);
+            }
+        }
+        // Two boxes that moved together keep their plan: it depends on how they lie relative to
+        // each other.
+        plans.retain(|&(a, b), _| moved[a] == moved[b]);
+        for k in (0..n).filter(|&k| moved[k]) {
+            for x in (0..n).filter(|&x| !moved[x]) {
+                for (a, b) in [(k, x), (x, k)] {
+                    if let Some(step) = plan(&boxes, a, b) {
+                        plans.insert((a, b), step);
+                    }
+                }
             }
         }
     }
@@ -364,7 +377,7 @@ pub fn has_component(nodes: &[Value]) -> bool {
 /// A section of a device page that only holds components (Figma files often keep a
 /// "Components" section next to the screens).
 fn is_component_section(v: &Value) -> bool {
-    if v.get("type").and_then(Value::as_str) != Some("section") {
+    if !is_section(v) {
         return false;
     }
     let name = v.get("name").and_then(Value::as_str).unwrap_or("").to_lowercase();
@@ -396,7 +409,7 @@ fn add_to_components(p: &mut Project, target: usize, media: Option<&str>, nodes:
         return;
     };
     let existing = p.pages[target].children.iter().position(|c| {
-        c.get("type").and_then(Value::as_str) == Some("section") && c.get("name").and_then(Value::as_str) == Some(media)
+        is_section(c) && c.get("name").and_then(Value::as_str) == Some(media)
     });
     let at = match existing {
         Some(i) => i,
@@ -460,9 +473,8 @@ pub fn extract_nested_components(p: &mut Project) -> usize {
         let Some(kids) = v.get_mut("children").and_then(Value::as_array_mut) else { return };
         for k in kids.iter_mut() {
             if !top && k.get("component").is_some() {
-                *next_id += 1;
                 let mut inst = serde_json::Map::new();
-                inst.insert("id".into(), json!(format!("n{next_id}")));
+                inst.insert("id".into(), json!(take_id(next_id, "n")));
                 inst.insert("name".into(), k.get("name").cloned().unwrap_or(Value::Null));
                 inst.insert("of".into(), k["component"].clone());
                 if let Some(v) = k.get("variant") {
@@ -485,7 +497,6 @@ pub fn extract_nested_components(p: &mut Project) -> usize {
             }
         }
     }
-    let mut next_id = p.next_id;
     let mut moved: Vec<(Option<&'static str>, Vec<Value>)> = vec![];
     for page in p.pages.iter_mut().filter(|pg| !pg.generated() && pg.kind.as_deref() != Some("components")) {
         let media = page.kind.as_deref().and_then(media_label);
@@ -501,14 +512,13 @@ pub fn extract_nested_components(p: &mut Project) -> usize {
             let mut node = node;
             // The variants of a set stay in their set.
             let in_set = node.get("set").is_some() || variant_group(&node).is_some();
-            take(&mut node, &mut next_id, &mut out, in_set);
+            take(&mut node, &mut p.next_id, &mut out, in_set);
             page.children.push(node);
         }
         if !out.is_empty() {
             moved.push((media, out));
         }
     }
-    p.next_id = next_id;
     let count = moved.iter().map(|(_, n)| n.len()).sum();
     for (media, nodes) in moved {
         add_to_components(p, target, media, nodes);
@@ -520,7 +530,7 @@ pub fn extract_nested_components(p: &mut Project) -> usize {
 const MEDIA: [&str; 3] = ["Mobile", "Tablet", "Desktop"];
 
 fn media_section(v: &Value) -> Option<&'static str> {
-    if v.get("type").and_then(Value::as_str) != Some("section") {
+    if !is_section(v) {
         return None;
     }
     let name = v.get("name").and_then(Value::as_str)?;
@@ -530,7 +540,7 @@ fn media_section(v: &Value) -> Option<&'static str> {
 /// The component a layer of the Components page holds: a set, a main, or a frame of variants
 /// (never a section, even one holding only the variants of a component).
 fn component_of(v: &Value) -> Option<&str> {
-    if v.get("type").and_then(Value::as_str) == Some("section") {
+    if is_section(v) {
         return None;
     }
     v.get("set")
@@ -703,7 +713,6 @@ pub fn classify_components(p: &mut Project) -> usize {
 /// is the section's name). Nothing else changes; titles without screens stay as they are.
 pub fn sections_from_titles(p: &mut Project) -> usize {
     let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64);
-    let mut next_id = p.next_id;
     let mut made = 0;
     let group = |nodes: Vec<Value>, ox: f64, oy: f64, next_id: &mut u64| -> (Vec<Value>, Vec<Value>) {
         let mut titles: Vec<(f64, f64, String, Value)> = vec![];
@@ -746,8 +755,7 @@ pub fn sections_from_titles(p: &mut Project) -> usize {
                     o.remove("y");
                 }
             }
-            *next_id += 1;
-            sections.push(json!({"id": format!("n{next_id}"), "type": "section", "name": text, "x": ox + tx, "y": oy + ty,
+            sections.push(json!({"id": take_id(next_id, "n"), "type": "section", "name": text, "x": ox + tx, "y": oy + ty,
                                  "layout": "row", "gap": 80, "padding": 0, "align": "start", "children": row}));
         }
         (sections, rest)
@@ -758,11 +766,10 @@ pub fn sections_from_titles(p: &mut Project) -> usize {
         let mut out = vec![];
         let mut loose = vec![];
         for node in std::mem::take(&mut page.children) {
-            let is_section = node.get("type").and_then(Value::as_str) == Some("section");
-            if is_section && node.get("layout").is_none() {
+            if is_section(&node) && node.get("layout").is_none() {
                 let (ox, oy) = (num(&node, "x").unwrap_or(0.0), num(&node, "y").unwrap_or(0.0));
                 let kids = node.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
-                let (sections, rest) = group(kids, ox, oy, &mut next_id);
+                let (sections, rest) = group(kids, ox, oy, &mut p.next_id);
                 page_made += sections.len();
                 out.extend(sections);
                 // The wrapper section stays only if something is left in it.
@@ -775,7 +782,7 @@ pub fn sections_from_titles(p: &mut Project) -> usize {
                 loose.push(node);
             }
         }
-        let (sections, rest) = group(loose, 0.0, 0.0, &mut next_id);
+        let (sections, rest) = group(loose, 0.0, 0.0, &mut p.next_id);
         page_made += sections.len();
         out.extend(sections);
         out.extend(rest);
@@ -787,7 +794,6 @@ pub fn sections_from_titles(p: &mut Project) -> usize {
             page.children = original;
         }
     }
-    p.next_id = next_id;
     made
 }
 
@@ -816,9 +822,9 @@ pub fn reorganize(store: &Store, p: &mut Project, arrange: bool) -> Vec<String> 
         changes.push(format!("made {sections} scenario sections from the row titles of the device pages"));
     }
     if let Some(i) = components_page(p).filter(|_| arrange || moved + nested + classified > 0) {
-        let before = serde_json::to_string(&p.pages[i].children).unwrap_or_default();
+        let before = p.pages[i].children.clone();
         let sets = arrange_components(store, p, i);
-        if serde_json::to_string(&p.pages[i].children).unwrap_or_default() != before {
+        if p.pages[i].children != before {
             changes.push(format!("arranged {sets} component sets on the Components page"));
         }
     }
@@ -890,10 +896,7 @@ fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) 
                 o.remove("y");
             }
         }
-        let id = set_ids.remove(&name).unwrap_or_else(|| {
-            *next_id += 1;
-            json!(format!("n{next_id}"))
-        });
+        let id = set_ids.remove(&name).unwrap_or_else(|| json!(take_id(next_id, "n")));
         sets.push(json!({
             "id": id, "type": "frame", "name": name, "set": name,
             "layout": "grid", "columns": columns, "gap": 40, "padding": 40,
@@ -915,12 +918,11 @@ const GROUP_GAP: f64 = 200.0;
 /// column per media section (its sets flowing in rows inside, the section at least as wide as
 /// its widest set). Returns the number of sets.
 pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> usize {
-    let mut next_id = p.next_id;
     let mut count = 0;
     let mut loose = vec![];
     let mut sections = vec![];
     for node in std::mem::take(&mut p.pages[page_idx].children) {
-        if node.get("type").and_then(Value::as_str) == Some("section") {
+        if is_section(&node) {
             sections.push(node);
         } else {
             loose.push(node);
@@ -928,7 +930,7 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
     }
     for sec in sections.iter_mut() {
         let kids = sec.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
-        let (sets, others) = group_sets(kids, &mut next_id);
+        let (sets, others) = group_sets(kids, &mut p.next_id);
         count += sets.len();
         // Sets flow in rows, wide enough for a few components of that media side by side.
         let width = match sec.get("name").and_then(Value::as_str) {
@@ -952,9 +954,8 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
         MEDIA.iter().position(|m| *m == name).unwrap_or(usize::MAX)
     };
     sections.sort_by_key(order);
-    let (sets, others) = group_sets(loose, &mut next_id);
+    let (sets, others) = group_sets(loose, &mut p.next_id);
     count += sets.len();
-    p.next_id = next_id;
     let page = &mut p.pages[page_idx];
     page.children = others
         .into_iter()
@@ -971,12 +972,11 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
     // Real sizes: a media section is at least as wide as its widest layer, the shared sets
     // fill rows, and the sections line up to their right.
     let id_of = |c: &Value| c.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-    let is_section = |c: &&mut Value| c.get("type").and_then(Value::as_str) == Some("section");
     let mut ids: Vec<String> = vec![];
     for c in &p.pages[page_idx].children {
         if c.get("set").is_some() {
             ids.push(id_of(c));
-        } else if c.get("type").and_then(Value::as_str) == Some("section") {
+        } else if is_section(c) {
             ids.extend(c.get("children").and_then(Value::as_array).into_iter().flatten().map(id_of));
         }
     }
@@ -995,7 +995,7 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
         x += w + SET_GAP;
     }
     let mut x = if right > 0.0 { right + GROUP_GAP } else { 0.0 };
-    for c in p.pages[page_idx].children.iter_mut().filter(is_section) {
+    for c in p.pages[page_idx].children.iter_mut().filter(|c| is_section(c)) {
         let widest = c.get("children").and_then(Value::as_array).into_iter().flatten().map(|k| size(k).0).fold(0.0, f64::max);
         let w = c.get("w").and_then(Value::as_f64).unwrap_or(0.0).max((widest + 2.0 * SECTION_PADDING).ceil());
         c["w"] = json!(w);
@@ -1563,10 +1563,10 @@ fn page_screens(page: &crate::store::Page) -> Vec<&Value> {
 /// that only line screens up (as in Figma files).
 fn collect_screens<'v>(v: &'v Value, out: &mut Vec<&'v Value>) {
     let kids = v.get("children").and_then(Value::as_array);
-    let is_section = v.get("type").and_then(Value::as_str) == Some("section");
+    let section = is_section(v);
     let is_row = v.get("fill").is_none()
         && kids.map(|k| !k.is_empty() && k.iter().all(|c| c.get("children").is_some())).unwrap_or(false);
-    if is_section || (is_row && is_screen_candidate(v)) {
+    if section || (is_row && is_screen_candidate(v)) {
         kids.into_iter().flatten().for_each(|k| collect_screens(k, out));
     } else if is_screen_candidate(v) {
         out.push(v);
