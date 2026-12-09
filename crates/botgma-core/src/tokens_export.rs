@@ -117,7 +117,9 @@ struct Token {
     key: String,
     ty: &'static str,
     /// (mode, css value) for each mode of the collection; aliases become var(...).
-    values: Vec<(String, String)>,
+    /// The CSS value of each mode, in the order of `resolved` and `alias` (None: a value CSS
+    /// cannot hold).
+    values: Vec<(String, Option<String>)>,
     /// Same values with aliases resolved (for JSON / v3 literal values).
     resolved: Vec<(String, Value)>,
     alias: Vec<Option<String>>,
@@ -310,13 +312,11 @@ fn collect(p: &Project, vars: &Vars) -> Vec<Token> {
                 Some(a) => Some(format!("var({})", keys[a])),
                 None => format_value(&resolved, t.cat),
             };
-            if let Some(css) = css {
-                t.values.push((mode.clone(), css));
-            }
+            t.values.push((mode.clone(), css));
             t.resolved.push((mode.clone(), resolved));
             t.alias.push(alias);
         }
-        if !t.values.is_empty() {
+        if t.values.iter().any(|(_, css)| css.is_some()) {
             tokens.push(t);
         }
     }
@@ -564,7 +564,9 @@ fn tailwind_v4(p: &Project) -> String {
     s += "\n@theme {\n";
     // Values equal to Tailwind's defaults are left out: the theme lists only the changes.
     for t in tokens.iter().filter(|t| t.cat.is_some() && !t.multi() && !t.is_tailwind_default()) {
-        let _ = writeln!(s, "  {}: {};", t.css_var(), t.values[0].1);
+        if let Some(v) = &t.values[0].1 {
+            let _ = writeln!(s, "  {}: {v};", t.css_var());
+        }
     }
     let mut families: BTreeMap<String, String> = BTreeMap::new();
     // Props that point to a mode-dependent variable go to `@theme inline` (the utility then
@@ -587,7 +589,7 @@ fn tailwind_v4(p: &Project) -> String {
     for (k, f) in &families {
         let fam = format_value(&json!(f), Some(Cat::Font)).unwrap_or_default();
         if !tokens.iter().any(|t| {
-            t.cat == Some(Cat::Font) && (&t.key == k || t.values.iter().any(|(_, v)| *v == fam))
+            t.cat == Some(Cat::Font) && (&t.key == k || t.values.iter().any(|(_, v)| v.as_ref() == Some(&fam)))
         }) {
             let _ = writeln!(
                 s,
@@ -646,9 +648,11 @@ fn mode_blocks(p: &Project, vars: &Vars, tokens: &[Token], v4: bool, media: &mut
             if v4 && t.cat.is_some() && !t.multi() {
                 continue;
             }
-            let _ = writeln!(root, "  {name}: {};", t.values[0].1);
+            if let Some(v) = &t.values[0].1 {
+                let _ = writeln!(root, "  {name}: {v};");
+            }
             if t.multi() {
-                for (mode, v) in t.values.iter().skip(1) {
+                for (mode, v) in t.values.iter().skip(1).filter_map(|(mode, v)| Some((mode, v.as_ref()?))) {
                     if crate::vars::is_responsive(c) {
                         if let Some(query) = queries.get(mode.as_str()) {
                             media.add(query.clone(), &name, v);
@@ -717,7 +721,9 @@ fn tailwind_v3(p: &Project) -> String {
         let v = if t.multi() || t.alias[0].is_some() {
             format!("var({})", t.css_var())
         } else {
-            t.values[0].1.clone()
+            // One value for every mode, and a token has at least one.
+            let Some(v) = t.values[0].1.clone() else { continue };
+            v
         };
         let v = if cat == Cat::Font {
             Value::Array(
@@ -968,6 +974,21 @@ mod tests {
             "{gray.900}"
         );
         assert_eq!(j["space"]["4"]["$value"], "16px");
+    }
+
+    #[test]
+    fn a_mode_without_a_css_value_never_takes_another_modes_value() {
+        // Light's value cannot be written in CSS (it would end the declaration); dark's can.
+        let mut p = project();
+        p.variables[1].vars.insert("color.accent".into(), json!({"type": "color", "values": {"light": "red;}", "dark": "#00ff00"}}));
+        let v3 = tailwind_v3(&p);
+        assert!(v3.contains("\"accent\": \"var(--color-accent)\""), "a value per mode, not dark's everywhere: {v3}");
+        let css = css(&p);
+        let root = css.split(":root {").nth(1).unwrap().split('}').next().unwrap();
+        assert!(!root.contains("--color-accent"), "light has no value: {css}");
+        assert!(css.contains("--color-accent: #00ff00;"), "{css}");
+        let j: Value = serde_json::from_str(&dtcg_json(&p)).unwrap();
+        assert_eq!(j["color"]["accent"]["$extensions"]["modes"]["dark"], "#00ff00");
     }
 
     #[test]
