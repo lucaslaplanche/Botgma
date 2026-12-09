@@ -128,7 +128,9 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .collect();
             let now = current.map(|v| format!(" (the maquette is now {})", label(v))).unwrap_or_default();
             Ok(vec![Content::Text(format!(
-                "{} annotation(s) on {}{now} — the user's notes: resolve each one as soon as it is fixed; yours: act on the user's answers (a choice they make goes in project.md, Decisions), then resolve them:\n{}",
+                // What to do with them is in the tool's description and the botgma-annotations
+                // skill: every list would repeat it.
+                "{} annotation(s) on {}{now}:\n{}",
                 notes.len(),
                 p.id,
                 lines.join("\n")
@@ -199,7 +201,7 @@ pub(super) fn brief_text(p: &Project) -> String {
             p.id
         );
     }
-    format!("references of {} (Library, Inspiration):\n{}", p.id, p.brief.summary())
+    format!("references of {} (Inspiration page):\n{}", p.id, p.brief.summary())
 }
 
 /// The maquette's documents (project.md, docs/): their paths, then the project's own Markdown files.
@@ -277,7 +279,6 @@ fn project_hints(store: &Store, p: &Project, text: &str) -> Result<String, Strin
             if sources.len() > 30 { "…" } else { "" }
         );
     }
-    out += "\n\nKeep project.md current (action=write with `section`, e.g. Decisions, or `append`; the whole `text` only to rewrite it): each decision as soon as it is made, with why and where it was settled (a note, an alternative kept or dropped, the chat); the open questions; the code you find or change.";
     if text.chars().count() > PROJECT_MD_SIZE {
         out += &format!(
             "\n\nproject.md is {} characters, read by every session: keep it the current state, under {PROJECT_MD_SIZE}. Move the older decisions to docs/decisions.md (action=write name=decisions.md `append`), read only when needed, and leave a line saying so.",
@@ -378,7 +379,7 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
         done.push(format!("{change} page"));
     }
     store.save(&p)?;
-    let mut text = format!("brief of {} saved: {} (shown in the Library, on the Inspiration page)", p.id, done.join("; "));
+    let mut text = format!("brief of {} saved: {} (shown on the Inspiration page)", p.id, done.join("; "));
     append_warnings(&mut text, &warnings);
     Ok(vec![Content::Text(text)])
 }
@@ -509,7 +510,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then design the key screens; another look to compare is an alternative (`versions` action=create). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated (the Library).",
+                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then design the key screens; another look to compare is an alternative (`versions` action=create). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated; the app's Library shows the Design system and the Components.",
                 p.id,
                 store.project_dir(&p.id).display(),
                 pages.join(", ")
@@ -825,20 +826,20 @@ pub(super) fn report(
                 &render::outline(store, p, idx, Some(id), outline_depth, false).unwrap_or_default();
         }
     }
-    // Rendering the pages surfaces warnings (unknown icons, bad colors, missing fonts...);
-    // only those about the edited screens are reported.
-    let mut pages: Vec<usize> = ids.iter().filter_map(|id| p.page_of(id)).collect();
-    // Each page once, even when the ids alternate between pages.
-    pages.sort_unstable();
-    pages.dedup();
+    // Rendering the edited top-level layers surfaces warnings (unknown icons, bad colors,
+    // missing fonts...) about them; their pages' other layers need no layout. The renders
+    // share a context, so its warnings add up: each is kept once, below.
     let tops = top_levels(p, ids);
     let touched = subtree_ids(p, &tops);
-    for idx in pages {
-        warnings.extend(warnings_for(render::page(store, p, idx, Mode::Web, 0.0, false).warnings, &touched));
+    let ctx = render::ctx(store, p);
+    for top in &tops {
+        if let Ok(r) = render::node_in(&ctx, p, top, Mode::Web, None) {
+            warnings.extend(warnings_for(r.warnings, &touched));
+        }
     }
     if with_render {
         for top in tops.into_iter().take(4) {
-            match render::node(store, p, &top, Mode::Raster, None).and_then(|r| {
+            match render::node_in(&ctx, p, &top, Mode::Raster, None).and_then(|r| {
                 let scale = auto_scale(r.bounds.2, r.bounds.3);
                 render::png(&r.svg, scale)
             }) {
@@ -847,7 +848,8 @@ pub(super) fn report(
             }
         }
     }
-    warnings.dedup();
+    let mut seen = std::collections::HashSet::new();
+    warnings.retain(|w| seen.insert(w.clone()));
     append_warnings(&mut text, &warnings);
     let mut out = vec![Content::Text(text)];
     out.extend(images);
@@ -1636,7 +1638,8 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     continue;
                 }
                 if only.is_some() {
-                    out += &format!("{name}\n");
+                    let note = mains[0].get("note").and_then(Value::as_str).map(|n| format!(" — {n}")).unwrap_or_default();
+                    out += &format!("{name}{note}\n");
                     for m in &mains {
                         let id = m.get("id").and_then(Value::as_str).unwrap_or("?");
                         let variant = m.get("variant").map(|v| format!(" variant {v}")).unwrap_or_default();
@@ -1668,8 +1671,11 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 }
                 let n = uses.get(name).copied().unwrap_or(0);
                 line += &format!(" · {n} instance{}", if n == 1 { "" } else { "s" });
+                // Its first sentence: when to use it. The whole description comes with `name`.
                 if let Some(note) = mains[0].get("note").and_then(Value::as_str) {
-                    line += &format!(" — {note}");
+                    let first = note.lines().next().unwrap_or("");
+                    let first = first.find(". ").map_or(first, |end| &first[..=end]);
+                    line += &format!(" — {first}");
                 }
                 out += &line;
                 out.push('\n');

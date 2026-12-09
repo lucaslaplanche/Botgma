@@ -220,12 +220,19 @@ fn parts_json(parts: &[render::Part], have: &str) -> Vec<Value> {
 }
 
 fn projects(store: &Store) -> Response {
-    let list: Vec<Value> = store
-        .list()
+    let all = store.list();
+    // Each folder asks git in its own thread: one after the other, they would add up before the
+    // app draws its first page.
+    let folders: Vec<Value> = std::thread::scope(|s| {
+        let asks: Vec<_> = all.iter().map(|(p, _)| s.spawn(|| folder_json(store, &p.id))).collect();
+        asks.into_iter().map(|a| a.join().unwrap_or(Value::Null)).collect()
+    });
+    let list: Vec<Value> = all
         .into_iter()
-        .map(|(p, mtime)| {
+        .zip(folders)
+        .map(|((p, mtime), folder)| {
             json!({
-                "id": p.id, "name": p.name, "updated": mtime, "folder": folder_json(store, &p.id),
+                "id": p.id, "name": p.name, "updated": mtime, "folder": folder,
                 "pages": p.pages.iter().map(|pg| json!({"id": pg.id, "name": pg.name, "kind": pg.kind, "empty": !pg.generated() && pg.children.is_empty()})).collect::<Vec<_>>(),
                 "modes": modes(&p),
                 // What a tokens export holds: its variables and text styles.
@@ -247,9 +254,11 @@ fn render_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 /// Variable modes of a maquette (from collections with several modes), e.g. ["light", "dark"].
+/// A collection whose modes all hold the same values counts as one mode: switching would show
+/// nothing new.
 pub fn modes(p: &crate::store::Project) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for c in p.variables.iter().filter(|c| c.modes.len() > 1) {
+    for c in p.variables.iter().filter(|c| c.modes.len() > 1 && modes_differ(c)) {
         for m in &c.modes {
             if !out.iter().any(|o| o.eq_ignore_ascii_case(m)) {
                 out.push(m.clone());
@@ -257,6 +266,15 @@ pub fn modes(p: &crate::store::Project) -> Vec<String> {
         }
     }
     out
+}
+
+/// Whether some variable of the collection has another value in one of its modes.
+fn modes_differ(c: &crate::store::Collection) -> bool {
+    c.vars.values().any(|v| {
+        let Some(by_mode) = v.as_object() else { return false };
+        let first = by_mode.get(&c.modes[0]);
+        c.modes.iter().skip(1).any(|m| by_mode.get(m) != first)
+    })
 }
 
 /// The maquette seen in one mode (the viewer's light / dark switch): every page uses `mode`
@@ -287,7 +305,7 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
         let shared = themed(store.load_shared(project)?, mode);
         let p = shared;
         let mut idx = p.page_index(page)?;
-        // The Design system, Icons and Components pages are one view, the Library: any of them
+        // The Design system and Components pages are one view, the Library: either of them
         // opens it, under the Components page (else the first of them).
         let library = p.pages[idx].kind.as_deref().is_some_and(|k| render::LIBRARY.contains(&k));
         let view = if library {
@@ -488,7 +506,8 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
         Ok(png)
     })();
     match res {
-        Ok(png) => Response::new(200, "image/png", png).header("cache-control", "no-cache"),
+        // The page asks with the maquette's change time (`v=`): a new one is a new address.
+        Ok(png) => Response::new(200, "image/png", png).header("cache-control", "max-age=31536000, immutable"),
         Err(e) => Response::error(404, e),
     }
 }
@@ -676,35 +695,21 @@ fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Respo
     };
     let dir = store.project_assets(project);
     let path = dir.join(name);
-    match imagesize::size(&path) {
-        // Vectors and GIFs (animations) are served as they are.
-        Ok(size) if size.width as u32 > width && !matches!(render::mime(name), "image/svg+xml" | "image/gif") => {}
-        _ => return serve_file(&dir, file),
+    // Vectors and GIFs (animations), and files that are no image (a 404), as they are.
+    if !render::resizable(name) || imagesize::size(&path).is_err() {
+        return serve_file(&dir, file);
     }
-    // A folder per project: "a" + "b-c.png" and "a-b" + "c.png" never share a name.
-    let cache_dir = store.root.join("thumbs").join("images").join(project);
-    let prefix = format!("{name}-{width}-");
-    let cache = cache_dir.join(format!("{prefix}{}.png", crate::store::mtime(&path)));
-    let png = match std::fs::read(&cache) {
-        Ok(bytes) => bytes,
-        Err(_) => {
-            let _render = render_lock();
-            match render::resized(&path, width) {
-                // A photo as PNG can weigh more than the original: the original then.
-                Ok(png) if std::fs::metadata(&path).is_ok_and(|m| png.len() as u64 >= m.len()) => return serve_file(&dir, file),
-                Ok(png) => {
-                    // An edited image replaces its older sizes.
-                    for e in std::fs::read_dir(&cache_dir).into_iter().flatten().flatten() {
-                        if e.file_name().to_string_lossy().starts_with(&prefix) {
-                            let _ = std::fs::remove_file(e.path());
-                        }
-                    }
-                    let _ = std::fs::create_dir_all(&cache_dir).map_err(|e| e.to_string()).and_then(|_| crate::store::write_atomic(&cache, &png));
-                    png
-                }
-                Err(e) => return Response::error(500, e),
-            }
-        }
+    let png = match render::resized_file(&render::image_cache(store, project), &path, width) {
+        // Not wider than asked: the original.
+        Ok(copy) if copy == path => return serve_file(&dir, file),
+        Ok(copy) => std::fs::read(copy).map_err(|e| e.to_string()),
+        Err(e) => Err(e),
+    };
+    let png = match png {
+        // A photo as PNG can weigh more than the original: the original then.
+        Ok(png) if std::fs::metadata(&path).is_ok_and(|m| png.len() as u64 >= m.len()) => return serve_file(&dir, file),
+        Ok(png) => png,
+        Err(e) => return Response::error(500, e),
     };
     Response::new(200, "image/png", png).header("cache-control", "max-age=31536000")
 }
@@ -838,7 +843,7 @@ pub(crate) fn percent_encode(segment: &str) -> String {
         .collect()
 }
 
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = vec![];
     let mut i = 0;
@@ -881,7 +886,8 @@ mod tests {
 
     #[test]
     fn images_at_the_width_drawn() {
-        let dir = std::env::temp_dir().join(format!("botgma-viewer-images-{}", std::process::id()));
+        // A "#" in the data folder's path: the renderer still finds the cached copies.
+        let dir = std::env::temp_dir().join(format!("botgma-viewer-images-#{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
         let p = store.create("Demo").unwrap();
@@ -922,7 +928,37 @@ mod tests {
         assert_ne!(blue, green);
         assert_eq!(small("demo", "photo-x.png"), blue);
         let cached: usize = ["demo", "demo-photo"].iter().map(|id| std::fs::read_dir(store.root.join("thumbs/images").join(id)).unwrap().count()).sum();
-        assert_eq!(cached, 3, "photo.png, photo-x.png and x.png at 256");
+        // Each at 1024, then 512 from it, then 256 from that: the original is decoded once.
+        assert_eq!(cached, 9, "photo.png, photo-x.png and x.png at 1024, 512 and 256");
+
+        // A raster render (an agent's, an export) draws a copy as wide as it needs: 300 px at 1×
+        // takes the 512 px copy, made again here; at 4× (1,200 px), the original.
+        crate::text::init(&store.font_dirs());
+        let mut demo = store.load(&p.id).unwrap();
+        let idx = demo.page_index(Some("Mobile")).unwrap();
+        let mut photo = json!({"type": "image", "name": "Photo", "src": "asset:photo.png", "w": 300, "h": 150});
+        demo.assign_ids(&mut photo, false);
+        demo.pages[idx].children.push(photo);
+        let cache = store.root.join("thumbs/images").join(&p.id);
+        let _ = std::fs::remove_dir_all(&cache);
+        let r = render::page(&store, &demo, idx, Mode::Raster, 0.0, false);
+        let copies = || -> Vec<String> { std::fs::read_dir(&cache).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect() };
+        let at_4x = imagesize::blob_size(&render::png(&r.svg, 4.0).unwrap()).unwrap();
+        assert_eq!(((at_4x.width, at_4x.height), copies().len()), ((1200, 600), 0));
+        let at_1x = imagesize::blob_size(&render::png(&r.svg, 1.0).unwrap()).unwrap();
+        assert_eq!((at_1x.width, at_1x.height), (300, 150));
+        let mut made = copies();
+        made.sort();
+        assert!(made.len() == 2 && made[0].starts_with("photo.png-1024-") && made[1].starts_with("photo.png-512-"), "{made:?}");
+
+        // Cover in a 100×300 box draws the 2:1 picture 600 px wide: the 1024 px copy, no smaller.
+        let page = &mut demo.pages[idx].children;
+        let photo = page.last_mut().unwrap();
+        (photo["w"], photo["h"], photo["fit"]) = (json!(100), json!(300), json!("cover"));
+        let _ = std::fs::remove_dir_all(&cache);
+        let r = render::page(&store, &demo, idx, Mode::Raster, 0.0, false);
+        render::png(&r.svg, 1.0).unwrap();
+        assert!(matches!(copies().as_slice(), [one] if one.starts_with("photo.png-1024-")), "{:?}", copies());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -980,7 +1016,7 @@ mod tests {
     }
 
     #[test]
-    fn the_library_shows_inspiration_design_system_icons_and_components_on_one_canvas() {
+    fn the_library_shows_the_design_system_bento_and_the_components_on_one_canvas() {
         let (dir, store, _) = demo("viewer-library");
         crate::text::init(&store.font_dirs());
         let mut p = store.load("demo").unwrap();
@@ -988,38 +1024,43 @@ mod tests {
         let comps_id = p.pages[comps].id.clone();
         p.pages[comps].children = vec![json!({"id": "b1", "type": "frame", "name": "Button", "component": "Button", "x": 100, "y": 50, "w": 120, "h": 40})];
         store.save(&p).unwrap();
-        let title = |page: &Value, name: &str| page["frames"].as_array().unwrap().iter().find(|f| f["kind"] == "section" && f["name"] == name).cloned().unwrap();
+        let title = |page: &Value, name: &str| page["frames"].as_array().unwrap().iter().find(|f| f["kind"] == "section" && f["name"] == name).cloned();
 
-        // Any of the four pages opens the Library, under the Components page.
-        for asked in ["Components", "Design system", "Icons", "Inspiration"] {
-            let (status, page) = get(&store, "/api/page", &format!("project=demo&page={}", asked.replace(' ', "%20")));
+        // The Design system and the Components open the Library, under the Components page.
+        for asked in ["Components", "Design%20system"] {
+            let (status, page) = get(&store, "/api/page", &format!("project=demo&page={asked}"));
             assert_eq!((status, page["page"].as_str()), (200, Some(comps_id.as_str())), "{asked}");
         }
         let (_, page) = get(&store, "/api/page", "project=demo&page=Components");
-        // The Components keep their place; the others sit to their left on one row, 240 apart,
-        // tops aligned: Inspiration, Design system, Icons, Components.
+        // The Components keep their place; the Design system ends 240 to their left, tops aligned.
         assert_eq!(page["offsets"][&comps_id], json!([0.0, 0.0]));
+        assert_eq!(page["offsets"].as_object().unwrap().len(), 2);
         assert!(page["parts"].as_array().unwrap().iter().any(|part| part["id"] == "b1"));
-        let (ds, icons) = (title(&page, "Design system"), title(&page, "Icons"));
+        let ds = title(&page, "Design system").unwrap();
         let n = |f: &Value, k: &str| f[k].as_f64().unwrap();
-        assert!((n(&icons, "x") + n(&icons, "w") - (100.0 - 240.0)).abs() < 0.5, "{icons}");
-        assert!((n(&ds, "x") + n(&ds, "w") - (n(&icons, "x") - 240.0)).abs() < 0.5, "{ds} {icons}");
-        assert!((n(&ds, "y") - 50.0).abs() < 0.5 && (n(&icons, "y") - 50.0).abs() < 0.5, "{ds} {icons}");
-        let inspiration = title(&page, "Inspiration");
-        assert!((n(&inspiration, "x") + n(&inspiration, "w") - (n(&ds, "x") - 240.0)).abs() < 0.5, "{inspiration} {ds}");
-        assert_eq!(page["offsets"].as_object().unwrap().len(), 4);
+        assert!((n(&ds, "x") + n(&ds, "w") - (100.0 - 240.0)).abs() < 0.5, "{ds}");
+        assert!((n(&ds, "y") - 50.0).abs() < 0.5, "{ds}");
+        assert!(title(&page, "Icons").is_none() && title(&page, "Inspiration").is_none());
+        // Its bento: the demo's $bg in both modes, and no token name.
+        let svg: String = page["parts"].as_array().unwrap().iter().filter_map(|part| part["svg"].as_str()).collect();
+        assert!(svg.contains("#ffffff") && svg.contains("#123456"), "both modes of $bg");
+        assert!(!svg.contains("$bg") && !svg.contains(">bg<"), "no names");
         assert!(page.get("groups").is_none(), "no device groups any more");
-        // Another page shows alone, unmoved.
-        let (_, mobile) = get(&store, "/api/page", "project=demo&page=Mobile");
-        assert_eq!(mobile["offsets"].as_object().unwrap().len(), 1);
 
-        // An older maquette without a Components page: the Library of what it has.
+        // The Icons, the Inspiration and another page show alone, unmoved.
+        for asked in ["Icons", "Inspiration", "Mobile"] {
+            let (_, alone) = get(&store, "/api/page", &format!("project=demo&page={asked}"));
+            assert_eq!(alone["page"].as_str(), Some(p.page(Some(asked)).unwrap().id.as_str()), "{asked}");
+            assert_eq!(alone["offsets"].as_object().unwrap().len(), 1, "{asked}");
+        }
+
+        // An older maquette without a Components page: the Library of its Design system.
         p.pages.remove(comps);
         store.save(&p).unwrap();
-        let (status, page) = get(&store, "/api/page", "project=demo&page=Icons");
-        let first = p.page(Some("Inspiration")).unwrap().id.clone();
+        let (status, page) = get(&store, "/api/page", "project=demo&page=Design%20system");
+        let first = p.page(Some("Design system")).unwrap().id.clone();
         assert_eq!((status, page["page"].as_str()), (200, Some(first.as_str())));
-        assert_eq!(page["offsets"].as_object().unwrap().len(), 3);
+        assert_eq!(page["offsets"].as_object().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1046,6 +1087,21 @@ mod tests {
     fn get(store: &Store, path: &str, query: &str) -> (u16, Value) {
         let r = handle(store, &Request { method: "GET", path, query });
         (r.status, serde_json::from_slice(&r.body).unwrap_or(Value::Null))
+    }
+
+    #[test]
+    fn a_dark_mode_equal_to_light_is_no_mode() {
+        let (dir, store, _) = demo("viewer-same-modes");
+        let mut p = store.load(&store.list()[0].0.id).unwrap();
+        p.variables[0].vars = [
+            ("bg".to_string(), json!({"Light": "#ffffff", "Dark": "#ffffff"})),
+            ("radius".to_string(), json!(8)),
+        ]
+        .into();
+        store.save(&p).unwrap();
+        let (_, list) = get(&store, "/api/projects", "");
+        assert_eq!(list["projects"][0]["modes"], json!([]));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -1364,7 +1420,7 @@ mod tests {
     }
 
     #[test]
-    fn dropped_images_go_to_the_library() {
+    fn dropped_images_go_to_the_inspiration_page() {
         let (dir, store, _) = demo("viewer-inspiration");
         crate::text::init(&store.font_dirs());
         // A maquette without an Inspiration page.
@@ -1383,7 +1439,7 @@ mod tests {
         let page = p.page(Some("Inspiration")).unwrap();
         assert_eq!(added["page"], page.id.as_str());
 
-        // In the Library: a generated page showing the reference.
+        // A generated page showing the reference.
         let (_, list) = get(&store, "/api/projects", "");
         assert!(list["projects"][0]["pages"].as_array().unwrap().iter().any(|pg| pg["kind"] == "inspiration"));
         let (status, view) = get(&store, "/api/page", &format!("project=demo&page={}", page.id));

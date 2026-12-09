@@ -32,7 +32,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "brief",
-            "description": "The project's documents and its inspiration. project.md (botgma/project.md, written with the user: goal, flows, scope, rules, platforms, look, code, constraints, decisions, open questions; read it before you design, code, improve or fix, and keep it current: each decision as soon as it is made, the code you find or change) and other documents in botgma/docs/ (folders allowed): files (project.md, then what to do with it now, the maquette's alternatives, the code that draws it and the names of the other documents; `name` reads one); write (`name`, `text`; `section` or `append` changes part of it). Inspiration images, shown in the Library (Inspiration page): get; set (replaces the list, null clears); add (appends `references`); remove (`ids`). Another look to compare is an alternative (`versions` action=create), not a brief field. Syntax: `reference` topic=brief.",
+            "description": "The project's documents and its inspiration. project.md (botgma/project.md, written with the user: goal, flows, scope, rules, platforms, look, code, constraints, decisions, open questions; read it before you design, code, improve or fix, and keep it current: each decision as soon as it is made, the code you find or change) and other documents in botgma/docs/ (folders allowed): files (project.md, then what to do with it now, the maquette's alternatives, the code that draws it and the names of the other documents; `name` reads one); write (`name`, `text`; `section` or `append` changes part of it). Inspiration images, shown on the Inspiration page: get; set (replaces the list, null clears); add (appends `references`); remove (`ids`). Another look to compare is an alternative (`versions` action=create), not a brief field. Syntax: `reference` topic=brief.",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["files", "write", "get", "set", "add", "remove"]},
                 "name": {"type": "string", "description": "files, write: project.md, or a document in docs/, e.g. research.md or research/notes.md (folders made when missing)"},
@@ -57,7 +57,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "get_tree",
-            "description": "Layers with id, type, name, text, computed size and position. A page: its sections and screens (depth 2). A node (`id`): its whole subtree.",
+            "description": "Layers with id, type, name, text, computed size, and position (`@x,y`) unless an auto-layout places them. A page: its sections and screens (depth 2). A node (`id`): its whole subtree.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "id": {"type": "string"},
@@ -172,7 +172,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "components",
-            "description": "list (one line per component, with its instance count and description; `name` for its variants and ids); create (node `id` becomes component `name`, with `variant` / `props` and a `description`: what it is for, when to use it rather than a similar one); states (missing variants and states); arrange (Components page sets); detach (instance `id`).",
+            "description": "list (one line per component, with its instance count and the first sentence of its description; `name` for all of it, its variants and ids); create (node `id` becomes component `name`, with `variant` / `props` and a `description`: what it is for, when to use it rather than a similar one); states (missing variants and states); arrange (Components page sets); detach (instance `id`).",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "create", "states", "arrange", "detach"]},
                 "page": page,
@@ -243,7 +243,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "annotations",
-            "description": "Notes on the maquette: the user's, pinned in the app for you, and yours, which the user answers in the app. list shows both, with every reply (and 'sent to <app>' on a note the user handed to a thread of that agent app: leave it to that thread); start `ids` when you begin fixing one (the app rings its pin and shows you on it); resolve `ids` as soon as each one is fixed, not all at the end (the user sees its pin go); add a note for the user (a proposal or a question: `text` on layer `id`, at `x`,`y` of `page`, or with neither on the whole maquette); reply `text` to note `ids[0]`; update the `text` of note `ids[0]` (the user can edit notes too). Each note is about the version of the maquette current when it was written (`versions`), for good; list says which when there are alternatives: fix a note in its version, and add a proposal's note in the alternative that holds it.",
+            "description": "Notes on the maquette: the user's, pinned in the app, and yours, which the user answers there (how to work through them: the `botgma-annotations` skill). list shows both with their replies; start `ids` when you begin fixing one (the app shows you on its pin); resolve `ids` as soon as each one is fixed (the user sees its pin go); add a note (a proposal or a question: `text` on layer `id`, at `x`,`y` of `page`, or with neither on the whole maquette); reply `text` to note `ids[0]`; update the `text` of note `ids[0]`. A note belongs to the version current when it was written: list names it when there are alternatives.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "action": {"type": "string", "enum": ["list", "start", "resolve", "add", "update", "reply"]},

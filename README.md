@@ -5,7 +5,7 @@ A local design tool, Figma-like, that AI agents drive. You describe screens to y
 auto-layout) and you watch them live in the Botgma app. Everything stays on your Mac, as plain
 JSON files you can version with git.
 
-![The Screens view: a mobile app's screens, by flow](docs/images/screens.jpg)
+![The Screens view: a plant-care app's mobile screens, by flow, in light and dark, with a note from the agent](docs/images/screens.jpg)
 
 ## What you can do
 
@@ -14,28 +14,27 @@ JSON files you can version with git.
 - **Follow along**: the view you are on refreshes as the agent works, without moving; a bar
   at the bottom shows which agent is working and what it did.
 - **Point at things**: select a layer and say "change this"; pin **annotations** on the
-  maquette, the agent reads them and removes each one once fixed. Its own proposals come as
-  notes you answer in the app.
+  mockup and send them to your agent app (T3 Code, Claude Code or Codex): it fixes them and
+  removes each one once done. Its own proposals come as notes you answer in the app.
 - **One project.md**: tell your agent what the project is for and how it will be made; it
   writes it in `botgma/project.md` with the platforms, the code, what must keep working, the
   decisions and the open questions (open it in your editor to change it), reads it before it
   designs, codes or fixes anything, keeps it current, and proposes graphic directions as
-  alternatives you compare and keep one of, from your inspiration images in the **Library**
-  (drop images on the app, or let the agent add them).
-- **Browse a maquette** by device (Mobile, Tablet, Desktop), and its **Library** (inspiration,
-  design system, icons and components on one canvas) from ⌘K search; light / dark switch.
-- **Create, delete** maquettes from the Mockups dialog; **export** the selection as PNG, WebP,
+  alternatives you compare and keep one of, from your inspiration images (drop images on the
+  app, or let the agent add them).
+- **Browse a mockup** by device (Mobile, Tablet, Desktop) and its **Library** (the design
+  system and the components on one canvas) from the bar at the top; light / dark switch; ⌘K
+  searches commands, pages, screens and mockups.
+- **Create, delete** mockups from the Mockups view (M); **export** the selection as PNG, WebP,
   vector PDF or SVG (⌘C copies it as PNG, WebP or SVG).
-- **Alternatives** of a mockup, from the tag beside its name: next to its default version, try
-  other takes (yours or the agent's proposals), described by the agent, and switch between them
-  without losing any. Versions are for comparing options, not releases: the default version
+- **Alternatives** of a mockup, from the version button beside its name: next to its default
+  version, try other takes (yours or the agent's proposals), described by the agent, and switch
+  between them without losing any. Versions are for comparing options, not releases: the default version
   stays as it was. Each annotation says the version it is about.
 - **Export design tokens** to Tailwind v4 / v3, CSS variables or W3C JSON.
 - **Import Figma**: drop a `.fig` file (Figma › Save local copy) or give a Figma URL.
 
-<p>
-  <img src="docs/images/design-system.jpg" alt="The design system in the Library view: colors, text styles, spacing, radius and shadows" width="49%">
-</p>
+![The Library view: the design system as tiles (colors in light and dark, text styles, radius, shadows, icons) beside the components](docs/images/library.jpg)
 
 ## Install
 

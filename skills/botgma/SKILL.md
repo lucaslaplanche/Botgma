@@ -1,35 +1,23 @@
 ---
 name: botgma
-description: Design app or website mockups in Botgma, the local Figma-like tool driven through its MCP server (mcp__botgma__*). Use when the project has a `botgma/` folder or the user names Botgma, for a mockup, a screen, a wireframe, a landing page, a UI, a maquette, a change to one, or to polish, audit or improve the look of the current design (a new look altogether: botgma-directions).
+description: Design app or website mockups in Botgma, the local Figma-like tool driven through its MCP server (mcp__botgma__*). Use when the project has a `botgma/` folder or the user names Botgma, for a mockup, a screen, a wireframe, a landing page, a UI, a maquette, or a change to one (polishing the current look: botgma-polish; a new look altogether: botgma-directions).
 ---
 
 # Designing with Botgma
 
 The user watches live in the Botgma app and answers with annotations and project.md.
 `botgma.reference({topic: "…"})` gives the syntax: only the topics you need, once per session.
-
-## Calls
-
-These skills write calls as `botgma.<tool>({...})`: in code mode, `await` them inside
-`execute`; a failed call throws, so wrap a step that may fail in `try`/`catch` (with
-`botgma mcp --tools`, call the tool with the same arguments). Chain the calls of one step in
-one `execute` (every round trip resends the whole conversation) and return only what you
-need. Name `project` in every call: the id a result gives (`active project: <id>`), which can
-differ from the folder's name.
+Chain the calls of one step in one `execute` and return only what you need:
 
 ```js
-// One step in one round trip: a screen in one add, then its render (attached as an image).
+// A screen in one add, then its render (attached as an image).
 async () => {
   const project = "kwitzy";
-  try {
-    const added = await botgma.add({project, page: "Mobile", nodes: [{name: "Expenses", w: 390, h: 844,
-      layout: "column", padding: "$space.4", gap: "$space.4", fill: "$color.bg", children: [
-        {name: "Title", text: "Expenses", textStyle: "h1"},
-        {name: "Dinner", of: "Expense row", props: {label: "Dinner", amount: "42,00 €"}, w: "fill"}]}]});
-    return await botgma.render({project, id: added.match(/n\d+/)[0]});
-  } catch (e) {
-    return `failed: ${e.message}`;
-  }
+  const added = await botgma.add({project, page: "Mobile", nodes: [{name: "Expenses", w: 390, h: 844,
+    layout: "column", padding: "$space.4", gap: "$space.4", fill: "$color.bg", children: [
+      {name: "Title", text: "Expenses", textStyle: "h1"},
+      {name: "Dinner", of: "Expense row", props: {label: "Dinner", amount: "42,00 €"}, w: "fill"}]}]});
+  return await botgma.render({project, id: added.match(/n\d+/)[0]});
 }
 ```
 
@@ -57,7 +45,7 @@ state, never a log of your steps.
 2. **Project**: if `project.md` is still the template, write it with the user, then ask them
    to check `botgma/project.md` before you design.
 3. **Inspiration**: references for the look `project.md` describes
-   (`botgma.brief({action: "add", references})`); the Library shows them.
+   (`botgma.brief({action: "add", references})`); the Inspiration page shows them.
 4. **Directions** (new project): the `botgma-directions` skill. The user keeps one.
 5. **Foundations**: in the version kept, variables (light/dark), text styles and components
    with every state: the `botgma-design-system` skill.
@@ -75,11 +63,13 @@ state, never a log of your steps.
    are done. When the user keeps an alternative, they make it the default in the app
    (Versions › Set default); write it, or its drop, in Decisions.
 8. **Check every screen** you touched (all of them after a change to a component, a variable
-   or a text style): `render` them, at most 8 per `execute`, and read each against this list:
-   nothing cut or overlapping, every text fits, the same element looks the same on every
-   screen, states and names match their flow. Fix with one `update` carrying every patch,
-   render again, then `botgma.audit()` and fix what it lists.
-9. **Polish** (below) before you hand them over.
+   or a text style) against this list: nothing cut or overlapping, every text fits, the same
+   element looks the same on every screen, states and names match their flow. While you fix,
+   `render` the layer you changed (its `id`: a card, a header), not its whole screen: a
+   smaller image costs fewer tokens. Then `render` each screen once, at most 8 per
+   `execute`, and `botgma.audit()`, and fix what they show with one `update` carrying every
+   patch.
+9. **Polish** (the `botgma-polish` skill) before you hand them over.
 10. **Hand over**: `show` the screen and say what you made and where. Once the user validates
     the screens, the build follows (`botgma-handoff` skill).
 
@@ -115,52 +105,3 @@ state, never a log of your steps.
   exists, then compare the two lists. Notes and names follow: none describes the old layout.
 - The same screen on several devices keeps the same name; `note` on a layer says what it does
   (the handoff reads it).
-
-## Polish
-
-Do it before you hand screens over, and when the user asks to polish, audit or improve the
-current look (choosing a new look is `botgma-directions`).
-
-- **Scope**: the look only; a new screen, feature or copy goes in the open questions.
-- **References**: two to four best-in-class products of the same domain and audience (the
-  Library's, or ones the user confirms, added with `botgma.brief({action: "add",
-  references})`). `render` page Inspiration once to see them.
-- **Look**: `render` each screen in each mode (`mode: "dark"`) and device, at most 8 per
-  `execute`.
-- **Check**: go through the categories below; for each failed check, a located fix: screen,
-  layer, current value → new value ("Price: 15 → 17 px, weight 600"). Where a reference does
-  better (density, hierarchy, type), say what and copy the principle, not the product.
-- **Fix at the source**: a variable, a text style or a main component, so every screen
-  follows; when one screen needs another look, a variant of the main. One `update` with every
-  patch, then `render` again.
-- **Loop** until every check passes. After three rounds without fewer failures, stop and
-  tell the user what blocks.
-- **Report** each change numbered and measured (1. body 15 → 16 px, 2. card radius 6 → 12).
-
-The categories:
-
-- **Typography**: 2–3 sizes per screen; body 15–17 px on mobile, line height 1.4–1.6, titles
-  tighter (1.1–1.25) with slightly negative tracking, never under 1.05 (accents and
-  descenders get cut); lines of 45–75 characters on desktop.
-- **Spacing**: on the scale (`botgma.reference({topic: "layout"})`, Spacing); more space
-  between groups than inside them; the same side margins on every screen of a device (16–24
-  on mobile); on tablet and desktop, the content in a centered column (`maxW`) rather than
-  wider margins.
-- **Hierarchy**: the one thing the user came for is the largest or heaviest; weight and color
-  before size.
-- **Contrast**: text ≥ 4.5:1 (≥ 3:1 from 24 px, or 19 px bold), icons, borders of fields and
-  focus rings ≥ 3:1, in both modes. Nothing measures it for you: compute the WCAG ratio of
-  each text/background pair from `botgma.variables({action: "get"})`.
-- **Radius, borders, color, dark mode**: `botgma-design-system`, Consistency.
-- **Usability**:
-  - every screen of a flow has its states: empty (saying what to do first), loading, error
-    with a way out, success, and full or very long content; no dead end: each screen offers
-    the next step or a way back, and each action says what happened;
-  - one focal point and one primary action per screen, one or two secondary ones, the rest in
-    a menu; five entries at most in a tab bar;
-  - targets at least 44 × 44 on mobile and 24 on desktop, 8 apart;
-  - forms: a visible label on every field, the error next to its field saying how to fix it,
-    a loading button that keeps its label; a destructive action asks or can be undone;
-  - status never by color alone (an icon or a word too);
-  - real content: long names and translations, large numbers (tabular figures when they are
-    compared), missing values.

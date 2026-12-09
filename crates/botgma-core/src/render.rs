@@ -19,7 +19,16 @@ pub struct Rendered {
 }
 
 pub fn ctx(store: &Store, p: &Project) -> Ctx {
-    Ctx::new(p, store.project_assets(&p.id))
+    let mut ctx = Ctx::new(p, store.project_assets(&p.id));
+    ctx.image_cache = Some(image_cache(store, &p.id));
+    ctx
+}
+
+/// Where resized copies of maquette `project`'s images are kept on this machine (not in the
+/// mockups folder), a folder per maquette: "a" + "b-c.png" and "a-b" + "c.png" never share a
+/// name.
+pub fn image_cache(store: &Store, project: &str) -> std::path::PathBuf {
+    store.root.join("thumbs").join("images").join(project)
 }
 
 fn finish_warnings(ctx: &Ctx) -> Vec<String> {
@@ -155,22 +164,29 @@ fn page_tree<'a>(ctx: &Ctx, p: &'a Project, page_idx: usize) -> (std::borrow::Co
 }
 
 /// The pages the app shows together in its Library view, by kind.
-pub const LIBRARY: [&str; 4] = ["inspiration", "design-system", "icons", "components"];
+pub const LIBRARY: [&str; 2] = ["design-system", "components"];
 
 /// Space between the pages of the Library, in canvas units.
 const LIBRARY_GAP: f32 = 240.0;
 
-/// The app's Library view: the Inspiration, the Design system, the Icons and the Components on
-/// one row, tops aligned, each titled with its page's name; a page the maquette lacks is left out. The
-/// Components page keeps its place, so that its layers, annotations and `show` bounds need no
-/// change; `offsets` says how far the others moved.
+/// The app's Library view: the Design system (as a bento, see `docs::library_design_system`) and
+/// the Components on one row, tops aligned, each titled with its page's name; a page the maquette
+/// lacks is left out. The Components page keeps its place, so that its layers, annotations and
+/// `show` bounds need no change; `offsets` says how far the others moved.
 pub fn library_parts(store: &Store, p: &Project) -> PageParts {
     let ctx = ctx(store, p);
+    let is_bento = |i: usize| p.pages[i].kind.as_deref() == Some("design-system");
     let trees: Vec<(usize, std::borrow::Cow<[Value]>, N)> = LIBRARY
         .iter()
         .filter_map(|kind| p.pages.iter().position(|pg| pg.kind.as_deref() == Some(kind)))
         .map(|i| {
-            let (nodes, root) = page_tree(&ctx, p, i);
+            let (nodes, root) = if is_bento(i) {
+                let nodes = crate::docs::library_design_system(p);
+                let root = layout::page_root_from(p, i, &ctx, &nodes);
+                (std::borrow::Cow::Owned(nodes), root)
+            } else {
+                page_tree(&ctx, p, i)
+            };
             (i, nodes, root)
         })
         .collect();
@@ -178,7 +194,8 @@ pub fn library_parts(store: &Store, p: &Project) -> PageParts {
         .iter()
         .map(|(i, nodes, root)| {
             let laid = layout::layout_page(root, &ctx);
-            let frames = frames_of(&laid, nodes, &p.pages[*i]);
+            // The bento's tiles carry their own titles: no canvas title for its frames.
+            let frames = if is_bento(*i) { vec![] } else { frames_of(&laid, nodes, &p.pages[*i]) };
             (*i, laid, frames)
         })
         .collect();
@@ -282,7 +299,10 @@ fn root_for(p: &Project, page_idx: usize, ctx: &Ctx, node_id: &str) -> (N, bool)
             return (root, true);
         }
     }
-    (layout::page_root(p, page_idx, ctx), false)
+    match layout::generated_nodes_holding(p, page_idx, root_id) {
+        Some(nodes) => (layout::page_root_from(p, page_idx, ctx, &nodes), false),
+        None => (layout::page_root(p, page_idx, ctx), false),
+    }
 }
 
 /// Whether a top-level layer gets the same box laid out alone. The page hugs its layers: a
@@ -423,9 +443,7 @@ fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value
 fn page_holding(p: &Project, node_id: &str) -> Option<usize> {
     let root_id = node_id.split('/').next().unwrap_or(node_id);
     p.page_of(node_id).or_else(|| p.page_of(root_id)).or_else(|| {
-        (0..p.pages.len()).find(|&i| {
-            layout::generated_nodes(p, i).is_some_and(|nodes| crate::store::find_in(&nodes, root_id).is_some())
-        })
+        (0..p.pages.len()).find(|&i| layout::generated_nodes_holding(p, i, root_id).is_some())
     })
 }
 
@@ -451,6 +469,83 @@ pub fn resized(path: &std::path::Path, width: u32) -> Result<Vec<u8>, String> {
     let mut pix = resvg::tiny_skia::Pixmap::new(width, height).ok_or("cannot allocate image")?;
     resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pix.as_mut());
     pix.encode_png().map_err(|e| e.to_string())
+}
+
+/// Image `path` at `width` px wide (one of the app's [`crate::viewer::IMAGE_WIDTHS`]), as a PNG
+/// file cached in `dir` (the original when it is not wider). The first
+/// size asked of an image makes every smaller one, each from the next larger: the original is
+/// decoded once. One image is resized at a time (a large one takes hundreds of MB), apart
+/// from the page renders.
+pub fn resized_file(dir: &std::path::Path, path: &std::path::Path, width: u32) -> Result<std::path::PathBuf, String> {
+    use std::sync::Mutex;
+    static RESIZING: Mutex<()> = Mutex::new(());
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or("not a file")?;
+    let stamp = crate::store::mtime(path);
+    let file = |w: u32| dir.join(format!("{name}-{w}-{stamp}.png"));
+    if file(width).exists() {
+        return Ok(file(width));
+    }
+    let _one = RESIZING.lock().unwrap_or_else(|e| e.into_inner());
+    let original = imagesize::size(path).map_err(|e| format!("{}: {e}", path.display()))?.width as u32;
+    if width >= original {
+        return Ok(path.to_path_buf());
+    }
+    // The sizes to make, largest first: each smaller one is resized from the one before.
+    let mut sizes: Vec<u32> = crate::viewer::IMAGE_WIDTHS.iter().copied().filter(|w| *w >= width && *w < original).collect();
+    sizes.reverse();
+    if sizes.last() != Some(&width) {
+        sizes.push(width);
+    }
+    let mut source = path.to_path_buf();
+    for w in sizes {
+        let out = file(w);
+        if !out.exists() {
+            let png = resized(&source, w)?;
+            // An edited image replaces its older sizes ("a.png-256-" is not a prefix of "a.png-2560-").
+            let prefix = format!("{name}-{w}-");
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                if e.file_name().to_string_lossy().starts_with(&prefix) {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            crate::store::write_atomic(&out, &png)?;
+        }
+        source = out;
+    }
+    Ok(file(width))
+}
+
+/// An image of the drawing as its renderer loads it. A raster image of a maquette carries the
+/// size of its box and its cache (`#w=<px>&h=<px>&c=<percent-encoded folder>`, svg.rs): at
+/// `scale`, the smallest cached size sharp enough replaces the original, which can be many
+/// times larger (a 9,000 px tall screenshot drawn 34 times on a page). Without a scale (SVG and
+/// PDF exports), the original.
+fn load_image(href: &str, scale: Option<f32>, opts: &resvg::usvg::Options) -> Option<resvg::usvg::ImageKind> {
+    let load = resvg::usvg::ImageHrefResolver::default_string_resolver();
+    // A file name may hold "#" too.
+    let Some((file, tag)) = href.rsplit_once('#').filter(|(_, tag)| tag.starts_with("w=")) else {
+        return load(href, opts);
+    };
+    let (Some(scale), Some((size, cache))) = (scale, tag["w=".len()..].split_once("&c=")) else {
+        return load(file, opts);
+    };
+    let path = std::path::Path::new(file);
+    let resized = (|| {
+        let (w, h) = size.split_once("&h=")?;
+        let (w, h) = (w.parse::<f32>().ok()?, h.parse::<f32>().ok()?);
+        let image = imagesize::size(path).ok()?;
+        let (wide, high) = (image.width as f32, image.height as f32);
+        // Cover fills the box and crops: the image is drawn as wide as the box, or wider when
+        // the box is taller than the image's proportions.
+        let drawn = w.max(h * wide / high.max(1.0));
+        let width = crate::viewer::IMAGE_WIDTHS.iter().find(|x| **x as f32 >= drawn * scale)?;
+        resized_file(std::path::Path::new(&crate::viewer::percent_decode(cache)), path, *width).ok()
+    })();
+    match resized {
+        Some(small) => load(&small.to_string_lossy(), opts),
+        None => load(file, opts),
+    }
 }
 
 pub fn png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
@@ -493,7 +588,7 @@ fn unknown_format(format: &str) -> String {
 /// A drawing (`svg` in raster mode) in `format`, also its file extension.
 pub fn encode(svg: &str, format: &str, scale: f32) -> Result<Vec<u8>, String> {
     match format {
-        "svg" => Ok(parse(svg)?.to_string(&resvg::usvg::WriteOptions::default()).into_bytes()),
+        "svg" => Ok(parse(svg, None)?.to_string(&resvg::usvg::WriteOptions::default()).into_bytes()),
         "pdf" => pdf(svg),
         "webp" => webp(&pixmap(svg, scale, None)?),
         "png" => png(svg, scale),
@@ -519,6 +614,12 @@ fn webp(pix: &resvg::tiny_skia::Pixmap) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// Whether image `name` is drawn from smaller copies when it is drawn small: not a vector, nor
+/// a GIF (its animation).
+pub(crate) fn resizable(name: &str) -> bool {
+    !matches!(mime(name), "image/svg+xml" | "image/gif")
+}
+
 /// MIME type of a file, from its extension.
 pub(crate) fn mime(f: &str) -> &'static str {
     match f.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
@@ -537,21 +638,26 @@ pub(crate) fn mime(f: &str) -> &'static str {
 /// Vector PDF of an SVG (shapes and text stay vectors, fonts are embedded), at the design's
 /// size (1px = 0.75pt).
 pub fn pdf(svg: &str) -> Result<Vec<u8>, String> {
-    let tree = parse(svg)?;
+    let tree = parse(svg, None)?;
     let page = svg2pdf::PageOptions { dpi: 96.0 };
     // Shadows and blurs are drawn as images: at 3× (default 1.5×) they stay sharp when zoomed.
     let options = svg2pdf::ConversionOptions { raster_scale: 3.0, ..Default::default() };
     svg2pdf::to_pdf(&tree, options, page).map_err(|e| format!("pdf error: {e}"))
 }
 
-/// SVG tree with the fonts already loaded for the renderer (no new font scan per export).
-fn parse(svg: &str) -> Result<resvg::usvg::Tree, String> {
-    parse_with(svg, None)
+/// SVG tree with the fonts already loaded for the renderer (no new font scan per export); its
+/// images sized for `scale` ([`load_image`]).
+fn parse(svg: &str, scale: Option<f32>) -> Result<resvg::usvg::Tree, String> {
+    parse_with(svg, None, scale)
 }
 
 /// `parse` with a CSS `style_sheet` applied over the markup's own styles.
-pub(crate) fn parse_with(svg: &str, style_sheet: Option<String>) -> Result<resvg::usvg::Tree, String> {
-    let opts = resvg::usvg::Options { font_family: text::DEFAULT_FONT.to_string(), fontdb: text::db(), style_sheet, ..Default::default() };
+pub(crate) fn parse_with(svg: &str, style_sheet: Option<String>, scale: Option<f32>) -> Result<resvg::usvg::Tree, String> {
+    let image_href_resolver = resvg::usvg::ImageHrefResolver {
+        resolve_string: Box::new(move |href: &str, opts: &resvg::usvg::Options| load_image(href, scale, opts)),
+        ..Default::default()
+    };
+    let opts = resvg::usvg::Options { font_family: text::DEFAULT_FONT.to_string(), fontdb: text::db(), style_sheet, image_href_resolver, ..Default::default() };
     resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))
 }
 
@@ -559,7 +665,7 @@ pub(crate) fn parse_with(svg: &str, style_sheet: Option<String>) -> Result<resvg
 const MAX_PIXELS: f32 = 120_000_000.0;
 
 fn pixmap(svg: &str, scale: f32, max_height: Option<u32>) -> Result<resvg::tiny_skia::Pixmap, String> {
-    let tree = parse(svg)?;
+    let tree = parse(svg, Some(scale))?;
     let size = tree.size();
     // A large page at a high scale takes the largest scale that fits in MAX_PIXELS, rather
     // than failing.
@@ -615,11 +721,11 @@ pub fn outline(
         Some(id) => {
             let (l, ax, ay, _, _) = find_with_parent(&laid, id, 0.0, 0.0)
                 .ok_or_else(|| format!("node '{id}' not found"))?;
-            w.node(&mut out, l, ax, ay, 0);
+            w.node(&mut out, l, ax, ay, 0, false);
         }
         None => {
             for c in laid.children.iter() {
-                w.node(&mut out, c, c.x, c.y, 0);
+                w.node(&mut out, c, c.x, c.y, 0, false);
             }
             // Hidden top-level nodes are not laid out; list them too.
             for v in w.raw {
@@ -650,7 +756,9 @@ struct Writer<'p> {
 }
 
 impl Writer<'_> {
-    fn node(&self, out: &mut String, l: &Laid, ax: f32, ay: f32, level: usize) {
+    /// The outline of `l` at `ax`, `ay` on the page; `flowed`: placed by its parent's
+    /// auto-layout, so its position says nothing the agent sets.
+    fn node(&self, out: &mut String, l: &Laid, ax: f32, ay: f32, level: usize, flowed: bool) {
         let n = l.n;
         let indent = "  ".repeat(level);
         let raw_node = self.index.get(n.id.as_str()).copied();
@@ -680,7 +788,10 @@ impl Writer<'_> {
                 let _ = write!(line, " \"{name}\"");
             }
         }
-        let _ = write!(line, " {}×{} @{},{}", r(l.w), r(l.h), r(ax), r(ay));
+        let _ = write!(line, " {}×{}", r(l.w), r(l.h));
+        if !flowed {
+            let _ = write!(line, " @{},{}", r(ax), r(ay));
+        }
         if let Some(c) = n.str("component") {
             let _ = write!(line, " [component {c}]");
         }
@@ -716,15 +827,18 @@ impl Writer<'_> {
                 let _ = write!(line, " {}", short(&Value::Object(shown), 400));
             }
         }
+        let is_instance = of.is_some();
+        let deeper = level + 1 < self.max_depth && !is_instance;
+        if !deeper && !l.children.is_empty() && !is_instance {
+            let _ = write!(line, " … {} children", l.children.len());
+        }
         out.push_str(&line);
         out.push('\n');
-        let is_instance = of.is_some();
-        if level + 1 < self.max_depth && !is_instance {
+        if deeper {
+            let laid_out = l.n.layout_kind().is_some();
             for c in l.children.iter() {
-                self.node(out, c, ax + c.x, ay + c.y, level + 1);
+                self.node(out, c, ax + c.x, ay + c.y, level + 1, laid_out && !c.n.bool("absolute"));
             }
-        } else if !l.children.is_empty() && !is_instance {
-            let _ = writeln!(out, "{indent}  … {} children", l.children.len());
         }
     }
 
@@ -752,13 +866,9 @@ fn compact(v: &Value) -> Value {
     }
 }
 
+/// A size or position in whole pixels: a tenth says nothing an agent acts on.
 fn r(v: f32) -> String {
-    let x = (v * 10.0).round() / 10.0;
-    if x == x.trunc() {
-        format!("{}", x as i64)
-    } else {
-        format!("{x}")
-    }
+    format!("{}", v.round() as i64)
 }
 
 #[cfg(test)]
@@ -829,6 +939,47 @@ mod tests {
     }
 
     #[test]
+    fn the_outline_gives_positions_only_where_the_agent_sets_them() {
+        crate::text::init(&[]);
+        let (p, idx) = project(vec![json!({"type": "frame", "name": "Card", "x": 10.4, "y": 20, "w": 200.6, "layout": "column", "padding": 8, "children": [
+            {"type": "rect", "name": "Top", "w": 50, "h": 10},
+            {"type": "rect", "name": "Badge", "absolute": true, "x": 150, "y": 4, "w": 20, "h": 20},
+            {"type": "frame", "name": "Row", "w": 40, "h": 10, "children": [{"type": "rect", "name": "Dot", "x": 3, "y": 2, "w": 4, "h": 4}]},
+        ]})]);
+        let dir = std::env::temp_dir().join(format!("botgma-render-outline-{}", std::process::id()));
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let line = |out: &str, name: &str| out.lines().find(|l| l.contains(&format!("\"{name}\""))).unwrap_or_default().trim().to_string();
+        let all = outline(&store, &p, idx, None, 9, false).unwrap();
+        // Whole pixels; the auto-layout places Top and Row, not the overlay Badge, nor Dot in a
+        // frame without layout.
+        assert!(line(&all, "Card").ends_with("\"Card\" 201×36 @10,20"), "{all}");
+        assert!(line(&all, "Top").ends_with("\"Top\" 50×10"), "{all}");
+        assert!(line(&all, "Badge").contains("@160,24"), "{all}");
+        assert!(line(&all, "Row").ends_with("\"Row\" 40×10"), "{all}");
+        assert!(line(&all, "Dot").contains("@21,40"), "{all}");
+        // Cut short: the layers left out are counted on their holder's line.
+        let short = outline(&store, &p, idx, None, 1, false).unwrap();
+        assert_eq!(short.lines().count(), 1, "{short}");
+        assert!(short.trim_end().ends_with("@10,20 … 3 children"), "{short}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_tile_of_the_library_design_system_renders_like_any_layer() {
+        crate::text::init(&[]);
+        let (p, _) = project(vec![]);
+        let dir = std::env::temp_dir().join(format!("botgma-render-library-tile-{}", std::process::id()));
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        // A layer of the bento, as the user selects it in the Library (an export, a note on it).
+        let bento = crate::docs::library_design_system(&p);
+        let id = bento[0]["id"].as_str().unwrap();
+        assert!(id.starts_with("gl"), "{id}");
+        let r = node(&store, &p, id, Mode::Raster, None).unwrap();
+        assert!(r.bounds.2 > 0.0 && r.bounds.3 > 0.0, "{:?}", r.bounds);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn every_render_reports_a_font_that_is_not_installed() {
         crate::text::init(&[]);
         let (p, idx) = project(vec![json!({"type": "text", "text": "Hi", "font": "Botgma Missing Sans"})]);
@@ -854,6 +1005,28 @@ mod tests {
         let mut e = Emitter::new(&ctx, Mode::Web);
         e.emit(&laid, &laid, 0.0, 0.0);
         (e.out, ctx.warnings.borrow().clone())
+    }
+
+    #[test]
+    fn zoomed_out_the_viewer_drops_blurs_but_keeps_color_filters() {
+        // The viewer's lighter drawing removes filters whose id holds "fx" (viewer.html lod-fx):
+        // a dark screenshot made by `invert` must stay dark.
+        let (svg, _) = page_svg(
+            vec![
+                json!({"type": "rect", "name": "Blurred", "w": 10, "h": 10, "fill": "#000", "blur": 4}),
+                json!({"type": "rect", "name": "Dark", "w": 10, "h": 10, "fill": "#fff", "filter": "invert(0.9) hue-rotate(180deg)"}),
+                json!({"type": "rect", "name": "Soft", "w": 10, "h": 10, "fill": "#fff", "filter": "blur(2) invert(1)"}),
+            ],
+            vec![],
+        );
+        let filter_of = |name: &str| {
+            let at = svg.find(&format!("data-name=\"{name}\"")).unwrap();
+            let rest = &svg[at..];
+            rest[rest.find("filter=\"url(#").unwrap() + 13..].split(')').next().unwrap().to_string()
+        };
+        assert!(filter_of("Blurred").contains("fx"), "{svg}");
+        assert!(!filter_of("Dark").contains("fx"), "{svg}");
+        assert!(filter_of("Soft").contains("fx"), "{svg}");
     }
 
     #[test]

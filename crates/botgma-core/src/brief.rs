@@ -1,5 +1,5 @@
 //! What the maquette gathers for its look, in `maquette.json`: the inspiration images. The
-//! generated Inspiration page of the Library shows them, and agents read and write them with
+//! generated Inspiration page shows them, and agents read and write them with
 //! the `brief` MCP tool. What the project is for lives in project.md
 //! ([`crate::project_docs`]); another look to compare is an alternative ([`crate::versions`]).
 
