@@ -14,7 +14,7 @@
 use crate::layout::{self, Laid};
 use crate::model::{Ty, node_type, parse_box, parse_shadows};
 use crate::render;
-use crate::store::{Project, Store, media_label};
+use crate::store::{Project, Store, media_label, take_id};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -460,9 +460,8 @@ pub fn extract_nested_components(p: &mut Project) -> usize {
         let Some(kids) = v.get_mut("children").and_then(Value::as_array_mut) else { return };
         for k in kids.iter_mut() {
             if !top && k.get("component").is_some() {
-                *next_id += 1;
                 let mut inst = serde_json::Map::new();
-                inst.insert("id".into(), json!(format!("n{next_id}")));
+                inst.insert("id".into(), json!(take_id(next_id, "n")));
                 inst.insert("name".into(), k.get("name").cloned().unwrap_or(Value::Null));
                 inst.insert("of".into(), k["component"].clone());
                 if let Some(v) = k.get("variant") {
@@ -485,7 +484,6 @@ pub fn extract_nested_components(p: &mut Project) -> usize {
             }
         }
     }
-    let mut next_id = p.next_id;
     let mut moved: Vec<(Option<&'static str>, Vec<Value>)> = vec![];
     for page in p.pages.iter_mut().filter(|pg| !pg.generated() && pg.kind.as_deref() != Some("components")) {
         let media = page.kind.as_deref().and_then(media_label);
@@ -501,14 +499,13 @@ pub fn extract_nested_components(p: &mut Project) -> usize {
             let mut node = node;
             // The variants of a set stay in their set.
             let in_set = node.get("set").is_some() || variant_group(&node).is_some();
-            take(&mut node, &mut next_id, &mut out, in_set);
+            take(&mut node, &mut p.next_id, &mut out, in_set);
             page.children.push(node);
         }
         if !out.is_empty() {
             moved.push((media, out));
         }
     }
-    p.next_id = next_id;
     let count = moved.iter().map(|(_, n)| n.len()).sum();
     for (media, nodes) in moved {
         add_to_components(p, target, media, nodes);
@@ -703,7 +700,6 @@ pub fn classify_components(p: &mut Project) -> usize {
 /// is the section's name). Nothing else changes; titles without screens stay as they are.
 pub fn sections_from_titles(p: &mut Project) -> usize {
     let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64);
-    let mut next_id = p.next_id;
     let mut made = 0;
     let group = |nodes: Vec<Value>, ox: f64, oy: f64, next_id: &mut u64| -> (Vec<Value>, Vec<Value>) {
         let mut titles: Vec<(f64, f64, String, Value)> = vec![];
@@ -746,8 +742,7 @@ pub fn sections_from_titles(p: &mut Project) -> usize {
                     o.remove("y");
                 }
             }
-            *next_id += 1;
-            sections.push(json!({"id": format!("n{next_id}"), "type": "section", "name": text, "x": ox + tx, "y": oy + ty,
+            sections.push(json!({"id": take_id(next_id, "n"), "type": "section", "name": text, "x": ox + tx, "y": oy + ty,
                                  "layout": "row", "gap": 80, "padding": 0, "align": "start", "children": row}));
         }
         (sections, rest)
@@ -762,7 +757,7 @@ pub fn sections_from_titles(p: &mut Project) -> usize {
             if is_section && node.get("layout").is_none() {
                 let (ox, oy) = (num(&node, "x").unwrap_or(0.0), num(&node, "y").unwrap_or(0.0));
                 let kids = node.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
-                let (sections, rest) = group(kids, ox, oy, &mut next_id);
+                let (sections, rest) = group(kids, ox, oy, &mut p.next_id);
                 page_made += sections.len();
                 out.extend(sections);
                 // The wrapper section stays only if something is left in it.
@@ -775,7 +770,7 @@ pub fn sections_from_titles(p: &mut Project) -> usize {
                 loose.push(node);
             }
         }
-        let (sections, rest) = group(loose, 0.0, 0.0, &mut next_id);
+        let (sections, rest) = group(loose, 0.0, 0.0, &mut p.next_id);
         page_made += sections.len();
         out.extend(sections);
         out.extend(rest);
@@ -787,7 +782,6 @@ pub fn sections_from_titles(p: &mut Project) -> usize {
             page.children = original;
         }
     }
-    p.next_id = next_id;
     made
 }
 
@@ -890,10 +884,7 @@ fn group_sets(nodes: Vec<Value>, next_id: &mut u64) -> (Vec<Value>, Vec<Value>) 
                 o.remove("y");
             }
         }
-        let id = set_ids.remove(&name).unwrap_or_else(|| {
-            *next_id += 1;
-            json!(format!("n{next_id}"))
-        });
+        let id = set_ids.remove(&name).unwrap_or_else(|| json!(take_id(next_id, "n")));
         sets.push(json!({
             "id": id, "type": "frame", "name": name, "set": name,
             "layout": "grid", "columns": columns, "gap": 40, "padding": 40,
@@ -915,7 +906,6 @@ const GROUP_GAP: f64 = 200.0;
 /// column per media section (its sets flowing in rows inside, the section at least as wide as
 /// its widest set). Returns the number of sets.
 pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> usize {
-    let mut next_id = p.next_id;
     let mut count = 0;
     let mut loose = vec![];
     let mut sections = vec![];
@@ -928,7 +918,7 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
     }
     for sec in sections.iter_mut() {
         let kids = sec.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
-        let (sets, others) = group_sets(kids, &mut next_id);
+        let (sets, others) = group_sets(kids, &mut p.next_id);
         count += sets.len();
         // Sets flow in rows, wide enough for a few components of that media side by side.
         let width = match sec.get("name").and_then(Value::as_str) {
@@ -952,9 +942,8 @@ pub fn arrange_components(store: &Store, p: &mut Project, page_idx: usize) -> us
         MEDIA.iter().position(|m| *m == name).unwrap_or(usize::MAX)
     };
     sections.sort_by_key(order);
-    let (sets, others) = group_sets(loose, &mut next_id);
+    let (sets, others) = group_sets(loose, &mut p.next_id);
     count += sets.len();
-    p.next_id = next_id;
     let page = &mut p.pages[page_idx];
     page.children = others
         .into_iter()

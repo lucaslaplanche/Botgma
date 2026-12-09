@@ -356,8 +356,7 @@ impl Project {
     }
 
     pub fn new_id(&mut self, prefix: &str) -> String {
-        self.next_id += 1;
-        format!("{prefix}{}", self.next_id)
+        take_id(&mut self.next_id, prefix)
     }
 
     pub fn page(&self, id_or_name: Option<&str>) -> Result<&Page, String> {
@@ -644,6 +643,13 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
 /// The file of page `id` in a maquette's `pages/` folder; an error for an id that would leave it.
 fn page_file(pages_dir: &Path, id: &str) -> Result<PathBuf, String> {
     safe_name(id).map(|id| pages_dir.join(format!("{id}.json"))).ok_or_else(|| format!("bad page id '{id}'"))
+}
+
+/// A new id from a maquette's counter ([`Project::new_id`]), for code that holds its pages
+/// mutably while it makes layers: `take_id(&mut p.next_id, "n")`.
+pub(crate) fn take_id(next_id: &mut u64, prefix: &str) -> String {
+    *next_id += 1;
+    format!("{prefix}{next_id}")
 }
 
 /// The next free id with this prefix after the `used` ones: "a3", "r2"…
