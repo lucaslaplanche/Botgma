@@ -582,8 +582,8 @@ fn node_name(p: &crate::store::Project, id: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// One pass over <workspace>/inbox: files are imported, then moved to inbox/imported
-/// (or inbox/failed with an .error.txt). Call it every couple of seconds.
+/// One pass over the inbox (`Store::inbox_dir`, ~/.botgma/inbox): files are imported, then moved
+/// to inbox/imported (or inbox/failed with an .error.txt). Call it every couple of seconds.
 pub fn import_inbox(store: &Store) {
     let inbox = store.inbox_dir();
     let Ok(rd) = std::fs::read_dir(&inbox) else {

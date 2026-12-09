@@ -1,5 +1,6 @@
-//! On-disk storage: one JSON file per project, undo/redo snapshots, imported assets and the
-//! small shared state file (active project, "show" requests for the viewer).
+//! On-disk storage: each project's maquette (`maquette.json` and `pages/<page>.json`), undo/redo
+//! snapshots, imported assets and the small shared state file (active project, "show" requests
+//! for the viewer).
 
 use crate::brief::Brief;
 use crate::history;
@@ -557,11 +558,11 @@ fn remove_in(list: &mut Vec<Value>, id: &str, parent: &str) -> Option<(Value, St
 
 // ---------------------------------------------------------------------------------------------
 
-/// Storage. Maquettes live in a **workspace** folder meant to be versioned (one folder per
-/// maquette: `maquette.json`, `pages/<page>.json`, `assets/`, `exports/`, plus shared
-/// `fonts/` and an `inbox/` for files to import). Machine state stays in `root`
-/// (~/.botgma): undo history, Figma cache and token, viewer state, thumbnails.
-/// Projects are cached in memory and re-read only when their files change.
+/// Storage. Each project's maquette lives in its folder, `<project>/botgma/` (`maquette.json`,
+/// `pages/<page>.json`, `assets/`, `exports/`), versioned with the project; `config.json` lists
+/// the project folders. Machine state stays in `root` (~/.botgma): undo history, Figma cache and
+/// token, viewer state, thumbnails, the shared `fonts/`, the `.fig` `inbox/` and the maquettes'
+/// locks. Projects are cached in memory and re-read only when their files change.
 #[derive(Clone)]
 pub struct Store {
     pub root: PathBuf,
@@ -812,7 +813,7 @@ impl Store {
         self.workspace.read().unwrap().clone()
     }
 
-    /// Machine settings (<root>/config.json): workspace, sync…
+    /// Machine settings (<root>/config.json): `workspace`, `projects`.
     pub fn config(&self) -> Map<String, Value> {
         self.with_config(Map::clone)
     }
