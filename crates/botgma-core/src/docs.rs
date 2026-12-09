@@ -313,7 +313,7 @@ pub fn library_design_system(p: &Project) -> Vec<Value> {
     // A tile of samples, none without any.
     let samples = |name: &str, layout: &str, gap: f32, padding: Value, items: Vec<Value>| {
         (!items.is_empty()).then(|| {
-            let row = json!({"id": ids.next(), "type": "frame", "name": "Samples", "layout": layout, "wrap": layout == "row", "gap": gap,
+            let row = json!({"id": ids.next(), "type": "frame", "name": "Samples", "w": "fill", "layout": layout, "wrap": layout == "row", "gap": gap,
                              "padding": padding, "clip": false, "children": items});
             tile(name, vec![row])
         })
