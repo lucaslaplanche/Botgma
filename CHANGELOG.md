@@ -39,9 +39,13 @@ the Homebrew tap and in the update manifest.
 - Fewer explanatory lines: Export without a selection, the tokens' "for your code", the New
   alternative dialog's hint, the empty Annotations list's instructions and "a click opens one" in
   Mockups are gone. **Show** has an eye icon.
+- Search shows each command's key as a key, and the Annotations panel is narrower, with the
+  same space between its notes.
 
 ### Fixed
 
+- The light / dark button no longer shows for a mockup whose dark mode holds the same values as
+  its light mode.
 - A fast two-finger swipe on a trackpad pans the canvas instead of zooming it; a mouse wheel
   pans too, and ⌘ + wheel zooms.
 

@@ -238,7 +238,7 @@ until you close it (× or `Esc`), so it can be read and copied.
 
 When the mockup has light and dark variable modes, the moon / sun button (at the end of the views
 bar, `T`) switches the mockup's screens and its canvas between them, never the app around them; without
-a dark mode it does not show. The choice is kept per mockup. The app itself follows the system,
+a dark mode, or with one whose values are all the light mode's, it does not show. The choice is kept per mockup. The app itself follows the system,
 light or dark.
 
 ## Updates
@@ -254,7 +254,7 @@ page). How updates work: [Install, update, release](install.md#in-app-updates).
 
 ## Search
 
-⌘K (Ctrl+K on Linux), or **Search** after the logo, searches commands (Annotate, light / dark, the keyboard shortcuts, the Library), pages, other mockups, and the screens,
+⌘K (Ctrl+K on Linux), or **Search** after the logo, searches commands (Annotate, light / dark, the keyboard shortcuts, each with its key; the Library), pages, other mockups, and the screens,
 sections, components and frames of every page of the mockup: a result on another page opens
 it.
 

@@ -258,12 +258,12 @@
 
   /* Annotations: on the right, under the bars, while annotating; as high as its notes, never
      past the window's bottom edge: then only the list scrolls, under a thin line. */
-  #notes-panel { position: fixed; z-index: 5; top: calc(var(--bar-h) + 16px); right: 8px; width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - var(--bar-h) - 24px); }
+  #notes-panel { position: fixed; z-index: 5; top: calc(var(--bar-h) + 16px); right: 8px; width: min(350px, calc(100vw - 16px)); max-height: calc(100vh - var(--bar-h) - 24px); }
   #notes-new { width: 100%; }
   /* Send the notes to an agent app installed here: [app | thread | Send N]. */
   #notes-send { flex: none; display: flex; align-items: center; gap: 8px; }
   #notes-app, #notes-thread { flex: 1; min-width: 0; justify-content: space-between; }
-  #notes-list { list-style: none; margin: 0; padding: 8px 0 0; display: flex; flex-direction: column; gap: 24px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid color-mix(in srgb, var(--line) 30%, transparent); }
+  #notes-list { list-style: none; margin: 0; padding: 8px 0 0; display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid color-mix(in srgb, var(--line) 30%, transparent); }
   #notes-list > li { display: flex; flex-direction: column; gap: 6px; }
   #notes-list .empty-notes { color: var(--muted); }
   /* Who wrote the note: its pin's number in the pin's shape and color (yellow for you, lavender
@@ -476,6 +476,7 @@
   #search-list li { padding: 6px 12px; border-radius: var(--r-control); cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
   #search-list li[aria-selected="true"], #search-list li:hover { background: var(--view); color: var(--on-pastel); }
   #search-list small { color: inherit; opacity: 0.75; }
+  #search-list li { align-items: center; }
   #search-none { margin: 4px 12px 8px; color: var(--muted); }
   /* The keyboard shortcuts (?). */
   #keys-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-left: 12px; }
@@ -2724,7 +2725,7 @@
     const q = $("search-input").value.trim().toLowerCase();
     const items = [];
     // Commands first, with their shortcut.
-    const command = (label, keys, run) => items.push({ label, hint: `command · ${keys}`, run });
+    const command = (label, key, run) => items.push({ label, key, run });
     if (current.project) command(annotating ? "Stop annotating" : "Annotate", "N", () => setAnnotating(!annotating));
     if (!$("theme").hidden) command(currentMode() === "dark" ? "Light theme" : "Dark theme", "T", () => setMode(currentMode() === "dark" ? "light" : "dark"));
     command("Keyboard shortcuts", "?", () => openKeys(true));
@@ -2757,8 +2758,10 @@
       li.setAttribute("aria-selected", String(i === active));
       const name = document.createElement("span");
       name.textContent = r.label;
-      const hint = document.createElement("small");
-      hint.textContent = r.hint;
+      // A command shows its key; the rest, what they are.
+      const hint = document.createElement(r.key ? "kbd" : "small");
+      if (r.key) hint.innerHTML = keyPart(r.key);
+      else hint.textContent = r.hint;
       li.append(name, hint);
       li.onclick = () => pick(i);
       list.appendChild(li);

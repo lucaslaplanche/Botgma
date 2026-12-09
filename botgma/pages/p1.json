@@ -887,13 +887,6 @@
               "as": "button",
               "children": [
                 {
-                  "color": "$color.ink",
-                  "icon": "check",
-                  "id": "n5759",
-                  "name": "Check",
-                  "size": 14
-                },
-                {
                   "id": "n5760",
                   "maxLines": 1,
                   "text": "{label}",
@@ -906,6 +899,13 @@
                   "id": "n5761",
                   "text": "{hint}",
                   "textStyle": "Small"
+                },
+                {
+                  "color": "$color.ink",
+                  "icon": "check",
+                  "id": "n5759",
+                  "name": "Check",
+                  "size": 14
                 }
               ],
               "component": "Menu option",
@@ -933,13 +933,6 @@
               "as": "button",
               "children": [
                 {
-                  "color": "$color.ink/0",
-                  "icon": "check",
-                  "id": "n5763",
-                  "name": "Check",
-                  "size": 14
-                },
-                {
                   "id": "n5764",
                   "maxLines": 1,
                   "text": "{label}",
@@ -952,6 +945,14 @@
                   "id": "n5765",
                   "text": "{hint}",
                   "textStyle": "Small"
+                },
+                {
+                  "color": "$color.ink/0",
+                  "icon": "check",
+                  "id": "n5763",
+                  "name": "Check",
+                  "size": 14,
+                  "visible": false
                 }
               ],
               "component": "Menu option",
@@ -2427,12 +2428,17 @@
                     }
                   ],
                   "clip": true,
-                  "gap": 8,
+                  "gap": 16,
                   "id": "n6439",
                   "layout": "column",
                   "name": "Notes",
                   "note": "The notes, under a thin line. The panel fits them, up to the bottom of the window: past that, only this list scrolls; the header, the new note and the Send bar stay at the top.",
-                  "padding": 0,
+                  "padding": [
+                    8,
+                    0,
+                    0,
+                    0
+                  ],
                   "stroke": {
                     "color": "$color.line/30",
                     "sides": [
@@ -2456,7 +2462,7 @@
               "variant": {
                 "State": "Writing"
               },
-              "w": 380
+              "w": 350
             },
             {
               "children": [
@@ -2712,12 +2718,17 @@
                     }
                   ],
                   "clip": true,
-                  "gap": 8,
+                  "gap": 16,
                   "id": "n4126",
                   "layout": "column",
                   "name": "Notes",
                   "note": "The notes, under a thin line. The panel fits them, up to the bottom of the window: past that, only this list scrolls; the header, the new note and the Send bar stay at the top.",
-                  "padding": 0,
+                  "padding": [
+                    8,
+                    0,
+                    0,
+                    0
+                  ],
                   "stroke": {
                     "color": "$color.line/30",
                     "sides": [
@@ -2741,7 +2752,7 @@
               "variant": {
                 "State": "Notes"
               },
-              "w": 380
+              "w": 350
             },
             {
               "children": [
@@ -2863,7 +2874,7 @@
               "variant": {
                 "State": "Empty"
               },
-              "w": 380
+              "w": 350
             }
           ],
           "clip": false,
@@ -4597,11 +4608,40 @@
                         {
                           "children": [
                             {
-                              "id": "n4307",
-                              "name": "Who",
-                              "text": "You",
-                              "textStyle": "Strong",
-                              "weight": 700
+                              "align": "center",
+                              "children": [
+                                {
+                                  "id": "n4307",
+                                  "name": "Who",
+                                  "text": "You",
+                                  "textStyle": "Strong",
+                                  "weight": 700
+                                },
+                                {
+                                  "fill": "$color.ui",
+                                  "id": "n4639",
+                                  "name": "Edit reply",
+                                  "note": "Changes this reply in place; the agent reads the new text through MCP, and a note already sent to an agent app says Edited.",
+                                  "of": "Button",
+                                  "props": {
+                                    "icon": "pencil",
+                                    "label": "Edit",
+                                    "showIcon": true,
+                                    "showShortcut": false
+                                  },
+                                  "variant": {
+                                    "State": "Default",
+                                    "Type": "Outline"
+                                  },
+                                  "visible": "{canEditReply}"
+                                }
+                              ],
+                              "id": "n7176",
+                              "justify": "between",
+                              "layout": "row",
+                              "name": "Head",
+                              "type": "frame",
+                              "w": "fill"
                             },
                             {
                               "id": "n4308",
@@ -4623,23 +4663,6 @@
                           "radius": "$radius.inner",
                           "visible": "{replyShown}",
                           "w": "fill"
-                        },
-                        {
-                          "id": "n4639",
-                          "name": "Edit reply",
-                          "note": "Changes this reply in place; the agent reads the new text through MCP, and a note already sent to an agent app says Edited.",
-                          "of": "Button",
-                          "props": {
-                            "icon": "pencil",
-                            "label": "Edit reply",
-                            "showIcon": true,
-                            "showShortcut": false
-                          },
-                          "variant": {
-                            "State": "Default",
-                            "Type": "Outline"
-                          },
-                          "visible": "{canEditReply}"
                         },
                         {
                           "children": [
@@ -4888,14 +4911,11 @@
                 }
               ],
               "component": "Note row",
-              "gap": 4,
+              "gap": 6,
               "id": "n103",
               "layout": "column",
               "note": "A note in the Annotations panel: who wrote it (its number in the pin's color, then You or the AI agent's name) and the version it was written on, its text, the replies as message bubbles, the agent app it was sent to, then its buttons. No place: Show goes to it. Show is missing on a note on the whole mockup, Reply on a note nobody answered yet, Edit on the agent's note.",
-              "padding": [
-                8,
-                0
-              ],
+              "padding": 0,
               "props": {
                 "agent": "Gemini",
                 "app": "T3 Code",

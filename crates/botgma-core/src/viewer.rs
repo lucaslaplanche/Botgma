@@ -247,9 +247,11 @@ fn render_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 /// Variable modes of a maquette (from collections with several modes), e.g. ["light", "dark"].
+/// A collection whose modes all hold the same values counts as one mode: switching would show
+/// nothing new.
 pub fn modes(p: &crate::store::Project) -> Vec<String> {
     let mut out: Vec<String> = vec![];
-    for c in p.variables.iter().filter(|c| c.modes.len() > 1) {
+    for c in p.variables.iter().filter(|c| c.modes.len() > 1 && modes_differ(c)) {
         for m in &c.modes {
             if !out.iter().any(|o| o.eq_ignore_ascii_case(m)) {
                 out.push(m.clone());
@@ -257,6 +259,15 @@ pub fn modes(p: &crate::store::Project) -> Vec<String> {
         }
     }
     out
+}
+
+/// Whether some variable of the collection has another value in one of its modes.
+fn modes_differ(c: &crate::store::Collection) -> bool {
+    c.vars.values().any(|v| {
+        let Some(by_mode) = v.as_object() else { return false };
+        let first = by_mode.get(&c.modes[0]);
+        c.modes.iter().skip(1).any(|m| by_mode.get(m) != first)
+    })
 }
 
 /// The maquette seen in one mode (the viewer's light / dark switch): every page uses `mode`
@@ -1051,6 +1062,21 @@ mod tests {
     fn get(store: &Store, path: &str, query: &str) -> (u16, Value) {
         let r = handle(store, &Request { method: "GET", path, query });
         (r.status, serde_json::from_slice(&r.body).unwrap_or(Value::Null))
+    }
+
+    #[test]
+    fn a_dark_mode_equal_to_light_is_no_mode() {
+        let (dir, store, _) = demo("viewer-same-modes");
+        let mut p = store.load(&store.list()[0].0.id).unwrap();
+        p.variables[0].vars = [
+            ("bg".to_string(), json!({"Light": "#ffffff", "Dark": "#ffffff"})),
+            ("radius".to_string(), json!(8)),
+        ]
+        .into();
+        store.save(&p).unwrap();
+        let (_, list) = get(&store, "/api/projects", "");
+        assert_eq!(list["projects"][0]["modes"], json!([]));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
