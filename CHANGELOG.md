@@ -7,6 +7,22 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- A Library button opens the Library from the bar at the top center.
+
+### Changed
+
+- The top bars' buttons fill their bar, with the same space around them on every side; the
+  mockup's name has an arrow, like its version.
+- Each version in Versions always shows its buttons (Describe, Set default, Delete), not only
+  the version shown.
+- The Annotations panel is wider and as high as its notes, up to the bottom of the window, and
+  only its list scrolls; each note's buttons have an icon and a color, and **Open thread** is
+  now **Thread**.
+- The welcome panel is laid out in tiles.
+- Export's buttons are as wide as their text.
+
 ## [0.18.0] - 2026-12-09
 
 ### Added

@@ -151,6 +151,10 @@
   .tile, .bar, .menu, .dialog, #picker, #version-tip, #pin-pop { background: var(--ui); color: var(--ink); }
   .tile { border-radius: var(--r-tile); padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
   .bar { position: fixed; z-index: 5; display: flex; align-items: center; gap: 4px; height: var(--bar-h); padding: 4px; border-radius: var(--r-card); }
+  /* A bar's buttons take its whole height: 4 px around them, across as down; the menus that
+     open from a bar keep the controls' 28 px. */
+  .bar { --control-h: calc(var(--bar-h) - 8px); }
+  .menu { --control-h: 28px; }
   body.no-mockup :is(#top-views, #actions, #version) { display: none !important; }
   .tile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding-left: 12px; }
   .tile-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 11px; font-weight: 700; }
@@ -160,7 +164,7 @@
   select, button {
     font: inherit; color: inherit;
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    min-height: 28px; min-width: 28px; padding: 0 10px;
+    min-height: var(--control-h, 28px); min-width: 28px; padding: 0 10px;
     background: var(--button); border: 0; border-radius: var(--r-control);
     white-space: nowrap; cursor: pointer;
   }
@@ -191,14 +195,20 @@
   /* Delete: red on a light red. */
   .soft-danger { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
   .soft-danger:hover { background: color-mix(in srgb, var(--bad) 20%, transparent); }
-  .agent-action { background: var(--lavender); color: var(--on-pastel); }
-  .agent-action:hover { background: #d8b4fe; }
+  /* Buttons in a pastel of the logo (--tone), a touch of ink on hover: lavender for what goes to
+     the agent (Send), and a note's other actions: Show blue, Thread orange, Reply pink. */
+  :is(.agent-action, .tone-blue, .tone-orange, .tone-pink) { background: var(--tone); color: var(--on-pastel); }
+  :is(.agent-action, .tone-blue, .tone-orange, .tone-pink):hover { background: color-mix(in srgb, var(--tone), var(--fixed-ink) 8%); }
+  .agent-action { --tone: var(--lavender); }
+  .tone-blue { --tone: var(--blue); }
+  .tone-orange { --tone: var(--orange); }
+  .tone-pink { --tone: var(--pink); }
   .chev { width: 12px; height: 12px; flex: none; }
   /* A shortcut shown on its button, drawn as a key (⌘K on a Mac, Ctrl+K elsewhere: filled at
      start). */
   kbd { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 10px; font-weight: 400; line-height: 1.3; padding: 1px 4px; border-radius: var(--r-small); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--muted); }
   /* On a pastel fill, the key takes its button's dark ink (the muted gray of dark is too light there). */
-  :is(.primary, .agent-action, #annotate-btn[aria-expanded="true"]) kbd { color: inherit; }
+  :is(.primary, .agent-action, .tone-blue, .tone-orange, .tone-pink, #annotate-btn[aria-expanded="true"]) kbd { color: inherit; }
   /* ⌘ and ↩ are icons, centered in the key (a text glyph sits on its baseline). */
   kbd svg { width: 10px; height: 10px; flex: none; display: block; }
   .count { border-radius: var(--r-small); padding: 0 5px; font-size: 11px; line-height: 16px; font-weight: 700; background: var(--handle); color: var(--on-pastel); }
@@ -227,7 +237,7 @@
   svg:has(> use[href="#icon-loader"]) { animation: spin 1s linear infinite; }
   @media (prefers-reduced-motion: reduce) { svg:has(> use[href="#icon-loader"]) { animation: none; } }
   @media (prefers-reduced-motion: reduce) { [data-state="busy"] > #update-state::before { animation: none; border-top-color: currentColor; opacity: 0.5; } }
-  /* Versions: a row per version (a click switches), the actions under the one shown. */
+  /* Versions: a row per version (a click switches), its actions under each one. */
   #version-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
   #version-list > div { display: flex; flex-direction: column; gap: 6px; }
   .version-item { justify-content: flex-start; gap: 8px; padding: 4px 12px; background: transparent; width: 100%; }
@@ -245,34 +255,37 @@
   #version-dialog label { display: flex; flex-direction: column; gap: 6px; padding: 0 12px; font-weight: 600; }
   #version-dialog label > * { margin: 0 -12px; }
 
-  /* Annotations: on the right, under the bars, while annotating. */
-  #notes-panel { position: fixed; z-index: 5; top: calc(var(--bar-h) + 16px); right: 8px; bottom: 8px; width: 300px; overflow: auto; }
+  /* Annotations: on the right, under the bars, while annotating; as high as its notes, never
+     past the window's bottom edge: then only the list scrolls, under a thin line. */
+  #notes-panel { position: fixed; z-index: 5; top: calc(var(--bar-h) + 16px); right: 8px; width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - var(--bar-h) - 24px); }
   #notes-new { width: 100%; }
   /* Send the notes to an agent app installed here: [app | thread | Send N]. */
   #notes-send { flex: none; display: flex; align-items: center; gap: 8px; }
   #notes-app, #notes-thread { flex: 1; min-width: 0; justify-content: space-between; }
-  #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 24px; }
+  #notes-list { list-style: none; margin: 0; padding: 8px 0 0; display: flex; flex-direction: column; gap: 24px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid color-mix(in srgb, var(--line) 30%, transparent); }
   #notes-list > li { display: flex; flex-direction: column; gap: 6px; }
   #notes-list .empty-notes { color: var(--muted); }
-  /* Who wrote the note: its pin's number and color (yellow for you, lavender for the agent),
-     and a name, so the color is not the only cue. */
-  .note-by { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .note-by b { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--handle); color: var(--fixed-ink); }
+  /* Who wrote the note: its pin's number in the pin's shape and color (yellow for you, lavender
+     for the agent), and a name, so the color is not the only cue. */
+  .note-by { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .note-by b { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px 10px 10px var(--r-small); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--handle); color: var(--fixed-ink); }
   .note-by.agent b { background: var(--lavender); }
   .note-by strong { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .note-by .version-tag { margin-left: auto; }
-  /* Under the author: the layer, screen and page the note is on. */
-  #notes-list .note-on { overflow-wrap: anywhere; }
   #notes-list .row { justify-content: flex-start; flex-wrap: wrap; }
+  #notes-list .sent { font-weight: 600; }
   .on-it { display: flex; align-items: center; gap: 6px; }
   .on-it svg { width: 14px; height: 14px; flex: none; }
-  /* The replies under a note: boxes, each with who wrote it (the agent after a robot). */
+  /* The replies under a note: bubbles, each with who wrote it in bold (the agent after a robot):
+     the agent's on the subtle fill, yours on the canvas color. */
   .thread { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .thread li { padding: 8px 12px; border-radius: var(--r-control); background: var(--subtle); }
-  .thread .who { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; color: var(--muted); }
+  .thread li { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-radius: var(--r-control); background: var(--subtle); }
+  .thread li.user { background: var(--void); }
+  .thread .who { display: flex; align-items: center; gap: 6px; font-weight: 700; }
   .thread .who svg { width: 14px; height: 14px; flex: none; }
-  /* Export, under its button: what ⌘C copies, the selection, the tokens. */
-  #export-menu { width: 300px; gap: 16px; }
+  /* Export, under its button: what ⌘C copies, the selection, the tokens. As wide as its
+     content, 300 to 380 px; each button as wide as its text. */
+  #export-menu { min-width: 300px; max-width: 380px; gap: 16px; }
   #copy-as { display: flex; align-items: center; gap: 8px; color: var(--muted); }
   #copy-as label { display: flex; align-items: center; gap: 4px; }
   #copy-format { min-height: 28px; padding: 0 28px 0 10px; }
@@ -280,8 +293,7 @@
   .export-what strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #export-menu [role="group"] { display: flex; flex-direction: column; gap: 8px; }
   #export-menu [role="group"] + [role="group"] { margin-top: 8px; }
-  .formats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .formats button { padding: 0 4px; }
+  .formats { display: flex; flex-wrap: wrap; gap: 8px; }
 
   /* Three bars at the top (the mockup, the views, the actions), the agent at the
      bottom left. The window's buttons sit inside the first bar. */
@@ -293,8 +305,6 @@
   #top-views { top: 8px; left: 50%; transform: translateX(-50%); }
   #top-views.below { top: calc(var(--bar-h) + 16px); }
   #views { display: flex; gap: 4px; }
-  #views button { background: transparent; }
-  #views button:hover { background: var(--subtle); }
   #views button[aria-pressed="true"] { background: var(--fixed-ink); color: var(--view); font-weight: 700; }
   #actions { top: 8px; right: calc(8px + var(--chrome-right, 0px)); }
   #annotate-btn[aria-expanded="true"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
@@ -476,35 +486,46 @@
   #start-prompt { padding: 8px 12px; border-radius: var(--r-control); background: var(--subtle); user-select: text; -webkit-user-select: text; }
   #start .row { justify-content: flex-start; }
 
-  /* First run: a panel under the mockup's bar that says what Botgma is, how it works and the
-     three steps to start. */
+  /* First run: a bento of tiles under the mockup's bar that says what Botgma is, how it works
+     and the three steps to start. Each tile has padding 12 on the panel's padding 8: its text
+     20 px from the panel's edge. */
   #welcome {
     position: fixed; z-index: 9; top: calc(var(--bar-h) + 32px); left: 50%; transform: translateX(-50%);
-    width: min(600px, calc(100vw - 16px)); max-height: calc(100vh - var(--bar-h) - 40px); overflow: auto;
-    display: none; gap: 16px; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14);
+    width: min(720px, calc(100vw - 16px)); max-height: calc(100vh - var(--bar-h) - 40px); overflow: auto;
+    display: none; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14);
   }
   #welcome.on { display: flex; }
-  #welcome header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 0 0 12px; }
+  #welcome :is(header, #welcome-how > li, ol > li, #welcome-keys-list) { border-radius: var(--r-control); background: var(--subtle); }
+  #welcome :is(#welcome-how > li, ol > li, #welcome-keys-list) { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+  /* The close button 4 px from the tile's corner, centered on the title. */
+  #welcome header { display: flex; flex-direction: column; gap: 8px; padding: 4px 4px 12px 12px; }
+  #welcome .welcome-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   #welcome h2 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
-  #welcome header p { margin: 6px 0 0; color: var(--muted); line-height: 1.5; }
-  #welcome ul, #welcome ol { list-style: none; margin: 0; }
-  #welcome-how { padding: 0 12px; display: flex; flex-direction: column; gap: 12px; }
-  #welcome-how li { display: flex; align-items: flex-start; gap: 12px; }
-  #welcome-how li > svg { flex: none; width: 28px; height: 28px; padding: 7px; border-radius: var(--r-control); background: var(--subtle); }
-  #welcome-how span { display: flex; flex-direction: column; gap: 2px; }
-  #welcome code { padding: 0 4px; border-radius: var(--r-small); background: var(--subtle); }
-  #welcome-start { margin: 0 0 -8px; padding: 0 12px; font-size: 11px; font-weight: 400; color: var(--muted); }
-  #welcome ol { padding: 0; display: flex; flex-direction: column; gap: 8px; counter-reset: step; }
-  #welcome ol > li { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: var(--r-control); background: var(--subtle); counter-increment: step; }
-  #welcome ol h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 12px; }
+  #welcome-close { width: 32px; min-height: 32px; }
+  #welcome header p { margin: 0; padding-right: 8px; color: var(--muted); line-height: 1.5; }
+  #welcome ul, #welcome ol { list-style: none; margin: 0; padding: 0; }
+  #welcome-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  #welcome-how li > svg { flex: none; width: 28px; height: 28px; padding: 7px; border-radius: var(--r-control); background: var(--ui); }
+  #welcome-how span { display: flex; flex-direction: column; gap: 4px; }
+  #welcome code { padding: 0 4px; border-radius: var(--r-small); background: var(--ui); }
+  /* The steps and the shortcuts on three columns: step 1 then step 2 (two columns), step 3 (two
+     columns) then the shortcuts. The steps' list lays its items on the same columns (subgrid),
+     so the shortcuts take the cell it leaves free. */
+  .welcome-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  #welcome ol { grid-column: 1 / -1; grid-row: 1 / 3; display: grid; grid-template-columns: subgrid; grid-template-rows: subgrid; counter-reset: step; }
+  #welcome ol > li:nth-child(2) { grid-column: 2 / 4; }
+  #welcome ol > li:nth-child(3) { grid-column: 1 / 3; }
+  #welcome ol > li { counter-increment: step; }
+  #welcome ol h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 11px; }
   #welcome ol h3::before { content: counter(step); flex: none; width: 22px; height: 22px; border-radius: var(--r-small); background: var(--handle); color: var(--fixed-ink); display: inline-flex; align-items: center; justify-content: center; }
-  #welcome ol p { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.45; }
-  #welcome .row { justify-content: flex-start; align-items: center; flex-wrap: nowrap; gap: 12px; }
-  #welcome .hint { font-size: 11px; color: var(--muted); }
-  #welcome #welcome-command { flex: 1; min-width: 0; padding: 6px 10px; border-radius: var(--r-control); background: var(--ui); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; -webkit-user-select: text; }
-  #welcome-agent { font-size: 11px; color: var(--muted); }
-  #welcome-keys-list { padding: 0 12px 12px; display: flex; flex-wrap: wrap; gap: 16px; }
-  #welcome-keys-list li { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+  #welcome ol p { margin: 0; color: var(--muted); line-height: 1.45; }
+  #welcome .row { justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+  #welcome .hint { color: var(--muted); }
+  #welcome #welcome-command { flex: 1; min-width: 0; padding: 6px 10px; border-radius: var(--r-control); background: var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; -webkit-user-select: text; }
+  #welcome-agent { color: var(--muted); }
+  #welcome-keys-list { grid-column: 3; grid-row: 2; }
+  #welcome #welcome-keys-list { gap: 6px; }
+  #welcome-keys-list li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
   #welcome-keys-list kbd { order: -1; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
@@ -537,6 +558,10 @@
   <symbol id="icon-branch-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M15 6a9 9 0 0 0-9 9"/><path d="M18 15v6"/><path d="M21 18h-6"/></g></symbol>
   <symbol id="icon-note-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/></g></symbol>
   <symbol id="icon-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></g></symbol>
+  <symbol id="icon-locate-fixed" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></g></symbol>
+  <symbol id="icon-send" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></g></symbol>
+  <symbol id="icon-reply" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 18v-2a4 4 0 0 0-4-4H4"/><path d="m9 17-5-5 5-5"/></g></symbol>
+  <symbol id="icon-library" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></g></symbol>
   <!-- Every agent, before its name: Lucide's bot (ISC). No brand logo: the name says which agent it is. -->
   <symbol id="icon-bot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></g></symbol>
   <!-- Keys drawn on buttons: Lucide icons (ISC). -->
@@ -566,7 +591,7 @@
 <nav id="top" class="bar" aria-label="Mockup">
   <button id="logo-btn" class="ghost" aria-label="Botgma (check for updates)" title="Check for updates"><svg viewBox="0 0 82 104" aria-hidden="true" focusable="false"><use href="#logo"/></svg><span id="update-state" hidden></span></button>
   <span class="sr" id="update-notes"></span>
-  <button id="picker-btn" class="ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span></button>
+  <button id="picker-btn" class="ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
   <div id="version" hidden>
     <button id="version-btn" class="ghost" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe, make one the default, delete one)"><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="version-menu" class="menu" role="group" aria-labelledby="version-menu-title" data-align="start">
@@ -650,7 +675,7 @@
   <small id="pin-on"></small>
   <div id="pin-text"></div>
   <ol id="pin-replies" class="thread" aria-label="Replies" hidden></ol>
-  <div class="row"><button id="pin-reply" class="agent-action">Reply</button><button id="pin-edit">Edit</button><button id="pin-delete" class="soft-danger">Delete</button></div>
+  <div class="row"><button id="pin-reply" class="tone-pink"><svg aria-hidden="true" focusable="false"><use href="#icon-reply"/></svg>Reply</button><button id="pin-edit">Edit</button><button id="pin-delete" class="soft-danger">Delete</button></div>
 </div>
 <div id="scrim" aria-hidden="true"></div>
 <div id="note-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="note-title">
@@ -692,21 +717,22 @@
 </div>
 <div id="welcome" class="tile" role="region" aria-labelledby="welcome-title">
   <header>
-    <div><h2 id="welcome-title">Mockups your AI agent draws</h2><p>Your agent (Claude Code, Codex, Cursor…) designs the screens of your app through Botgma; this window shows them as it works. You look, point at what to change and compare: the agent does the drawing.</p></div>
-    <button id="welcome-close" class="icon-btn" aria-label="Close the welcome"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button>
+    <div class="welcome-title"><h2 id="welcome-title">Mockups your AI agent draws</h2><button id="welcome-close" class="icon-btn" aria-label="Close the welcome"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
+    <p>Your agent (Claude Code, Codex, Cursor…) designs the screens of your app through Botgma; this window shows them as it works. You look, point at what to change and compare: the agent does the drawing.</p>
   </header>
   <ul id="welcome-how" aria-label="How it works">
     <li><svg aria-hidden="true" focusable="false"><use href="#icon-bot"/></svg><span><strong>Your agent draws</strong><small>Screens, components and a design system, live, in the <code>botgma/</code> folder of your project, next to its code.</small></span></li>
     <li><svg aria-hidden="true" focusable="false"><use href="#icon-note-plus"/></svg><span><strong>You annotate</strong><small>Annotate (N), click a layer and say what to change; the agent fixes each note and you watch it happen.</small></span></li>
     <li><svg aria-hidden="true" focusable="false"><use href="#icon-git-branch"/></svg><span><strong>You compare, then export</strong><small>Alternatives in Versions to try another take; PNG, SVG, PDF or design tokens for your code.</small></span></li>
   </ul>
-  <h3 id="welcome-start">Start in three steps</h3>
-  <ol aria-labelledby="welcome-start">
+  <div class="welcome-steps">
+  <ol aria-label="Start in three steps">
     <li><h3>Open a project folder</h3><p>An app you start (an empty folder) or an existing one (its code, its README).</p><div class="row"><button id="welcome-folder" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg>Open a folder…</button><span class="hint">or drop a .fig file on the window</span></div></li>
     <li><h3>Connect your agent, once</h3><p>Add Botgma's MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:</p><div class="row"><code id="welcome-command"></code><button id="welcome-copy"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy</button></div><span id="welcome-agent" hidden></span></li>
     <li><h3>Ask it for a screen</h3><p>“Design a sign-in screen”: it shows up here. In Claude Code, ask it once to “add the Botgma hook”: your code changes then update the mockups too.</p></li>
   </ol>
   <ul id="welcome-keys-list" aria-label="Shortcuts"></ul>
+  </div>
 </div>
 <script>
 (() => {
@@ -871,16 +897,22 @@
     b.appendChild(span);
     return b;
   }
-  // The pages of the Screens view: one button each, the one shown with its name (the others by
-  // their icon); a device without screens is left out unless it is shown.
-  function deviceButtons(cur, view) {
-    return pagesOf(cur, "screens").filter((pg) => !pg.empty || pg.id === current.page).map((pg) => {
-      const on = view === "screens" && pg.id === current.page, icon = DEVICE_ICONS[pg.kind];
-      const b = iconButton(icon, pageLabel(pg), on || !icon);
-      b.setAttribute("aria-pressed", String(on));
-      b.onclick = () => { if (!on) select(current.project, pg.id); stage.focus(); };
-      return b;
-    });
+  // A button of the views bar: the one shown with its name, the others by their icon.
+  function viewButton(icon, label, on, open) {
+    const b = iconButton(icon, label, on || !icon);
+    b.setAttribute("aria-pressed", String(on));
+    b.onclick = () => { if (!on) open(); stage.focus(); };
+    return b;
+  }
+  // The Library, then the pages of the Screens view: a device without screens is left out
+  // unless it is shown.
+  function viewButtons(cur, view) {
+    const library = pagesOf(cur, "library").length
+      ? [viewButton("#icon-library", "Library", view === "library", () => openView("library"))]
+      : [];
+    const devices = pagesOf(cur, "screens").filter((pg) => !pg.empty || pg.id === current.page).map((pg) =>
+      viewButton(DEVICE_ICONS[pg.kind], pageLabel(pg), view === "screens" && pg.id === current.page, () => select(current.project, pg.id)));
+    return [...library, ...devices];
   }
 
   function fillNav() {
@@ -889,8 +921,7 @@
     document.body.dataset.view = view || "";
     $("picker-name").textContent = cur ? cur.name : "Mockups";
     $("actions").style.display = cur ? "" : "none";
-    // The devices of the Screens view, in one bar (the Library opens from Search).
-    $("views").replaceChildren(...(cur ? deviceButtons(cur, view) : []));
+    $("views").replaceChildren(...(cur ? viewButtons(cur, view) : []));
   }
 
   const visibleBounds = () => data && data.bounds;
@@ -2293,16 +2324,13 @@
     for (const [i, n] of notes.entries()) {
       const li = document.createElement("li");
       li.dataset.key = n.id;
-      // Who wrote it and its version, then where it is.
+      // Who wrote it and its version (Show goes to where it is).
       const by = document.createElement("div");
       by.className = `note-by${byAgent(n) ? " agent" : ""}`;
       by.append(document.createElement("b"), document.createElement("strong"));
       by.children[0].textContent = i + 1;
       by.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
       if (hasAlternatives()) by.appendChild(noteVersion(n));
-      const place = document.createElement("small");
-      place.className = "note-on";
-      place.textContent = notePlace(n);
       const text = mdText(n.text);
       if (onIt(n)) {
         const status = document.createElement("small");
@@ -2311,7 +2339,13 @@
         status.querySelector("span").textContent = `${n.working} is on it`;
         li.appendChild(status);
       }
-      li.append(by, place, text);
+      li.append(by, text);
+      const sentTo = (who) => {
+        const sent = document.createElement("small");
+        sent.className = "sent";
+        sent.textContent = `Sent to ${who}`;
+        li.appendChild(sent);
+      };
       const replies = n.replies || [];
       if (replies.length) {
         const thread = document.createElement("ol");
@@ -2319,22 +2353,21 @@
         thread.setAttribute("aria-label", "Replies");
         li.appendChild(fillThread(thread, replies));
         // The last word is the user's: the agent has it.
-        if (replies[replies.length - 1].author === "user") {
-          const sent = document.createElement("small");
-          sent.textContent = `Sent to ${theAgent()}`;
-          li.appendChild(sent);
-        }
+        if (replies[replies.length - 1].author === "user") sentTo(theAgent());
       }
-      if (n.sent) {
-        const sent = document.createElement("small");
-        sent.textContent = `Sent to ${n.sent.app}`;
-        li.appendChild(sent);
-      }
+      if (n.sent) sentTo(n.sent.app);
       const row = document.createElement("div");
       row.className = "row";
-      const button = (label, run) => { const b = document.createElement("button"); b.textContent = label; b.onclick = run; row.appendChild(b); return b; };
+      // Each action with its icon, in its own color (`tone`: a class, or none for the gray).
+      const button = (icon, label, tone, run) => {
+        const b = iconButton(icon, label);
+        if (tone) b.className = tone;
+        b.onclick = run;
+        row.appendChild(b);
+        return b;
+      };
       if (!n.general) {
-        button("Show", async () => {
+        button("#icon-locate-fixed", "Show", "tone-blue", async () => {
           // Its pin is on the version it is about.
           if (elsewhere(n)) await switchVersion(versions.versions.find((v) => v.id === n.version) || { id: n.version });
           if (!offsetOf(n.page)) await select(current.project, n.page);
@@ -2342,15 +2375,14 @@
           fit([n.x + dx - 320, n.y + dy - 200, 640, 400]);
         });
       }
-      if (n.sent && n.sent.link) button("Open thread", () => app.invoke("open_thread", { link: n.sent.link }).catch((err) => fail(`${err}`)));
-      if (to && !byAgent(n) && !n.sent) button("Send", () => sendNotes([n.id])).disabled = sending;
-      if (answerable(n)) button("Reply", () => replyTo(n)).className = "agent-action";
-      if (!byAgent(n)) button("Edit", () => editNote(n));
-      const del = button("", () => deleteNotes([n.id]));
-      del.className = "soft-danger icon-btn";
-      del.innerHTML = iconSvg("#icon-trash");
-      del.title = "Delete";
-      del.setAttribute("aria-label", `Delete annotation ${i + 1}`);
+      if (n.sent && n.sent.link) {
+        button("#icon-external-link", "Thread", "tone-orange", () => app.invoke("open_thread", { link: n.sent.link }).catch((err) => fail(`${err}`)))
+          .title = `Open the ${n.sent.app} thread it was sent to`;
+      }
+      if (to && !byAgent(n) && !n.sent) button("#icon-send", "Send", "agent-action", () => sendNotes([n.id])).disabled = sending;
+      if (answerable(n)) button("#icon-reply", "Reply", "tone-pink", () => replyTo(n));
+      if (!byAgent(n)) button("#icon-pencil", "Edit", "", () => editNote(n));
+      button("#icon-trash", "Delete", "soft-danger", () => deleteNotes([n.id])).setAttribute("aria-label", `Delete annotation ${i + 1}`);
       li.appendChild(row);
       list.appendChild(li);
     }
@@ -2479,14 +2511,13 @@
       b.setAttribute("aria-label", [versionWord(v.id), v.description ? mdPlain(v.description) : "no description", when].filter(Boolean).join(", "));
       b.append(versionTag(v.id), what, box);
       b.onclick = () => switchVersion(v);
-      // The version and, on the one shown, its actions: its whole description shows beside the
-      // list while the pointer is anywhere on them.
+      // The version and its actions, always shown: its whole description shows beside the list
+      // while the pointer is anywhere on them.
       const section = document.createElement("div");
       section.dataset.key = v.id;
       section.setAttribute("role", "group");
       section.setAttribute("aria-label", versionWord(v.id));
-      section.append(b);
-      if (shown) section.append(versionActions(v));
+      section.append(b, versionActions(v));
       section.onpointerenter = () => showVersionTip(section, v);
       section.onpointerleave = hideVersionTip;
       list.appendChild(section);

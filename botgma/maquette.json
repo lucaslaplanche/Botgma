@@ -18,6 +18,14 @@
           "dark": "#bfdbfe",
           "light": "#bfdbfe"
         },
+        "color.button": {
+          "dark": "#38342d",
+          "light": "#e4e0d6"
+        },
+        "color.button-hover": {
+          "dark": "#443f37",
+          "light": "#d9d4c8"
+        },
         "color.fixed-ink": {
           "dark": "#181611",
           "light": "#181611"
@@ -58,6 +66,11 @@
           "dark": "#f4f1ea",
           "light": "#181611"
         },
+        "color.logo.blue": "#60a5fa",
+        "color.logo.lavender": "#c084fc",
+        "color.logo.lime": "#a3e635",
+        "color.logo.orange": "#fb923c",
+        "color.logo.pink": "#f472b6",
         "color.muted": {
           "dark": "#b3ad9f",
           "light": "#5b574f"
@@ -75,6 +88,8 @@
           "dark": "#fbcfe8",
           "light": "#fbcfe8"
         },
+        "color.sample-canvas": "#eaeaea",
+        "color.sample-canvas-dark": "#262522",
         "color.subtle": {
           "dark": "#2a2722",
           "light": "#f0ede5"
@@ -88,19 +103,20 @@
           "light": "#e9e6df"
         },
         "color.white": "#ffffff",
-        "radius.block": 11,
+        "color.window-close": "#ff5f57",
+        "color.window-minimize": "#febc2e",
+        "color.window-zoom": "#28c840",
         "radius.card": {
           "scope": "radius",
           "value": 12
         },
-        "radius.control": {
-          "scope": "radius",
-          "value": 10
-        },
-        "radius.small": {
-          "scope": "radius",
-          "value": 6
-        },
+        "radius.control": 8,
+        "radius.inner": 8,
+        "radius.small": 4,
+        "radius.tile": 16,
+        "radius.window": 20,
+        "shadow.raised": "0 8 24 0 #18161124",
+        "shadow.window": "0 16 48 0 #18161133",
         "size.bar": 32
       }
     }
@@ -112,6 +128,20 @@
         "font": "JetBrains Mono",
         "lineHeight": 1.35,
         "size": 11
+      },
+      "Display": {
+        "color": "$color.ink",
+        "font": "JetBrains Mono",
+        "letterSpacing": "-0.02em",
+        "lineHeight": 1.2,
+        "size": 20,
+        "weight": 700
+      },
+      "Key": {
+        "color": "$color.muted",
+        "font": "JetBrains Mono",
+        "lineHeight": 1.3,
+        "size": 10
       },
       "Overline": {
         "color": "$color.muted",
@@ -192,5 +222,5 @@
       "kind": "inspiration"
     }
   ],
-  "next_id": 4028
+  "next_id": 7175
 }

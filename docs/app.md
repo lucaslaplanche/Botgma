@@ -20,7 +20,7 @@ there zooms it. Linux keeps its standard title bar.
 Each project is a folder of its own: an app you are starting (empty at first, its code comes
 later) or an existing project (its code, its README…). Botgma keeps the project's mockups
 and its `project.md` in its `botgma/` folder, next to the code, and never changes the project's other
-files. A welcome panel, under the mockup's bar, says what Botgma is (your agent draws, you annotate,
+files. A welcome panel, under the mockup's bar, in tiles, says what Botgma is (your agent draws, you annotate,
 you compare and export), then the three steps to start: open a folder, give your agent the MCP
 command (with a copy button; "✓ Connected" and its name once an agent has used Botgma), and
 what to ask it first (in Claude Code, also the Botgma hook); the main shortcuts close it. It stays while there is no mockup, and until an
@@ -52,8 +52,8 @@ In the order a design is built:
 
 | View | Shows |
 | --- | --- |
-| **Library** (⌘K, "Library": it has no button, its content is mostly the agent's) | one canvas, its blocks side by side: the **Inspiration** (the inspiration images, generated), the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side |
-| **Screens** | the Mobile, Tablet or Desktop page: a button per device that has screens, the one shown with its name, in the bar at the top center |
+| **Library** (the first button of the bar at the top center, or ⌘K, "Library") | one canvas, its blocks side by side: the **Inspiration** (the inspiration images, generated), the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side |
+| **Screens** | the Mobile, Tablet or Desktop page: a button per device that has screens, after the Library's, in the bar at the top center; the view shown has its name on its button |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
 
@@ -79,11 +79,13 @@ agent's for you (a proposal, a question), which you answer.
   **Add** (⌘↩). ⇧ click notes a spot without taking the layer under it; the **Note on the whole
   mockup** button, at the top of the panel, notes the mockup as a whole, without a pin, whatever
   page is open.
-- The panel lists every note, numbered like its pin. Each one says who wrote it: **You**, with
+- The panel is as high as its notes, never past the bottom of the window: past that, only the
+  list scrolls, under the panel's buttons. It lists every note, numbered like its pin. Each one says who wrote it: **You**, with
   a yellow number, or the AI agent (named after it, e.g. **Claude**), with a lavender one like
-  its pin. Under that, where the note is: its layer, the screen holding it and the page ("On
-  Title, in Home (Mobile)", "In Home (Mobile)" for a spot, "On the whole mockup"); **Show**
-  goes there. A pin's bubble says the same.
+  its pin. **Show** goes to where the note is; a pin's bubble says where ("On Title, in Home
+  (Mobile)", "In Home (Mobile)" for a spot, "On the whole mockup"). Each action has its icon and
+  color: **Show** blue, **Thread** orange, **Send** lavender, **Reply** pink, **Edit** gray,
+  **Delete** red.
   - Yours have **Show** (goes to it), **Edit** and **Delete**.
   - The agent's (a proposal, a question) have **Reply**, which sends it your answer: the agent
     reads it with the MCP tool `annotations` and acts on it. The replies show under each note
@@ -117,7 +119,7 @@ agent's for you (a proposal, a question), which you answer.
   or messages the chosen one, and opens it in the T3 Code app; Claude Code and Codex start in a new terminal window, in the project folder
   (Terminal on macOS, or your app for `.command` files). The thread gets the notes and fixes them
   with the Botgma MCP server, so that server must be connected in that app. A sent note shows
-  *Sent to …* (and **Open thread** for T3 Code) until you edit it.
+  *Sent to …* (and **Thread**, which opens its T3 Code thread) until you edit it.
 - The agent lists them with the MCP tool `annotations`. The note it is fixing gets a pulsing
   lavender ring and "Claude Code is on it" in the panel, while it works; it removes each one
   once it has made the change, so the pins disappear as the work gets done. In Claude Code, `/botgma-annotations`
@@ -185,11 +187,11 @@ with **Default** or the alternative's number. Its menu:
   (green on the current one) and when it was made; its description shows beside the menu
   while the pointer is on the version or its buttons. Click one to switch to it: the mockup
   becomes that version, and the version left keeps its state, so nothing is lost.
-- Under the version shown, buttons on one line: **Describe** edits its description; on an
-  alternative, **Set default** makes it the default version (the former default takes its
-  number, as an alternative, with its notes) and **Delete**, after a confirmation, moves it to
-  Botgma's trash (`~/.botgma/trash`) with its notes (the mockup shows the default version).
-  Switch to another version to describe, promote or delete it.
+- Under each version, always shown, buttons on one line: **Describe** edits its description;
+  on an alternative, **Set default** makes it the default version (the former default takes
+  its number, as an alternative, with its notes) and **Delete**, after a confirmation, moves it
+  to Botgma's trash (`~/.botgma/trash`) with its notes (when it is the version shown, the
+  mockup shows the default version).
   With the last alternative gone, the mockup is its default version again, without a
   `versions/` folder.
 
