@@ -6,7 +6,8 @@
 //! - all main components live on the Components page, in one section per media (Mobile,
 //!   Tablet, Desktop) when they are specific to one; each component's variants are grouped
 //!   in a "set" frame, its variants in a grid;
-//! - audits: missing component states, repeated structures that should be components,
+//! - audits: missing component states, structures repeated on several screens, components
+//!   used once,
 //!   raw colors, radii, shadows and text sizes that should be variables / text styles,
 //!   restyled instances, what the laid-out screens cut or round twice, and screens out of
 //!   order (a state, "Screen · state", right after its screen; `add` places it there).
@@ -1154,7 +1155,10 @@ struct Tally {
     colors: HashMap<String, usize>,
     radii: HashMap<String, usize>,
     shadows: HashMap<String, usize>,
-    repeated: HashMap<String, Vec<String>>,
+    /// Structure → each frame drawn with it ("id name") and the screen it is on.
+    repeated: HashMap<String, Vec<(String, String)>>,
+    /// The screen being walked (none outside the device pages' screens).
+    screen: String,
     glyphs: Vec<String>,
     restyled: Vec<String>,
     /// Main components set to a width around a text prop as wide as its words: name → the
@@ -1164,8 +1168,8 @@ struct Tally {
     controls: HashMap<String, String>,
     /// Screens of the device pages: alike by design, never "repeated structures".
     screens: HashSet<String>,
-    /// Components something uses.
-    used: HashSet<String>,
+    /// Component → how many instances use it.
+    uses: HashMap<String, usize>,
     /// Containers whose layers are placed by x/y instead of an auto-layout.
     free: Vec<String>,
     /// The maquette's spacing variables (name, px), nearest first in the report.
@@ -1291,7 +1295,7 @@ impl Tally {
             }
         }
         if let Some(of) = o.get("of").and_then(Value::as_str) {
-            self.used.insert(of.to_string());
+            *self.uses.entry(of.to_string()).or_default() += 1;
             if is_control(of) {
                 self.controls.insert(id.to_string(), of.to_string());
             }
@@ -1349,12 +1353,19 @@ impl Tally {
             }
         }
         let is_main = in_main || o.contains_key("component");
-        if !is_main && node_type(o) == "frame" && !self.screens.contains(id) && kids.len() >= 2 {
+        let is_screen = self.screens.contains(id);
+        // A row or grid of instances only arranges them: it stays a frame.
+        let arranges = kids.iter().all(|k| k.get("of").is_some());
+        if !is_main && node_type(o) == "frame" && !is_screen && kids.len() >= 2 && !arranges && !self.screen.is_empty() {
             let name = o.get("name").and_then(Value::as_str).unwrap_or("");
-            self.repeated.entry(signature(v, 0)).or_default().push(format!("{id} {name}").trim().to_string());
+            self.repeated.entry(signature(v, 0)).or_default().push((format!("{id} {name}").trim().to_string(), self.screen.clone()));
         }
+        let outer = if is_screen { std::mem::replace(&mut self.screen, id.to_string()) } else { String::new() };
         for k in kids {
             self.walk(k, is_main);
+        }
+        if is_screen {
+            self.screen = outer;
         }
     }
 }
@@ -1615,10 +1626,13 @@ fn unused_variables(p: &Project) -> Vec<String> {
 }
 
 /// Main components no layer is an instance of.
-fn unused_components(lib: &crate::components::Library, used: &HashSet<String>) -> Vec<String> {
+/// The components used `wanted` times: none (unused), or once and drawn as one main, without
+/// variants (a part of one screen; a control with its states stays a component).
+fn components_used(lib: &crate::components::Library, uses: &HashMap<String, usize>, wanted: usize) -> Vec<String> {
     let mut out: Vec<String> = lib
         .iter()
-        .filter(|(k, m)| m[0].get("component").and_then(Value::as_str) == Some(k.as_str()) && !used.contains(k.as_str()))
+        .filter(|(k, m)| m[0].get("component").and_then(Value::as_str) == Some(k.as_str()))
+        .filter(|(k, m)| uses.get(k.as_str()).copied().unwrap_or(0) == wanted && (wanted == 0 || m.len() == 1))
         .map(|(k, m)| format!("{k} {}", m[0].get("id").and_then(Value::as_str).unwrap_or("?")))
         .collect();
     out.sort();
@@ -1664,12 +1678,16 @@ pub fn audit(store: &Store, p: &Project) -> String {
     if !screens.is_empty() {
         out += &format!("\nScreens without any component instance ({}):\n- {}\n", screens.len(), screens.join("\n- "));
     }
-    let mut reps: Vec<(&String, &Vec<String>)> = t.repeated.iter().filter(|(_, v)| v.len() >= 3).collect();
-    reps.sort_by_key(|(_, v)| std::cmp::Reverse(v.len()));
+    // Three frames alike on two screens or more: alike on one screen only (a list, an
+    // illustration) is no reason for a component.
+    let screens_of = |v: &[(String, String)]| v.iter().map(|(_, s)| s.as_str()).collect::<HashSet<_>>().len();
+    let mut reps: Vec<&Vec<(String, String)>> = t.repeated.values().filter(|v| v.len() >= 3 && screens_of(v) >= 2).collect();
+    reps.sort_by_key(|v| std::cmp::Reverse(v.len()));
     if !reps.is_empty() {
-        out += "\nRepeated structures that should be components (same layout and children):\n";
-        for (_, v) in reps.iter().take(8) {
-            out += &format!("- {}× e.g. {}\n", v.len(), v.iter().take(4).cloned().collect::<Vec<_>>().join(", "));
+        out += "\nStructures repeated on several screens (one component would draw them all; a row or grid that only arranges instances stays a frame):\n";
+        for v in reps.iter().take(8) {
+            let some = v.iter().take(4).map(|(l, _)| l.as_str()).collect::<Vec<_>>().join(", ");
+            out += &format!("- {}× on {} screens, e.g. {some}\n", v.len(), screens_of(v));
         }
     }
     for (values, title) in [(&t.colors, "colors instead of variables"), (&t.radii, "radii instead of $radius.* variables"), (&t.shadows, "shadows instead of $shadow.* variables")] {
@@ -1708,7 +1726,8 @@ pub fn audit(store: &Store, p: &Project) -> String {
         (&drawn.shadows, "Shadows cut by a container (give it padding as wide as the shadow, offset + blur + spread, or clip:false)"),
         (&drawn.corners, "Nested corners as round as the corner around them (inner radius = outer radius − the space between them)"),
         (&t.free, "Containers placed by x/y instead of an auto-layout (row, column or grid with gap and padding, children hug or fill; only an overlay is absolute, anchored by right, bottom or center)"),
-        (&unused_components(&ctx.components, &t.used), "Components nothing uses (use them, or delete them)"),
+        (&components_used(&ctx.components, &t.uses, 0), "Components nothing uses (use them, or delete them)"),
+        (&components_used(&ctx.components, &t.uses, 1), "Components used once (a part of one screen: draw it in its screen unless another screen will use it)"),
         (&organization(p), "Screens out of order (one titled section per flow, numbered 1, 2, 3… in the order of the journey; each state named \"Screen · state\", right after its screen)"),
     ] {
         if !found.is_empty() {
@@ -1829,6 +1848,37 @@ mod tests {
         p.variables = vec![Collection { name: "Spacing".into(), modes: vec![], vars: [("space.3".to_string(), json!(12)), ("space.4".to_string(), json!(16))].into_iter().collect() }];
         let report = audit(&store, &p);
         assert!(report.contains("instead of $space.* variables") && report.contains("13 ($space.3 = 12) ×3") && report.contains("16 ($space.4 = 16) ×3"), "{report}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn audit_asks_for_components_only_where_they_save_work() {
+        let label = |t: &str| json!({"type": "text", "text": t});
+        let text = |id: String, t: &str| json!({"id": id, "type": "text", "text": t});
+        let card = |id: &str| json!({"id": id, "type": "frame", "name": "Card", "layout": "column", "children": [text(format!("{id}t"), "Title"), text(format!("{id}b"), "Body")]});
+        let swatch = |id: &str| json!({"id": id, "type": "frame", "name": "Swatch", "layout": "row", "children": [{"id": format!("{id}r"), "type": "rect", "w": 8, "h": 8}, text(format!("{id}t"), "#fff")]});
+        let actions = |id: &str| json!({"id": id, "type": "frame", "name": "Actions", "layout": "row", "children": [{"id": format!("{id}1"), "of": "Button"}, {"id": format!("{id}2"), "of": "Button"}]});
+        let comps = vec![
+            // A control with its states, used once: it stays a component.
+            json!({"id": "b1", "type": "frame", "component": "Button", "variant": {"state": "default"}, "layout": "row", "children": [label("Go")]}),
+            json!({"id": "b2", "type": "frame", "component": "Button", "variant": {"state": "hover"}, "layout": "row", "children": [label("Go")]}),
+            // A part of one screen made a component: it is used once.
+            json!({"id": "h1", "type": "frame", "component": "Home header", "layout": "row", "children": [label("Home")]}),
+        ];
+        // Cards on two screens, swatches and rows of instances three times on one screen.
+        let home = json!({"id": "s1", "type": "frame", "name": "Home", "w": 390, "h": 844, "fill": "#fff", "layout": "column", "children": [
+            {"id": "i1", "of": "Home header"}, card("c1"), card("c2"), swatch("w1"), swatch("w2"), swatch("w3"), actions("a1"), actions("a2"), actions("a3")]});
+        let list = json!({"id": "s2", "type": "frame", "name": "List", "w": 390, "h": 844, "fill": "#fff", "layout": "column", "children": [card("c3"), actions("a4")]});
+        let mut p = Project::new("demo", "Demo");
+        p.pages = vec![
+            Page { kind: Some("components".into()), children: comps, ..Page::new("p0", "Components") },
+            device("p1", "mobile", "Mobile", (390.0, 844.0), vec![json!({"id": "sec", "type": "section", "name": "1 · Home", "children": [home, list]})]),
+        ];
+        let (dir, store) = temp_store("components-worth");
+        let report = audit(&store, &p);
+        let section = |title: &str| report.split("\n\n").find(|s| s.starts_with(title)).unwrap_or_default().to_string();
+        assert_eq!(section("Structures repeated on several screens"), "Structures repeated on several screens (one component would draw them all; a row or grid that only arranges instances stays a frame):\n- 3× on 2 screens, e.g. c1 Card, c2 Card, c3 Card", "{report}");
+        assert_eq!(section("Components used once"), "Components used once (a part of one screen: draw it in its screen unless another screen will use it):\n- Home header h1", "{report}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

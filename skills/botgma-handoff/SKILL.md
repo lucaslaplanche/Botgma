@@ -1,6 +1,6 @@
 ---
 name: botgma-handoff
-description: Turn maquette mockups into code — export design tokens to Tailwind, generate the markup of screens and components with `code`, read them with get_tree, and implement them faithfully (HTML/React/Liquid with Tailwind). Use when the user asks to code, integrate, implement or "pass to dev" a maquette screen or component, or wants Tailwind tokens from a maquette.
+description: Use when the user asks to code, integrate or implement a Botgma screen or component ("pass to dev"), or wants Tailwind tokens from a maquette.
 ---
 
 # From Botgma to code

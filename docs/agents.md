@@ -167,20 +167,18 @@ list); the rest is paid only when used:
 
 ## Skills
 
-Nine workflows, written in [`skills/`](../skills) and built into the `botgma` binary, so they
+Seven workflows, written in [`skills/`](../skills) and built into the `botgma` binary, so they
 always match its tools:
 
 | Skill | Prompt | For |
 | --- | --- | --- |
-| `botgma` | `design` | designing and changing screens |
+| `botgma` | `design` | designing and changing screens, components only where they save work, fixing every screen a change reaches, tidying a messy maquette |
 | `botgma-annotations` | `annotations` | fixing every open annotation, resolving each one when done |
-| `botgma-design-system` | `design-system` | variables with modes, text styles, components, tokens, and the rules that keep them consistent (button colors by action, radii and shadows by role, one look per component) |
+| `botgma-design-system` | `design-system` | variables with modes, text styles, components, tokens; one rule for containers and elements (spacing, radius and shadow in role variables), and checking the look against reference products |
 | `botgma-directions` | `directions` | proposing graphic directions from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial, bold blocks), each an alternative with its key screen |
 | `botgma-figma` | `figma` | importing a `.fig` file or a Figma link |
 | `botgma-from-code` | `from-code` | the maquette and project.md of an existing app |
 | `botgma-handoff` | `handoff` | turning screens into code with Tailwind |
-| `botgma-polish` | `polish` | polishing the look against reference products, check by check |
-| `botgma-reorganize` | `reorganize` | putting a maquette's pages and components in order |
 
 Every MCP client gets them, with nothing to install:
 

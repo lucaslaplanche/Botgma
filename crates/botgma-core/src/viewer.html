@@ -160,7 +160,9 @@
   .menu { --control-h: 28px; }
   body.no-mockup :is(#top-views, #actions, #version) { display: none !important; }
   .tile-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 28px; padding-bottom: 4px; }
-  .tile-head h2 { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 11px; font-weight: 700; }
+  /* Every window's title (panel, menu, dialog, the welcome): the same type, in capitals; a count
+     sits next to it, not in a line under it. */
+  :is(.tile-head, .log-head, #picker, .dialog, #start, #welcome) h2 { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
   small, .small { font-size: 11px; color: var(--muted); }
 
   /* Controls: filled, radius 8, 28 px high. */
@@ -355,10 +357,7 @@
   #picker { position: fixed; left: 8px; right: 8px; bottom: calc(var(--bar-h) + 16px); display: none; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--r-tile); z-index: 10; }
   #picker.open { display: flex; }
   #picker header { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-bottom: 4px; }
-  #picker header > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  #picker header .actions { flex-direction: row; align-items: center; gap: 4px; }
-  #picker h2 { font-size: 20px; letter-spacing: -0.02em; margin: 0; }
-  #picker .hint { color: var(--muted); font-size: 11px; }
+  #picker header .actions { display: flex; align-items: center; gap: 4px; }
   #cards-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
   @media (max-width: 760px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -476,7 +475,6 @@
   #scrim { position: fixed; inset: 0; z-index: 13; display: none; }
   body:has(.dialog.open) #scrim { display: block; }
   .dialog.open { display: flex; }
-  .dialog h2 { font-size: 13px; margin: 0; }
   .dialog md-field, .note-editor md-field, .dialog input, .dialog select {
     font: inherit; color: inherit; background-color: var(--subtle); border: 0; border-radius: var(--r-control);
     padding: 8px; user-select: text; -webkit-user-select: text;
@@ -513,7 +511,6 @@
   #start.on { display: flex; }
   #start .tile { pointer-events: auto; width: min(520px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.12); }
   #start header { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-bottom: 4px; }
-  #start h2 { font-size: 13px; margin: 0; }
   #start .start-body { display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
   #start p { margin: 0; }
   #start-prompt { padding: 8px; border-radius: var(--r-control); background: var(--subtle); user-select: text; -webkit-user-select: text; }
@@ -531,7 +528,6 @@
   #welcome :is(#welcome-how > li, ol > li, #welcome-keys-list) { display: flex; flex-direction: column; gap: 4px; padding: 8px; }
   #welcome header { display: flex; flex-direction: column; gap: 4px; padding: 8px; }
   #welcome .welcome-title { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
-  #welcome h2 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
   #welcome header p { margin: 0; color: var(--muted); line-height: 1.5; }
   #welcome ul, #welcome ol { list-style: none; margin: 0; padding: 0; }
   #welcome-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
@@ -699,7 +695,7 @@
 
 <div id="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
   <header>
-    <div><h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span></div>
+    <h2 id="picker-title">Mockups<span id="picker-count" class="count" hidden></span></h2>
     <div class="actions">
       <input id="picker-filter" type="search" placeholder="Filter" aria-label="Filter the mockups" autocomplete="off" spellcheck="false" hidden>
       <button id="open-folder" class="primary" title="Open a project folder: an existing project (code, README…) or a new folder"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-folder-open"/></svg>Open a folder…<kbd data-key="⇧O"></kbd></button>
@@ -1651,7 +1647,7 @@
   function renderCards() {
     const cards = $("cards");
     cards.innerHTML = "";
-    $("picker-hint").textContent = plural(projects.length, "mockup");
+    setCount($("picker-count"), projects.length);
     $("picker-filter").hidden = projects.length < 6;
     if ($("picker-filter").hidden) $("picker-filter").value = "";
     const shown = shownProjects();
@@ -2593,7 +2589,7 @@
 
   // The panel lists every note, numbered like its pin: the user's (show, edit or delete) and the
   // agent's (show, reply or delete), each with who wrote it.
-  const setCount = (el, n) => { el.hidden = !n; el.textContent = n; };
+  function setCount(el, n) { el.hidden = !n; el.textContent = n; }
   function renderNotes() {
     setCount($("notes-count"), notes.length);
     setCount($("notes-total"), notes.length);
@@ -2611,7 +2607,7 @@
       $("notes-thread").value = chosenThread;
       const b = $("notes-send-btn");
       b.innerHTML = iconSvg("#icon-send");
-      b.append(sending ? "Sending…" : waiting ? `Send ${plural(waiting, "note")}` : "All sent");
+      b.append(sending ? "Sending…" : waiting ? `Send to ${to.name}` : "All sent");
       b.disabled = sending || !waiting;
     }
     const list = $("notes-list"), focused = focusIn(list), field = keepFocus(list);
@@ -3287,8 +3283,15 @@
     const head = document.createElement("div"), title = document.createElement("span"), close = document.createElement("button");
     head.className = "log-head";
     // The agent's run: its calls, since when, the mockup and the version its edits go to.
-    const strong = document.createElement("strong"), sub = document.createElement("small");
-    strong.textContent = run && agent.calls ? `${agentName()} · ${plural(agent.calls - run.before, "call")}` : "What agents did";
+    const strong = document.createElement("h2"), sub = document.createElement("small");
+    strong.textContent = run && agent.calls ? agentName() : "What agents did";
+    if (run && agent.calls) {
+      const calls = document.createElement("span");
+      calls.className = "count";
+      calls.title = plural(agent.calls - run.before, "call");
+      calls.textContent = agent.calls - run.before;
+      strong.appendChild(calls);
+    }
     const p = run && agent.project && projects.find((x) => x.id === agent.project);
     const version = agent.version != null && !isDefault(agent.version) ? ` · version ${agent.version}` : "";
     sub.textContent = run ? `Since ${since(run.start)}${p ? `, on ${p.name}${version}` : ""}` : "The last changes, newest first";

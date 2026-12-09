@@ -1,6 +1,6 @@
 ---
 name: botgma-from-code
-description: Rebuild a Botgma maquette of an existing app from its code — its screens, components and design tokens, plus a project.md that says what the code does and where — without changing the project's own files. Use when the user wants mockups of an app that already exists, to redesign it or plan its next changes, or asks to "make the mockups of this project" or to bring an existing codebase into Botgma.
+description: Use when the user wants Botgma mockups of an app that already exists in code, to redesign it or plan its next changes ("make the mockups of this project").
 ---
 
 # From code to Botgma

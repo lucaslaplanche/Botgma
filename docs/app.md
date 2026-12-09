@@ -38,7 +38,7 @@ agent makes opens on the page it edited.
 ## Mockups
 
 - **Mockups** (`M`, or the mockup name in the bar) fills the window under the bars with your
-  projects, three per row, most recently edited first (the open one in yellow), with their first
+  projects (their count next to the title), three per row, most recently edited first (the open one in yellow), with their first
   screen shown whole, when they were edited, their folder and its git branch (after GitHub's mark when the
   repository is on GitHub, a branch icon for another one); from 6 on, a field filters them by
   name (↩ opens the first one). **×** (`Esc` or `M`) at the top right goes back to the canvas.
@@ -133,8 +133,8 @@ agent's for you (a proposal, a question), which you answer.
   (`codex`); the list shows only the ones found, and the choice is remembered. For T3 Code, the
   list next to it picks the thread: **New thread**, or one of the project's ten newest threads
   not settled, which gets the notes as its next message (a busy thread is not interrupted).
-  **Send N notes** sends every note not sent yet to that thread, **Send** on a note sends it
-  alone, and **Add and send to …** beside **Add** adds the note and sends it at once. T3
+  **Send to T3 Code** (named after the app chosen) sends every note not sent yet to that
+  thread, **Send** on a note sends it alone, and **Add and send to …** beside **Add** adds the note and sends it at once. T3
   Code starts a thread in the project (added to T3 Code if it is not one of its projects yet),
   or messages the chosen one, and opens it in the T3 Code app; Claude Code and Codex start in a new terminal window, in the project folder
   (Terminal on macOS, or your app for `.command` files). The thread gets the notes and fixes them
@@ -188,8 +188,8 @@ gives) with a spinner, then what it does, down to the screen its last call targe
 Expenses in Mobile", "Checking Profile in Mobile", "Fixing note 2 on Expenses", "Writing
 project.md", "Working"), the mockup it works on (always, even the one open: an agent can edit
 another) and for how long. It hides 10 seconds after the agent's last call. Click it to open
-the activity list: at the top, the agent's run (how many calls it made, counted by its MCP
-server, since when, on which mockup and version), then what agents edited or suggested, newest
+the activity list: at the top, the agent's run (its name with how many calls it made, counted
+by its MCP server, since when, on which mockup and version), then what agents edited or suggested, newest
 first, with **Show** to go there.
 
 ## Versions

@@ -23,6 +23,15 @@ the Homebrew tap and in the update manifest.
   whole width. The bars are 36 px high.
 - A mockup's card shows its whole first screen, not only its top.
 - **Edit** and **Delete** on your replies sit under the reply's text.
+- Every window title (panels, menus, dialogs, Mockups, the welcome) has the same style, in
+  capitals; the number of mockups and of an agent's calls show as a count next to the title.
+- The Annotations panel's send button names the app it sends to (**Send to T3 Code**).
+- Agents get shorter, better split skills: one rule for containers and elements, with spacing,
+  radius and shadow in role variables (`space.container`, `radius.element`…) so a change reaches
+  every screen; components only for what several screens show; every screen a change reaches
+  checked again.
+- `audit` lists structures repeated on several screens only (not a list or an illustration
+  on one screen), and components used once.
 
 ### Fixed
 
@@ -31,6 +40,9 @@ the Homebrew tap and in the update manifest.
 
 ### Removed
 
+- The `botgma-polish` and `botgma-reorganize` skills and their `polish` and `reorganize`
+  prompts: their workflows are in `botgma-design-system` and `botgma`; installing the skills
+  again removes their old pointers.
 - Tailwind v3 tokens: the **Tailwind 3** button of Export, and the `tailwind-v3` format of
   `export_tokens` and `botgma tokens`, which now answer with an error that points to
   `tailwind` (v4).
