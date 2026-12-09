@@ -7,6 +7,8 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-09
+
 ### Added
 
 - A Library button opens the Library from the bar at the top center.
@@ -871,7 +873,8 @@ First release.
   signed with the release key.
 - `botgma --version`.
 
-[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.17.1...v0.18.0
 [0.17.1]: https://github.com/lucaslaplanche/Botgma/compare/v0.17.0...v0.17.1
 [0.17.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.16.0...v0.17.0
