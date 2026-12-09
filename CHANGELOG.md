@@ -21,6 +21,9 @@ the Homebrew tap and in the update manifest.
   parts, 8 px between a title and its content, every part lined up on the same sides; the same
   corners for every container and for every control in them; buttons at the right or across the
   whole width. The bars are 36 px high.
+- Text that sits right in a panel, menu or dialog (titles, paragraphs, a field's name, the
+  notes and keyboard shortcuts) is 8 px from its edge, 4 px further in than the controls.
+- The Mockups view is a centered panel as tall as its cards, no longer the whole window.
 - A mockup's card shows its whole first screen, not only its top.
 - **Edit** and **Delete** on your replies sit under the reply's text.
 - Every window title (panels, menus, dialogs, Mockups, the welcome) has the same style, in

@@ -28,7 +28,7 @@ async () => {
   await botgma.variables({project, action: "set", collection: "Theme", modes: ["light", "dark"], vars: {
     "color.bg": {light: "$gray.50", dark: "$gray.950"}, "color.text": {light: "$gray.900", dark: "$gray.50"},
     "color.primary": "$brand.600", "color.on-primary": "#ffffff",
-    "space.container": 16, "space.gap": 12, "space.title": 8, "space.inset": 12,
+    "space.container": 16, "space.gap": 12, "space.title": 8, "space.inset": 12, "space.text": 4,
     "radius.container": 24, "radius.element": 8, "radius.small": 4,
     "shadow.raised": "$shadow.card", "shadow.overlay": "$shadow.xl"}});
   await botgma.styles({project, text: {default: {font: "$font.sans", color: "$color.text"},
@@ -54,10 +54,12 @@ the role variables, and every container and element uses them, never a raw numbe
 | A container's padding, and the gap between its elements | `space.container`, `space.gap` | 4, 4 |
 | A title to its content (padding under the title + the gap) | `space.title` | 8 |
 | Text inside an element, from its sides | `space.inset` | 8 |
+| Text straight in a container (title, paragraph, label), past its padding | `space.text` | 4 |
 | Corners | `radius.container`, `radius.element` (= container − padding), `radius.small` (chips, badges) | 12, 8, 4 |
 | Depth | `shadow.raised`, `shadow.overlay` (menus, dialogs, sheets) | |
 
-- Elements line up on their container's sides: none gets its own extra inset. The same gap
+- Elements line up on their container's sides: none gets its own extra inset. Text with no box
+  of its own (a title, a paragraph, a field's label) goes `space.text` further in. The same gap
   between every element of a container; more space between groups than inside them.
 - Buttons sit at the right of their row, or take the whole width; never alone on the left.
 - A container hugs its content (padding around it, `maxW` when it must stop); only a screen

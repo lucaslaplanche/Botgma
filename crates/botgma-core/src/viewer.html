@@ -19,7 +19,8 @@
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
   /* The canvas takes the whole window under small bars. One spacing rule: a container (bar,
      toast, menu, panel, dialog) has padding 4 and 4 between its elements, which line up on its
-     sides; 8 between a title and its content (4 under the title plus the gap). An element
+     sides; 8 between a title and its content (4 under the title plus the gap). Text that sits
+     right in a container (a title, a line, a note) is 4 further in: 8 from its edge. An element
      (button, field, row, card, bubble, tile) holds its text 8 from its sides. Every container
      has radius 12, every element radius 8 (concentric: 8 + the padding 4), a small chip (key,
      count, badge) 4. Buttons sit at the right or take the whole width. Bars are 36 px high:
@@ -50,7 +51,7 @@
     --r-tile: 12px;
     --r-control: 8px;
     --r-small: 4px;
-    --bar-h: 36px;
+    --bar-h: 36px; --shadow-raised: 0 8px 24px rgba(24, 22, 17, 0.14);
     /* Canvas titles: the logo's warm ink, 4.5:1 or more on light page backgrounds. */
     --label: #57534e;
     --label-strong: #181611;
@@ -160,6 +161,10 @@
   .menu { --control-h: 28px; }
   body.no-mockup :is(#top-views, #actions, #version) { display: none !important; }
   .tile-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 28px; padding-bottom: 4px; }
+  /* Text right in a container: 4 px further in than the elements around it. */
+  :is(.tile-head h2, .log-head > span, #picker h2, .dialog > :is(h2, p, label), .dialog > header > h2, #keys-list li, #start header h2, .start-body > p, .export-what, .note-by, #notes-list > li > :is(.md, small), #pin-pop > :is(.md, small), #picker-none, #search-none, .log-empty) { padding-inline: 4px; }
+  /* A field's name 8 px from the dialog's edge, the field itself 4. */
+  .dialog > label > :is(select, md-field) { margin-inline: -4px; }
   /* Every window's title (panel, menu, dialog, the welcome): the same type, in capitals; a count
      sits next to it, not in a line under it. */
   :is(.tile-head, .log-head, #picker, .dialog, #start, #welcome) h2 { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
@@ -257,7 +262,7 @@
   .version-item[aria-current="true"] .version-tag { background: var(--lime); color: var(--on-pastel); }
   .version-options { display: flex; gap: 4px; }
   .version-options button:not(.icon-btn) { flex: 1; }
-  #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 4px 8px; border-radius: var(--r-tile); font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(24, 22, 17, 0.12); }
+  #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 4px 8px; border-radius: var(--r-tile); font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: var(--shadow-raised); }
   #version-title { display: flex; align-items: center; gap: 4px; }
   #version-dialog label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 
@@ -346,19 +351,20 @@
   .log-empty { color: var(--muted); }
 
   /* Menus and panels under their bar. */
-  .menu { position: fixed; display: none; flex-direction: column; gap: 4px; min-width: 200px; padding: 4px; border-radius: var(--r-tile); z-index: 12; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
+  .menu { position: fixed; display: none; flex-direction: column; gap: 4px; min-width: 200px; padding: 4px; border-radius: var(--r-tile); z-index: 12; box-shadow: var(--shadow-raised); }
   .menu.open { display: flex; }
   .version-item:hover { background: var(--subtle); }
   #version-menu { width: max-content; min-width: 240px; max-width: 320px; }
   #version-menu #version-list { max-height: 50vh; }
 
-  /* Mockups: a view that fills the window between the top bars and the bottom ones, a
-     scrolling grid of cards. Its top follows the bars (placePicker), which wrap when narrow. */
-  #picker { position: fixed; left: 8px; right: 8px; bottom: calc(var(--bar-h) + 16px); display: none; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--r-tile); z-index: 10; }
+  /* Mockups: a panel under the top bars, centered, as tall as its grid of cards (960 px wide at
+     most); past the bottom bars, the grid scrolls. Its top and height follow the bars
+     (placePicker), which wrap when narrow. */
+  #picker { position: fixed; left: 0; right: 0; margin: 0 auto; width: min(960px, calc(100vw - 16px)); display: none; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--r-tile); z-index: 10; box-shadow: var(--shadow-raised); }
   #picker.open { display: flex; }
   #picker header { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-bottom: 4px; }
   #picker header .actions { display: flex; align-items: center; gap: 4px; }
-  #cards-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  #cards-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
   @media (max-width: 760px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 440px) { .cards { grid-template-columns: minmax(0, 1fr); } }
@@ -451,7 +457,7 @@
   @keyframes pin-work { 50% { transform: scale(1.16); } }
   @media (prefers-reduced-motion: reduce) { .pin.working::after { animation: none; } }
   /* A note by its pin, or written at its spot. */
-  #pin-pop { position: fixed; display: none; flex-direction: column; width: min(400px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; z-index: 13; padding: 4px; gap: 4px; border-radius: var(--r-tile); box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
+  #pin-pop { position: fixed; display: none; flex-direction: column; width: min(400px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; z-index: 13; padding: 4px; gap: 4px; border-radius: var(--r-tile); box-shadow: var(--shadow-raised); }
   #pin-pop.open { display: flex; }
   #pin-pop .md { user-select: text; -webkit-user-select: text; }
   /* A row of buttons wraps when it runs out of room (Cancel, Add and send, Add in a 400 px
@@ -465,7 +471,7 @@
      top, at a fixed width: its results grow downwards. */
   .dialog {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: min(480px, calc(100vw - 32px)); z-index: 14;
-    box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14);
+    box-shadow: var(--shadow-raised);
     max-height: calc(100vh - 32px); overflow: auto; border-radius: var(--r-tile);
     display: none; flex-direction: column; gap: 4px; padding: 4px;
   }
@@ -502,14 +508,14 @@
   /* The keyboard shortcuts (?). */
   #keys-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding-bottom: 4px; }
   #keys-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-  #keys-list li { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 6px 0; }
+  #keys-list li { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding-block: 6px; }
   .icon-btn { padding: 0; width: 28px; }
   .icon-btn svg { width: 16px; height: 16px; }
 
   /* A new project's first step in its Library: what to tell the agent, over the canvas. */
   #start { display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
   #start.on { display: flex; }
-  #start .tile { pointer-events: auto; width: min(520px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.12); }
+  #start .tile { pointer-events: auto; width: min(520px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; box-shadow: var(--shadow-raised); }
   #start header { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-bottom: 4px; }
   #start .start-body { display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
   #start p { margin: 0; }
@@ -521,7 +527,7 @@
   #welcome {
     position: fixed; z-index: 9; inset: calc(var(--bar-h) + 16px) 8px; margin: auto;
     width: min(960px, calc(100vw - 16px)); height: fit-content; max-height: calc(100vh - 2 * (var(--bar-h) + 16px)); overflow: auto;
-    display: none; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14);
+    display: none; box-shadow: var(--shadow-raised);
   }
   #welcome.on { display: flex; }
   #welcome :is(header, #welcome-how > li, ol > li, #welcome-keys-list) { border-radius: var(--r-control); background: var(--subtle); }
@@ -1762,7 +1768,9 @@
   // Under the lowest top bar (they wrap when the window is narrow).
   function placePicker() {
     const bars = [...document.querySelectorAll("#top, #top-views, #actions")].map((b) => b.getBoundingClientRect()).filter((r) => r.height);
-    $("picker").style.top = Math.max(...bars.map((r) => r.bottom)) + 8 + "px";
+    const top = Math.max(...bars.map((r) => r.bottom)) + 8;
+    $("picker").style.top = top + "px";
+    $("picker").style.maxHeight = `calc(100vh - ${top}px - var(--bar-h) - 16px)`;
   }
   let pickerReturn = null;
   function openPicker(open) {

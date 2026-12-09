@@ -37,10 +37,11 @@ agent makes opens on the page it edited.
 
 ## Mockups
 
-- **Mockups** (`M`, or the mockup name in the bar) fills the window under the bars with your
-  projects (their count next to the title), three per row, most recently edited first (the open one in yellow), with their first
-  screen shown whole, when they were edited, their folder and its git branch (after GitHub's mark when the
-  repository is on GitHub, a branch icon for another one); from 6 on, a field filters them by
+- **Mockups** (`M`, or the mockup name in the bar) opens a panel under the bars, as tall as its
+  cards (it scrolls past the bottom bars), with your projects (their count next to the title),
+  three per row, most recently edited first (the open one in yellow), with their first screen
+  shown whole, when they were edited, their folder and its git branch (after GitHub's mark when
+  the repository is on GitHub, a branch icon for another one); from 6 on, a field filters them by
   name (↩ opens the first one). **×** (`Esc` or `M`) at the top right goes back to the canvas.
 - **New or existing folder…** (the last card), **Open a folder…** (top right) or
   **File › Open Folder…** (⇧⌘O): pick a project's folder, or make a new one in the panel. A
