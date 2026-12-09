@@ -252,7 +252,6 @@
   .version-options button:not(.icon-btn) { flex: 1; }
   #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 12px; border-radius: var(--r-card); font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(24, 22, 17, 0.12); }
   #version-title { display: flex; align-items: center; gap: 8px; }
-  #version-new-hint { margin: 0; color: var(--muted); }
   /* A field's name 20 px from the dialog's edge, the field itself 8. */
   #version-dialog label { display: flex; flex-direction: column; gap: 6px; padding: 0 12px; font-weight: 600; }
   #version-dialog label > * { margin: 0 -12px; }
@@ -292,6 +291,7 @@
   #copy-as label { display: flex; align-items: center; gap: 4px; }
   #copy-format { min-height: 28px; padding: 0 28px 0 10px; }
   .export-what { display: flex; flex-direction: column; gap: 2px; padding: 0 12px; }
+  .export-what small:empty { display: none; }
   .export-what strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #export-menu [role="group"] { display: flex; flex-direction: column; gap: 8px; }
   #export-menu [role="group"] + [role="group"] { margin-top: 8px; }
@@ -567,7 +567,7 @@
   <symbol id="icon-branch-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M15 6a9 9 0 0 0-9 9"/><path d="M18 15v6"/><path d="M21 18h-6"/></g></symbol>
   <symbol id="icon-note-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/></g></symbol>
   <symbol id="icon-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></g></symbol>
-  <symbol id="icon-locate-fixed" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" x2="5" y1="12" y2="12"/><line x1="19" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="5"/><line x1="12" x2="12" y1="19" y2="22"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/></g></symbol>
+  <symbol id="icon-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></g></symbol>
   <symbol id="icon-send" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></g></symbol>
   <symbol id="icon-reply" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 18v-2a4 4 0 0 0-4-4H4"/><path d="m9 17-5-5 5-5"/></g></symbol>
   <symbol id="icon-image" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></g></symbol>
@@ -636,7 +636,7 @@
           </select></span>
       </div>
       <div id="export-selection" role="group" aria-labelledby="export-name">
-        <div class="export-what"><small>Selection</small><strong id="export-name">Nothing selected</strong><small id="export-detail">Click a layer or a screen on the canvas to export it.</small></div>
+        <div class="export-what"><small>Selection</small><strong id="export-name">Nothing selected</strong><small id="export-detail"></small></div>
         <div class="formats">
           <button data-node-format="png" title="PNG image at 3×"><svg aria-hidden="true" focusable="false"><use href="#icon-image"/></svg>PNG</button>
           <button data-node-format="webp" title="WebP image at 3×, lossless and smaller"><svg aria-hidden="true" focusable="false"><use href="#icon-image"/></svg>WebP</button>
@@ -645,7 +645,7 @@
         </div>
       </div>
       <div role="group" aria-labelledby="export-tokens">
-        <div class="export-what"><small>Tokens</small><strong id="export-tokens">Variables and text styles</strong><small id="export-tokens-detail">Every mode, for your code</small></div>
+        <div class="export-what"><small>Tokens</small><strong id="export-tokens">Variables and text styles</strong><small id="export-tokens-detail"></small></div>
         <div class="formats">
           <button data-format="json" title="JSON (W3C design tokens)"><svg aria-hidden="true" focusable="false"><use href="#icon-braces"/></svg>JSON</button>
           <button data-format="tailwind" title="Tailwind v4 (theme.css)"><svg aria-hidden="true" focusable="false"><use href="#icon-wind"/></svg>Tailwind</button>
@@ -708,7 +708,6 @@
 <div id="version-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="version-title">
   <h2 id="version-title"></h2>
   <label id="version-from-field">From<select id="version-from"></select></label>
-  <p id="version-new-hint">Your agent describes it once it designs it. You can change the description any time, with Describe under it.</p>
   <label id="version-text-field">Description<md-field id="version-text" aria-label="Description" aria-placeholder="What it tries: a darker header, a shorter sign-up…"></md-field></label>
   <div class="row"><button id="version-cancel"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg>Cancel<kbd>Esc</kbd></button><button id="version-save" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-check"/></svg><span id="version-save-label"></span> <kbd data-key="↩"></kbd></button></div>
 </div>
@@ -1542,7 +1541,7 @@
   function renderCards() {
     const cards = $("cards");
     cards.innerHTML = "";
-    $("picker-hint").textContent = `${plural(projects.length, "mockup")} · a click opens one`;
+    $("picker-hint").textContent = plural(projects.length, "mockup");
     $("picker-filter").hidden = projects.length < 6;
     if ($("picker-filter").hidden) $("picker-filter").value = "";
     const shown = shownProjects();
@@ -1785,10 +1784,10 @@
     $("export-name").textContent = selected ? selected.name : "Nothing selected";
     $("export-detail").textContent = selected
       ? [pg && pageLabel(pg), `${Math.round(selected.box[2])} × ${Math.round(selected.box[3])}`, mode, "PNG and WebP at 3×"].filter(Boolean).join(" · ")
-      : "Click a layer or a screen on the canvas to export it.";
+      : "";
     const tokens = p && p.tokens, modes = projectModes();
     $("export-tokens").textContent = tokens ? `${plural(tokens.variables, "variable")} · ${plural(tokens.styles, "text style")}` : "Variables and text styles";
-    $("export-tokens-detail").textContent = `${modes.length > 1 ? `${capital(new Intl.ListFormat("en").format(modes))} modes` : "Every mode"}, for your code`;
+    $("export-tokens-detail").textContent = modes.length > 1 ? `${capital(new Intl.ListFormat("en").format(modes))} modes` : "";
   }
 
   // --- annotations: notes for the agent, and the agent's notes for the user (MCP `annotations`)
@@ -2325,7 +2324,7 @@
     if (!notes.length) {
       const li = document.createElement("li");
       li.className = "empty-notes";
-      li.textContent = "No annotation yet. Annotate (N), then click a layer or a spot of the canvas.";
+      li.textContent = "No annotation yet.";
       list.appendChild(li);
       return;
     }
@@ -2375,7 +2374,7 @@
         return b;
       };
       if (!n.general) {
-        button("#icon-locate-fixed", "Show", "tone-blue", async () => {
+        button("#icon-eye", "Show", "tone-blue", async () => {
           // Its pin is on the version it is about.
           if (elsewhere(n)) await switchVersion(versions.versions.find((v) => v.id === n.version) || { id: n.version });
           if (!offsetOf(n.page)) await select(current.project, n.page);
@@ -2610,7 +2609,7 @@
     const creating = id == null;
     versionMode = creating ? "new" : id;
     $("version-title").replaceChildren(creating ? "New alternative" : "Describe", versionTag(creating ? versions.next : id));
-    $("version-from-field").hidden = $("version-new-hint").hidden = !creating;
+    $("version-from-field").hidden = !creating;
     $("version-text-field").hidden = creating;
     $("version-from").replaceChildren(...versionsInOrder().map((v) => {
       const label = `${isDefault(v.id) ? "Default" : v.id}${v.description ? ` · ${mdPlain(v.description)}` : ""}${v.id === versions.current ? " (current)" : ""}`;
@@ -3048,7 +3047,7 @@
   }
   const goTo = (t) => ({
     label: "Show",
-    icon: "#icon-locate-fixed",
+    icon: "#icon-eye",
     run: async () => {
       // The mode belongs to the mockup shown: another one gets it before it opens.
       if (t.mode != null && t.project !== current.project) store.set(`mode:${t.project}`, t.mode || "");

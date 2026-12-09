@@ -3654,27 +3654,6 @@
                   "w": "fill"
                 },
                 {
-                  "children": [
-                    {
-                      "color": "$color.muted",
-                      "id": "n6760",
-                      "name": "Hint",
-                      "padding": [
-                        0,
-                        12
-                      ],
-                      "text": "Your agent describes it once it designs it. You can change the description any time, with Describe under it.",
-                      "textStyle": "Small",
-                      "w": "fill"
-                    }
-                  ],
-                  "gap": 0,
-                  "id": "n5721",
-                  "layout": "column",
-                  "name": "Description",
-                  "w": "fill"
-                },
-                {
                   "id": "n6904",
                   "name": "Buttons",
                   "of": "Dialog actions",
@@ -4311,27 +4290,6 @@
                   "layout": "column",
                   "name": "Results",
                   "w": "fill"
-                },
-                {
-                  "align": "center",
-                  "children": [
-                    {
-                      "color": "$color.muted",
-                      "id": "n5794",
-                      "text": "6 results · ↑ ↓ to choose, ↩ to show",
-                      "textStyle": "Small"
-                    }
-                  ],
-                  "gap": 6,
-                  "id": "n5793",
-                  "layout": "row",
-                  "name": "Footer",
-                  "padding": [
-                    0,
-                    12,
-                    4,
-                    12
-                  ]
                 }
               ],
               "fill": "$color.ui",
@@ -4411,8 +4369,13 @@
                   "id": "n6918",
                   "name": "Empty",
                   "of": "Empty state",
+                  "overrides": {
+                    "Hint": {
+                      "visible": false
+                    }
+                  },
                   "props": {
-                    "hint": "Search looks in screen, component and page names, and in commands.",
+                    "hint": "",
                     "icon": "search-x",
                     "title": "Nothing matches “facture”."
                   },

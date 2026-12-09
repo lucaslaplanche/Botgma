@@ -36,6 +36,9 @@ the Homebrew tap and in the update manifest.
 - **Mockups** fills the window under the bars, three large cards per row, with **×** (Esc) to go
   back to the canvas and **New or existing folder…** as the last card.
 - Dialogs no longer dim the window, and the canvas no longer shows a focus contour.
+- Fewer explanatory lines: Export without a selection, the tokens' "for your code", the New
+  alternative dialog's hint, the empty Annotations list's instructions and "a click opens one" in
+  Mockups are gone. **Show** has an eye icon.
 
 ### Fixed
 
