@@ -185,10 +185,8 @@
   select, button, .card, #stage { outline: none; }
   /* Focus: a ring of the control's own color, darker (lighter in dark, where darker would not
      show); pastel and red fills set theirs below. */
-  :where(select, button, .card, md-field, input, #stage) { --ring: color-mix(in srgb, var(--button), var(--ink) 60%); }
+  :where(select, button, .card, md-field, input) { --ring: color-mix(in srgb, var(--button), var(--ink) 60%); }
   :is(select, button, .card, md-field, input):focus-visible { outline: 2px solid var(--ring); outline-offset: 0; }
-  /* The canvas, the main keyboard target: its ring inside the window's edge. */
-  #stage:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   button svg, .icon { width: 14px; height: 14px; flex: none; }
   .primary { background: var(--lime); color: var(--on-pastel); font-weight: 700; --ring: color-mix(in srgb, var(--lime), var(--fixed-ink) 45%); }
   :is(.danger, .soft-danger) { --ring: color-mix(in srgb, var(--bad), var(--fixed-ink) 30%); }
@@ -336,35 +334,40 @@
   #version-menu { width: 300px; }
   #version-menu #version-list { max-height: 50vh; }
 
-  /* Mockups: a scrolling grid of cards, under the mockup's bar. */
-  #picker { position: fixed; display: none; flex-direction: column; gap: 12px; padding: 8px; border-radius: var(--r-tile); z-index: 10; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
+  /* Mockups: a view that fills the window between the top bars and the bottom ones, a
+     scrolling grid of cards. Its top follows the bars (placePicker), which wrap when narrow. */
+  #picker { position: fixed; left: 8px; right: 8px; bottom: 56px; display: none; flex-direction: column; gap: 8px; padding: 8px; border-radius: var(--r-tile); z-index: 10; }
   #picker.open { display: flex; }
-  #picker header { display: flex; align-items: center; gap: 10px; padding-left: 12px; }
-  #picker header .spacer { flex: 1; }
-  #picker h2 { font-size: 13px; margin: 0; }
-  #picker .hint { color: var(--muted); }
+  #picker header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 4px; }
+  #picker header > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  #picker header .actions { flex-direction: row; align-items: center; gap: 8px; }
+  #picker h2 { font-size: 20px; letter-spacing: -0.02em; margin: 0; }
+  #picker .hint { color: var(--muted); font-size: 11px; }
   #cards-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .cards { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 8px; }
-  .card { display: flex; flex-direction: column; text-align: left; padding: 8px; gap: 8px; border: 0; border-radius: var(--r-card); overflow: hidden; background: var(--subtle); cursor: pointer; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 760px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 440px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+  .card { display: flex; flex-direction: column; align-items: stretch; text-align: center; padding: 0; border: 0; border-radius: var(--r-card); overflow: hidden; background: var(--subtle); cursor: pointer; }
   .card:hover { background: var(--button); }
-  .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: var(--void); display: block; border-radius: var(--r-small); }
-  .card .name { padding: 0 4px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card :is(.when, .folder) { padding: 0 4px; color: var(--muted); margin-top: -6px; }
-  .card[aria-current="true"] { background: var(--handle); color: var(--on-pastel); }
-  .card[aria-current="true"] :is(.when, .folder) { color: var(--on-pastel); }
-  #picker-filter { flex: 1; min-width: 0; max-width: 260px; font: inherit; color: inherit; background: var(--subtle); border: 0; border-radius: var(--r-control); padding: 6px 10px; user-select: text; -webkit-user-select: text; }
+  .card img { width: 100%; height: 180px; object-fit: cover; object-position: top; background: var(--void); display: block; }
+  .card .meta { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; }
+  .card .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card :is(.when, .folder) { color: var(--muted); font-size: 11px; }
+  .card[aria-current="true"] .meta { background: var(--handle); color: var(--fixed-ink); }
+  .card[aria-current="true"] :is(.when, .folder) { color: var(--fixed-ink); }
+  #picker-filter { width: 200px; min-width: 0; font: inherit; color: inherit; background: var(--subtle); border: 0; border-radius: var(--r-control); padding: 6px 10px; user-select: text; -webkit-user-select: text; }
   #picker-none { margin: 4px 12px; color: var(--muted); }
   /* A card's project folder (and git branch), after GitHub's mark or a branch icon when it is a
      repository. */
-  .card .folder { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .card .folder { display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
   .card .folder svg { width: 12px; height: 12px; flex: none; }
   .card .folder span { overflow: hidden; text-overflow: ellipsis; }
-  /* A card to open a folder, and a delete button on each. */
+  /* A delete button on each card, and a last card to open a folder. */
   .card-wrap { position: relative; display: flex; }
   .card-wrap > .card { flex: 1; }
-  .card-delete { position: absolute; top: 12px; right: 12px; padding: 0; background: var(--ui); opacity: 0; }
+  .card-delete { position: absolute; top: 4px; right: 4px; width: 28px; padding: 0; justify-content: center; background: var(--ui); border-radius: var(--r-small); opacity: 0; }
   .card-wrap:hover .card-delete, .card-delete:focus-visible { opacity: 1; }
-  .card.new { align-items: center; justify-content: center; gap: 6px; min-height: 120px; background: transparent; outline: 1.5px dashed var(--line); outline-offset: -1.5px; color: var(--muted); }
+  .card.new { align-items: center; justify-content: center; gap: 6px; min-height: 244px; color: var(--muted); }
   .card.new svg { width: 24px; height: 24px; flex: none; }
   /* One line at any card width, as the project cards' names. */
   .card.new span { max-width: 100%; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -436,10 +439,11 @@
   /* Annotate mode: click a layer or a spot; the layer under the pointer is outlined. */
   body.annotating #stage { cursor: crosshair; }
 
-  /* Dialogs sit in the middle of the window over a scrim that dims the rest. Search stays near
-     the top: its results grow downwards. */
+  /* Dialogs sit in the middle of the window, over a clear scrim that only catches the clicks
+     outside them. Search stays near the top: its results grow downwards. */
   .dialog {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 32px)); z-index: 14;
+    box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14);
     max-height: calc(100vh - 32px); overflow: auto; border-radius: var(--r-tile);
     display: none; flex-direction: column; gap: 8px; padding: 8px;
   }
@@ -448,7 +452,7 @@
   .dialog > p { margin: 0; padding: 0 12px; }
   .dialog > .row { padding-top: 4px; }
   #search { top: 18vh; transform: translateX(-50%); max-height: 76vh; width: min(540px, calc(100vw - 32px)); }
-  #scrim { position: fixed; inset: 0; z-index: 13; display: none; background: rgba(24, 22, 17, 0.32); }
+  #scrim { position: fixed; inset: 0; z-index: 13; display: none; }
   body:has(.dialog.open) #scrim { display: block; }
   .dialog.open { display: flex; }
   .dialog h2 { font-size: 13px; margin: 0; }
@@ -673,9 +677,12 @@
 
 <div id="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
   <header>
-    <h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span>
-    <input id="picker-filter" type="search" placeholder="Filter" aria-label="Filter the mockups" autocomplete="off" spellcheck="false" hidden><span class="spacer"></span>
-    <button id="open-folder" class="primary" title="Open a project folder: an existing project (code, README…) or a new folder"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-folder-open"/></svg>Open a folder…<kbd data-key="⇧O"></kbd></button>
+    <div><h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span></div>
+    <div class="actions">
+      <input id="picker-filter" type="search" placeholder="Filter" aria-label="Filter the mockups" autocomplete="off" spellcheck="false" hidden>
+      <button id="open-folder" class="primary" title="Open a project folder: an existing project (code, README…) or a new folder"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-folder-open"/></svg>Open a folder…<kbd data-key="⇧O"></kbd></button>
+      <button id="picker-close" aria-label="Back to the canvas"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg><kbd>Esc</kbd></button>
+    </div>
   </header>
   <div id="cards-scroll"><div class="cards" id="cards"></div><p id="picker-none" hidden>No mockup with that name.</p></div>
 </div>
@@ -1289,10 +1296,10 @@
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
     const dx = e.deltaX * unit, dy = e.deltaY * unit;
-    // Pinch on trackpads arrives as ctrl+wheel. A classic mouse wheel (no horizontal delta,
-    // big steps) zooms too, like most design tools.
-    const mouseWheel = e.deltaMode !== 0 || (dx === 0 && Math.abs(dy) >= 50 && Number.isInteger(dy));
-    if (e.ctrlKey || e.metaKey || mouseWheel) {
+    // Scrolling pans, at any speed: a fast trackpad swipe sends the same big whole steps as a
+    // mouse wheel, so the deltas cannot tell them apart. Pinch on trackpads arrives as
+    // ctrl+wheel; ⌘ + wheel zooms too.
+    if (e.ctrlKey || e.metaKey) {
       zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.002)), e.clientX, e.clientY);
     } else {
       cam.x += dx / cam.z;
@@ -1535,18 +1542,11 @@
   function renderCards() {
     const cards = $("cards");
     cards.innerHTML = "";
-    $("picker-hint").textContent = plural(projects.length, "mockup");
+    $("picker-hint").textContent = `${plural(projects.length, "mockup")} · a click opens one`;
     $("picker-filter").hidden = projects.length < 6;
     if ($("picker-filter").hidden) $("picker-filter").value = "";
     const shown = shownProjects();
     $("picker-none").hidden = shown.length > 0 || !projects.length;
-    // First, a card to open a project folder.
-    const add = document.createElement("button");
-    add.className = "card new";
-    add.innerHTML = `${iconSvg("#icon-plus")}<span>New or existing folder…</span>`;
-    add.title = $("open-folder").title;
-    add.onclick = openFolder;
-    cards.appendChild(add);
     for (const p of shown) {
       const b = document.createElement("button");
       b.className = "card";
@@ -1555,7 +1555,6 @@
       img.alt = "";
       img.loading = "lazy";
       img.src = `/api/thumb?project=${encodeURIComponent(p.id)}&v=${p.updated}`;
-      img.onload = () => placePicker();
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = p.name;
@@ -1570,7 +1569,10 @@
       label.textContent = p.folder ? p.folder.label + (git ? ` · ${git.branch || "detached"}` : "") : "";
       folder.appendChild(label);
       b.title = p.folder ? `${p.name} — ${p.folder.path}${git ? (git.github ? " (GitHub repository)" : " (git repository)") : ""}` : p.name;
-      b.append(img, name, when, folder);
+      const meta = document.createElement("span");
+      meta.className = "meta";
+      meta.append(name, when, folder);
+      b.append(img, meta);
       b.onclick = () => { openPicker(false); select(p.id, null); };
       const del = document.createElement("button");
       del.className = "card-delete";
@@ -1583,6 +1585,13 @@
       wrap.append(b, del);
       cards.appendChild(wrap);
     }
+    // Last, a card to open a project folder.
+    const add = document.createElement("button");
+    add.className = "card new";
+    add.innerHTML = `${iconSvg("#icon-plus")}<span>New or existing folder…</span>`;
+    add.title = $("open-folder").title;
+    add.onclick = openFolder;
+    cards.appendChild(add);
   }
 
   // A project folder, new (made in the panel) or existing (code, README…): its maquette lives
@@ -1618,7 +1627,6 @@
       await loadProjects();
       if (p.id === current.project) await select(projects[0] ? projects[0].id : null, null);
       renderCards();
-      placePicker();
       toast(`${p.name} moved to the trash.`, 4000);
     } catch (err) {
       fail(`Could not delete ${p.name}: ${err.message || err}`);
@@ -1646,29 +1654,10 @@
       $("confirm-cancel").focus();
     });
   }
-  // As wide as the navigation; 3 or 4 cards per row; half of the next row always peeks out
-  // so it is clear the grid scrolls.
-  // Under the mockup's bar, as wide as it or more.
+  // Under the lowest top bar (they wrap when the window is narrow).
   function placePicker() {
-    const el = $("picker"), nav = $("top").getBoundingClientRect();
-    // Never wider or taller than the window, 8px from its edges.
-    const width = clamp(nav.width, 560, window.innerWidth - 16);
-    const left = Math.max(8, Math.min(nav.left, window.innerWidth - 8 - width));
-    const top = nav.bottom + 8;
-    el.style.left = left + "px";
-    el.style.top = top + "px";
-    el.style.width = width + "px";
-    el.style.maxHeight = window.innerHeight - top - 8 + "px";
-    const cols = width >= 760 ? 4 : 3;
-    $("cards").style.setProperty("--cols", cols);
-    const card = $("cards").querySelector(".card");
-    const scroll = $("cards-scroll");
-    if (!card) { scroll.style.maxHeight = ""; return; }
-    const rows = Math.ceil((shownProjects().length + 1) / cols); // + the New mockup card
-    const rowH = card.getBoundingClientRect().height + 10;
-    const room = parseFloat(el.style.maxHeight) - 16 - (el.offsetHeight - scroll.offsetHeight);
-    const fit = Math.max(1, Math.floor((room - rowH / 2) / rowH));
-    scroll.style.maxHeight = rows > fit ? (fit + 0.5) * rowH + "px" : "";
+    const bars = [...document.querySelectorAll("#top, #top-views, #actions")].map((b) => b.getBoundingClientRect()).filter((r) => r.height);
+    $("picker").style.top = Math.max(...bars.map((r) => r.bottom)) + 8 + "px";
   }
   let pickerReturn = null;
   function openPicker(open) {
@@ -1683,7 +1672,7 @@
       renderCards();
       placePicker();
       // The list may have changed since the last refresh.
-      loadProjects().then(() => { if (el.classList.contains("open")) { renderCards(); placePicker(); } });
+      loadProjects().then(() => { if (el.classList.contains("open")) renderCards(); });
       const first = el.querySelector(".card[aria-current=true]") || el.querySelector(".card:not(.new)") || el.querySelector("button:not([hidden])");
       if (first) first.focus();
     } else if (pickerReturn && pickerReturn.focus) {
@@ -1691,7 +1680,8 @@
     }
   }
   $("picker-btn").onclick = () => openPicker();
-  $("picker-filter").addEventListener("input", () => { renderCards(); placePicker(); });
+  $("picker-close").onclick = () => openPicker(false);
+  $("picker-filter").addEventListener("input", renderCards);
   // Enter opens the first mockup left.
   $("picker-filter").addEventListener("keydown", (e) => {
     const first = $("cards").querySelector(".card:not(.new)");

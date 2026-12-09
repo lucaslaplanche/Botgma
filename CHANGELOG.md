@@ -33,6 +33,14 @@ the Homebrew tap and in the update manifest.
 - Every button has an icon and a color for what it does (create, send to the agent, show,
   open elsewhere, reply, delete), and shows its keyboard shortcut when it has one: **Open a
   folder…** shows ⇧⌘O, and the dialogs' **Cancel** shows Esc.
+- **Mockups** fills the window under the bars, three large cards per row, with **×** (Esc) to go
+  back to the canvas and **New or existing folder…** as the last card.
+- Dialogs no longer dim the window, and the canvas no longer shows a focus contour.
+
+### Fixed
+
+- A fast two-finger swipe on a trackpad pans the canvas instead of zooming it; a mouse wheel
+  pans too, and ⌘ + wheel zooms.
 
 ## [0.18.0] - 2026-12-09
 

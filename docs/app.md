@@ -18,7 +18,8 @@ there zooms it. Linux keeps its standard title bar.
 Every button has an icon, its keyboard shortcut when it has one (⌘ on a Mac, Ctrl elsewhere),
 and a color for what it does: lime creates or confirms, lavender sends to the agent, blue shows
 something on the canvas, orange opens it outside Botgma, pink replies, red deletes; the others
-are gray. A control focused from the keyboard has a darker contour of its own color.
+are gray. A control focused from the keyboard has a darker contour of its own color; the canvas
+has none. Dialogs open in the middle without dimming the window; a click outside one cancels it.
 
 ## First launch
 
@@ -35,11 +36,12 @@ agent makes opens on the page it edited.
 
 ## Mockups
 
-- **Mockups** (`M`, or the mockup name in the bar) lists your projects under the bar, most
-  recently edited first, with their first screen, when they were edited, their
-  folder and its git branch (after GitHub's mark when the repository is on GitHub, a branch icon
-  for another one); from 6 on, a field filters them by name (↩ opens the first one).
-- **New or existing folder…** (the first card), **Open a folder…** (top right of the dialog) or
+- **Mockups** (`M`, or the mockup name in the bar) fills the window under the bars with your
+  projects, three per row, most recently edited first (the open one in yellow), with their first
+  screen, when they were edited, their folder and its git branch (after GitHub's mark when the
+  repository is on GitHub, a branch icon for another one); from 6 on, a field filters them by
+  name (↩ opens the first one). **×** (`Esc` or `M`) at the top right goes back to the canvas.
+- **New or existing folder…** (the last card), **Open a folder…** (top right) or
   **File › Open Folder…** (⇧⌘O): pick a project's folder, or make a new one in the panel. A
   folder without a mockup gets one (`botgma/`, with the template of `project.md`); it opens on
   its first page.
@@ -68,6 +70,9 @@ thin dashed edge around it, its title above it; the edge keeps its size at every
 The view never gets lost in empty space: its center always stays on the content, so any element
 (even one at an edge) can be brought to the center when zoomed in, and you cannot zoom out past
 "everything fits".
+
+Scrolling (two fingers on a trackpad, or a mouse wheel) pans, however fast; a pinch or ⌘ + scroll
+zooms.
 
 ## Selecting and sharing with the agent
 

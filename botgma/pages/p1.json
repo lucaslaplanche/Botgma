@@ -7330,14 +7330,13 @@
                             }
                           },
                           "props": {
-                            "icon": "folder-plus",
+                            "icon": "folder-open",
                             "label": "Open a folder…",
                             "showIcon": true,
                             "showShortcut": true
                           },
                           "variant": {
-                            "State": "Default",
-                            "Type": "Outline"
+                            "Type": "Primary"
                           }
                         },
                         {
@@ -7694,6 +7693,7 @@
                 "title": "Delete Botgma?"
               },
               "radius": "$radius.tile",
+              "shadow": "$shadow.raised",
               "type": "frame",
               "w": 400
             }

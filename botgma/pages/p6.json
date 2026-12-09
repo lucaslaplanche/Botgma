@@ -769,16 +769,6 @@
             },
             {
               "absolute": true,
-              "fill": "$color.fixed-ink/40",
-              "h": "fill",
-              "id": "n5468",
-              "name": "Scrim",
-              "w": "fill",
-              "x": 0,
-              "y": 0
-            },
-            {
-              "absolute": true,
               "id": "n6634",
               "name": "Dialog",
               "of": "Confirm dialog",
@@ -797,7 +787,7 @@
           "id": "n5445",
           "layout": "column",
           "name": "Mockups · confirm delete",
-          "note": "Deleting a mockup asks first; the dialog sits over a dimmed window. Cancel (Esc) keeps it, Delete (↩) moves its botgma/ folder to Botgma's trash.",
+          "note": "Deleting a mockup asks first; the dialog sits in the middle, the window around it is not dimmed and a click outside cancels. Cancel (Esc) keeps it, Delete moves its botgma/ folder to Botgma's trash.",
           "type": "frame",
           "w": 1440.0
         },
@@ -3598,16 +3588,6 @@
             },
             {
               "absolute": true,
-              "fill": "$color.fixed-ink/40",
-              "h": "fill",
-              "id": "n5711",
-              "name": "Scrim",
-              "w": "fill",
-              "x": 0,
-              "y": 0
-            },
-            {
-              "absolute": true,
               "children": [
                 {
                   "id": "n6903",
@@ -3708,6 +3688,7 @@
               "name": "Dialog",
               "padding": 8,
               "radius": "$radius.tile",
+              "shadow": "$shadow.raised",
               "w": 420,
               "x": "center",
               "y": "center"
@@ -3758,17 +3739,6 @@
                 "agent": false
               },
               "w": "fill"
-            },
-            {
-              "absolute": true,
-              "fill": "$color.fixed-ink/40",
-              "h": "fill",
-              "id": "n6764",
-              "name": "Scrim",
-              "type": "rect",
-              "w": "fill",
-              "x": 0,
-              "y": 0
             },
             {
               "absolute": true,
@@ -3859,6 +3829,7 @@
               "name": "Dialog",
               "padding": 8,
               "radius": "$radius.tile",
+              "shadow": "$shadow.raised",
               "w": 420,
               "x": "center",
               "y": "center"
@@ -3910,16 +3881,6 @@
                 "agent": false
               },
               "w": "fill"
-            },
-            {
-              "absolute": true,
-              "fill": "$color.fixed-ink/40",
-              "h": "fill",
-              "id": "n5738",
-              "name": "Scrim",
-              "w": "fill",
-              "x": 0,
-              "y": 0
             },
             {
               "absolute": true,
@@ -4247,16 +4208,6 @@
             },
             {
               "absolute": true,
-              "fill": "$color.fixed-ink/40",
-              "h": "fill",
-              "id": "n5780",
-              "name": "Scrim",
-              "w": "fill",
-              "x": 0,
-              "y": 0
-            },
-            {
-              "absolute": true,
               "children": [
                 {
                   "id": "n6639",
@@ -4390,6 +4341,7 @@
               "name": "Search",
               "padding": 8,
               "radius": "$radius.tile",
+              "shadow": "$shadow.raised",
               "w": 520,
               "x": "center",
               "y": 120
@@ -4401,7 +4353,7 @@
           "id": "n5770",
           "layout": "column",
           "name": "Search",
-          "note": "⌘K: one field over the dimmed window finds screens, components and pages of the mockup; ↑ ↓ choose, ↩ shows it, Esc closes.",
+          "note": "⌘K: one field near the top finds screens, components and pages of the mockup; ↑ ↓ choose, ↩ shows it, Esc closes.",
           "type": "frame",
           "w": 1440.0
         },
@@ -4445,16 +4397,6 @@
             },
             {
               "absolute": true,
-              "fill": "$color.fixed-ink/40",
-              "h": "fill",
-              "id": "n6562",
-              "name": "Scrim",
-              "w": "fill",
-              "x": 0,
-              "y": 0
-            },
-            {
-              "absolute": true,
               "children": [
                 {
                   "id": "n6641",
@@ -4484,6 +4426,7 @@
               "name": "Search",
               "padding": 8,
               "radius": "$radius.tile",
+              "shadow": "$shadow.raised",
               "w": 520,
               "x": "center",
               "y": 120
@@ -4536,16 +4479,6 @@
                 "agent": false
               },
               "w": "fill"
-            },
-            {
-              "absolute": true,
-              "fill": "$color.fixed-ink/40",
-              "h": "fill",
-              "id": "n5963",
-              "name": "Scrim",
-              "w": "fill",
-              "x": 0,
-              "y": 0
             },
             {
               "absolute": true,
@@ -4676,6 +4609,7 @@
               "name": "Search",
               "padding": 8,
               "radius": "$radius.tile",
+              "shadow": "$shadow.raised",
               "w": 520,
               "x": "center",
               "y": 120
@@ -4728,16 +4662,6 @@
                 "agent": false
               },
               "w": "fill"
-            },
-            {
-              "absolute": true,
-              "fill": "$color.fixed-ink/40",
-              "h": "fill",
-              "id": "n5805",
-              "name": "Scrim",
-              "w": "fill",
-              "x": 0,
-              "y": 0
             },
             {
               "absolute": true,
@@ -5059,6 +4983,7 @@
               "name": "Shortcuts",
               "padding": 8,
               "radius": "$radius.tile",
+              "shadow": "$shadow.raised",
               "w": 520,
               "x": "center",
               "y": "center"
