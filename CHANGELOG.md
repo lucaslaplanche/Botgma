@@ -17,6 +17,11 @@ the Homebrew tap and in the update manifest.
   panel shows only its button.
 - Menus, rows and the Annotations panel's send bar are as wide as their content, so nothing is
   cut; spacing and corners follow one rule everywhere.
+- One spacing rule across the app: 8 px inside and between parts, 12 px between a title and its
+  content, the same corners for every bar, menu, panel and dialog and for every control in them,
+  text aligned on the same edge. The bars are 44 px high.
+- A mockup's card shows its whole first screen, not only its top.
+- **Edit** and **Delete** on your replies sit under the reply's text.
 
 ### Fixed
 

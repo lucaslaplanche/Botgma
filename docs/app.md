@@ -39,7 +39,7 @@ agent makes opens on the page it edited.
 
 - **Mockups** (`M`, or the mockup name in the bar) fills the window under the bars with your
   projects, three per row, most recently edited first (the open one in yellow), with their first
-  screen, when they were edited, their folder and its git branch (after GitHub's mark when the
+  screen shown whole, when they were edited, their folder and its git branch (after GitHub's mark when the
   repository is on GitHub, a branch icon for another one); from 6 on, a field filters them by
   name (↩ opens the first one). **×** (`Esc` or `M`) at the top right goes back to the canvas.
 - **New or existing folder…** (the last card), **Open a folder…** (top right) or
@@ -106,9 +106,9 @@ agent's for you (a proposal, a question), which you answer.
     and acts on it. The replies show under each note as full-width message bubbles in their
     writer's pin color (the agent's lavender, yours yellow), each with who wrote it (**You**, or
     the agent's name after a robot), and *Sent to …* once yours is the last.
-  - Your replies have **Edit**, which turns the bubble into its field (**Save**, ⌘↩, or
-    **Cancel**, Esc), and **Delete**, with **Undo** for 10 seconds. The agent's replies stay as
-    they are.
+  - Your replies have, under their text, **Edit**, which turns the bubble into its field
+    (**Save**, ⌘↩, or **Cancel**, Esc), and **Delete**, with **Undo** for 10 seconds. The
+    agent's replies stay as they are.
   - **Edit** on a note turns its text into its field the same way, in the panel or by its pin.
 - Notes and replies are Markdown (**bold**, *italic*, `code`, links, `- ` items), shown rendered,
   and their fields render them as you type: a marker turns into its style once closed and

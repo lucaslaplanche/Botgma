@@ -17,11 +17,13 @@
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Medium.woff2") format("woff2"); font-weight: 500; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
-  /* The canvas takes the whole window under small bars. One rule for every container: a control
-     has radius 8, and a container's radius is that plus its padding, so corners stay concentric:
-     bars and toasts (40 px high, padding 4) 12; menus, panels and dialogs (padding 8) 16, their
-     text 20 px from the edge (8 + 12); a badge in a toast 4. Values from the maquette's
-     variables (botgma/, Theme). Text colors checked for WCAG 2.2 AA (4.5:1) on their
+  /* The canvas takes the whole window under small bars. One spacing rule: 8 px everywhere (a
+     container's padding, the gap between its parts, a control's padding), 12 px between a title
+     and its content (4 under the title plus the gap). Every container (bar, toast, menu, panel,
+     dialog) has radius 16, every element in it (button, field, row, card) radius 8, a small chip
+     (key, count, badge) 4. Content sits on the 8 px edge: no extra inset for text. Bars are 44
+     px high: padding 8 around 28 px controls. Values from the maquette's variables (botgma/,
+     Theme). Text colors checked for WCAG 2.2 AA (4.5:1) on their
      backgrounds. */
   :root {
     --ui: #fbfaf7;
@@ -45,10 +47,9 @@
     --handle: #feef84;
     --void: #e9e6df;
     --r-tile: 16px;
-    --r-card: 12px;
     --r-control: 8px;
     --r-small: 4px;
-    --bar-h: 40px;
+    --bar-h: 44px;
     /* Canvas titles: the logo's warm ink, 4.5:1 or more on light page backgrounds. */
     --label: #57534e;
     --label-strong: #181611;
@@ -152,21 +153,20 @@
      canvas sets them apart. */
   .tile, .bar, .menu, .dialog, #picker, #version-tip, #pin-pop { background: var(--ui); color: var(--ink); }
   .tile { border-radius: var(--r-tile); padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-  .bar { position: fixed; z-index: 5; display: flex; align-items: center; gap: 4px; height: var(--bar-h); padding: 4px; border-radius: var(--r-card); }
-  /* A bar's buttons take its whole height: 4 px around them, across as down; the menus that
-     open from a bar keep the controls' 28 px. */
-  .bar { --control-h: calc(var(--bar-h) - 8px); }
+  .bar { position: fixed; z-index: 5; display: flex; align-items: center; gap: 8px; height: var(--bar-h); padding: 8px; border-radius: var(--r-tile); }
+  /* A bar's buttons take its whole height inside its padding. */
+  .bar { --control-h: calc(var(--bar-h) - 16px); }
   .menu { --control-h: 28px; }
   body.no-mockup :is(#top-views, #actions, #version) { display: none !important; }
-  .tile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding-left: 12px; }
+  .tile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding-bottom: 4px; }
   .tile-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 11px; font-weight: 700; }
   small, .small { font-size: 11px; color: var(--muted); }
 
   /* Controls: filled, radius 8, 28 px high. */
   select, button {
     font: inherit; color: inherit;
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    min-height: var(--control-h, 28px); min-width: 28px; padding: 0 10px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: var(--control-h, 28px); min-width: 28px; padding: 0 8px;
     background: var(--button); border: 0; border-radius: var(--r-control);
     white-space: nowrap; cursor: pointer;
   }
@@ -175,7 +175,7 @@
   select {
     appearance: none; -webkit-appearance: none; padding-right: 28px;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%235b574f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-    background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
+    background-repeat: no-repeat; background-position: right 8px center; background-size: 12px;
   }
   @media (prefers-color-scheme: dark) {
     select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23b3ad9f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
@@ -224,10 +224,10 @@
 
   /* The logo checks for an update, or installs the one waiting; where things stand shows
      beside it: a spinner while checking or downloading, then the result (no toast). */
-  #logo-btn { padding: 0 8px; gap: 6px; }
+  #logo-btn { gap: 8px; }
   #logo-btn svg { height: 22px; width: auto; display: block; }
   #logo-btn[data-state="available"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
-  #update-state { display: inline-flex; align-items: center; gap: 6px; }
+  #update-state { display: inline-flex; align-items: center; gap: 8px; }
   #update-state::before {
     content: ""; flex: none; width: 14px; height: 14px; border-radius: var(--r-small);
     font-size: 10px; line-height: 14px; text-align: center; font-weight: 700;
@@ -243,8 +243,8 @@
   @media (prefers-reduced-motion: reduce) { svg:has(> use[href="#icon-loader"]) { animation: none; } }
   @media (prefers-reduced-motion: reduce) { [data-state="busy"] > #update-state::before { animation: none; border-top-color: currentColor; opacity: 0.5; } }
   /* Versions: a row per version (a click switches), its actions under each one. */
-  #version-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
-  #version-list > div { display: flex; flex-direction: column; gap: 6px; }
+  #version-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; }
+  #version-list > div { display: flex; flex-direction: column; gap: 8px; }
   /* A version's row lines up with the buttons under it, on the menu's 8 px edge; its hover
      spills 4 px around it. */
   .version-item { justify-content: flex-start; gap: 8px; padding: 4px 0; background: transparent; width: 100%; }
@@ -255,10 +255,10 @@
   .version-item[aria-current="true"] .version-tag { background: var(--lime); color: var(--on-pastel); }
   .version-options { display: flex; gap: 8px; }
   .version-options button:not(.icon-btn) { flex: 1; }
-  #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 12px; border-radius: var(--r-card); font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(24, 22, 17, 0.12); }
+  #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px; border-radius: var(--r-tile); font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(24, 22, 17, 0.12); }
   #version-title { display: flex; align-items: center; gap: 8px; }
   /* A field's name 20 px from the dialog's edge, the field itself 8. */
-  #version-dialog label { display: flex; flex-direction: column; gap: 6px; padding: 0 12px; font-weight: 600; }
+  #version-dialog label { display: flex; flex-direction: column; gap: 8px; font-weight: 600; }
   #version-dialog label > * { margin: 0 -12px; }
 
   /* Annotations: on the right, under the bars, while annotating; as high as its notes, never
@@ -270,87 +270,82 @@
   /* The selects as wide as their value, Send takes the rest: nothing is cut, the bar wraps. */
   #notes-app, #notes-thread { flex: none; max-width: 100%; justify-content: space-between; }
   #notes-send-btn { flex: 1; }
-  #notes-list { list-style: none; margin: 0; padding: 8px 0 0; display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid color-mix(in srgb, var(--line) 30%, transparent); }
-  #notes-list > li { display: flex; flex-direction: column; gap: 6px; }
+  #notes-list { list-style: none; margin: 0; padding: 8px 0 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid color-mix(in srgb, var(--line) 30%, transparent); }
+  #notes-list > li { display: flex; flex-direction: column; gap: 8px; }
   #notes-list:empty { display: none; }
   /* Who wrote the note: its pin's number in the pin's shape and color (yellow for you, lavender
      for the agent), and a name, so the color is not the only cue. */
-  .note-by { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .note-by { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .note-by b { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px 10px 10px var(--r-small); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--handle); color: var(--fixed-ink); }
   .note-by.agent b { background: var(--lavender); }
   .note-by strong { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .note-by .version-tag { margin-left: auto; }
   #notes-list .row { justify-content: flex-start; }
   #notes-list .sent { font-weight: 600; }
-  .on-it { display: flex; align-items: center; gap: 6px; }
+  .on-it { display: flex; align-items: center; gap: 8px; }
   .on-it svg { width: 14px; height: 14px; flex: none; }
   /* The replies under a note: bubbles in their writer's pin color, each with who wrote it in bold
-     (the agent after a robot); yours with Edit and Delete at the end of the line. */
-  .thread { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .thread li { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-radius: var(--r-control); color: var(--on-pastel); }
+     (the agent after a robot); yours with Edit and Delete at the bottom, after the text. */
+  .thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .thread li { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: var(--r-control); color: var(--on-pastel); }
   /* On the fixed pastels, `code` keeps the light mode's blue (#1d4ed8) in dark mode too. */
   .thread li > .md { --code: #1d4ed8; }
   .thread li.agent { background: var(--lavender); }
   .thread li.user { background: var(--handle); }
-  .thread .who { display: flex; align-items: center; gap: 6px; min-height: 28px; font-weight: 700; }
+  .thread .who { display: flex; align-items: center; gap: 8px; font-weight: 700; }
   .thread .who svg { width: 14px; height: 14px; flex: none; }
-  .thread .who .row { margin-left: auto; font-weight: 400; }
-  .thread li .note-editor { color: var(--ink); }
+    .thread li .note-editor { color: var(--ink); }
   /* A note or reply written in place: its field, then Cancel and the action at the end. */
   .note-editor { display: flex; flex-direction: column; gap: 8px; }
   #notes-list .note-editor .row { justify-content: flex-end; }
   /* The note on the whole mockup: Cancel and Add inside its field, at its bottom right, 8 px
      from its edges like any container's controls (its text 20 px from the panel's edge); the
      focus ring goes around the whole field. */
-  .note-editor.composer { gap: 8px; padding: 8px; border-radius: var(--r-card); background: var(--subtle); }
-  .note-editor.composer md-field { padding: 4px 4px 0; background: transparent; }
+  .note-editor.composer { gap: 8px; padding: 8px; border-radius: var(--r-control); background: var(--subtle); }
+  .note-editor.composer md-field { padding: 0; background: transparent; }
   .note-editor.composer md-field:focus-visible { outline: none; }
   .note-editor.composer:has(md-field:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
   /* Export, under its button: what ⌘C copies, the selection, the tokens. As wide as its
      content, 300 to 380 px; each button as wide as its text. */
-  #export-menu { min-width: 300px; max-width: 380px; gap: 16px; }
+  #export-menu { min-width: 300px; max-width: 380px; gap: 12px; }
   #copy-as { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-  #copy-as label { display: flex; align-items: center; gap: 4px; }
-  #copy-format { min-height: 28px; padding: 0 28px 0 10px; }
-  .export-what { display: flex; flex-direction: column; gap: 2px; padding: 0 12px; }
+  #copy-as label { display: flex; align-items: center; gap: 8px; }
+  #copy-format { min-height: 28px; padding: 0 28px 0 8px; }
+  .export-what { display: flex; flex-direction: column; gap: 2px; }
   .export-what small:empty { display: none; }
   .export-what strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #export-menu [role="group"] { display: flex; flex-direction: column; gap: 8px; }
-  #export-menu [role="group"] + [role="group"] { margin-top: 8px; }
   .formats { display: flex; flex-wrap: wrap; gap: 8px; }
 
   /* Three bars at the top (the mockup, the views, the actions), the agent at the
-     bottom left. The window's buttons sit inside the first bar. In the mockup's bar, every part
-     sits 20 px from the next: its ghost buttons have padding 8 and the bar's gap is 4. */
-  #top { top: 8px; left: 8px; padding-left: calc(4px + var(--chrome-left, 0px)); max-width: calc(50vw - 180px); }
-  #picker-btn { font-weight: 700; max-width: 26vw; min-width: 0; padding: 0 8px; }
+     bottom left. The window's buttons sit inside the first bar. */
+  #top { top: 8px; left: 8px; padding-left: calc(8px + var(--chrome-left, 0px)); max-width: calc(50vw - 180px); }
+  #picker-btn { font-weight: 700; max-width: 26vw; min-width: 0; }
   #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #version { display: flex; }
-  #version-btn { gap: 4px; padding: 0 8px; }
-  /* The filled Search as far from the last part as the ghost buttons' contents are apart. */
-  #search-btn { margin-left: 8px; }
+  #version-btn { gap: 8px; }
   #top-views { top: 8px; left: 50%; transform: translateX(-50%); }
   #top-views.below { top: calc(var(--bar-h) + 16px); }
-  #views { display: flex; gap: 4px; }
+  #views { display: flex; gap: 8px; }
   #views button[aria-pressed="true"] { background: var(--fixed-ink); color: var(--view); font-weight: 700; }
   #actions { top: 8px; right: calc(8px + var(--chrome-right, 0px)); }
   #annotate-btn[aria-expanded="true"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
   #activity-wrap { position: fixed; bottom: 8px; left: 8px; z-index: 5; max-width: calc(100vw - 16px); }
-  #activity { position: static; padding: 4px 12px 4px 4px; gap: 8px; background: var(--lime); color: var(--on-pastel); cursor: pointer; min-width: 0; max-width: 100%; }
+  #activity { position: static; gap: 8px; background: var(--lime); color: var(--on-pastel); cursor: pointer; min-width: 0; max-width: 100%; }
   #activity.idle { background: var(--ui); color: var(--ink); }
-  #activity .agent { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: var(--r-control); background: var(--fixed-ink); color: var(--lime); font-weight: 700; flex: none; }
+  #activity .agent { display: inline-flex; align-items: center; gap: 8px; height: var(--control-h); padding: 0 8px; border-radius: var(--r-control); background: var(--fixed-ink); color: var(--lime); font-weight: 700; flex: none; }
   #activity .agent svg { width: 14px; height: 14px; flex: none; }
   #activity .info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #activity-text { font-weight: 700; }
   /* The list of what agents did, above the agent bar. */
   #activity-panel { position: fixed; left: 8px; bottom: calc(var(--bar-h) + 16px); width: min(440px, calc(100vw - 16px)); max-height: 60vh; overflow: auto; }
-  .log-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 12px; }
+  .log-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 4px; }
   .log-head span { display: flex; flex-direction: column; gap: 2px; }
-  .log-row { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 12px; border-radius: var(--r-card); background: var(--subtle); }
+  .log-row { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: var(--r-control); background: var(--subtle); }
   .log-row.latest { background: var(--lime); color: var(--on-pastel); }
   .log-row time { flex: none; width: 48px; color: inherit; opacity: 0.8; }
   .log-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .log-empty { padding: 8px 12px; color: var(--muted); }
+  .log-empty { color: var(--muted); }
 
   /* Menus and panels under their bar. */
   .menu { position: fixed; display: none; flex-direction: column; gap: 8px; min-width: 200px; padding: 8px; border-radius: var(--r-tile); z-index: 12; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
@@ -361,21 +356,22 @@
 
   /* Mockups: a view that fills the window between the top bars and the bottom ones, a
      scrolling grid of cards. Its top follows the bars (placePicker), which wrap when narrow. */
-  #picker { position: fixed; left: 8px; right: 8px; bottom: 56px; display: none; flex-direction: column; gap: 8px; padding: 8px; border-radius: var(--r-tile); z-index: 10; }
+  #picker { position: fixed; left: 8px; right: 8px; bottom: calc(var(--bar-h) + 16px); display: none; flex-direction: column; gap: 8px; padding: 8px; border-radius: var(--r-tile); z-index: 10; }
   #picker.open { display: flex; }
-  #picker header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 4px; }
+  #picker header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 4px; }
   #picker header > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   #picker header .actions { flex-direction: row; align-items: center; gap: 8px; }
   #picker h2 { font-size: 20px; letter-spacing: -0.02em; margin: 0; }
   #picker .hint { color: var(--muted); font-size: 11px; }
   #cards-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   @media (max-width: 760px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 440px) { .cards { grid-template-columns: minmax(0, 1fr); } }
   .card { display: flex; flex-direction: column; align-items: stretch; text-align: center; padding: 0; border: 0; border-radius: var(--r-control); overflow: hidden; background: var(--subtle); cursor: pointer; }
   .card:hover { background: var(--button); }
-  .card img { width: 100%; height: 180px; object-fit: cover; object-position: top; background: var(--void); display: block; }
-  .card .meta { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; }
+  /* The mockup's first screen, whole, on the canvas color. */
+  .card img { width: 100%; height: 180px; object-fit: contain; background: var(--void); display: block; }
+  .card .meta { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
   .card .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card :is(.when, .folder) { color: var(--muted); font-size: 11px; }
   .card[aria-current="true"] .meta { background: var(--handle); color: var(--fixed-ink); }
@@ -384,18 +380,18 @@
   #picker-none { margin: 4px 12px; color: var(--muted); }
   /* A card's project folder (and git branch), after GitHub's mark or a branch icon when it is a
      repository. */
-  .card .folder { display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+  .card .folder { display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
   .card .folder svg { width: 12px; height: 12px; flex: none; }
   .card .folder span { overflow: hidden; text-overflow: ellipsis; }
   /* A delete button on each card, and a last card to open a folder. */
   .card-wrap { position: relative; display: flex; }
   .card-wrap > .card { flex: 1; }
-  .card-delete { position: absolute; top: 4px; right: 4px; width: 28px; padding: 0; justify-content: center; background: var(--ui); border-radius: var(--r-small); opacity: 0; }
+  .card-delete { position: absolute; top: 8px; right: 8px; width: 28px; padding: 0; justify-content: center; background: var(--ui); border-radius: var(--r-control); opacity: 0; }
   .card-wrap:hover .card-delete, .card-delete:focus-visible { opacity: 1; }
-  .card.new { align-items: center; justify-content: center; gap: 6px; min-height: 244px; color: var(--muted); }
+  .card.new { align-items: center; justify-content: center; gap: 8px; min-height: 244px; color: var(--muted); }
   .card.new svg { width: 24px; height: 24px; flex: none; }
   /* One line at any card width, as the project cards' names. */
-  .card.new span { max-width: 100%; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card.new span { max-width: 100%; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Selection: a thin ink frame, with its name and size above; no corner handles, since a
      layer cannot be resized here. In annotate mode, the layer under the pointer gets a dashed
@@ -421,8 +417,8 @@
      ! for an error. */
   #toast {
     position: fixed; right: 8px; bottom: 8px; display: none; z-index: 30;
-    min-height: var(--bar-h); max-width: min(480px, calc(100vw - 32px)); padding: 8px 12px 8px 8px; align-items: center; gap: 8px;
-    border-radius: var(--r-card); background: var(--ink); color: var(--ui);
+    min-height: var(--bar-h); max-width: min(480px, calc(100vw - 32px)); padding: 8px; align-items: center; gap: 8px;
+    border-radius: var(--r-tile); background: var(--ink); color: var(--ui);
     /* A message only: clicks go through to the canvas (e.g. in annotate mode)… */
     pointer-events: none;
   }
@@ -430,13 +426,13 @@
   /* …unless it has a button: an error stays until closed (it can be read and selected), an
      action (Undo) stays a few seconds. */
   #toast.error, #toast.act { pointer-events: auto; }
-  #toast-badge { flex: none; width: 24px; height: 24px; border-radius: var(--r-small); background: var(--lime); color: var(--fixed-ink); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+  #toast-badge { flex: none; width: 28px; height: 28px; border-radius: var(--r-control); background: var(--lime); color: var(--fixed-ink); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
   #toast-badge svg { width: 14px; height: 14px; }
   #toast.error #toast-badge { background: var(--bad); color: var(--on-bad); }
   #toast-text { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
-  #toast button { flex: none; min-height: 24px; padding: 0 10px; font-weight: 700; background: color-mix(in srgb, var(--ui) 18%, transparent); color: var(--ui); }
+  #toast button { flex: none; min-height: 28px; padding: 0 8px; font-weight: 700; background: color-mix(in srgb, var(--ui) 18%, transparent); color: var(--ui); }
   #toast button:hover { background: color-mix(in srgb, var(--ui) 28%, transparent); }
-  #toast #toast-close { min-width: 24px; padding: 0; background: transparent; }
+  #toast #toast-close { min-width: 28px; padding: 0; background: transparent; }
   #toast-close svg { width: 16px; height: 16px; }
 
   /* Annotation pins: bubbles, yellow for you, lavender for the agent, numbered. */
@@ -463,8 +459,6 @@
      replies, fields and buttons 8. */
   #pin-pop { position: fixed; display: none; flex-direction: column; width: min(400px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; z-index: 13; padding: 8px; gap: 8px; border-radius: var(--r-tile); box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
   #pin-pop.open { display: flex; }
-  #pin-pop > :is(.note-by, small, .md) { padding: 0 12px; }
-  #pin-pop > .note-by { padding-top: 4px; }
   #pin-pop .md { user-select: text; -webkit-user-select: text; }
   /* A row of buttons wraps when it runs out of room (Cancel, Add and send, Add in a 400 px
      note): a button is never cut. */
@@ -482,9 +476,8 @@
     display: none; flex-direction: column; gap: 8px; padding: 8px;
   }
   /* Their title and text 20 px from the edge, their fields and buttons 8. */
-  .dialog > h2 { padding: 12px 12px 4px; }
-  .dialog > p { margin: 0; padding: 0 12px; }
-  .dialog > .row { padding-top: 4px; }
+  .dialog > h2 { padding-bottom: 4px; }
+  .dialog > p { margin: 0; }
   #search { top: 18vh; transform: translateX(-50%); max-height: 76vh; width: min(540px, calc(100vw - 32px)); max-width: none; }
   #scrim { position: fixed; inset: 0; z-index: 13; display: none; }
   body:has(.dialog.open) #scrim { display: block; }
@@ -492,7 +485,7 @@
   .dialog h2 { font-size: 13px; margin: 0; }
   .dialog md-field, .note-editor md-field, .dialog input, .dialog select {
     font: inherit; color: inherit; background-color: var(--subtle); border: 0; border-radius: var(--r-control);
-    padding: 8px 12px; user-select: text; -webkit-user-select: text;
+    padding: 8px; user-select: text; -webkit-user-select: text;
   }
   .dialog select { justify-content: flex-start; }
   /* A field has no width of its own: a set one, so the dialog does not grow while one types. */
@@ -509,15 +502,15 @@
   #search-input { min-height: 36px; }
   #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
   #search-list:empty { display: none; }
-  #search-list li { padding: 6px 12px; border-radius: var(--r-control); cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  #search-list li { padding: 6px 8px; border-radius: var(--r-control); cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
   #search-list li[aria-selected="true"], #search-list li:hover { background: var(--view); color: var(--on-pastel); }
   #search-list small { color: inherit; opacity: 0.75; }
   #search-list li { align-items: center; }
   #search-none { margin: 4px 12px 8px; color: var(--muted); }
   /* The keyboard shortcuts (?). */
-  #keys-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-left: 12px; }
-  #keys-list { list-style: none; margin: 0; padding: 0 12px; display: flex; flex-direction: column; }
-  #keys-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
+  #keys-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 4px; }
+  #keys-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  #keys-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
   .icon-btn { padding: 0; width: 28px; }
   .icon-btn svg { width: 16px; height: 16px; }
 
@@ -525,17 +518,16 @@
   #start { display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
   #start.on { display: flex; }
   #start .tile { pointer-events: auto; width: min(520px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.12); }
-  #start header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 12px; }
+  #start header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 4px; }
   #start h2 { font-size: 13px; margin: 0; }
-  #start .start-body { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 4px; line-height: 1.5; }
+  #start .start-body { display: flex; flex-direction: column; gap: 8px; line-height: 1.5; }
   #start p { margin: 0; }
-  #start-prompt { padding: 8px 12px; border-radius: var(--r-control); background: var(--subtle); user-select: text; -webkit-user-select: text; }
+  #start-prompt { padding: 8px; border-radius: var(--r-control); background: var(--subtle); user-select: text; -webkit-user-select: text; }
   #start .row { justify-content: flex-start; }
 
   /* First run: a bento of tiles that says what Botgma is, how it works and the three steps to
      start. As tall as its tiles and 960 px wide at most, centered between the bars at the top
-     and the floating bars at the bottom (the agent, the messages). Each tile has padding 12 on
-     the panel's padding 8: its text 20 px from the panel's edge. */
+     and the floating bars at the bottom (the agent, the messages). */
   #welcome {
     position: fixed; z-index: 9; inset: calc(var(--bar-h) + 16px) 8px; margin: auto;
     width: min(960px, calc(100vw - 16px)); height: fit-content; max-height: calc(100vh - 2 * (var(--bar-h) + 16px)); overflow: auto;
@@ -543,17 +535,15 @@
   }
   #welcome.on { display: flex; }
   #welcome :is(header, #welcome-how > li, ol > li, #welcome-keys-list) { border-radius: var(--r-control); background: var(--subtle); }
-  #welcome :is(#welcome-how > li, ol > li, #welcome-keys-list) { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
-  /* The close button 4 px from the tile's corner, centered on the title. */
-  #welcome header { display: flex; flex-direction: column; gap: 8px; padding: 4px 4px 12px 12px; }
-  #welcome .welcome-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  #welcome :is(#welcome-how > li, ol > li, #welcome-keys-list) { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+  #welcome header { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+  #welcome .welcome-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   #welcome h2 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
-  #welcome-close { width: 32px; min-height: 32px; }
-  #welcome header p { margin: 0; padding-right: 8px; color: var(--muted); line-height: 1.5; }
+    #welcome header p { margin: 0; color: var(--muted); line-height: 1.5; }
   #welcome ul, #welcome ol { list-style: none; margin: 0; padding: 0; }
   #welcome-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   #welcome-how li > svg { flex: none; width: 28px; height: 28px; padding: 7px; border-radius: var(--r-control); background: var(--ui); }
-  #welcome-how span { display: flex; flex-direction: column; gap: 4px; }
+  #welcome-how span { display: flex; flex-direction: column; gap: 8px; }
   #welcome code { padding: 0 4px; border-radius: var(--r-small); background: var(--ui); }
   /* The steps and the shortcuts on three columns: step 1 then step 2 (two columns), step 3 (two
      columns) then the shortcuts. The steps' list lays its items on the same columns (subgrid),
@@ -566,12 +556,12 @@
   #welcome ol h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 11px; }
   #welcome ol h3::before { content: counter(step); flex: none; width: 22px; height: 22px; border-radius: var(--r-small); background: var(--handle); color: var(--fixed-ink); display: inline-flex; align-items: center; justify-content: center; }
   #welcome ol p { margin: 0; color: var(--muted); line-height: 1.45; }
-  #welcome .row { justify-content: flex-start; align-items: center; gap: 8px 12px; }
+  #welcome .row { justify-content: flex-start; align-items: center; gap: 8px; }
   #welcome .hint { color: var(--muted); }
-  #welcome #welcome-command { flex: 1; min-width: 0; padding: 6px 10px; border-radius: var(--r-control); background: var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; -webkit-user-select: text; }
+  #welcome #welcome-command { flex: 1; min-width: 0; padding: 6px 8px; border-radius: var(--r-control); background: var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; -webkit-user-select: text; }
   #welcome-agent { color: var(--muted); }
   #welcome-keys-list { grid-column: 3; grid-row: 2; }
-  #welcome #welcome-keys-list { gap: 6px; }
+  #welcome #welcome-keys-list { gap: 8px; }
   #welcome-keys-list li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
   #welcome-keys-list kbd { order: -1; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -2186,8 +2176,8 @@
     }
   }
   customElements.define("md-field", MdField);
-  // The replies under note `n`, each with who wrote it; yours with Edit and Delete beside your
-  // name, the one edited as its field (`where`: in the panel or the popover).
+  // The replies under note `n`, each with who wrote it; yours with Edit and Delete under its
+  // text, the one edited as its field (`where`: in the panel or the popover).
   function fillThread(ol, n, where) {
     const replies = n.replies || [];
     ol.replaceChildren(...replies.map((r) => {
@@ -2197,14 +2187,14 @@
       who.className = "who";
       if (byAi) who.innerHTML = iconSvg("#icon-bot");
       who.append(byAi ? agent.name || "AI agent" : "You");
+      item.append(who, field || mdText(r.text));
       if (!byAi && !field) {
-        const tools = document.createElement("span");
+        const tools = document.createElement("div");
         tools.className = "row";
         rowButton(tools, "#icon-pencil", "Edit", "", () => editReply(n, r, where)).setAttribute("aria-label", "Edit your reply");
         rowButton(tools, "#icon-trash", "Delete", "soft-danger", () => deleteReply(n, r)).setAttribute("aria-label", "Delete your reply");
-        who.appendChild(tools);
+        item.appendChild(tools);
       }
-      item.append(who, field || mdText(r.text));
       return item;
     }));
     ol.hidden = !replies.length;
