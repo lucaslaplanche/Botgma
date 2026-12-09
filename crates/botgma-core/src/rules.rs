@@ -1046,6 +1046,11 @@ fn expected_states(name: &str) -> &'static [&'static str] {
     }
 }
 
+/// Whether a layer holds an instance of a component that `wanted` accepts.
+fn holds_instance(v: &Value, wanted: &dyn Fn(&str) -> bool) -> bool {
+    v.get("children").and_then(Value::as_array).into_iter().flatten().any(|c| c.get("of").and_then(Value::as_str).is_some_and(wanted) || holds_instance(c, wanted))
+}
+
 /// Missing variant combinations and missing interaction states, per component.
 pub fn states_report(p: &Project) -> String {
     let lib = p.components();
@@ -1095,7 +1100,9 @@ pub fn states_report(p: &Project) -> String {
                 lines.push(format!("  missing variants: {}", missing.join(" | ")));
             }
         }
-        let expected = expected_states(name);
+        // A row of buttons or fields is not one: its controls have the states.
+        let holds_controls = mains.iter().any(|m| holds_instance(m, &|of| !expected_states(of).is_empty()));
+        let expected = if holds_controls { &[][..] } else { expected_states(name) };
         if !expected.is_empty() {
             let state_prop = props.keys().find(|k| ["state", "état", "etat", "status"].contains(&k.to_lowercase().as_str()));
             match state_prop {
@@ -1155,6 +1162,30 @@ struct Tally {
     fixed: BTreeMap<String, String>,
     /// Id of each instance of a control (`is_control`) → its component.
     controls: HashMap<String, String>,
+    /// Screens of the device pages: alike by design, never "repeated structures".
+    screens: HashSet<String>,
+    /// Components something uses.
+    used: HashSet<String>,
+    /// Containers whose layers are placed by x/y instead of an auto-layout.
+    free: Vec<String>,
+    /// The maquette's spacing variables (name, px), nearest first in the report.
+    space: Vec<(String, f64)>,
+    /// Raw spacing (gap, padding) off the scale or instead of a variable → uses.
+    spacing: HashMap<String, usize>,
+}
+
+/// Layers that draw a shape: a container of only these is an illustration, placed by x/y.
+const SHAPES: [&str; 8] = ["rect", "ellipse", "path", "line", "svg", "image", "icon", "vector"];
+
+/// The maquette's spacing variables (`space.*`, `spacing.*`) with their value in px.
+fn space_scale(p: &Project) -> Vec<(String, f64)> {
+    let number = |v: &Value| v.as_f64().or_else(|| v.as_object()?.values().find_map(Value::as_f64));
+    p.variables
+        .iter()
+        .flat_map(|c| c.vars.iter())
+        .filter(|(name, _)| name.starts_with("space.") || name.starts_with("spacing."))
+        .filter_map(|(name, v)| Some((name.clone(), number(v)?)))
+        .collect()
 }
 
 /// Props that set how a component looks: an instance changing them is another look of the
@@ -1212,6 +1243,31 @@ fn written(v: &Value) -> String {
 }
 
 impl Tally {
+    /// Gap and padding values: with spacing variables, each raw one (named with the nearest
+    /// variable); without, those off Tailwind's scale (1 px and multiples of 2), which code can only
+    /// write as arbitrary values.
+    fn tally_spacing(&mut self, o: &serde_json::Map<String, Value>) {
+        for key in ["gap", "rowGap", "colGap", "padding"] {
+            let values: Vec<f64> = match o.get(key) {
+                Some(Value::Number(n)) => n.as_f64().into_iter().collect(),
+                Some(Value::Array(a)) => a.iter().filter_map(Value::as_f64).collect(),
+                _ => vec![],
+            };
+            for n in values.into_iter().filter(|n| *n > 0.0) {
+                let entry = if self.space.is_empty() {
+                    // 1 px is on the scale too (`p-px`).
+                    (n != 1.0 && (n / 2.0).fract() != 0.0).then(|| format!("{n} (nearest {})", (n / 4.0).round().max(1.0) * 4.0))
+                } else {
+                    let nearest = self.space.iter().min_by(|a, b| (a.1 - n).abs().total_cmp(&(b.1 - n).abs()));
+                    nearest.map(|(name, v)| format!("{n} (${name} = {v})"))
+                };
+                if let Some(e) = entry {
+                    *self.spacing.entry(e).or_default() += 1;
+                }
+            }
+        }
+    }
+
     fn walk(&mut self, v: &Value, in_main: bool) {
         let Some(o) = v.as_object() else { return };
         let id = o.get("id").and_then(Value::as_str).unwrap_or("?");
@@ -1234,8 +1290,22 @@ impl Tally {
                 self.restyled.push(format!("{of} {id} ({})", changed.join(", ")));
             }
         }
-        if let Some(of) = o.get("of").and_then(Value::as_str).filter(|of| is_control(of)) {
-            self.controls.insert(id.to_string(), of.to_string());
+        if let Some(of) = o.get("of").and_then(Value::as_str) {
+            self.used.insert(of.to_string());
+            if is_control(of) {
+                self.controls.insert(id.to_string(), of.to_string());
+            }
+        }
+        self.tally_spacing(o);
+        let kids = o.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+        if node_type(o) == "frame"
+            && !o.contains_key("layout")
+            && !o.contains_key("set")
+            && kids.len() >= 2
+            && !kids.iter().all(|k| k.as_object().is_some_and(|k| SHAPES.contains(&node_type(k).as_str())))
+        {
+            let name = o.get("name").or(o.get("component")).and_then(Value::as_str).unwrap_or("");
+            self.free.push(format!("{name} {id}").trim().to_string());
         }
         // A square keeps its size whatever its text (an avatar's initials).
         if let Some(name) = o.get("component").and_then(Value::as_str)
@@ -1279,11 +1349,11 @@ impl Tally {
             }
         }
         let is_main = in_main || o.contains_key("component");
-        if !is_main && node_type(o) == "frame" && o.get("children").and_then(Value::as_array).map(|k| k.len() >= 2).unwrap_or(false) {
+        if !is_main && node_type(o) == "frame" && !self.screens.contains(id) && kids.len() >= 2 {
             let name = o.get("name").and_then(Value::as_str).unwrap_or("");
             self.repeated.entry(signature(v, 0)).or_default().push(format!("{id} {name}").trim().to_string());
         }
-        for k in o.get("children").and_then(Value::as_array).into_iter().flatten() {
+        for k in kids {
             self.walk(k, is_main);
         }
     }
@@ -1544,6 +1614,17 @@ fn unused_variables(p: &Project) -> Vec<String> {
     p.variables.iter().flat_map(|c| c.vars.keys()).filter(|n| !used.contains(&n.to_ascii_lowercase())).cloned().collect()
 }
 
+/// Main components no layer is an instance of.
+fn unused_components(lib: &crate::components::Library, used: &HashSet<String>) -> Vec<String> {
+    let mut out: Vec<String> = lib
+        .iter()
+        .filter(|(k, m)| m[0].get("component").and_then(Value::as_str) == Some(k.as_str()) && !used.contains(k.as_str()))
+        .map(|(k, m)| format!("{k} {}", m[0].get("id").and_then(Value::as_str).unwrap_or("?")))
+        .collect();
+    out.sort();
+    out
+}
+
 /// Up to `SHOWN` raw values, most used first, with the number of uses.
 fn most_used(values: &HashMap<String, usize>) -> String {
     let mut values: Vec<(&String, &usize)> = values.iter().collect();
@@ -1555,7 +1636,10 @@ fn most_used(values: &HashMap<String, usize>) -> String {
 
 pub fn audit(store: &Store, p: &Project) -> String {
     let mut out = String::new();
-    let mut t = Tally::default();
+    let mut t = Tally { space: space_scale(p), ..Tally::default() };
+    for pg in p.pages.iter().filter(|pg| pg.is_device()) {
+        t.screens.extend(page_screens(pg).into_iter().filter_map(|s| s.get("id").and_then(Value::as_str).map(str::to_string)));
+    }
     let mut drawn = Drawn::default();
     let mut screens = vec![];
     for pg in p.pages.iter().filter(|pg| !pg.generated()) {
@@ -1593,6 +1677,10 @@ pub fn audit(store: &Store, p: &Project) -> String {
             out += &format!("\nRaw {title} {}\n", most_used(values));
         }
     }
+    if !t.spacing.is_empty() {
+        let what = if t.space.is_empty() { "off the spacing scale (1 px and multiples of 4, or 2: code writes the others as arbitrary values)" } else { "instead of $space.* variables" };
+        out += &format!("\nRaw spacing {what} {}\n", most_used(&t.spacing));
+    }
     if t.raw_text > 0 {
         out += &format!("\nTexts with a size but no textStyle: {} of {}\n", t.raw_text, t.texts);
     }
@@ -1619,6 +1707,8 @@ pub fn audit(store: &Store, p: &Project) -> String {
         (&drawn.cut, "Layers cut by a container inside the screen (a carousel or a row runs to the screen's edge: clip:false on that container and its parents up to the screen)"),
         (&drawn.shadows, "Shadows cut by a container (give it padding as wide as the shadow, offset + blur + spread, or clip:false)"),
         (&drawn.corners, "Nested corners as round as the corner around them (inner radius = outer radius − the space between them)"),
+        (&t.free, "Containers placed by x/y instead of an auto-layout (row, column or grid with gap and padding, children hug or fill; only an overlay is absolute, anchored by right, bottom or center)"),
+        (&unused_components(&ctx.components, &t.used), "Components nothing uses (use them, or delete them)"),
         (&organization(p), "Screens out of order (one titled section per flow, numbered 1, 2, 3… in the order of the journey; each state named \"Screen · state\", right after its screen)"),
     ] {
         if !found.is_empty() {
@@ -1632,7 +1722,7 @@ pub fn audit(store: &Store, p: &Project) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::Page;
+    use crate::store::{Collection, Page};
 
     #[test]
     fn states_report_lists_missing_variants_only_when_few() {
@@ -1704,6 +1794,41 @@ mod tests {
             assert_eq!(expected_states(name), ["off", "on", "disabled"], "{name}");
         }
         assert!(section("Variables nothing uses").ends_with(":\n- color.alias\n- space.unused"), "{report}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn audit_flags_free_layouts_raw_spacing_and_unused_components() {
+        let text = |t: &str| json!({"type": "text", "text": t});
+        let mut p = Project::new("demo", "Demo");
+        let comps = vec![
+            json!({"id": "b", "type": "frame", "component": "Button", "layout": "row", "padding": [6, 12], "children": [text("{label}")], "props": {"label": "Save"}}),
+            // A row of buttons: the buttons have the states, not the row.
+            json!({"id": "a", "type": "frame", "component": "Dialog buttons", "layout": "row", "gap": 8, "children": [{"id": "a1", "of": "Button"}, {"id": "a2", "of": "Button"}]}),
+            // An illustration: shapes placed by x/y.
+            json!({"id": "l", "type": "frame", "component": "Logo", "children": [
+                {"id": "l1", "type": "rect", "x": 0, "y": 0, "w": 8, "h": 8}, {"id": "l2", "type": "ellipse", "x": 8, "y": 0, "w": 8, "h": 8}]}),
+            json!({"id": "o", "type": "frame", "component": "Old card", "layout": "column", "children": [text("Old")]}),
+        ];
+        // Three screens alike, each with a badge whose texts are placed by x/y.
+        let screen = |i: u32| json!({"id": format!("s{i}"), "type": "frame", "name": format!("Screen {i}"), "layout": "column", "gap": 13, "padding": [16, 1], "children": [
+            {"id": format!("b{i}"), "type": "frame", "name": "Badge", "children": [{"type": "text", "text": "New", "x": 0, "y": 0}, {"type": "text", "text": "3", "x": 30, "y": 0}]},
+            {"of": "Button"}, {"of": "Logo"}]});
+        p.pages = vec![
+            Page { kind: Some("components".into()), children: comps, ..Page::new("p0", "Components") },
+            device("p1", "mobile", "Mobile", (390.0, 844.0), vec![json!({"id": "sec", "type": "section", "name": "1 · Home", "children": [screen(1), screen(2), screen(3)]})]),
+        ];
+        let (dir, store) = temp_store("free");
+        let report = audit(&store, &p);
+        assert!(report.contains("Containers placed by x/y instead of an auto-layout") && report.contains("- Badge b1\n- Badge b2"), "{report}");
+        assert!(!report.contains("Logo l") && !report.contains("Screen 1"), "{report}");
+        assert!(report.contains("Raw spacing off the spacing scale") && report.contains("13 (nearest 12) ×3") && !report.contains("1 (nearest"), "{report}");
+        assert!(report.contains("Components nothing uses (use them, or delete them):\n- Dialog buttons a\n- Old card o\n"), "{report}");
+        assert!(report.contains("Button\n  no state prop") && !report.contains("Dialog buttons\n"), "{report}");
+        // With spacing variables, every raw gap or padding names the nearest one.
+        p.variables = vec![Collection { name: "Spacing".into(), modes: vec![], vars: [("space.3".to_string(), json!(12)), ("space.4".to_string(), json!(16))].into_iter().collect() }];
+        let report = audit(&store, &p);
+        assert!(report.contains("instead of $space.* variables") && report.contains("13 ($space.3 = 12) ×3") && report.contains("16 ($space.4 = 16) ×3"), "{report}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

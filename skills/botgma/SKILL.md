@@ -84,9 +84,13 @@ decisions in `docs/decisions.md`, never a log of your steps.
    description}`, design it there and add its note while it is current; the default version
    stays as it was. Switch back to the user's version when you are done, and write an
    alternative kept or dropped in Decisions.
-8. **Check**: `render` what you changed, fix it with one `update` carrying every patch, then
-   `audit` and fix what it lists (restyled instances, raw values, missing states, texts that
-   do not fit, layers cut by their container…).
+8. **Check every screen**: `render` each screen of the flows you touched (every screen when
+   you changed a component, a variable or a text style: they show everywhere) and read it
+   against this list: nothing cut or overlapping, every text fits, the same element looks
+   the same on every screen, states and names match their flow. Fix with one `update`
+   carrying every patch, render again, then `audit` and fix what it lists (containers placed
+   by x/y, structures repeated instead of components, raw values and spacing, missing
+   states, texts that do not fit, layers cut by their container…).
 9. **Polish**: score the screens and raise them to the bar (below) before you hand them over.
 10. **Hand over**: `show` the screen and say what you made and where. Once the user validates
     the screens, the build follows (`botgma-handoff` skill).
@@ -97,9 +101,15 @@ decisions in `docs/decisions.md`, never a log of your steps.
   validated by the user, then built.
 - Draw what was asked: no helper copy, status bar, divider or section the user did not ask
   for; propose it in a note.
-- Reuse before you create: `components` action=list first; a new look or state is a variant
-  or a boolean prop of an existing component, and every component follows its text (the
-  `botgma-design-system` skill, Components).
+- Reuse before you create: `components` action=list first (it says what each one is for and
+  how often it is used); a new look or state is a variant or a boolean prop of an existing
+  component, and every component follows its text (the `botgma-design-system` skill,
+  Components). Anything drawn a second time becomes a component, so one change of the main
+  reaches every screen.
+- Auto-layout everywhere, like CSS flex: every screen and component is a row, column or grid
+  with gap and padding, its layers hug or fill; nothing is placed by x/y in the flow, and
+  nothing is cut. Only an overlay (a dialog, a toast, a floating bar) is `absolute`, anchored
+  by `right`, `bottom` or `center`.
 - Ground every choice in the subject and its real content (names, prices, dates in the
   user's language), never lorem ipsum.
 - Avoid the generated look (cream and terracotta, identical rounded cards, uppercase labels

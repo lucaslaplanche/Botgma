@@ -30,6 +30,12 @@ the Homebrew tap and in the update manifest.
 - Agents keep every screen and situation when they restyle a whole maquette or draw an app from
   its code: dialogs, menus, panels, toasts, first launch, empty, loading, error and
   narrow-window cases.
+- `audit` also lists containers placed by x/y instead of an auto-layout, spacing off the scale
+  (or instead of `$space.*` variables, with the nearest one) and components nothing uses; it
+  no longer counts screens as repeated structures, nor asks states of a row of buttons.
+- `components` list shows how many instances use each component and what it is for, written
+  with `create` and a `description`; the design skill has the agent check every screen of the
+  flows it touched and make a component of anything drawn twice.
 - Screens stay in order: a state named "Screen · state" lands right after its screen, in that
   screen's flow, and `audit` lists screens outside a section, sections numbered with a gap, a
   catch-all section of states and a state away from its screen.

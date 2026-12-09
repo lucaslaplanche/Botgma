@@ -154,8 +154,8 @@ all with `--tools`, 3 k in [code mode](#code-mode)); the rest is paid only when 
   `version`, `name` for `names` in `variables` delete, a `reference` topic by another word
   (the topic that says it most); `variables` delete refuses an argument it does not read
   rather than delete more than asked;
-- `components` list gives one line per component, `export_tokens` the file paths, not their
-  content.
+- `components` list gives one line per component (its instance count and what it is for),
+  `export_tokens` the file paths, not their content.
 
 ## Skills
 

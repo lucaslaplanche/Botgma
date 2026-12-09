@@ -1219,6 +1219,21 @@ mod tests {
     }
 
     #[test]
+    fn components_list_their_description_and_uses() {
+        let (dir, store) = store("uses");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let (text, _) = tool(&store, "add", json!({"page": "Components", "nodes": [{"type": "frame", "name": "Chip", "layout": "row", "children": [{"text": "{label}"}]}]}));
+        let id = text.split(|c: char| !c.is_alphanumeric()).find(|w| w.starts_with('n') && w[1..].parse::<u32>().is_ok()).unwrap().to_string();
+        let (made, failed) = tool(&store, "components", json!({"action": "create", "id": id, "name": "Chip", "props": {"label": "New"},
+            "description": "A short status next to a title; use Badge for counts."}));
+        assert!(!failed, "{made}");
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"type": "frame", "name": "Home", "layout": "column", "children": [{"of": "Chip"}, {"of": "Chip"}]}]}));
+        let (list, _) = tool(&store, "components", json!({"action": "list"}));
+        assert!(list.contains("Chip (") && list.contains("· 2 instances — A short status next to a title; use Badge for counts."), "{list}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn styles_warn_about_bad_device_values() {
         let (dir, store) = store("styles");
         assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);

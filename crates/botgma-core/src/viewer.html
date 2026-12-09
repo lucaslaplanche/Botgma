@@ -191,13 +191,13 @@
   .chev { width: 12px; height: 12px; flex: none; }
   /* A shortcut shown on its button, drawn as a key (⌘K on a Mac, Ctrl+K elsewhere: filled at
      start). */
-  kbd { display: inline-flex; align-items: center; gap: 3px; font: inherit; font-size: 10px; font-weight: 400; line-height: 1.3; padding: 1px 4px; border-radius: var(--r-small); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--muted); }
+  kbd { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 10px; font-weight: 400; line-height: 1.3; padding: 1px 4px; border-radius: var(--r-small); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--muted); }
   /* ⌘ and ↩ are icons, centered in the key (a text glyph sits on its baseline). */
   kbd svg { width: 10px; height: 10px; flex: none; display: block; }
   .count { border-radius: var(--r-small); padding: 0 5px; font-size: 11px; line-height: 16px; font-weight: 700; background: var(--handle); color: var(--on-pastel); }
 
   /* A version in a tag: its number after a tag icon (Default for version 0). */
-  .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border-radius: var(--r-small); background: var(--subtle); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: var(--r-small); background: var(--subtle); font-weight: 700; font-variant-numeric: tabular-nums; }
   .version-tag svg { width: 12px; height: 12px; flex: none; }
 
   /* The logo checks for an update, or installs the one waiting; where things stand shows
@@ -335,7 +335,7 @@
   #picker-none { margin: 4px 12px; color: var(--muted); }
   /* A card's project folder (and git branch), after GitHub's mark or a branch icon when it is a
      repository. */
-  .card .folder { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .card .folder { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
   .card .folder svg { width: 12px; height: 12px; flex: none; }
   .card .folder span { overflow: hidden; text-overflow: ellipsis; }
   /* A card to open a folder, and a delete button on each. */
@@ -432,7 +432,7 @@
   .dialog h2 { font-size: 13px; margin: 0; }
   .dialog md-field, .dialog input, .dialog select {
     font: inherit; color: inherit; background-color: var(--subtle); border: 0; border-radius: var(--r-control);
-    padding: 9px 12px; user-select: text; -webkit-user-select: text;
+    padding: 8px 12px; user-select: text; -webkit-user-select: text;
   }
   .dialog select { justify-content: flex-start; }
   /* A Markdown field: three lines high, then it scrolls; its placeholder while it is empty. */

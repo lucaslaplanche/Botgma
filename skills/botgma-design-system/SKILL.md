@@ -110,7 +110,11 @@ main per variant, sharing the component name; props declared on the main and use
   that are used. `components {action: "states"}` lists missing combinations and states.
 - **Reuse before you create**: `components {action: "list"}` first. A new look or state of a
   control is a variant (`kind`, `size`, `state`) or a boolean prop of the one that exists,
-  never a copy under another name (`audit` lists components drawn alike).
+  never a copy under another name (`audit` lists components drawn alike and components
+  nothing uses).
+- **Say what each component is for**: `components {action: "create", description}` (the
+  main's `note`): what it is and when to use it rather than a similar one ("A short status
+  next to a title; use Badge for counts"). `list` shows it to the next agent.
 - **A component follows its text**: the main hugs its content with padding (`minW` for a
   minimum), never a set `w` or `h` around a label; only an instance fills; a long text gets
   `"w": "fill"` and `maxLines`, a row of actions `wrap: true`. Draw the main with its longest

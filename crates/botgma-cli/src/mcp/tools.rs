@@ -1535,6 +1535,21 @@ pub(super) fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult
     Ok(vec![Content::Text(text)])
 }
 
+/// How many instances of each component the maquette holds, on every page.
+fn instance_counts(p: &Project) -> std::collections::HashMap<String, usize> {
+    fn walk(v: &Value, out: &mut std::collections::HashMap<String, usize>) {
+        if let Some(of) = v.get("of").and_then(Value::as_str) {
+            *out.entry(of.to_string()).or_default() += 1;
+        }
+        for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
+            walk(k, out);
+        }
+    }
+    let mut out = std::collections::HashMap::new();
+    p.pages.iter().flat_map(|pg| &pg.children).for_each(|c| walk(c, &mut out));
+    out
+}
+
 pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut p = load_project(store, a)?;
     match s(a, "action").unwrap_or("list") {
@@ -1554,6 +1569,7 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .collect();
             let sizes = render::sizes(store, &p, &ids);
             let size_of = |id: &str| sizes.get(id).map(|b| format!(" {}×{}", b.0.round(), b.1.round())).unwrap_or_default();
+            let uses = instance_counts(&p);
             for (key, mains) in lib {
                 let name = mains[0]
                     .get("component")
@@ -1593,6 +1609,11 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 if let Some(props) = mains[0].get("props").filter(|v| v.as_object().is_some_and(|o| !o.is_empty())) {
                     line += &format!(" · props {props}");
                 }
+                let n = uses.get(name).copied().unwrap_or(0);
+                line += &format!(" · {n} instance{}", if n == 1 { "" } else { "s" });
+                if let Some(note) = mains[0].get("note").and_then(Value::as_str) {
+                    line += &format!(" — {note}");
+                }
                 out += &line;
                 out.push('\n');
             }
@@ -1616,6 +1637,9 @@ pub(super) fn components(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 return Err(format!("'{id}' is an instance: detach it first"));
             }
             o.insert("component".into(), Value::String(name.clone()));
+            if let Some(d) = s(a, "description") {
+                o.insert("note".into(), Value::String(d.to_string()));
+            }
             for k in ["variant", "props"] {
                 if let Some(v) = a.get(k).filter(|v| v.is_object()) {
                     o.insert(k.into(), v.clone());

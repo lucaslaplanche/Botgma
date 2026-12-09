@@ -169,12 +169,13 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "components",
-            "description": "list (one line per component; `name` for its variants and ids); create (node `id` becomes component `name`, with `variant` / `props`); states (missing variants and states); arrange (Components page sets); detach (instance `id`).",
+            "description": "list (one line per component, with its instance count and description; `name` for its variants and ids); create (node `id` becomes component `name`, with `variant` / `props` and a `description`: what it is for, when to use it rather than a similar one); states (missing variants and states); arrange (Components page sets); detach (instance `id`).",
             "inputSchema": {"type": "object", "properties": {
                 "action": {"type": "string", "enum": ["list", "create", "states", "arrange", "detach"]},
                 "page": page,
                 "project": project, "id": {"type": "string"}, "name": {"type": "string"},
-                "variant": {"type": "object"}, "props": {"type": "object"}
+                "variant": {"type": "object"}, "props": {"type": "object"},
+                "description": {"type": "string", "description": "create: what the component is for and when to use it (stored as the main's `note`)"}
             }, "required": ["action"]}
         },
         {
@@ -234,7 +235,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "audit",
-            "description": "Check a maquette: screens without instances, repeated structures, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, components set to a width around their text, texts that do not fit, rows of controls of different heights, components drawn alike under different names, unused variables, missing component states, screens out of order (outside a section, sections numbered with a gap, a catch-all section, a state away from its screen).",
+            "description": "Check a maquette: screens without instances, repeated structures, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, components set to a width around their text, texts that do not fit, rows of controls of different heights, components drawn alike under different names, unused variables, missing component states, containers placed by x/y instead of an auto-layout, spacing off the scale or instead of $space.* variables, components nothing uses, screens out of order (outside a section, sections numbered with a gap, a catch-all section, a state away from its screen).",
             "inputSchema": {"type": "object", "properties": {"project": project}}
         },
         {
