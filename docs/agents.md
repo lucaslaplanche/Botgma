@@ -21,10 +21,10 @@ Claude Code: `claude mcp add --scope user botgma -- botgma mcp`. The server runs
 That is all: the workflows (skills) come through the server, nothing else to install
 ([Skills](#skills)).
 
-The server instructions are short (workflow and rules,
+The server instructions are short and the same in both modes: how to call the tools in that
+mode, then the workflow and rules of
 [`instructions.md`](../crates/botgma-cli/src/instructions.md), then the task → skill list built
-from `skills::ALL`); the prop syntax comes from the
-`reference` tool by topic (node, layout, variables, text, style, media, components, brief,
+from `skills::ALL`. The prop syntax comes from the `reference` tool by topic (node, layout, variables, text, style, media, components, brief,
 code, export, figma, or all): [`reference.md`](../crates/botgma-cli/src/reference.md).
 
 ## Code mode
@@ -35,9 +35,11 @@ arrow function:
 
 - `search` gets `api` (every tool: name, description, input schema) and `reference` (the prop
   reference), and returns what the agent needs from them.
-- `execute` gets `botgma`, one method per tool: `await botgma.add({page: "Mobile", nodes: […]})`
-  returns the tool's text and throws on error. Images (`render`, `render:true`) are attached
-  after the text and read `[image N]` in it; `console.log` output is returned too.
+- `execute` gets `botgma`, one method per tool, each returning a Promise:
+  `await botgma.add({page: "Mobile", nodes: […]})` gives the tool's text, and a failed call
+  rejects, so `try`/`catch` a step that may fail (`.then` / `.catch` work too). Each call is
+  one step of `history`. Images (`render`, `render:true`) are attached after the text and
+  read `[image N]` in it; `console.log` output is returned too.
 
 `botgma mcp --tools` lists one tool per operation instead, for clients that write no code
 (`--code-mode`, from older setups, changes nothing). The skills show each step's calls as
@@ -60,8 +62,7 @@ async () => {
 }
 ```
 
-Tools and instructions also take about 3 kB instead of 22 kB. `botgma mcp --tools` suits
-agents that write little code: each call shows on its own.
+`botgma mcp --tools` suits agents that write little code: each call shows on its own.
 
 The code runs in QuickJS without its std/os modules: no file system, network, environment or
 timers, a fresh runtime per call, 10 s of JavaScript (time inside the tools not counted),
@@ -76,7 +77,7 @@ act as with `--tools` (`export` still writes its file).
 | Theme switch (light / dark) | `show`, `render`, `export` with `mode` |
 | Open a project folder (new or existing) | `projects` action=open `folder` (or create with `folder`) |
 | Import a `.fig` file | `import_figma` file=… (or a file in `~/.botgma/inbox`) |
-| Export PNG / WebP / PDF / SVG | `export` (format, path, scale (default 3), mode) |
+| Export PNG / WebP / PDF / SVG | `export` (format, path, scale (default 3), mode; an existing file outside `botgma/exports/` only with `overwrite: true`) |
 | See a screen | `render` (returns a PNG) |
 | Inspect a layer | `get_tree` (ids, names, texts, sizes; props with `props: true`) |
 | Search | `projects` action=list, `pages`, `get_tree` |
@@ -86,7 +87,7 @@ act as with `--tools` (`export` still writes its file).
 | Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Describe the project (the card of a new project), `project.md` | `brief` files / write (`project.md`, and documents in `docs/`) |
-| Versions: the default one and alternatives to compare | `versions` list / create (from a version, with a description) / switch / describe any version (no titles: Default, then numbers; the agent writes the descriptions, the user edits them); the agent edits the current version, and its `history` starts over at each switch |
+| Versions: the default one and alternatives to compare | `versions` list / create (from a version, with a description) / switch / describe any version (no titles: Default, then numbers; the agent writes the descriptions, never empty, the user edits them); **Set default** stays the user's; the agent edits the current version, and its `history` starts over at each switch |
 | Library's Inspiration (drop images) | `brief` get / set / add / remove (references) |
 | — (no undo in the app) | `history` undo / redo |
 
@@ -136,13 +137,16 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 ## Few tokens
 
 Every session pays for the server instructions and the tool list (about 22 k characters in
-all with `--tools`, 3 k in [code mode](#code-mode)); the rest is paid only when used:
+all with `--tools`; far less in [code mode](#code-mode), whose two tools replace the tool
+list); the rest is paid only when used:
 
 - the prop syntax comes from `reference` by topic;
 - `get_tree` on a page lists its sections and screens; with a screen `id` it gives the layers
   with their names, texts and sizes, and their props with `props` (compact: no nulls, whole
   numbers, overrides by layer name); `format: "json"` gives the authored nodes for code to
-  filter ([code mode](#code-mode)); any other tool text is cut at 24 k characters with a hint;
+  filter ([code mode](#code-mode)). The `get_tree` text (the outline, and with `--tools` the
+  JSON too) is cut at 24 k characters with a hint; an `execute` result at 100 kB
+  ([code mode](#code-mode));
 - `render` returns PNGs at 1× (about w × h / 750 tokens for the model), and a page too large to
   read lists its screens instead of returning a blur;
 - `add` / `update` report only the warnings about the layers they touched; an `update` of more
@@ -176,7 +180,8 @@ always match its tools:
 Every MCP client gets them, with nothing to install:
 
 - **By the agent**: the server instructions map each task to its skill, and the agent reads it
-  with `skills` action=read `name` before starting (`skills` action=list lists them).
+  before starting: `await botgma.skills({action: "read", name})` in `execute` (the `skills`
+  tool with `--tools`; action=list lists them).
 - **By the user**: each skill is also an MCP prompt, a command that puts the workflow in the
   conversation. Claude Code lists them as `/botgma:annotations (MCP)` (or type
   `/mcp__botgma__annotations`).
@@ -184,7 +189,7 @@ Every MCP client gets them, with nothing to install:
 In Claude Code, `skills` action=install also adds them to `~/.claude/skills` (or `path`), so
 Claude Code picks them by itself and shows them as `/botgma-annotations`, and adds the hook
 below. Each installed `SKILL.md` keeps the skill's name and description and reads the
-workflow from the server (`skills` action=read), so it always matches the installed app; a
+workflow from the server (`botgma.skills({action: "read", name})`), so it always matches the installed app; a
 skill linked there by a source install (`mise run install`) is left as is.
 
 ## Code and maquette in step
@@ -194,8 +199,9 @@ path in the project (`src/components/Button.tsx`). The `code` tool lists those f
 code reuses them, and an agent that changes a project's UI code updates the layers with that
 `source` (or adds the new screen or component) right away (MCP instructions).
 
-In Claude Code, `skills` action=hook (ask the agent to "add the Botgma hook"; also
-`botgma hook install`, `skills` action=install and `mise run install`) adds a `PostToolUse`
+In Claude Code, `botgma.skills({action: "hook"})` (ask the agent to "add the Botgma hook";
+the agent offers it once; also `botgma hook install`, `skills` action=install and
+`mise run install`) adds a `PostToolUse`
 hook to `~/.claude/settings.json`: after each `Edit` or `Write` of UI code (components,
 templates, styles) in a project that has a maquette, `botgma hook` tells the agent
 which layers draw that file, or that the maquette does not show it yet, so the maquette is

@@ -115,7 +115,8 @@ pub fn install(target: Option<PathBuf>) -> Result<Vec<String>, String> {
 fn pointer(skill: &Skill) -> String {
     format!(
         "---\nname: {name}\ndescription: {}\n---\n\nThis workflow comes from the Botgma MCP server, in the version of the installed app: \
-         call its `skills` tool with `{{\"action\": \"read\", \"name\": \"{name}\"}}` and follow what it returns.\n",
+         read it with its `execute` tool, `async () => await botgma.skills({{\"action\": \"read\", \"name\": \"{name}\"}})` \
+         (with `botgma mcp --tools`: its `skills` tool with those arguments), and follow what it returns.\n",
         skill.description(),
         name = skill.name,
     )
