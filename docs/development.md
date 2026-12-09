@@ -31,9 +31,9 @@ mise run install                 # botgma CLI, MCP server in Claude Code, skills
 mise tasks ls                    # every task
 ```
 
-Each pull request, and each push to `main`, runs the [CI workflow](../.github/workflows/ci.yml)
-on Linux (Ubuntu 24.04) and macOS: clippy with warnings as errors and `cargo test`, what
-`mise run lint` and `mise run test` run here. Each merge into `main` with lines under Unreleased publishes a version (the Release workflow; `mise run release` and
+A branch is checked locally with `mise run test` and `mise run lint` before its pull request.
+Each push to `main` runs them again in the [CI workflow](../.github/workflows/ci.yml) on Linux
+(Ubuntu 24.04) and macOS: clippy with warnings as errors and `cargo test`. Each merge into `main` with lines under Unreleased publishes a version (the Release workflow; `mise run release` and
 `mise run publish` from a Mac: [Versioning › Release a version](versioning.md#release-a-version)).
 
 Environment: `BOTGMA_WORKSPACE` (folder for new projects), `BOTGMA_DATA` (machine state, default
