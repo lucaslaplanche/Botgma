@@ -1558,12 +1558,32 @@ impl Store {
     }
 
     fn store_asset(&self, project: &str, bytes: Vec<u8>, src: &str) -> Result<String, String> {
+        // SVG: the root element is <svg>, after a byte order mark, the XML declaration, comments
+        // and a doctype. Any other XML file (a settings file…) is no image.
+        let svg = || {
+            let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
+            let mut rest = head.trim_start_matches('\u{feff}').trim_start();
+            loop {
+                let end = if rest.starts_with("<?") {
+                    "?>"
+                } else if rest.starts_with("<!--") {
+                    "-->"
+                } else if rest.starts_with("<!") {
+                    ">"
+                } else {
+                    break;
+                };
+                let Some(at) = rest.find(end) else { return false };
+                rest = rest[at + end.len()..].trim_start();
+            }
+            rest.strip_prefix("<svg").is_some_and(|r| r.starts_with(|c: char| c.is_whitespace() || c == '>' || c == '/'))
+        };
         let ext = match imagesize::image_type(&bytes) {
             Ok(imagesize::ImageType::Png) => "png",
             Ok(imagesize::ImageType::Jpeg) => "jpg",
             Ok(imagesize::ImageType::Gif) => "gif",
             Ok(imagesize::ImageType::Webp) => "webp",
-            _ if bytes.starts_with(b"<svg") || bytes.starts_with(b"<?xml") => "svg",
+            _ if svg() => "svg",
             _ => {
                 return Err(format!(
                     "'{src}' is not a supported image (png, jpg, gif, webp, svg)"

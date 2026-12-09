@@ -11,7 +11,7 @@ use super::{Content, REFERENCE, ToolResult, run_tool, schema};
 use botgma_core::store::Store;
 use rquickjs::context::{EvalOptions, intrinsic};
 use rquickjs::function::{Opt, Rest};
-use rquickjs::{Context, Ctx, Exception, Function, Object, Runtime, Value as Js};
+use rquickjs::{Context, Ctx, Exception, Function, Object, Persistent, Runtime, Value as Js};
 use serde_json::{Map, Value, json};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -29,16 +29,16 @@ const MAX_CALLS: usize = 200;
 /// Images attached to one result (each is a whole PNG).
 const MAX_IMAGES: usize = 8;
 
-pub(super) const INSTRUCTIONS: &str = r#"The user watches the Botgma desktop app: Figma-like mockups (maquettes) made of JSON nodes, with variables, text styles, components, auto-layout and device pages.
-
-Code mode: two tools take `code`, a JavaScript async arrow function run in a sandbox (fresh each call; console.log output is returned).
-1. `search` reads the API. `reference` is the props guide, one `## ` section per topic (node, layout, variables, text, style, media, components, brief, code, export, figma); `api` lists the operations {name, description, inputSchema}.
+/// How to call the tools in code mode, sent after the rules of instructions.md, which name each
+/// operation as its tool (`brief` action=files).
+pub(super) const INSTRUCTIONS: &str = r#"Code mode: two tools take `code`, a JavaScript async arrow function run in a sandbox (fresh each call; console.log output is returned).
+1. `search` reads the API: `reference` is the props guide, one `## ` section per topic; `api` lists the operations {name, description, inputSchema}.
    async () => reference.split("\n## ").slice(0, 3).join("\n## ")
    async () => api.filter(t => /variable|style/.test(t.name)).map(t => ({name: t.name, params: t.inputSchema.properties}))
-2. `execute` calls them: `await botgma.<name>({...args})` returns the tool's text, throws on error; images (render, render:true) are attached. Chain calls, return only what you need.
+2. `execute` calls them: `botgma.<name>({...args})` returns a promise of the tool's text, rejected on error (`await` throws, `.catch` gets it); images (render, render:true) are attached. Await every call (a rejection nothing handles fails the run), chain them, return only what you need.
    async () => { await botgma.projects({action: "create", name: "Demo"}); return await botgma.add({page: "Mobile", nodes: [{name: "Home", w: 390, h: 844, layout: "column", children: [{text: "Hello"}]}], render: true}); }
    Many layers: get_tree({id, format: "json"}) gives the authored nodes; filter them, one update, return a count.
-Before changing a maquette the user is looking at, read project.md (botgma.brief({action: "files"})), botgma.selection() and botgma.annotations()."#;
+Above, a tool with its arguments (`brief` action=files) is `await botgma.brief({action: "files"})` inside `execute`, and `reference` topic=layout is the `## layout` section of `reference` in `search`."#;
 
 pub(super) fn tools() -> Value {
     let code = |what: &str| json!({"type": "object", "properties": {"code": {"type": "string", "description": what}}, "required": ["code"]});
@@ -51,7 +51,7 @@ pub(super) fn tools() -> Value {
         {
             "name": "execute",
             "description": format!(
-                "Run JavaScript against the Botgma API in one round trip. `await botgma.<name>(args)` calls an operation found with `search` and returns its text result (a string); a failure throws. Images (render, render:true) are attached to the result and read \"[image N]\" in the text. Return only what you need; console.log output is returned too. Sandbox: the JavaScript has no files, network or environment of its own (the operations do what they always do); {} s of JavaScript (tool time not counted), {} MB, {} kB of output, {MAX_CALLS} operation calls, {MAX_IMAGES} images.",
+                "Run JavaScript against the Botgma API in one round trip. `botgma.<name>(args)` calls an operation found with `search` and returns a promise of its text result (a string), rejected on failure: `await` it (a rejection nothing handles fails the run). Images (render, render:true) are attached to the result and read \"[image N]\" in the text. Return only what you need; console.log output is returned too. Sandbox: the JavaScript has no files, network or environment of its own (the operations do what they always do); {} s of JavaScript (tool time not counted), {} MB, {} kB of output, {MAX_CALLS} operation calls, {MAX_IMAGES} images.",
                 TIME_LIMIT.as_secs(),
                 MEMORY_LIMIT >> 20,
                 MAX_OUTPUT / 1000
@@ -82,19 +82,37 @@ pub(super) fn execute(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let images = Rc::new(RefCell::new(Vec::new()));
     let calls = Rc::new(Cell::new(0));
     let text = run(code, |ctx, clock| {
-        let botgma = Object::new(ctx.clone())?;
+        let raw = Object::new(ctx.clone())?;
         for tool in schema::tools().as_array().into_iter().flatten() {
             let Some(name) = tool["name"].as_str() else {
                 continue;
             };
-            botgma.set(name, tool_function(ctx, store, name, clock, &images, &calls)?)?;
+            raw.set(name, tool_function(ctx, store, name, clock, &images, &calls)?)?;
         }
+        let promised: Function = eval(ctx, PROMISED.into(), "botgma.js")?;
+        let botgma: Js = promised.call((raw,))?;
         ctx.globals().set("botgma", botgma.clone())?;
-        Ok(vec![botgma.into_value()])
+        Ok(vec![botgma])
     })?;
     let mut out = vec![Content::Text(text)];
     out.extend(images.take().into_iter().map(Content::Image));
     Ok(out)
+}
+
+/// Each operation as an async function: the tool runs when called, and its text (or its
+/// error, a bad argument included) settles the promise returned, so `await`, `then` and
+/// `catch` all work.
+const PROMISED: &str = "(raw) => Object.freeze(Object.fromEntries(Object.keys(raw).map((name) => [name, (args) => {
+    try { return Promise.resolve(raw[name](args)); } catch (e) { return Promise.reject(e); }
+}])))";
+
+/// Compiles `source` in strict mode; `filename` names it in stack traces.
+fn eval<'js, T: rquickjs::FromJs<'js>>(ctx: &Ctx<'js>, source: String, filename: &str) -> rquickjs::Result<T> {
+    let mut opts = EvalOptions::default();
+    opts.strict = true;
+    opts.backtrace_barrier = true;
+    opts.filename = Some(filename.into());
+    ctx.eval_with_options(source, opts)
 }
 
 fn code_arg(a: &Map<String, Value>) -> Result<&str, String> {
@@ -144,7 +162,7 @@ fn tool_function<'js>(
             }
         };
         let started = Instant::now();
-        let res = run_tool(&store, &name, &args);
+        let res = run_tool(&store, &name, &args, true);
         clock.pause(started.elapsed());
         let contents = res.map_err(|e| Exception::throw_message(&ctx, &e))?;
         let mut images = images.borrow_mut();
@@ -164,6 +182,9 @@ fn tool_function<'js>(
         Ok::<_, rquickjs::Error>(parts.join("\n"))
     })
 }
+
+/// Rejected promises that nothing handles yet, with their reason.
+type Unhandled = Rc<RefCell<Vec<(Persistent<Js<'static>>, String)>>>;
 
 /// Deadline of the JavaScript, pushed back by the time spent in tools.
 #[derive(Clone)]
@@ -199,6 +220,20 @@ where
             late
         })));
     }
+    // Promises rejected with no handler yet; one handled later leaves the list.
+    let unhandled: Unhandled = Rc::default();
+    {
+        let unhandled = unhandled.clone();
+        rt.set_host_promise_rejection_tracker(Some(Box::new(move |ctx, promise, reason, handled| {
+            let mut list = unhandled.borrow_mut();
+            if handled {
+                list.retain(|(p, _)| p.clone().restore(&ctx).ok().as_ref() != Some(&promise));
+            } else {
+                let why = thrown(&ctx, reason);
+                list.push((Persistent::save(&ctx, promise), why));
+            }
+        })));
+    }
     // Only the language: no std/os modules, Proxy, typed arrays or timers. Eval is needed to
     // compile the code itself.
     let ctx = Context::builder()
@@ -220,11 +255,7 @@ where
             clock.start();
             // Same line numbers as the agent's code; a trailing `;` would end the expression.
             let source = format!("({}\n)", code.trim_end().trim_end_matches(';'));
-            let mut opts = EvalOptions::default();
-            opts.strict = true;
-            opts.backtrace_barrier = true;
-            opts.filename = Some("code.js".into());
-            let f: Js = ctx.eval_with_options(source, opts)?;
+            let f: Js = eval(&ctx, source, "code.js")?;
             let Some(f) = f.into_function() else {
                 return Ok(Err(NOT_A_FUNCTION.to_string()));
             };
@@ -239,13 +270,24 @@ where
                     r => r?,
                 };
             }
-            Ok(Ok(describe(&ctx, &value, true)))
+            // What the code started and did not await runs too: its errors count.
+            while ctx.execute_pending_job() {}
+            if timed_out.get() {
+                return Ok(Err(String::new()));
+            }
+            if let Some((_, why)) = unhandled.borrow().first() {
+                return Ok(Err(format!("unhandled promise rejection (await every botgma call, or catch it): {why}")));
+            }
+            Ok(describe(&ctx, &value, true).map_err(|why| format!("the returned value is not JSON ({why}): return plain data")))
         })();
-        match outcome {
+        let result = match outcome {
             Ok(r) => r,
             Err(rquickjs::Error::Exception) => Err(thrown(&ctx, ctx.catch())),
             Err(e) => Err(e.to_string()),
-        }
+        };
+        // Saved promises go before the runtime that holds them.
+        unhandled.borrow_mut().clear();
+        result
     });
     let result = result.map_err(|e| {
         if timed_out.get() {
@@ -278,7 +320,7 @@ fn install_console<'js>(ctx: &Ctx<'js>, out: &Rc<RefCell<String>>) -> rquickjs::
     for level in ["log", "info", "warn", "error", "debug"] {
         let out = out.clone();
         let f = Function::new(ctx.clone(), move |ctx: Ctx<'js>, args: Rest<Js<'js>>| {
-            let line: Vec<String> = args.0.iter().map(|v| describe(&ctx, v, false)).collect();
+            let line: Vec<String> = args.0.iter().map(|v| describe(&ctx, v, false).unwrap_or_else(|why| format!("[not JSON: {why}]"))).collect();
             let mut out = out.borrow_mut();
             if out.len() <= MAX_OUTPUT {
                 out.push_str(&line.join(" "));
@@ -291,32 +333,26 @@ fn install_console<'js>(ctx: &Ctx<'js>, out: &Rc<RefCell<String>>) -> rquickjs::
 }
 
 /// A value as the agent reads it: strings as they are, errors as "Name: message", the rest as
-/// JSON. `undefined` is "(no return value)" for a result.
-fn describe<'js>(ctx: &Ctx<'js>, v: &Js<'js>, result: bool) -> String {
+/// JSON. `undefined` is "(no return value)" for a result. Err: why it cannot be JSON (a
+/// circular or BigInt value).
+fn describe<'js>(ctx: &Ctx<'js>, v: &Js<'js>, result: bool) -> Result<String, String> {
     if let Some(s) = v.as_string() {
-        return s.to_string().unwrap_or_default();
+        return Ok(s.to_string().unwrap_or_default());
     }
     if v.is_undefined() {
-        return if result {
-            "(no return value)".into()
-        } else {
-            "undefined".into()
-        };
+        return Ok(if result { "(no return value)" } else { "undefined" }.into());
     }
     if let Some(e) = v.as_exception() {
-        return error_line(e);
+        return Ok(error_line(e));
     }
     match ctx.json_stringify(v.clone()) {
-        Ok(Some(s)) => s.to_string().unwrap_or_default(),
-        failed => {
-            // A circular or BigInt value throws: clear it so the code goes on.
-            if failed.is_err() {
-                let _ = ctx.catch();
-            }
-            v.get::<rquickjs::Coerced<String>>()
-                .map(|c| c.0)
-                .unwrap_or_else(|_| format!("[{}]", v.type_name()))
-        }
+        Ok(Some(s)) => Ok(s.to_string().unwrap_or_default()),
+        // A function or a symbol: its text.
+        Ok(None) => Ok(v
+            .get::<rquickjs::Coerced<String>>()
+            .map_or_else(|_| format!("[{}]", v.type_name()), |c| c.0)),
+        // Caught, so the code goes on.
+        Err(_) => Err(ctx.catch().as_exception().map_or_else(|| "JSON.stringify failed".into(), error_line)),
     }
 }
 
@@ -328,7 +364,7 @@ fn error_line(e: &Exception) -> String {
 /// An uncaught exception with where it happened in the agent's code ("at code.js:3:9").
 fn thrown<'js>(ctx: &Ctx<'js>, v: Js<'js>) -> String {
     let Some(e) = v.as_exception() else {
-        return format!("Uncaught {}", describe(ctx, &v, false));
+        return format!("Uncaught {}", describe(ctx, &v, false).unwrap_or_else(|why| format!("[not JSON: {why}]")));
     };
     // MCP already prefixes errors with "Error: ".
     let line = error_line(e);
@@ -363,7 +399,8 @@ fn truncate(mut text: String) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::handle;
+    use super::super::{handle, schema};
+    use super::{Function, Js};
     use botgma_core::store::Store;
     use serde_json::{Value, json};
 
@@ -399,8 +436,11 @@ mod tests {
             true,
         )
         .unwrap();
+        // The rules of both modes, then how code mode calls the tools, in few words.
         let instructions = init["result"]["instructions"].as_str().unwrap();
-        assert!(instructions.len() < 2_000, "{} bytes", instructions.len());
+        let rules = super::super::INSTRUCTIONS.trim_end();
+        assert!(instructions.starts_with(rules), "{instructions}");
+        assert!(instructions.len() - rules.len() < 2_500, "{} bytes", instructions.len() - rules.len());
         let list = handle(
             &store,
             &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
@@ -553,6 +593,134 @@ mod tests {
         let (out, failed) = text(&store, "execute", "async () => new Promise(() => {})");
         assert!(failed && out.contains("never settled"), "{out}");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn operations_return_promises() {
+        let (dir, store) = store("promises");
+        let run = |code: &str| text(&store, "execute", code);
+        // Like any async API: then, catch, a promise when not awaited.
+        assert_eq!(run(r#"async () => botgma.projects({action: "list"}).then(t => typeof t)"#), ("string".into(), false));
+        let (out, failed) = run(r#"async () => botgma.get_tree({project: "nope"}).catch(e => "caught: " + e.message)"#);
+        assert!(!failed && out.starts_with("caught: "), "{out}");
+        assert_eq!(run(r#"async () => botgma.projects({action: "list"}) instanceof Promise"#), ("true".into(), false));
+        // A bad argument rejects the promise too, rather than throwing before it.
+        assert_eq!(run(r#"async () => botgma.get_tree("Home").catch(e => e.name)"#), ("TypeError".into(), false));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn nothing_fails_in_silence() {
+        let (dir, store) = store("silence");
+        let run = |code: &str| text(&store, "execute", code);
+        // A rejection nothing handles fails the call, even once the result is there.
+        let (out, failed) = run(r#"async () => { (async () => { throw new Error("lost"); })(); return 1; }"#);
+        assert!(failed && out.contains("unhandled") && out.contains("lost"), "{out}");
+        let (out, failed) = run(r#"async () => { (async () => { await null; await null; throw new Error("late"); })(); return 1; }"#);
+        assert!(failed && out.contains("late"), "{out}");
+        let (out, failed) = run(r#"async () => { botgma.get_tree({project: "nope"}); return 1; }"#);
+        assert!(failed && out.contains("nope"), "{out}");
+        // One handled later is not lost.
+        assert_eq!(run(r#"async () => { const p = Promise.reject(new Error("x")); await null; return p.catch(() => "handled"); }"#), ("handled".into(), false));
+        // A result that cannot be JSON says why, rather than [object Object].
+        let (out, failed) = run("async () => { const a = {}; a.self = a; return a; }");
+        assert!(failed && out.contains("circular"), "{out}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A `botgma` that runs nothing: each call checks its arguments against the tool's input
+    /// schema (names, types, enum values, required ones; `update` never replaces `children`)
+    /// and returns a placeholder holding an id ("[]" for JSON).
+    const STUB: &str = r#"(api) => {
+        const kind = (v) => Array.isArray(v) ? "array" : v === null ? "null" : typeof v;
+        const fits = (s, v) => !s.type || (s.type === "integer" ? Number.isInteger(v) : s.type === kind(v));
+        return Object.fromEntries(api.map((t) => [t.name, async (args = {}) => {
+            const call = `botgma.${t.name}`;
+            if (kind(args) !== "object") throw new TypeError(`${call} takes one object argument`);
+            const props = t.inputSchema.properties || {};
+            for (const [k, v] of Object.entries(args)) {
+                const s = props[k];
+                if (!s) throw new Error(`${call}: unknown argument '${k}' (it takes ${Object.keys(props).join(", ")})`);
+                if (!fits(s, v)) throw new Error(`${call}: '${k}' is ${s.type}, not ${kind(v)}`);
+                if (s.enum && !s.enum.includes(v)) throw new Error(`${call}: ${k} '${v}' is not one of ${s.enum.join(", ")}`);
+            }
+            for (const k of t.inputSchema.required || []) if (!(k in args)) throw new Error(`${call}: '${k}' is required`);
+            if (t.name === "update" && (args.updates || []).some((u) => u && "children" in u)) {
+                throw new Error(`${call} with \`children\` replaces every layer inside: add new layers with add {parent}, remove some with delete`);
+            }
+            return args.format === "json" ? "[]" : `(${t.name} result: n1)`;
+        }]));
+    }"#;
+
+    /// Runs `code` against [`STUB`].
+    fn run_stub(code: &str) -> Result<String, String> {
+        super::run(code, |ctx, _| {
+            let api = ctx.json_parse(schema::tools().to_string())?;
+            let make: Function = super::eval(ctx, STUB.into(), "stub.js")?;
+            let botgma: Js = make.call((api,))?;
+            ctx.globals().set("botgma", botgma.clone())?;
+            Ok(vec![botgma])
+        })
+    }
+
+    /// The ```js blocks of a skill.
+    fn js_blocks(body: &str) -> Vec<String> {
+        let (mut blocks, mut open): (Vec<String>, Option<Vec<&str>>) = (vec![], None);
+        for line in body.lines() {
+            match (open.as_mut(), line.trim()) {
+                (None, "```js") => open = Some(vec![]),
+                (Some(_), "```") => blocks.extend(open.take().map(|b| b.join("\n"))),
+                (Some(b), _) => b.push(line),
+                (None, _) => {}
+            }
+        }
+        blocks
+    }
+
+    /// Each ```js example of the skills runs against the tools' schemas. A block that is an
+    /// async arrow function (after its comments) runs as it is; another that calls `botgma.` runs
+    /// inside `async () => { … }`; others are skipped.
+    #[test]
+    fn every_skill_example_runs_against_the_schemas() {
+        // The stub refuses what the server would not take.
+        for bad in [
+            r#"async () => botgma.pages({action: "nope"})"#,
+            r#"async () => botgma.add({nodes: [], colour: "red"})"#,
+            r#"async () => botgma.render({id: 12})"#,
+            r#"async () => botgma.update({updates: [{id: "n1", children: []}]})"#,
+            r#"async () => { botgma.delete({}); }"#,
+        ] {
+            assert!(run_stub(bad).is_err(), "{bad}");
+        }
+        assert_eq!(run_stub(r#"async () => botgma.add({page: "Mobile", nodes: [{name: "Home"}]})"#), Ok("(add result: n1)".into()));
+        let tools = schema::tools();
+        let names: Vec<&str> = tools.as_array().into_iter().flatten().filter_map(|t| t["name"].as_str()).collect();
+        let mut failures = vec![];
+        for k in crate::skills::ALL {
+            let body = k.body();
+            assert!(body.contains("await botgma."), "{}: no code-mode example", k.name);
+            // Every `botgma.<tool>(` it shows, in its examples or its text, is a tool of the server.
+            for call in body.split("botgma.").skip(1) {
+                let name: String = call.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                if call[name.len()..].starts_with('(') && !names.contains(&name.as_str()) {
+                    failures.push(format!("{}: botgma.{name}( is no tool", k.name));
+                }
+            }
+            for (i, block) in js_blocks(body).into_iter().enumerate() {
+                let first = block.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("//")).unwrap_or("");
+                let code = if first.starts_with("async") {
+                    block
+                } else if block.contains("botgma.") {
+                    format!("async () => {{\n{block}\n}}")
+                } else {
+                    continue;
+                };
+                if let Err(e) = run_stub(&code) {
+                    failures.push(format!("{} example {}: {e}", k.name, i + 1));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]
