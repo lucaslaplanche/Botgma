@@ -375,7 +375,7 @@
             "showShortcut": false
           },
           "radius": "$radius.control",
-          "stroke": "1 $color.line-strong",
+          "stroke": "2 #748293",
           "variant": {
             "State": "Focus",
             "Type": "Blue"
@@ -430,7 +430,7 @@
             "showShortcut": false
           },
           "radius": "$radius.control",
-          "stroke": "1 $color.line-strong",
+          "stroke": "2 #976f42",
           "variant": {
             "State": "Focus",
             "Type": "Orange"
@@ -485,7 +485,7 @@
             "showShortcut": false
           },
           "radius": "$radius.control",
-          "stroke": "1 $color.line-strong",
+          "stroke": "2 #957c87",
           "variant": {
             "State": "Focus",
             "Type": "Pink"
@@ -3485,7 +3485,7 @@
                 "showShortcut": false
               },
               "radius": "$radius.control",
-              "stroke": "1 $color.line-strong",
+              "stroke": "2 #82935c",
               "variant": {
                 "State": "Focus",
                 "Type": "Primary"
@@ -3539,7 +3539,7 @@
                 "showShortcut": false
               },
               "radius": "$radius.control",
-              "stroke": "1 $color.line-strong",
+              "stroke": "2 #6a6760",
               "variant": {
                 "State": "Focus",
                 "Type": "Outline"
@@ -3593,7 +3593,7 @@
                 "showShortcut": false
               },
               "radius": "$radius.control",
-              "stroke": "1 $color.line-strong",
+              "stroke": "2 #891a19",
               "variant": {
                 "State": "Focus",
                 "Type": "Danger"
@@ -3648,7 +3648,7 @@
                 "showShortcut": false
               },
               "radius": "$radius.control",
-              "stroke": "1 $color.line-strong",
+              "stroke": "2 #8b7f94",
               "variant": {
                 "State": "Focus",
                 "Type": "Agent"
@@ -3703,7 +3703,7 @@
                 "showShortcut": false
               },
               "radius": "$radius.control",
-              "stroke": "1 $color.line-strong",
+              "stroke": "2 #891a19",
               "variant": {
                 "State": "Focus",
                 "Type": "Soft danger"

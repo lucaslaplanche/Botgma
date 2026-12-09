@@ -28,6 +28,8 @@ the Homebrew tap and in the update manifest.
   icons), beside the components. The Inspiration and Icons pages open on their own from ⌘K
   search, and agents still get the detailed Design system page.
 - The app icon is the new logo: the B as five colored blocks, without outline.
+- A control focused from the keyboard shows a darker contour of its own color instead of a
+  blue ring.
 
 ## [0.18.0] - 2026-12-09
 

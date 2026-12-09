@@ -183,11 +183,15 @@
   .ghost, .ghost:disabled:hover { background: transparent; }
   .ghost:hover { background: var(--subtle); }
   select, button, .card, #stage { outline: none; }
-  :is(select, button, .card, md-field, input):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  /* Focus: a ring of the control's own color, darker (lighter in dark, where darker would not
+     show); pastel and red fills set theirs below. */
+  :where(select, button, .card, md-field, input, #stage) { --ring: color-mix(in srgb, var(--button), var(--ink) 60%); }
+  :is(select, button, .card, md-field, input):focus-visible { outline: 2px solid var(--ring); outline-offset: 0; }
   /* The canvas, the main keyboard target: its ring inside the window's edge. */
-  #stage:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  #stage:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   button svg, .icon { width: 14px; height: 14px; flex: none; }
-  .primary { background: var(--lime); color: var(--on-pastel); font-weight: 700; }
+  .primary { background: var(--lime); color: var(--on-pastel); font-weight: 700; --ring: color-mix(in srgb, var(--lime), var(--fixed-ink) 45%); }
+  :is(.danger, .soft-danger) { --ring: color-mix(in srgb, var(--bad), var(--fixed-ink) 30%); }
   .primary:hover { background: var(--lime-hover); }
   .primary:disabled, .primary:disabled:hover { background: var(--lime); }
   .danger { background: var(--bad); color: var(--on-bad); font-weight: 700; }
@@ -197,7 +201,7 @@
   .soft-danger:hover { background: color-mix(in srgb, var(--bad) 20%, transparent); }
   /* Buttons in a pastel of the logo (--tone), a touch of ink on hover: lavender for what goes to
      the agent (Send), and a note's other actions: Show blue, Thread orange, Reply pink. */
-  :is(.agent-action, .tone-blue, .tone-orange, .tone-pink) { background: var(--tone); color: var(--on-pastel); }
+  :is(.agent-action, .tone-blue, .tone-orange, .tone-pink) { background: var(--tone); color: var(--on-pastel); --ring: color-mix(in srgb, var(--tone), var(--fixed-ink) 45%); }
   :is(.agent-action, .tone-blue, .tone-orange, .tone-pink):hover { background: color-mix(in srgb, var(--tone), var(--fixed-ink) 8%); }
   .agent-action { --tone: var(--lavender); }
   .tone-blue { --tone: var(--blue); }
