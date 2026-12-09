@@ -820,10 +820,6 @@
 
   // --- views, in the order a design is built: Library (Inspiration, Design system, Icons and
   // Components on one canvas) · Screens ----------------------------------------------------
-  const VIEWS = [
-    { id: "library", label: "Library" },
-    { id: "screens", label: "Screens" },
-  ];
   const KIND_LABEL = { inspiration: "Inspiration", components: "Components", "design-system": "Design system", icons: "Icons", mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
   const MEDIA = ["mobile", "tablet", "desktop"];
   const LIBRARY = ["inspiration", "design-system", "icons", "components"];
@@ -1009,12 +1005,12 @@
     const vw = w / cam.z, vh = h / cam.z;
     const [x0, y0, x1, y1] = [cam.x - vw, cam.y - vh, cam.x + 2 * vw, cam.y + 2 * vh];
     const boxes = cull.boxes && cull.data === data ? cull.boxes : (cull.data = data, cull.boxes = new Map(data.frames.map((f) => [f.id, f])));
-    for (const el of svgEl.querySelectorAll("[data-id]")) {
-      if (el.parentElement.closest("[data-id]")) continue;
-      const f = boxes.get(el.getAttribute("data-id"));
+    // The drawing's children are its top-level layers, one group each (`data-part`: its id).
+    for (const g of svgEl.children) {
+      const f = boxes.get(g.dataset.part);
       if (!f) continue;
       const away = f.x > x1 || f.y > y1 || f.x + f.w < x0 || f.y + Math.max(f.h, 1) < y0;
-      el.style.display = away ? "none" : "";
+      g.style.display = away ? "none" : "";
     }
   }
 
@@ -1154,10 +1150,16 @@
     commit();
     placeLabels();
     refreshSelection();
-    loadAnnotations();
     fillActions();
+    // Versions change with the mockup (an agent makes or switches one): asked on each refresh,
+    // redrawn only when they changed. The notes and the start card have their own events
+    // (`annotations`, `project_doc`): asked again only for another page or mockup.
     loadVersions();
-    checkStart();
+    if (first) {
+      frameIndex = -1;
+      loadAnnotations();
+      checkStart();
+    }
   }
 
   // No drawing (no maquette).
@@ -1173,6 +1175,7 @@
     const p = projects.find((x) => x.id === project);
     if (page && !(p && p.pages.some((pg) => pg.id === page))) page = null;
     current = { project, page: page || null };
+    closePin();
     await loadPage(opts);
   }
 
@@ -1350,15 +1353,14 @@
   }
 
   window.addEventListener("keydown", (e) => {
-    if (e.target.tagName === "SELECT") return;
-    // ⌘K / Ctrl+K: search a screen, a component or a page.
+    // ⌘K / Ctrl+K: search a screen, a component or a page (not over another dialog).
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
-      openSearch(true);
+      if (!document.querySelector(".dialog.open")) openSearch(true);
       return;
     }
     // Keep the keyboard inside the open dialog (Mockups, annotation, version, search, a
-    // confirmation).
+    // confirmation), its selects included.
     const modal = (document.activeElement && document.activeElement.closest("#picker.open, .dialog.open")) || document.querySelector("#picker.open, .dialog.open");
     if (e.key === "Tab" && modal) {
       // Moved here, not left to the web view: macOS Tabs through buttons only with Full
@@ -1371,8 +1373,9 @@
       e.preventDefault();
       return;
     }
+    if (e.target.tagName === "SELECT") return;
     if (e.target.closest && e.target.closest(".dialog")) return;
-    // ⌘C / Ctrl+C copies the selection as PNG (Export has the other formats). Selected text (a
+    // ⌘C / Ctrl+C copies the selection in the format chosen in Export. Selected text (a
     // message) is copied as text.
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && selected && !e.target.closest("input, md-field, select, .menu") && !String(window.getSelection())) {
       e.preventDefault();
@@ -1389,7 +1392,7 @@
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
-      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openActivity(false); closePin(); setSelection(null); break;
+      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (pinNote) { const pin = [...$("pins").children].find((b) => b.dataset.id === pinNote.id); closePin(); (pin || stage).focus(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openActivity(false); closePin(); setSelection(null); break;
       case "t": case "T": if (!$("theme").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "?": openKeys(true); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
@@ -2057,6 +2060,11 @@
       b.style.left = (n.x + off[0] - cam.x) * cam.z + "px";
       b.style.top = (n.y + off[1] - cam.y) * cam.z + "px";
     }
+    // The open note follows its pin, and closes with it.
+    if (!pinNote) return;
+    const pin = [...$("pins").children].find((b) => b.dataset.id === pinNote.id);
+    if (pin && pinNote.project === current.project) placePinPop(pin);
+    else closePin();
   }
   // Where a note is: its layer, the screen holding it and its page ("On Title, in Home
   // (Mobile)"; the server says the screen).
@@ -2067,9 +2075,10 @@
     if (n.node_name && n.screen && n.screen !== n.node_name) place += `, in ${n.screen}`;
     return pg ? `${place} (${pageLabel(pg)})` : place;
   }
-  let openNoteId = null;
+  // The note whose pin is open, with its mockup (ids a1, a2… are per mockup).
+  let pinNote = null;
   function openPin(n, b) {
-    openNoteId = n.id;
+    pinNote = { id: n.id, project: current.project };
     const place = notePlace(n);
     $("pin-on").textContent = byAgent(n) ? `${agentName()}, ${place[0].toLowerCase()}${place.slice(1)}` : place;
     mdText(n.text, $("pin-text"));
@@ -2077,26 +2086,32 @@
     // The agent's notes are answered, the user's edited (and answered once the agent replied).
     $("pin-reply").hidden = !answerable(n);
     $("pin-edit").hidden = byAgent(n);
-    const pop = $("pin-pop"), r = b.getBoundingClientRect();
-    pop.classList.add("open");
-    pop.style.left = Math.min(r.right + 8, window.innerWidth - 272) + "px";
-    pop.style.top = Math.min(r.top, window.innerHeight - pop.offsetHeight - 12) + "px";
+    $("pin-pop").classList.add("open");
+    placePinPop(b);
     (byAgent(n) ? $("pin-reply") : $("pin-delete")).focus();
   }
-  function closePin() { $("pin-pop").classList.remove("open"); openNoteId = null; }
+  // Beside its pin.
+  function placePinPop(b) {
+    const pop = $("pin-pop"), r = b.getBoundingClientRect();
+    pop.style.left = Math.min(r.right + 8, window.innerWidth - 272) + "px";
+    pop.style.top = Math.min(r.top, window.innerHeight - pop.offsetHeight - 12) + "px";
+  }
+  function closePin() { $("pin-pop").classList.remove("open"); pinNote = null; }
+  // The open pin's note, while its mockup is the one shown.
+  const pinned = () => (pinNote && pinNote.project === current.project ? notes.find((x) => x.id === pinNote.id) : null);
   $("pin-delete").onclick = async () => {
-    const id = openNoteId;
+    const note = pinNote;
     closePin();
-    await deleteNotes([id]);
+    if (note) await deleteNotes([note.id], note.project);
     stage.focus();
   };
   $("pin-edit").onclick = () => {
-    const n = notes.find((x) => x.id === openNoteId);
+    const n = pinned();
     closePin();
     if (n) editNote(n);
   };
   $("pin-reply").onclick = () => {
-    const n = notes.find((x) => x.id === openNoteId);
+    const n = pinned();
     closePin();
     if (n) replyTo(n);
   };
@@ -2252,7 +2267,7 @@
       b.textContent = sending ? "Sending…" : waiting ? `Send ${plural(waiting, "note")}` : "All sent";
       b.disabled = sending || !waiting;
     }
-    const list = $("notes-list");
+    const list = $("notes-list"), focused = focusIn(list);
     list.innerHTML = "";
     if (!notes.length) {
       const li = document.createElement("li");
@@ -2263,6 +2278,7 @@
     }
     for (const [i, n] of notes.entries()) {
       const li = document.createElement("li");
+      li.dataset.key = n.id;
       // Who wrote it and its version, then where it is.
       const by = document.createElement("div");
       by.className = `note-by${byAgent(n) ? " agent" : ""}`;
@@ -2324,6 +2340,21 @@
       li.appendChild(row);
       list.appendChild(li);
     }
+    refocus(list, focused);
+  }
+  // The focus inside `list` (its row's `data-key` and the control's name), put back by
+  // `refocus` once the list is rebuilt: lists refresh while the agent works, and keyboard users
+  // keep their place (the row's first button when that control is gone).
+  function focusIn(list) {
+    const el = document.activeElement, row = list.contains(el) && el.closest("[data-key]");
+    return row ? { key: row.dataset.key, name: el.getAttribute("aria-label") || el.textContent } : null;
+  }
+  function refocus(list, at) {
+    if (!at) return;
+    const row = [...list.querySelectorAll("[data-key]")].find((r) => r.dataset.key === at.key);
+    const items = row ? [...row.querySelectorAll("button")].filter((b) => !b.disabled) : [];
+    const el = items.find((b) => (b.getAttribute("aria-label") || b.textContent) === at.name) || items[0] || list.querySelector("button:not(:disabled)");
+    if (el) el.focus();
   }
   // The tag of the version note `n` is about: the one shown when it was written (All for an
   // older note, about every version). It says it; it does not change.
@@ -2334,8 +2365,7 @@
   }
   // Deleted at once, with Undo for a few seconds (the notes come back whole: author, place and
   // replies).
-  async function deleteNotes(ids) {
-    const project = current.project;
+  async function deleteNotes(ids, project = current.project) {
     // The notes as saved (with a reply the page has not loaded yet), for Undo.
     let gone = [];
     try {
@@ -2391,6 +2421,7 @@
       }
     }
     if (seq !== versionsSeq || project !== current.project) return;
+    if (JSON.stringify(answer) === JSON.stringify(versions)) return;
     versions = answer;
     renderVersions();
   }
@@ -2416,7 +2447,7 @@
     const now = currentVersion();
     versionTag(versions.current, $("version-name"));
     $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${mdPlain(now.description)}` : ""}: versions of this mockup`);
-    const list = $("version-list");
+    const list = $("version-list"), focused = focusIn(list);
     // A refresh rebuilds the list under the pointer: the description shown stays.
     const hovered = hoveredVersion;
     hideVersionTip();
@@ -2437,6 +2468,7 @@
       // The version and, on the one shown, its actions: its whole description shows beside the
       // list while the pointer is anywhere on them.
       const section = document.createElement("div");
+      section.dataset.key = v.id;
       section.setAttribute("role", "group");
       section.setAttribute("aria-label", versionWord(v.id));
       section.append(b);
@@ -2446,13 +2478,13 @@
       list.appendChild(section);
       if (v.id === hovered) showVersionTip(section, v);
     }
+    refocus(list, focused);
     // The pins and the notes' tags follow the version shown.
     renderPins();
   }
   // An action on a version: a bordered button, its icon (when given) and its words.
   function versionAction(label, icon, words, action) {
     const b = document.createElement("button");
-    b.setAttribute("role", "menuitem");
     b.title = label;
     b.setAttribute("aria-label", label);
     if (icon) b.innerHTML = iconSvg(icon);
@@ -2478,13 +2510,12 @@
   function versionActions(v) {
     const row = document.createElement("div");
     row.className = "version-options";
-    row.setAttribute("role", "none");
     const describe = versionAction(`Describe ${versionWord(v.id)}`, "#icon-pencil", isDefault(v.id) ? "Describe" : "", () => openVersionDialog(v.id));
     row.append(describe);
     if (isDefault(v.id)) return row;
     describe.classList.add("icon-btn");
     const set = versionAction(`Make ${versionWord(v.id)} the default; the default becomes alternative ${v.id}`, "", "Set default",
-      () => changeVersion(v, "set_default_version", `Alternative ${v.id} is now the default; the former default is alternative ${v.id}`));
+      () => changeVersion(v, (args) => app.invoke("set_default_version", args), `Alternative ${v.id} is now the default; the former default is alternative ${v.id}`));
     const del = versionAction(`Delete ${versionWord(v.id)}`, "#icon-trash", "", async () => {
       openMenu("version", false);
       const ok = await confirmAction({
@@ -2492,28 +2523,32 @@
         message: `It moves to Botgma's trash (~/.botgma/trash) with its notes${v.id === versions.current ? "; the mockup shows the default version" : ""}.`,
         action: "Delete",
       });
-      if (ok) changeVersion(v, "delete_version", `Alternative ${v.id} moved to the trash`);
+      if (ok) changeVersion(v, (args) => app.invoke("delete_version", args), `Alternative ${v.id} moved to the trash`);
     });
     del.classList.add("soft-danger", "icon-btn");
     row.prepend(set);
     row.append(del);
     return row;
   }
-  async function changeVersion(v, command, done) {
+  // `change(args)` invokes the app's command on version `v`. Resolves once the mockup shows the
+  // version it has now (its pages may differ).
+  async function changeVersion(v, change, done) {
     openMenu("version", false);
     const project = current.project;
     try {
-      await app.invoke(command, { project, id: v.id });
+      await change({ project, id: v.id });
       toast(done, 4000);
     } catch (err) {
       return fail(`Could not change ${versionWord(v.id)}: ${err.message || err}`);
     }
-    if (project === current.project) loadVersions();
+    if (project !== current.project) return;
+    await loadProjects();
+    await select(project, current.page, { keepCamera: true });
   }
   // Nothing is lost: the version left keeps its state.
   function switchVersion(v) {
     if (v.id === versions.current) return openMenu("version", false);
-    changeVersion(v, "switch_version", `The mockup is now ${versionWord(v.id)}${v.description ? `: ${mdPlain(v.description)}` : ""}`);
+    return changeVersion(v, (args) => app.invoke("switch_version", args), `The mockup is now ${versionWord(v.id)}${v.description ? `: ${mdPlain(v.description)}` : ""}`);
   }
   // The dialog of a new alternative (`id` null: from which version; the agent describes it) or
   // of version `id`'s description.
@@ -2822,8 +2857,12 @@
     if (type !== "drop") return;
     const files = paths.filter((p) => /\.(fig|json)$/i.test(p));
     const images = paths.filter((p) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p));
+    const used = images.length && !files.length ? images : files.slice(0, 1);
     if (images.length && !files.length) addDroppedImages(images);
     else importDropped(files[0]);
+    // The app keeps each dropped file until it is used: the others go now.
+    const unused = paths.filter((p) => !used.includes(p));
+    if (unused.length) app.invoke("forget_drops", { paths: unused }).catch((err) => console.warn(`Dropped files kept until the next launch: ${err}`));
   });
   window.addEventListener("resize", () => { apply(); commit(); closeMenus(); if ($("picker").classList.contains("open")) placePicker(); });
 
@@ -2954,7 +2993,9 @@
   const goTo = (t) => ({
     label: "Show",
     run: async () => {
-      if (t.mode !== undefined && t.mode !== null) setMode(t.mode);
+      // The mode belongs to the mockup shown: another one gets it before it opens.
+      if (t.mode != null && t.project !== current.project) store.set(`mode:${t.project}`, t.mode || "");
+      else if (t.mode != null) setMode(t.mode);
       if (t.project !== current.project || (t.page && !offsetOf(t.page))) await select(t.project, t.page, { keepCamera: !!t.bounds });
       const [dx, dy] = offsetOf(t.page) || [0, 0];
       if (t.bounds) fit([t.bounds[0] + dx, t.bounds[1] + dy, t.bounds[2], t.bounds[3]], 64);
@@ -3040,7 +3081,7 @@
   checkUpdate();
   setInterval(checkUpdate, 60 * 60 * 1000);
 
-  // The app's live events (bridge.js), listened to once the first page is shown.
+  // The app's live events (bridge.js).
   function connect() {
     app.on("change", onChange);
     app.on("show", (d) => logActivity(`${agentName()} suggests ${describe(d.project, d.page)}`, goTo(d)));
@@ -3119,6 +3160,9 @@
   }
 
   (async () => {
+    // First: the menus (Check for Updates, Open Folder, Connect an Agent) and live updates work
+    // even if the first page fails to show.
+    connect();
     const state = await loadProjects();
     // The last agent that used Botgma on this Mac (shown idle at the bottom left).
     if (state.agent) { agent = state.agent; agentSeen = true; renderActivity(); }
@@ -3133,7 +3177,6 @@
     };
     await loadPage();
     stage.focus();
-    connect();
   })();
 })();
 </script>
