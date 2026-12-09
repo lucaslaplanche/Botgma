@@ -579,7 +579,7 @@ fn natural_size(n: &N, ctx: &Ctx) -> (f32, f32) {
 pub fn image_size(src: &str, ctx: &Ctx) -> Option<(f32, f32)> {
     let file = crate::store::asset_file(src)?;
     let path = ctx.assets_dir.join(file);
-    if file.ends_with(".svg") {
+    if crate::render::mime(file) == "image/svg+xml" {
         return std::fs::read_to_string(path)
             .ok()
             .and_then(|s| svg_size(&s));

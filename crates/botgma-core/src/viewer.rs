@@ -695,7 +695,7 @@ fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Respo
     let path = dir.join(name);
     match imagesize::size(&path) {
         // Vectors and GIFs (animations) are served as they are.
-        Ok(size) if size.width as u32 > width && !name.ends_with(".svg") && !name.ends_with(".gif") => {}
+        Ok(size) if size.width as u32 > width && !matches!(render::mime(name), "image/svg+xml" | "image/gif") => {}
         _ => return serve_file(&dir, file),
     }
     // A folder per project: "a" + "b-c.png" and "a-b" + "c.png" never share a name.

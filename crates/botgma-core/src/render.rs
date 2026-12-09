@@ -425,7 +425,12 @@ fn page_holding(p: &Project, node_id: &str) -> Option<usize> {
 pub fn resized(path: &std::path::Path, width: u32) -> Result<Vec<u8>, String> {
     use base64::Engine;
     let size = imagesize::size(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let height = (size.height as f64 * f64::from(width) / size.width.max(1) as f64).round().max(1.0) as u32;
+    let height = (size.height as f64 * f64::from(width) / size.width.max(1) as f64).round().max(1.0);
+    // The header's size is the file's: checked before anything that size is allocated.
+    if f64::from(width) * height > MAX_PIXELS as f64 {
+        return Err(format!("{} is too large to draw at {width} px wide", path.display()));
+    }
+    let height = height as u32;
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let svg = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"><image width="{width}" height="{height}" preserveAspectRatio="none" href="data:{};base64,{}"/></svg>"#,
@@ -507,7 +512,7 @@ fn webp(pix: &resvg::tiny_skia::Pixmap) -> Result<Vec<u8>, String> {
 
 /// MIME type of a file, from its extension.
 pub(crate) fn mime(f: &str) -> &'static str {
-    match f.rsplit('.').next().unwrap_or("") {
+    match f.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
@@ -541,12 +546,15 @@ pub(crate) fn parse_with(svg: &str, style_sheet: Option<String>) -> Result<resvg
     resvg::usvg::Tree::from_str(svg, &opts).map_err(|e| format!("svg parse error: {e}"))
 }
 
+/// Most pixels of an image drawn (120 Mpx, 480 MB of RGBA).
+const MAX_PIXELS: f32 = 120_000_000.0;
+
 fn pixmap(svg: &str, scale: f32, max_height: Option<u32>) -> Result<resvg::tiny_skia::Pixmap, String> {
     let tree = parse(svg)?;
     let size = tree.size();
-    // A large page at a high scale takes the largest scale that fits in 120 Mpx, rather than
-    // failing.
-    let scale = scale.min((120_000_000.0 / (size.width() * size.height()).max(1.0)).sqrt());
+    // A large page at a high scale takes the largest scale that fits in MAX_PIXELS, rather
+    // than failing.
+    let scale = scale.min((MAX_PIXELS / (size.width() * size.height()).max(1.0)).sqrt());
     let w = (size.width() * scale).ceil().max(1.0) as u32;
     let h = (size.height() * scale).ceil().max(1.0) as u32;
     let h = max_height.map_or(h, |m| h.min(m.max(1)));
@@ -747,6 +755,29 @@ fn r(v: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_types_ignore_the_case_of_their_extension() {
+        assert_eq!(mime("PHOTO.JPG"), "image/jpeg");
+        assert_eq!(mime("anim.Gif"), "image/gif");
+        assert_eq!(mime("logo.SVG"), "image/svg+xml");
+        assert_eq!(mime("notes"), "application/octet-stream");
+    }
+
+    #[test]
+    fn an_image_too_large_to_draw_is_refused_before_it_is_allocated() {
+        // A PNG header (signature, then the IHDR chunk) for 1 × 2 000 000 000 px: at 256 px wide,
+        // 512 billion pixels.
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        png.extend(1u32.to_be_bytes());
+        png.extend(2_000_000_000u32.to_be_bytes());
+        png.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        let path = std::env::temp_dir().join(format!("botgma-tall-{}.png", std::process::id()));
+        std::fs::write(&path, png).unwrap();
+        let resized = resized(&path, 256);
+        let _ = std::fs::remove_file(&path);
+        assert!(resized.unwrap_err().contains("too large"));
+    }
 
     #[test]
     fn compact_values() {

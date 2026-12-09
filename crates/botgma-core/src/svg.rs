@@ -1415,7 +1415,7 @@ impl<'c> Emitter<'c> {
         }
         // In the app, a raster image starts at the smallest width; the page asks for a bigger one
         // as it zooms in (viewer.html, sizeImages).
-        let href = if self.mode == Mode::Web && !href.ends_with(".svg") {
+        let href = if self.mode == Mode::Web && crate::render::mime(&href) != "image/svg+xml" {
             format!("{href}?w={}", crate::viewer::IMAGE_WIDTHS[0])
         } else {
             href
