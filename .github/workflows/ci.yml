@@ -24,12 +24,13 @@ permissions:
 
 # A newer push cancels the checks and builds it makes useless (its commit holds their changes
 # too), which frees the scarce macOS runners; publish runs one at a time and is never cancelled
-# (a newer one waits, and replaces a waiting one).
+# (a newer one waits, and replaces a waiting one). Each job names its own group: `github.job` is
+# empty when GitHub evaluates a job's concurrency.
 
 jobs:
   check:
     concurrency:
-      group: ci-${{ github.ref }}-${{ github.job }}-${{ matrix.os }}
+      group: ci-${{ github.ref }}-check-${{ matrix.os }}
       cancel-in-progress: true
     strategy:
       fail-fast: false
@@ -56,7 +57,7 @@ jobs:
   version:
     if: github.ref == 'refs/heads/main'
     concurrency:
-      group: ci-${{ github.ref }}-${{ github.job }}
+      group: ci-${{ github.ref }}-version
       cancel-in-progress: true
     runs-on: ubuntu-24.04
     outputs:
@@ -83,7 +84,7 @@ jobs:
     needs: version
     if: needs.version.outputs.level != ''
     concurrency:
-      group: ci-${{ github.ref }}-${{ github.job }}
+      group: ci-${{ github.ref }}-linux
       cancel-in-progress: true
     runs-on: ubuntu-24.04
     env:
@@ -114,7 +115,7 @@ jobs:
     needs: version
     if: needs.version.outputs.level != ''
     concurrency:
-      group: ci-${{ github.ref }}-${{ github.job }}
+      group: ci-${{ github.ref }}-macos
       cancel-in-progress: true
     runs-on: macos-15
     env:
