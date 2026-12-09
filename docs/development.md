@@ -40,7 +40,7 @@ Environment: `BOTGMA_WORKSPACE` (folder for new projects), `BOTGMA_DATA` (machin
 
 ## Window
 
-The macOS window has no title bar (`WindowChrome::Custom`, traffic lights at 16, 25). The page
+The macOS window has no title bar (`WindowChrome::Custom`, traffic lights at 16, 21). The page
 asks the room they take (`window_chrome`) to place its bars, and reports the empty parts of its
 top edge (`drag_regions`): the app lays transparent `.window_drag()` views over the web view
 there, which move and zoom the window.
@@ -64,8 +64,8 @@ there, which move and zoom the window.
   (`/assets/<maquette>/<file>?w=256`), and the page asks for 512, 1024, 2048 px or the original
   as the view zooms in (`sizeImages`, ×2 on a Retina screen). `viewer::serve_resized` makes
   each size once and caches it in `~/.botgma/thumbs/images/<project>/`, outside the projects.
-- Polling was kept over a file-watcher crate: it costs a few `stat` calls per maquette, needs
-  no new dependency and behaves the same on every file system.
+- Changes are found by polling, not by a file watcher: a few `stat` calls per maquette, no
+  extra dependency, the same behavior on every file system.
 
 ## A maquette on disk
 
