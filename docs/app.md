@@ -20,7 +20,7 @@ there zooms it. Linux keeps its standard title bar.
 Each project is a folder of its own: an app you are starting (empty at first, its code comes
 later) or an existing project (its code, its README…). Botgma keeps the project's mockups
 and its `project.md` in its `botgma/` folder, next to the code, and never changes the project's other
-files. A welcome panel, under the mockup's bar, in tiles, says what Botgma is (your agent draws, you annotate,
+files. A welcome panel in tiles, filling the window between the top bars and the bottom ones, says what Botgma is (your agent draws, you annotate,
 you compare and export), then the three steps to start: open a folder, give your agent the MCP
 command (with a copy button; "✓ Connected" and its name once an agent has used Botgma), and
 what to ask it first (in Claude Code, also the Botgma hook); the main shortcuts close it. It stays while there is no mockup, and until an
