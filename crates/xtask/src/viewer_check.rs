@@ -1,7 +1,8 @@
 //! The app's page, crates/botgma-core/src/viewer.html: its scripts compile, every element it
 //! looks up with `$("id")` exists in the markup, every command it invokes is answered by the
-//! desktop app (an arm of `Shell::invoke`'s match in crates/botgma-app/src/main.rs), and no
-//! function is declared twice at the top of a script.
+//! desktop app (an arm of `Shell::invoke`'s match in crates/botgma-app/src/main.rs) and every
+//! such arm is invoked by the page, and no function is declared twice at the top of a script.
+//! The page names each command literally (`invoke("name"`), so the check sees them all.
 
 use std::collections::BTreeSet;
 
@@ -92,6 +93,10 @@ fn viewer_page_is_consistent() {
     assert!(!registered.is_empty(), "botgma-app main.rs: no command in `fn invoke`");
     let unknown: Vec<_> = quoted_after(&script, "invoke(\"").into_iter().filter(|c| !registered.contains(c)).collect();
     assert!(unknown.is_empty(), "viewer.html: invoke(\"…\") of commands the app does not register: {unknown:?}");
+    // Every arm has a caller (the page is the only one).
+    let invoked = quoted_after(&script, "invoke(\"");
+    let unused: Vec<_> = registered.iter().filter(|c| !invoked.contains(*c)).collect();
+    assert!(unused.is_empty(), "botgma-app main.rs: commands of `fn invoke` the page never invokes (dead, or invoked by a name the check cannot see): {unused:?}");
 }
 
 #[test]

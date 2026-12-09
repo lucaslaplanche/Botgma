@@ -54,6 +54,8 @@
     --label-strong: #181611;
     --accent: #9a3412;
     --focus: #2563eb;
+    /* `code` in Markdown: the focus blue, darker in light to read on --subtle (5.7:1). */
+    --code: #1d4ed8;
     --ok: #16a34a;
     --bad: #b91c1c;
     /* The active view's color, the pastel of one of the logo's blocks (set per view below). */
@@ -74,6 +76,7 @@
       --button: #38342d;
       --button-hover: #443f37;
       --focus: #60a5fa;
+      --code: #60a5fa;
       --ok: #4ade80;
       --bad: #f87171;
     }
@@ -177,6 +180,8 @@
   .ghost:hover { background: var(--subtle); }
   select, button, .card, #stage { outline: none; }
   :is(select, button, .card, md-field, input):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  /* The canvas, the main keyboard target: its ring inside the window's edge. */
+  #stage:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   button svg, .icon { width: 14px; height: 14px; flex: none; }
   .primary { background: var(--lime); color: var(--on-pastel); font-weight: 700; }
   .primary:hover { background: var(--lime-hover); }
@@ -192,6 +197,8 @@
   /* A shortcut shown on its button, drawn as a key (⌘K on a Mac, Ctrl+K elsewhere: filled at
      start). */
   kbd { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: 10px; font-weight: 400; line-height: 1.3; padding: 1px 4px; border-radius: var(--r-small); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--muted); }
+  /* On a pastel fill, the key takes its button's dark ink (the muted gray of dark is too light there). */
+  :is(.primary, .agent-action, #annotate-btn[aria-expanded="true"]) kbd { color: inherit; }
   /* ⌘ and ↩ are icons, centered in the key (a text glyph sits on its baseline). */
   kbd svg { width: 10px; height: 10px; flex: none; display: block; }
   .count { border-radius: var(--r-small); padding: 0 5px; font-size: 11px; line-height: 16px; font-weight: 700; background: var(--handle); color: var(--on-pastel); }
@@ -227,8 +234,8 @@
   .version-item .what { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
   .version-item .box { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--button); display: inline-flex; align-items: center; justify-content: center; }
   .version-item .box svg { width: 10px; height: 10px; }
-  .version-item[aria-checked="true"] .box { background: var(--lime); color: var(--on-pastel); }
-  .version-item[aria-checked="true"] .version-tag { background: var(--lime); color: var(--on-pastel); }
+  .version-item[aria-current="true"] .box { background: var(--lime); color: var(--on-pastel); }
+  .version-item[aria-current="true"] .version-tag { background: var(--lime); color: var(--on-pastel); }
   .version-options { display: flex; gap: 8px; }
   .version-options button:not(.icon-btn) { flex: 1; }
   #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 12px; border-radius: var(--r-card); font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(24, 22, 17, 0.12); }
@@ -442,7 +449,7 @@
   .md { white-space: pre-wrap; overflow-wrap: anywhere; }
   .md .li { position: relative; padding-left: 1.2em; }
   .md .li::before { content: "•"; position: absolute; left: 0.3em; }
-  .md code { font: inherit; color: var(--focus); }
+  .md code { font: inherit; color: var(--code); }
   .md a { text-decoration: underline; }
   #search-input { min-height: 36px; }
   #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
@@ -551,7 +558,7 @@
   <div id="pins"></div>
   <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span></div>
   <div id="hover" aria-hidden="true"><span class="tag" id="hover-name"></span></div>
-  <div id="empty" role="status"></div>
+  <div id="empty"></div>
 </div>
 <span class="sr" id="selection-status" role="status" aria-live="polite"></span>
 
@@ -561,9 +568,9 @@
   <span class="sr" id="update-notes"></span>
   <button id="picker-btn" class="ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span></button>
   <div id="version" hidden>
-    <button id="version-btn" class="ghost" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe, make one the default, delete one)"><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
-    <div id="version-menu" class="menu" role="menu" aria-label="Versions" data-align="start">
-      <div class="tile-head"><h2>Versions</h2><button id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-branch-plus"/></svg>New</button></div>
+    <button id="version-btn" class="ghost" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe, make one the default, delete one)"><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <div id="version-menu" class="menu" role="group" aria-labelledby="version-menu-title" data-align="start">
+      <div class="tile-head"><h2 id="version-menu-title">Versions</h2><button id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-branch-plus"/></svg>New</button></div>
       <div role="group" aria-label="Versions" id="version-list"></div>
     </div>
   </div>
@@ -576,7 +583,7 @@
 <div id="actions" class="bar">
   <button id="annotate-btn" hidden aria-expanded="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it, ⇧ click for a spot without a layer; every annotation is listed. Click again to close."><svg aria-hidden="true" focusable="false"><use href="#icon-note-plus"/></svg>Annotate<span id="notes-count" class="count" hidden></span><kbd>N</kbd></button>
   <div id="export">
-    <button id="export-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="export-menu"><svg aria-hidden="true" focusable="false"><use href="#icon-download"/></svg>Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="export-btn" aria-expanded="false" aria-controls="export-menu"><svg aria-hidden="true" focusable="false"><use href="#icon-download"/></svg>Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="export-menu" class="menu" role="group" aria-labelledby="export-title">
       <div class="tile-head">
         <h2 id="export-title">Export</h2>
@@ -634,7 +641,9 @@
   <div id="cards-scroll"><div class="cards" id="cards"></div><p id="picker-none" hidden>No mockup with that name.</p></div>
 </div>
 <div id="drop" aria-hidden="true">Drop a .fig file to import it, or images to add them to the Library's references</div>
-<div id="toast"><span id="toast-badge" aria-hidden="true"></span><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
+<div id="toast"><span id="toast-badge" aria-hidden="true"></span><span id="toast-text"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
+<!-- Always rendered, so screen readers hear what fills it (a region that appears with its text is often not read): the toasts, an empty page, a connected agent. -->
+<span class="sr" id="said" role="status" aria-live="polite"></span>
 <span class="sr" id="activity-status" role="status" aria-live="polite"></span>
 <span class="sr" id="update-status" role="status" aria-live="polite"></span>
 <div id="pin-pop" role="dialog" aria-label="Annotation">
@@ -667,7 +676,7 @@
   <ul id="keys-list"></ul>
 </div>
 <div id="search" class="dialog" role="dialog" aria-modal="true" aria-label="Search">
-  <input id="search-input" placeholder="Search screens, components, pages, commands" role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
+  <input id="search-input" placeholder="Search screens, components, pages, commands" role="combobox" aria-expanded="false" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
   <ul id="search-list" role="listbox" aria-label="Results"></ul>
   <p id="search-none" hidden>Nothing with that name.</p>
 </div>
@@ -694,7 +703,7 @@
   <h3 id="welcome-start">Start in three steps</h3>
   <ol aria-labelledby="welcome-start">
     <li><h3>Open a project folder</h3><p>An app you start (an empty folder) or an existing one (its code, its README).</p><div class="row"><button id="welcome-folder" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg>Open a folder…</button><span class="hint">or drop a .fig file on the window</span></div></li>
-    <li><h3>Connect your agent, once</h3><p>Add Botgma's MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:</p><div class="row"><code id="welcome-command"></code><button id="welcome-copy"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy</button></div><span id="welcome-agent" role="status" hidden></span></li>
+    <li><h3>Connect your agent, once</h3><p>Add Botgma's MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:</p><div class="row"><code id="welcome-command"></code><button id="welcome-copy"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy</button></div><span id="welcome-agent" hidden></span></li>
     <li><h3>Ask it for a screen</h3><p>“Design a sign-in screen”: it shows up here. In Claude Code, ask it once to “add the Botgma hook”: your code changes then update the mockups too.</p></li>
   </ol>
   <ul id="welcome-keys-list" aria-label="Shortcuts"></ul>
@@ -717,19 +726,21 @@
     k.innerHTML = (MOD === "⌘" ? ["⌘", k.dataset.key] : ["Ctrl", k.dataset.key]).map(keyPart).join("");
   }
   $("search-btn").title = `Search screens, components, pages and commands (${MOD}K)`;
-  // The keyboard shortcuts dialog (?): [what it does, keys]; "mod" is ⌘ on a Mac, Ctrl elsewhere.
+  // The keyboard shortcuts dialog (?), in the order of docs/app.md's keyboard table: [what it
+  // does, keys]; "mod" is ⌘ on a Mac, Ctrl elsewhere.
   const SHORTCUTS = [
-    ["Search screens, components, pages, commands", ["mod", "K"]],
-    ["Mockups", ["M"]],
-    ["Annotate (again: close)", ["N"]],
-    ["Light / dark", ["T"]],
+    ["Pan", ["←", "↑", "↓", "→"]],
     ["Zoom in / out, fit, 100%", ["+", "-", "0", "1"]],
     ["Previous / next frame", ["[", "]"]],
-    ["Copy the selection as PNG", ["mod", "C"]],
+    ["Mockups", ["M"]],
+    ["Light / dark", ["T"]],
+    ["Annotate (again: close)", ["N"]],
+    ["Search screens, components, pages, commands", ["mod", "K"]],
+    ["These shortcuts", ["?"]],
     ["First layer inside the selection (with Shift: the layer holding it)", ["↩"]],
     ["Next layer beside it (with Shift: previous)", ["Tab"]],
+    ["Copy the selection (PNG, WebP or SVG, chosen in Export)", ["mod", "C"]],
     ["Close, clear the selection", ["Esc"]],
-    ["These shortcuts", ["?"]],
   ];
   // The main ones, on the welcome.
   const WELCOME_KEYS = [["search", ["mod", "K"]], ["mockups", ["M"]], ["annotate", ["N"]], ["every shortcut", ["?"]]];
@@ -809,10 +820,6 @@
 
   // --- views, in the order a design is built: Library (Inspiration, Design system, Icons and
   // Components on one canvas) · Screens ----------------------------------------------------
-  const VIEWS = [
-    { id: "library", label: "Library" },
-    { id: "screens", label: "Screens" },
-  ];
   const KIND_LABEL = { inspiration: "Inspiration", components: "Components", "design-system": "Design system", icons: "Icons", mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
   const MEDIA = ["mobile", "tablet", "desktop"];
   const LIBRARY = ["inspiration", "design-system", "icons", "components"];
@@ -998,12 +1005,12 @@
     const vw = w / cam.z, vh = h / cam.z;
     const [x0, y0, x1, y1] = [cam.x - vw, cam.y - vh, cam.x + 2 * vw, cam.y + 2 * vh];
     const boxes = cull.boxes && cull.data === data ? cull.boxes : (cull.data = data, cull.boxes = new Map(data.frames.map((f) => [f.id, f])));
-    for (const el of svgEl.querySelectorAll("[data-id]")) {
-      if (el.parentElement.closest("[data-id]")) continue;
-      const f = boxes.get(el.getAttribute("data-id"));
+    // The drawing's children are its top-level layers, one group each (`data-part`: its id).
+    for (const g of svgEl.children) {
+      const f = boxes.get(g.dataset.part);
       if (!f) continue;
       const away = f.x > x1 || f.y > y1 || f.x + f.w < x0 || f.y + Math.max(f.h, 1) < y0;
-      el.style.display = away ? "none" : "";
+      g.style.display = away ? "none" : "";
     }
   }
 
@@ -1130,6 +1137,7 @@
     if (data.empty) {
       empty.textContent = "Nothing on this page yet. Ask your agent to design it, for example “design the sign-in screen”.";
       empty.style.display = "flex";
+      if (first) say(empty.textContent);
     }
     if (currentView()) store.set(`view:${current.project}:${currentView()}`, current.page);
     fillNav();
@@ -1142,10 +1150,16 @@
     commit();
     placeLabels();
     refreshSelection();
-    loadAnnotations();
     fillActions();
+    // Versions change with the mockup (an agent makes or switches one): asked on each refresh,
+    // redrawn only when they changed. The notes and the start card have their own events
+    // (`annotations`, `project_doc`): asked again only for another page or mockup.
     loadVersions();
-    checkStart();
+    if (first) {
+      frameIndex = -1;
+      loadAnnotations();
+      checkStart();
+    }
   }
 
   // No drawing (no maquette).
@@ -1161,6 +1175,7 @@
     const p = projects.find((x) => x.id === project);
     if (page && !(p && p.pages.some((pg) => pg.id === page))) page = null;
     current = { project, page: page || null };
+    closePin();
     await loadPage(opts);
   }
 
@@ -1338,15 +1353,14 @@
   }
 
   window.addEventListener("keydown", (e) => {
-    if (e.target.tagName === "SELECT") return;
-    // ⌘K / Ctrl+K: search a screen, a component or a page.
+    // ⌘K / Ctrl+K: search a screen, a component or a page (not over another dialog).
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
-      openSearch(true);
+      if (!document.querySelector(".dialog.open")) openSearch(true);
       return;
     }
     // Keep the keyboard inside the open dialog (Mockups, annotation, version, search, a
-    // confirmation).
+    // confirmation), its selects included.
     const modal = (document.activeElement && document.activeElement.closest("#picker.open, .dialog.open")) || document.querySelector("#picker.open, .dialog.open");
     if (e.key === "Tab" && modal) {
       // Moved here, not left to the web view: macOS Tabs through buttons only with Full
@@ -1359,8 +1373,9 @@
       e.preventDefault();
       return;
     }
+    if (e.target.tagName === "SELECT") return;
     if (e.target.closest && e.target.closest(".dialog")) return;
-    // ⌘C / Ctrl+C copies the selection as PNG (Export has the other formats). Selected text (a
+    // ⌘C / Ctrl+C copies the selection in the format chosen in Export. Selected text (a
     // message) is copied as text.
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && selected && !e.target.closest("input, md-field, select, .menu") && !String(window.getSelection())) {
       e.preventDefault();
@@ -1377,7 +1392,7 @@
       case "0": fit(visibleBounds()); break;
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
-      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openActivity(false); closePin(); setSelection(null); break;
+      case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (pinNote) { const pin = [...$("pins").children].find((b) => b.dataset.id === pinNote.id); closePin(); (pin || stage).focus(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openActivity(false); closePin(); setSelection(null); break;
       case "t": case "T": if (!$("theme").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "?": openKeys(true); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
@@ -1671,17 +1686,16 @@
   for (const b of $("export-menu").querySelectorAll("button[data-node-format]")) {
     b.onclick = () => { openExport(false); stage.focus(); exportSelection(b.dataset.nodeFormat); };
   }
-  // Arrow keys move between the choices of a menu.
-  for (const m of MENUS.map((name) => $(`${name}-menu`)).filter((m) => m.getAttribute("role") === "menu")) {
-    m.addEventListener("keydown", (e) => {
-      const items = [...m.querySelectorAll("button")].filter((b) => b.offsetParent && !b.disabled);
-      const i = items.indexOf(document.activeElement);
-      if (e.key === "ArrowDown") { items[(i + 1) % items.length].focus(); e.preventDefault(); }
-      if (e.key === "ArrowUp") { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
-    });
-  }
+  // Arrow keys move between the versions and their buttons.
+  $("version-menu").addEventListener("keydown", (e) => {
+    const items = [...$("version-menu").querySelectorAll("button")].filter((b) => b.offsetParent && !b.disabled);
+    const i = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { items[(i + 1) % items.length].focus(); e.preventDefault(); }
+    if (e.key === "ArrowUp") { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
+  });
   document.addEventListener("pointerdown", (e) => {
     if (!e.target.closest("#picker, #picker-btn, .dialog, #scrim")) openPicker(false);
+    if (!e.target.closest("#pin-pop")) closePin();
     for (const name of MENUS) if (!e.target.closest(`#${name}`)) openMenu(name, false);
   });
 
@@ -2046,6 +2060,11 @@
       b.style.left = (n.x + off[0] - cam.x) * cam.z + "px";
       b.style.top = (n.y + off[1] - cam.y) * cam.z + "px";
     }
+    // The open note follows its pin, and closes with it.
+    if (!pinNote) return;
+    const pin = [...$("pins").children].find((b) => b.dataset.id === pinNote.id);
+    if (pin && pinNote.project === current.project) placePinPop(pin);
+    else closePin();
   }
   // Where a note is: its layer, the screen holding it and its page ("On Title, in Home
   // (Mobile)"; the server says the screen).
@@ -2056,9 +2075,10 @@
     if (n.node_name && n.screen && n.screen !== n.node_name) place += `, in ${n.screen}`;
     return pg ? `${place} (${pageLabel(pg)})` : place;
   }
-  let openNoteId = null;
+  // The note whose pin is open, with its mockup (ids a1, a2… are per mockup).
+  let pinNote = null;
   function openPin(n, b) {
-    openNoteId = n.id;
+    pinNote = { id: n.id, project: current.project };
     const place = notePlace(n);
     $("pin-on").textContent = byAgent(n) ? `${agentName()}, ${place[0].toLowerCase()}${place.slice(1)}` : place;
     mdText(n.text, $("pin-text"));
@@ -2066,26 +2086,32 @@
     // The agent's notes are answered, the user's edited (and answered once the agent replied).
     $("pin-reply").hidden = !answerable(n);
     $("pin-edit").hidden = byAgent(n);
-    const pop = $("pin-pop"), r = b.getBoundingClientRect();
-    pop.classList.add("open");
-    pop.style.left = Math.min(r.right + 8, window.innerWidth - 272) + "px";
-    pop.style.top = Math.min(r.top, window.innerHeight - pop.offsetHeight - 12) + "px";
+    $("pin-pop").classList.add("open");
+    placePinPop(b);
     (byAgent(n) ? $("pin-reply") : $("pin-delete")).focus();
   }
-  function closePin() { $("pin-pop").classList.remove("open"); openNoteId = null; }
+  // Beside its pin.
+  function placePinPop(b) {
+    const pop = $("pin-pop"), r = b.getBoundingClientRect();
+    pop.style.left = Math.min(r.right + 8, window.innerWidth - 272) + "px";
+    pop.style.top = Math.min(r.top, window.innerHeight - pop.offsetHeight - 12) + "px";
+  }
+  function closePin() { $("pin-pop").classList.remove("open"); pinNote = null; }
+  // The open pin's note, while its mockup is the one shown.
+  const pinned = () => (pinNote && pinNote.project === current.project ? notes.find((x) => x.id === pinNote.id) : null);
   $("pin-delete").onclick = async () => {
-    const id = openNoteId;
+    const note = pinNote;
     closePin();
-    await deleteNotes([id]);
+    if (note) await deleteNotes([note.id], note.project);
     stage.focus();
   };
   $("pin-edit").onclick = () => {
-    const n = notes.find((x) => x.id === openNoteId);
+    const n = pinned();
     closePin();
     if (n) editNote(n);
   };
   $("pin-reply").onclick = () => {
-    const n = notes.find((x) => x.id === openNoteId);
+    const n = pinned();
     closePin();
     if (n) replyTo(n);
   };
@@ -2241,7 +2267,7 @@
       b.textContent = sending ? "Sending…" : waiting ? `Send ${plural(waiting, "note")}` : "All sent";
       b.disabled = sending || !waiting;
     }
-    const list = $("notes-list");
+    const list = $("notes-list"), focused = focusIn(list);
     list.innerHTML = "";
     if (!notes.length) {
       const li = document.createElement("li");
@@ -2252,6 +2278,7 @@
     }
     for (const [i, n] of notes.entries()) {
       const li = document.createElement("li");
+      li.dataset.key = n.id;
       // Who wrote it and its version, then where it is.
       const by = document.createElement("div");
       by.className = `note-by${byAgent(n) ? " agent" : ""}`;
@@ -2313,6 +2340,21 @@
       li.appendChild(row);
       list.appendChild(li);
     }
+    refocus(list, focused);
+  }
+  // The focus inside `list` (its row's `data-key` and the control's name), put back by
+  // `refocus` once the list is rebuilt: lists refresh while the agent works, and keyboard users
+  // keep their place (the row's first button when that control is gone).
+  function focusIn(list) {
+    const el = document.activeElement, row = list.contains(el) && el.closest("[data-key]");
+    return row ? { key: row.dataset.key, name: el.getAttribute("aria-label") || el.textContent } : null;
+  }
+  function refocus(list, at) {
+    if (!at) return;
+    const row = [...list.querySelectorAll("[data-key]")].find((r) => r.dataset.key === at.key);
+    const items = row ? [...row.querySelectorAll("button")].filter((b) => !b.disabled) : [];
+    const el = items.find((b) => (b.getAttribute("aria-label") || b.textContent) === at.name) || items[0] || list.querySelector("button:not(:disabled)");
+    if (el) el.focus();
   }
   // The tag of the version note `n` is about: the one shown when it was written (All for an
   // older note, about every version). It says it; it does not change.
@@ -2323,8 +2365,7 @@
   }
   // Deleted at once, with Undo for a few seconds (the notes come back whole: author, place and
   // replies).
-  async function deleteNotes(ids) {
-    const project = current.project;
+  async function deleteNotes(ids, project = current.project) {
     // The notes as saved (with a reply the page has not loaded yet), for Undo.
     let gone = [];
     try {
@@ -2380,6 +2421,7 @@
       }
     }
     if (seq !== versionsSeq || project !== current.project) return;
+    if (JSON.stringify(answer) === JSON.stringify(versions)) return;
     versions = answer;
     renderVersions();
   }
@@ -2405,7 +2447,7 @@
     const now = currentVersion();
     versionTag(versions.current, $("version-name"));
     $("version-btn").setAttribute("aria-label", `${versionWord(versions.current)}${now && now.description ? `, ${mdPlain(now.description)}` : ""}: versions of this mockup`);
-    const list = $("version-list");
+    const list = $("version-list"), focused = focusIn(list);
     // A refresh rebuilds the list under the pointer: the description shown stays.
     const hovered = hoveredVersion;
     hideVersionTip();
@@ -2414,8 +2456,7 @@
       // A row: its tag, the start of its description, and a box ticked on the version shown.
       const b = document.createElement("button"), what = document.createElement("span"), box = document.createElement("span");
       const shown = v.id === versions.current, when = v.created ? ago(v.created) : "";
-      b.setAttribute("role", "menuitemradio");
-      b.setAttribute("aria-checked", String(shown));
+      if (shown) b.setAttribute("aria-current", "true");
       b.className = "version-item";
       what.className = "what";
       what.textContent = v.description ? mdPlain(v.description).split("\n")[0] : when;
@@ -2427,6 +2468,7 @@
       // The version and, on the one shown, its actions: its whole description shows beside the
       // list while the pointer is anywhere on them.
       const section = document.createElement("div");
+      section.dataset.key = v.id;
       section.setAttribute("role", "group");
       section.setAttribute("aria-label", versionWord(v.id));
       section.append(b);
@@ -2436,13 +2478,13 @@
       list.appendChild(section);
       if (v.id === hovered) showVersionTip(section, v);
     }
+    refocus(list, focused);
     // The pins and the notes' tags follow the version shown.
     renderPins();
   }
   // An action on a version: a bordered button, its icon (when given) and its words.
   function versionAction(label, icon, words, action) {
     const b = document.createElement("button");
-    b.setAttribute("role", "menuitem");
     b.title = label;
     b.setAttribute("aria-label", label);
     if (icon) b.innerHTML = iconSvg(icon);
@@ -2468,13 +2510,12 @@
   function versionActions(v) {
     const row = document.createElement("div");
     row.className = "version-options";
-    row.setAttribute("role", "none");
     const describe = versionAction(`Describe ${versionWord(v.id)}`, "#icon-pencil", isDefault(v.id) ? "Describe" : "", () => openVersionDialog(v.id));
     row.append(describe);
     if (isDefault(v.id)) return row;
     describe.classList.add("icon-btn");
     const set = versionAction(`Make ${versionWord(v.id)} the default; the default becomes alternative ${v.id}`, "", "Set default",
-      () => changeVersion(v, "set_default_version", `Alternative ${v.id} is now the default; the former default is alternative ${v.id}`));
+      () => changeVersion(v, (args) => app.invoke("set_default_version", args), `Alternative ${v.id} is now the default; the former default is alternative ${v.id}`));
     const del = versionAction(`Delete ${versionWord(v.id)}`, "#icon-trash", "", async () => {
       openMenu("version", false);
       const ok = await confirmAction({
@@ -2482,28 +2523,32 @@
         message: `It moves to Botgma's trash (~/.botgma/trash) with its notes${v.id === versions.current ? "; the mockup shows the default version" : ""}.`,
         action: "Delete",
       });
-      if (ok) changeVersion(v, "delete_version", `Alternative ${v.id} moved to the trash`);
+      if (ok) changeVersion(v, (args) => app.invoke("delete_version", args), `Alternative ${v.id} moved to the trash`);
     });
     del.classList.add("soft-danger", "icon-btn");
     row.prepend(set);
     row.append(del);
     return row;
   }
-  async function changeVersion(v, command, done) {
+  // `change(args)` invokes the app's command on version `v`. Resolves once the mockup shows the
+  // version it has now (its pages may differ).
+  async function changeVersion(v, change, done) {
     openMenu("version", false);
     const project = current.project;
     try {
-      await app.invoke(command, { project, id: v.id });
+      await change({ project, id: v.id });
       toast(done, 4000);
     } catch (err) {
       return fail(`Could not change ${versionWord(v.id)}: ${err.message || err}`);
     }
-    if (project === current.project) loadVersions();
+    if (project !== current.project) return;
+    await loadProjects();
+    await select(project, current.page, { keepCamera: true });
   }
   // Nothing is lost: the version left keeps its state.
   function switchVersion(v) {
     if (v.id === versions.current) return openMenu("version", false);
-    changeVersion(v, "switch_version", `The mockup is now ${versionWord(v.id)}${v.description ? `: ${mdPlain(v.description)}` : ""}`);
+    return changeVersion(v, (args) => app.invoke("switch_version", args), `The mockup is now ${versionWord(v.id)}${v.description ? `: ${mdPlain(v.description)}` : ""}`);
   }
   // The dialog of a new alternative (`id` null: from which version; the agent describes it) or
   // of version `id`'s description.
@@ -2667,6 +2712,10 @@
       list.appendChild(li);
     });
     $("search-input").setAttribute("aria-activedescendant", results.length ? `result-${active}` : "");
+    // The list shows only while it has results.
+    $("search-input").setAttribute("aria-expanded", String(results.length > 0));
+    // The arrow keys move the active row: it stays in view.
+    if (list.children[active]) list.children[active].scrollIntoView({ block: "nearest" });
   }
   async function pick(i) {
     const r = results[i];
@@ -2705,6 +2754,7 @@
   function showWelcome(on) {
     $("welcome").classList.toggle("on", on);
     if (!on) return;
+    if (agentSeen && $("welcome-agent").hidden) say(`Connected: ${agentName()}`);
     $("welcome-agent").hidden = !agentSeen;
     $("welcome-agent").textContent = agentSeen ? `✓ Connected: ${agentName()}` : "";
     if (!commandShown) {
@@ -2729,9 +2779,14 @@
   // --- drop a .fig to import it ------------------------------------------------------------
   // A message at the bottom; `ms` 0 keeps it. An error stays until closed (× or Esc), its text
   // can be selected; an action (Undo) adds a button for `ms`.
+  // Says `msg` to screen readers (an error at once, `urgent`).
+  function say(msg, urgent) {
+    $("said").setAttribute("aria-live", urgent ? "assertive" : "polite");
+    $("said").textContent = msg;
+  }
   function toast(msg, ms = 4000, opts = {}) {
     const t = $("toast"), action = $("toast-action");
-    $("toast-text").setAttribute("aria-live", opts.error ? "assertive" : "polite");
+    say(msg, opts.error);
     $("toast-text").textContent = msg;
     t.classList.add("on");
     t.classList.toggle("error", !!opts.error);
@@ -2802,8 +2857,12 @@
     if (type !== "drop") return;
     const files = paths.filter((p) => /\.(fig|json)$/i.test(p));
     const images = paths.filter((p) => /\.(png|jpe?g|gif|webp|svg)$/i.test(p));
+    const used = images.length && !files.length ? images : files.slice(0, 1);
     if (images.length && !files.length) addDroppedImages(images);
     else importDropped(files[0]);
+    // The app keeps each dropped file until it is used: the others go now.
+    const unused = paths.filter((p) => !used.includes(p));
+    if (unused.length) app.invoke("forget_drops", { paths: unused }).catch((err) => console.warn(`Dropped files kept until the next launch: ${err}`));
   });
   window.addEventListener("resize", () => { apply(); commit(); closeMenus(); if ($("picker").classList.contains("open")) placePicker(); });
 
@@ -2934,7 +2993,9 @@
   const goTo = (t) => ({
     label: "Show",
     run: async () => {
-      if (t.mode !== undefined && t.mode !== null) setMode(t.mode);
+      // The mode belongs to the mockup shown: another one gets it before it opens.
+      if (t.mode != null && t.project !== current.project) store.set(`mode:${t.project}`, t.mode || "");
+      else if (t.mode != null) setMode(t.mode);
       if (t.project !== current.project || (t.page && !offsetOf(t.page))) await select(t.project, t.page, { keepCamera: !!t.bounds });
       const [dx, dy] = offsetOf(t.page) || [0, 0];
       if (t.bounds) fit([t.bounds[0] + dx, t.bounds[1] + dy, t.bounds[2], t.bounds[3]], 64);
@@ -3020,7 +3081,7 @@
   checkUpdate();
   setInterval(checkUpdate, 60 * 60 * 1000);
 
-  // The app's live events (bridge.js), listened to once the first page is shown.
+  // The app's live events (bridge.js).
   function connect() {
     app.on("change", onChange);
     app.on("show", (d) => logActivity(`${agentName()} suggests ${describe(d.project, d.page)}`, goTo(d)));
@@ -3099,6 +3160,9 @@
   }
 
   (async () => {
+    // First: the menus (Check for Updates, Open Folder, Connect an Agent) and live updates work
+    // even if the first page fails to show.
+    connect();
     const state = await loadProjects();
     // The last agent that used Botgma on this Mac (shown idle at the bottom left).
     if (state.agent) { agent = state.agent; agentSeen = true; renderActivity(); }
@@ -3113,7 +3177,6 @@
     };
     await loadPage();
     stage.focus();
-    connect();
   })();
 })();
 </script>

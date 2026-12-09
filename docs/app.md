@@ -103,7 +103,8 @@ agent's for you (a proposal, a question), which you answer.
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
 - **Annotate** again, `N` or `Esc` leaves annotate mode and closes the panel.
 - Numbered pins show the notes on a layer or a spot. Click a pin to read it, then **Edit** (or
-  **Reply** to one of the agent's) or **Delete** it. A deleted note can be brought back with
+  **Reply** to one of the agent's) or **Delete** it; it follows its pin as the view moves, and
+  `Esc`, a click elsewhere or another mockup or page closes it. A deleted note can be brought back with
   **Undo** for 10 seconds (it waits while the pointer is on it), replies included.
 - **Send to** (at the top of the panel) hands your notes to an agent app installed on this
   computer: **T3 Code** (found by its `t3` command), **Claude Code** (`claude`) or **Codex**
@@ -184,11 +185,11 @@ with **Default** or the alternative's number. Its menu:
   (green on the current one) and when it was made; its description shows beside the menu
   while the pointer is on the version or its buttons. Click one to switch to it: the mockup
   becomes that version, and the version left keeps its state, so nothing is lost.
-- Under each version, buttons on one line: **Describe** edits its description; on an
+- Under the version shown, buttons on one line: **Describe** edits its description; on an
   alternative, **Set default** makes it the default version (the former default takes its
   number, as an alternative, with its notes) and **Delete**, after a confirmation, moves it to
-  Botgma's trash (`~/.botgma/trash`) with its notes (the mockup shows the default version if it
-  was that one).
+  Botgma's trash (`~/.botgma/trash`) with its notes (the mockup shows the default version).
+  Switch to another version to describe, promote or delete it.
   With the last alternative gone, the mockup is its default version again, without a
   `versions/` folder.
 
@@ -266,4 +267,4 @@ tool `history`.
 | ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |
 | `Tab` / ⇧`Tab` | with a layer selected: the next / previous layer beside it |
 | ⌘C | copy the selection (PNG, WebP or SVG, chosen in Export) |
-| `Esc` | close an error, menus, the activity list, clear the selection |
+| `Esc` | close an error, an open note, menus, the activity list, clear the selection |

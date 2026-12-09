@@ -78,6 +78,12 @@ fn route(url: &str) -> (&str, &str) {
     (if path.is_empty() { "/" } else { path }, query)
 }
 
+/// The live events since the last poll. A poll that panicked (`guarded` turns it into an error)
+/// leaves the lock poisoned: the next one takes it back, so the live updates go on.
+fn poll(changes: &Mutex<viewer::Changes>, store: &Store) -> Vec<viewer::Event> {
+    changes.lock().unwrap_or_else(|e| e.into_inner()).poll(store)
+}
+
 /// Keeps a dropped file under the temporary folder, with its own name (the import names the
 /// maquette after it), and gives its path.
 fn keep_dropped(name: Option<&str>, bytes: &[u8]) -> Result<String, String> {
@@ -99,12 +105,13 @@ fn drops_root() -> PathBuf {
     std::env::temp_dir().join(format!("botgma-drops-{}", std::process::id()))
 }
 
-/// Deletes the dropped files among `paths` once imported or added (the import and the
-/// references keep their own copies).
+/// Deletes the dropped files among `paths`: once imported or added (the import and the
+/// references keep their own copies), or left out of a drop. Only a drop's own folder goes, never
+/// one a `..` leads to.
 fn forget_dropped<'a>(paths: impl IntoIterator<Item = &'a str>) {
     let root = drops_root();
     for path in paths {
-        if let Some(dir) = Path::new(path).parent().filter(|d| d.parent() == Some(root.as_path())) {
+        if let Some(dir) = Path::new(path).parent().filter(|d| d.file_name().is_some() && d.parent() == Some(root.as_path())) {
             let _ = std::fs::remove_dir_all(dir);
         }
     }
@@ -237,7 +244,7 @@ impl Shell {
                         if inbox {
                             viewer::import_inbox(&store);
                         }
-                        Ok(changes.lock().map(|mut c| c.poll(&store)).unwrap_or_default())
+                        Ok(poll(&changes, &store))
                     }))
                     .await
                     .unwrap_or_default();
@@ -461,6 +468,15 @@ impl Shell {
                     r
                 }, |_, v, _| Ok(v));
             }
+            // Dropped files the page leaves out (a mixed drop imports one file).
+            "forget_drops" => {
+                let paths = args["paths"].clone();
+                return self.later(cx, id, "forgetting the dropped files", move |_| {
+                    let paths: Vec<String> = serde_json::from_value(paths).map_err(|e| format!("forget_drops: bad paths: {e}"))?;
+                    forget_dropped(paths.iter().map(String::as_str));
+                    Ok(())
+                }, |_, _, _| Ok(Value::Null));
+            }
             // ⌘C: the selection in the format chosen (PNG unless said), made off the main thread.
             "copy_export" => {
                 let (project, node, format, mode) = (arg("project"), arg("id"), arg("format"), arg("mode"));
@@ -488,13 +504,12 @@ impl Shell {
                 });
             }
             "save_export" => {
-                let (project, node, page, format, mode) = (arg("project"), arg("id"), arg("page"), arg("format"), arg("mode"));
+                let (project, node, format, mode) = (arg("project"), arg("id"), arg("format"), arg("mode"));
                 return self.export(cx, id, move |store| {
                     Ok(vec![viewer::export_file(
                         store,
                         &project.ok_or("save_export: missing project")?,
-                        node.as_deref(),
-                        page.as_deref(),
+                        &node.ok_or("save_export: missing id")?,
                         &format.ok_or("save_export: missing format")?,
                         mode.as_deref(),
                     )?])
@@ -740,9 +755,31 @@ mod tests {
         assert_ne!(b, c);
         assert_eq!(std::fs::read(&c).unwrap(), b"z");
         assert!(keep_dropped(Some(""), b"").is_err() && keep_dropped(None, b"").is_err());
-        forget_dropped([a.as_str(), b.as_str(), c.as_str(), "/etc/hosts"]);
+        // A `..` from the drops' folder leads out of it: kept.
+        let up = drops_root().join("..").join("x");
+        forget_dropped([a.as_str(), b.as_str(), c.as_str(), "/etc/hosts", up.to_str().unwrap()]);
         assert!(!Path::new(&a).exists() && !Path::new(&c).exists());
         assert!(Path::new("/etc/hosts").exists(), "only dropped files are deleted");
+        assert!(std::env::temp_dir().exists(), "never the temporary folder");
+    }
+
+    #[test]
+    fn live_updates_go_on_after_a_poll_panicked() {
+        let dir = std::env::temp_dir().join(format!("botgma-app-poll-{}", std::process::id()));
+        let store = Store::open(dir.clone());
+        let changes = Arc::new(Mutex::new(viewer::Changes::new(&store)));
+        let held = changes.clone();
+        // A panic while the lock is held, as in a poll that panics.
+        let _ = std::thread::spawn(move || {
+            let _guard = held.lock().unwrap();
+            panic!("a poll panicked");
+        })
+        .join();
+        assert!(changes.is_poisoned());
+        store.set_state("show", json!({"project": "demo", "page": "p1", "t": 1}));
+        let events: Vec<_> = poll(&changes, &store).into_iter().map(|e| e.name).collect();
+        assert_eq!(events, vec!["show"]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
