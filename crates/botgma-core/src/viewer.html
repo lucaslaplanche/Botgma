@@ -277,13 +277,21 @@
   #notes-list .sent { font-weight: 600; }
   .on-it { display: flex; align-items: center; gap: 6px; }
   .on-it svg { width: 14px; height: 14px; flex: none; }
-  /* The replies under a note: bubbles, each with who wrote it in bold (the agent after a robot):
-     the agent's on the subtle fill, yours on the canvas color. */
+  /* The replies under a note: bubbles in their writer's pin color, each with who wrote it in bold
+     (the agent after a robot); yours with Edit and Delete at the end of the line. */
   .thread { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .thread li { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-radius: var(--r-control); background: var(--subtle); }
-  .thread li.user { background: var(--void); }
-  .thread .who { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+  .thread li { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-radius: var(--r-control); color: var(--on-pastel); }
+  /* On the fixed pastels, `code` keeps the light mode's blue (#1d4ed8) in dark mode too. */
+  .thread li > .md { --code: #1d4ed8; }
+  .thread li.agent { background: var(--lavender); }
+  .thread li.user { background: var(--handle); }
+  .thread .who { display: flex; align-items: center; gap: 6px; min-height: 28px; font-weight: 700; }
   .thread .who svg { width: 14px; height: 14px; flex: none; }
+  .thread .who .row { margin-left: auto; font-weight: 400; }
+  .thread li .note-editor { color: var(--ink); }
+  /* A note or reply written in place: its field, then Cancel and the action at the end. */
+  .note-editor { display: flex; flex-direction: column; gap: 8px; }
+  #notes-list .note-editor .row { justify-content: flex-end; }
   /* Export, under its button: what ⌘C copies, the selection, the tokens. As wide as its
      content, 300 to 380 px; each button as wide as its text. */
   #export-menu { min-width: 300px; max-width: 380px; gap: 16px; }
@@ -430,11 +438,13 @@
   .pin.working { outline: 3px solid var(--lavender); outline-offset: 1px; animation: pin-work 1.4s ease-in-out infinite; }
   @keyframes pin-work { 50% { outline-offset: 4px; } }
   @media (prefers-reduced-motion: reduce) { .pin.working { animation: none; } }
-  #pin-pop { position: fixed; display: none; flex-direction: column; width: 280px; z-index: 13; padding: 8px; gap: 8px; border-radius: var(--r-tile); box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
+  /* A note by its pin, or written at its spot: its text and place 20 px from the edge, its
+     replies, fields and buttons 8. */
+  #pin-pop { position: fixed; display: none; flex-direction: column; width: min(400px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; z-index: 13; padding: 8px; gap: 8px; border-radius: var(--r-tile); box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
   #pin-pop.open { display: flex; }
-  #pin-text { user-select: text; -webkit-user-select: text; }
-  #pin-on, #pin-text { padding: 0 12px; }
-  #pin-on { padding-top: 4px; }
+  #pin-pop > :is(.note-by, small, .md) { padding: 0 12px; }
+  #pin-pop > .note-by { padding-top: 4px; }
+  #pin-pop .md { user-select: text; -webkit-user-select: text; }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
   /* Annotate mode: click a layer or a spot; the layer under the pointer is outlined. */
   body.annotating #stage { cursor: crosshair; }
@@ -456,7 +466,7 @@
   body:has(.dialog.open) #scrim { display: block; }
   .dialog.open { display: flex; }
   .dialog h2 { font-size: 13px; margin: 0; }
-  .dialog md-field, .dialog input, .dialog select {
+  .dialog md-field, .note-editor md-field, .dialog input, .dialog select {
     font: inherit; color: inherit; background-color: var(--subtle); border: 0; border-radius: var(--r-control);
     padding: 8px 12px; user-select: text; -webkit-user-select: text;
   }
@@ -693,18 +703,8 @@
 <span class="sr" id="said" role="status" aria-live="polite"></span>
 <span class="sr" id="activity-status" role="status" aria-live="polite"></span>
 <span class="sr" id="update-status" role="status" aria-live="polite"></span>
-<div id="pin-pop" role="dialog" aria-label="Annotation">
-  <small id="pin-on"></small>
-  <div id="pin-text"></div>
-  <ol id="pin-replies" class="thread" aria-label="Replies" hidden></ol>
-  <div class="row"><button id="pin-reply" class="tone-pink"><svg aria-hidden="true" focusable="false"><use href="#icon-reply"/></svg>Reply</button><button id="pin-edit"><svg aria-hidden="true" focusable="false"><use href="#icon-pencil"/></svg>Edit</button><button id="pin-delete" class="soft-danger"><svg aria-hidden="true" focusable="false"><use href="#icon-trash"/></svg>Delete</button></div>
-</div>
+<div id="pin-pop" role="dialog" aria-label="Annotation"></div>
 <div id="scrim" aria-hidden="true"></div>
-<div id="note-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="note-title">
-  <h2 id="note-title">Annotation</h2>
-  <md-field id="note-text" aria-label="Note for the agent"></md-field>
-  <div class="row"><button id="note-cancel"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg>Cancel<kbd>Esc</kbd></button><button id="note-add-send" class="agent-action" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-send"/></svg><span id="note-add-send-label"></span></button><button id="note-save" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-check"/></svg><span id="note-save-label">Add</span> <kbd data-key="↩"></kbd></button></div>
-</div>
 <div id="version-tip" aria-hidden="true" hidden></div>
 <div id="version-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="version-title">
   <h2 id="version-title"></h2>
@@ -1017,20 +1017,29 @@
   // and blurs are hard to see from 40% down, and body text is under 4 px tall below 25%.
   const LOD_FX_BELOW = 0.4, LOD_TEXT_BELOW = 0.25;
 
-  // Crisp re-render at the current zoom.
+  // Crisp re-render at the current zoom. The drawing covers the view and one view around it
+  // (like `cull`): a pan that stays within it keeps its CSS translation, since at the same zoom
+  // the drawing is already crisp and a new viewBox lays every layer and text out again (about
+  // 100 ms on a big page).
   function commit() {
     if (!svgEl) return;
     const { w, h } = viewSize();
-    for (const el of [svgEl, backEl]) {
-      el.setAttribute("width", w);
-      el.setAttribute("height", h);
-      el.setAttribute("viewBox", `${cam.x} ${cam.y} ${w / cam.z} ${h / cam.z}`);
+    const dx = (committed.x - cam.x) * cam.z, dy = (committed.y - cam.y) * cam.z;
+    const panned = cam.z === committed.z && svgEl.getAttribute("width") === String(3 * w) && svgEl.getAttribute("height") === String(3 * h) && Math.abs(dx) < w && Math.abs(dy) < h;
+    if (!panned) {
+      for (const el of [svgEl, backEl]) {
+        el.setAttribute("width", 3 * w);
+        el.setAttribute("height", 3 * h);
+        el.setAttribute("viewBox", `${cam.x - w / cam.z} ${cam.y - h / cam.z} ${(3 * w) / cam.z} ${(3 * h) / cam.z}`);
+        el.style.left = -w + "px";
+        el.style.top = -h + "px";
+      }
+      committed = { ...cam };
+      layer.style.transform = "none";
+      layer.classList.toggle("lod-fx", cam.z < LOD_FX_BELOW);
+      layer.classList.toggle("lod-text", cam.z < LOD_TEXT_BELOW);
     }
-    committed = { ...cam };
-    layer.style.transform = "none";
-    layer.classList.toggle("lod-fx", cam.z < LOD_FX_BELOW);
-    layer.classList.toggle("lod-text", cam.z < LOD_TEXT_BELOW);
-    cull();
+    cull(w, h);
     sizeImages();
     // Saved here (debounced) rather than on every pan or zoom event.
     if (current.project) store.set("cam:" + current.project + ":" + current.page, cam);
@@ -1042,30 +1051,57 @@
   function sizeImages() {
     const dpr = window.devicePixelRatio || 1;
     const s = stage.getBoundingClientRect();
+    // Every size read before any image changes: a change between two reads would lay the whole
+    // drawing out again for the next one.
+    const changes = [];
     for (const img of svgEl.querySelectorAll('image[href*="?w="]')) {
       const r = img.getBoundingClientRect();
       if (r.right < s.left || r.bottom < s.top || r.left > s.right || r.top > s.bottom) continue;
       const [base, w] = img.getAttribute("href").split("?w=");
       const want = IMAGE_WIDTHS.find((x) => x >= r.width * dpr);
-      if (!want) img.setAttribute("href", base);
-      else if (want > Number(w)) img.setAttribute("href", `${base}?w=${want}`);
+      if (!want) changes.push([img, base]);
+      else if (want > Number(w)) changes.push([img, `${base}?w=${want}`]);
     }
+    for (const [img, href] of changes) img.setAttribute("href", href);
   }
 
-  // Big pages: top-level layers far outside the view are not drawn, so the
-  // browser repaints what is on screen (plus a margin of one screen around) after each move.
-  function cull() {
-    if (!svgEl || !data || data.frames.length < 40) return;
-    const { w, h } = viewSize();
+  // Big pages: frames far outside the view (sections, and the screens in them) are not drawn,
+  // so after each move the browser lays out and repaints what is on screen, plus a margin of
+  // one screen around. `w` and `h`: the view's size, read before the drawing changed (read
+  // after, it would lay the whole drawing out once more).
+  function cull(w, h) {
+    if (!svgEl || !data) return;
+    // A page that drops under 40 frames shows again what was hidden.
+    const big = data.frames.length >= 40;
     const vw = w / cam.z, vh = h / cam.z;
     const [x0, y0, x1, y1] = [cam.x - vw, cam.y - vh, cam.x + 2 * vw, cam.y + 2 * vh];
-    const boxes = cull.boxes && cull.data === data ? cull.boxes : (cull.data = data, cull.boxes = new Map(data.frames.map((f) => [f.id, f])));
-    // The drawing's children are its top-level layers, one group each (`data-part`: its id).
-    for (const g of svgEl.children) {
-      const f = boxes.get(g.dataset.part);
-      if (!f) continue;
-      const away = f.x > x1 || f.y > y1 || f.x + f.w < x0 || f.y + Math.max(f.h, 1) < y0;
-      g.style.display = away ? "none" : "";
+    if (cull.data !== data) {
+      cull.data = data;
+      cull.els = new Map();
+      // Where each frame draws: a section also covers the frames it holds, which may lie past
+      // its own box (hiding it with them would hide screens in view).
+      cull.extents = new Map(data.frames.map((f) => [f.id, [f.x, f.y, f.x + f.w, f.y + Math.max(f.h, 1)]]));
+      for (const f of data.frames) {
+        const e = f.section && cull.extents.get(f.section);
+        if (!e) continue;
+        e[0] = Math.min(e[0], f.x);
+        e[1] = Math.min(e[1], f.y);
+        e[2] = Math.max(e[2], f.x + f.w);
+        e[3] = Math.max(e[3], f.y + Math.max(f.h, 1));
+      }
+    }
+    for (const f of data.frames) {
+      // A top-level frame is its part's group (`data-part`), the others their layer. A part
+      // drawn again (a live refresh) is a new element: found again.
+      let el = cull.els.get(f.id);
+      if (!el || !el.isConnected) {
+        const id = CSS.escape(f.id);
+        el = svgEl.querySelector(`[data-part="${id}"], [data-id="${id}"]`);
+        if (!el) continue;
+        cull.els.set(f.id, el);
+      }
+      const [fx0, fy0, fx1, fy1] = cull.extents.get(f.id);
+      el.style.display = big && (fx0 > x1 || fy0 > y1 || fx1 < x0 || fy1 < y0) ? "none" : "";
     }
   }
 
@@ -1424,8 +1460,7 @@
       if (!document.querySelector(".dialog.open")) openSearch(true);
       return;
     }
-    // Keep the keyboard inside the open dialog (Mockups, annotation, version, search, a
-    // confirmation), its selects included.
+    // Keep the keyboard inside the open dialog (Mockups, version, search, a confirmation), its selects included.
     const modal = (document.activeElement && document.activeElement.closest("#picker.open, .dialog.open")) || document.querySelector("#picker.open, .dialog.open");
     if (e.key === "Tab" && modal) {
       // Moved here, not left to the web view: macOS Tabs through buttons only with Full
@@ -1743,7 +1778,7 @@
   });
   document.addEventListener("pointerdown", (e) => {
     if (!e.target.closest("#picker, #picker-btn, .dialog, #scrim")) openPicker(false);
-    if (!e.target.closest("#pin-pop")) closePin();
+    if (!e.target.closest("#pin-pop") && !holdsText()) closePin();
     for (const name of MENUS) if (!e.target.closest(`#${name}`)) openMenu(name, false);
   });
 
@@ -1835,7 +1870,7 @@
         // Asked again with the apps: a thread started meanwhile shows up.
         loadThreads();
         renderNotes();
-        if (noteMode && noteMode.kind === "add") showAddAndSend();
+        showAddAndSend();
       })
       .catch((err) => { agentApps ??= []; fail(`Could not find the agent apps: ${err}`); })
       .finally(() => { appsRequest = null; });
@@ -1881,7 +1916,6 @@
   $("notes-app").onchange = (e) => { chosenAppId = e.target.value; store.set("agentApp", chosenAppId); chosenThread = ""; renderNotes(); };
   $("notes-thread").onchange = (e) => { chosenThread = e.target.value; };
   $("notes-send-btn").onclick = () => sendNotes(unsent().map((n) => n.id));
-  // The replies under a note, each with who wrote it.
   // --- Markdown: notes, replies and version descriptions -------------------------------------
   // Agents read and write them as Markdown: **bold**, *italic*, `code`, [links](url) (their text,
   // underlined; they open nothing, like the update notes) and "- " items. The app shows them
@@ -2062,20 +2096,38 @@
     }
   }
   customElements.define("md-field", MdField);
-  function fillThread(ol, replies) {
-    ol.innerHTML = "";
-    for (const r of replies) {
+  // The replies under note `n`, each with who wrote it; yours with Edit and Delete beside your
+  // name, the one edited as its field (`where`: in the panel or the popover).
+  function fillThread(ol, n, where) {
+    const replies = n.replies || [];
+    ol.replaceChildren(...replies.map((r) => {
       const item = document.createElement("li"), who = document.createElement("div");
-      const byAi = r.author === "agent";
+      const byAi = r.author === "agent", field = editorFor(`${n.id} r${r.created}`, where);
       item.className = byAi ? "agent" : "user";
       who.className = "who";
       if (byAi) who.innerHTML = iconSvg("#icon-bot");
       who.append(byAi ? agent.name || "AI agent" : "You");
-      item.append(who, mdText(r.text));
-      ol.appendChild(item);
-    }
+      if (!byAi && !field) {
+        const tools = document.createElement("span");
+        tools.className = "row";
+        rowButton(tools, "#icon-pencil", "Edit", "", () => editReply(n, r, where)).setAttribute("aria-label", "Edit your reply");
+        rowButton(tools, "#icon-trash", "Delete", "soft-danger", () => deleteReply(n, r)).setAttribute("aria-label", "Delete your reply");
+        who.appendChild(tools);
+      }
+      item.append(who, field || mdText(r.text));
+      return item;
+    }));
     ol.hidden = !replies.length;
     return ol;
+  }
+  // A button with its icon at the end of `row`, in its own color (`tone`: a class, or none for
+  // the gray).
+  function rowButton(row, icon, label, tone, run) {
+    const b = iconButton(icon, label);
+    if (tone) b.className = tone;
+    b.onclick = run;
+    row.appendChild(b);
+    return b;
   }
   // The mockup has alternatives: each note shows the version it is about.
   const hasAlternatives = () => !!versions && versions.versions.length > 1;
@@ -2093,10 +2145,11 @@
       b.textContent = i + 1;
       b.dataset.id = n.id;
       b.setAttribute("aria-label", `${byAgent(n) ? `Annotation of ${agentName()}` : "Annotation"} ${i + 1}: ${mdPlain(n.text)}`);
-      b.onclick = (e) => { e.stopPropagation(); openPin(n, b); };
+      b.onclick = (e) => { e.stopPropagation(); openPin(n); };
       b.addEventListener("pointerdown", (e) => e.stopPropagation());
       pins.appendChild(b);
     });
+    fillPin();
     placePins();
     renderNotes();
   }
@@ -2108,11 +2161,8 @@
       b.style.left = (n.x + off[0] - cam.x) * cam.z + "px";
       b.style.top = (n.y + off[1] - cam.y) * cam.z + "px";
     }
-    // The open note follows its pin, and closes with it.
-    if (!pinNote) return;
-    const pin = pinButton();
-    if (pin) placePinPop(pin);
-    else closePin();
+    // The open note follows its pin (or its spot, while it is written), and closes with it.
+    if (pinNote) placePinPop();
   }
   // Where a note is: its layer, the screen holding it and its page ("On Title, in Home
   // (Mobile)"; the server says the screen).
@@ -2123,126 +2173,293 @@
     if (n.node_name && n.screen && n.screen !== n.node_name) place += `, in ${n.screen}`;
     return pg ? `${place} (${pageLabel(pg)})` : place;
   }
-  // The note whose pin is open, with its mockup (ids a1, a2… are per mockup).
+  // Who wrote note `n` (number `i`), and the version it is about: the head of the note in the
+  // panel and in the popover.
+  function noteBy(n, i) {
+    const by = document.createElement("div");
+    by.className = `note-by${byAgent(n) ? " agent" : ""}`;
+    by.append(document.createElement("b"), document.createElement("strong"));
+    by.children[0].textContent = i + 1;
+    by.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
+    if (hasAlternatives()) by.appendChild(noteVersion(n));
+    return by;
+  }
+  // Reply, Edit and Delete, in the panel and in the popover: the agent's notes are answered, the
+  // user's edited (and answered once the agent replied). Returns Delete.
+  function noteEdits(n, row, where) {
+    if (answerable(n) && !editorFor(`${n.id} reply`, where)) rowButton(row, "#icon-reply", "Reply", "tone-pink", () => replyTo(n, where));
+    if (!byAgent(n) && !editorFor(`${n.id} note`, where)) rowButton(row, "#icon-pencil", "Edit", "", () => editNote(n, where));
+    return rowButton(row, "#icon-trash", "Delete", "soft-danger", async () => {
+      if (where === "pop") { closePin(); stage.focus(); }
+      await deleteNotes([n.id], current.project);
+    });
+  }
+
+  // The popover by a pin: its note, or the note being written at a spot (`at`, no pin yet), with
+  // its mockup (ids a1, a2… are per mockup).
   let pinNote = null;
-  function openPin(n, b) {
+  function openPin(n) {
+    if (holdsText()) return;
+    if (editing && editing.where === "pop") editing = null;
     pinNote = { id: n.id, project: current.project };
-    const place = notePlace(n);
-    $("pin-on").textContent = byAgent(n) ? `${agentName()}, ${place[0].toLowerCase()}${place.slice(1)}` : place;
-    mdText(n.text, $("pin-text"));
-    fillThread($("pin-replies"), n.replies || []);
-    // The agent's notes are answered, the user's edited (and answered once the agent replied).
-    $("pin-reply").hidden = !answerable(n);
-    $("pin-edit").hidden = byAgent(n);
+    fillPin();
     $("pin-pop").classList.add("open");
-    placePinPop(b);
-    (byAgent(n) ? $("pin-reply") : $("pin-delete")).focus();
+    placePinPop();
+    const row = $("pin-pop").lastElementChild;
+    row.firstElementChild.focus();
   }
-  // Beside its pin.
-  function placePinPop(b) {
-    const pop = $("pin-pop"), r = b.getBoundingClientRect();
-    pop.style.left = Math.min(r.right + 8, window.innerWidth - 272) + "px";
-    pop.style.top = Math.min(r.top, window.innerHeight - pop.offsetHeight - 12) + "px";
+  // Drawn again when the notes change, around the field open in it.
+  function fillPin() {
+    const pop = $("pin-pop");
+    if (!pinOpen()) return;
+    const field = keepFocus(pop);
+    if (pinNote.at) {
+      pop.replaceChildren(draftHead(pinNote.at), editorFor("draft", "pop"));
+      return field();
+    }
+    const i = notes.findIndex((x) => x.id === pinNote.id), n = notes[i];
+    if (!n) return closePin();
+    const place = document.createElement("small");
+    place.textContent = notePlace(n);
+    const parts = [noteBy(n, i), place, editorFor(`${n.id} note`, "pop") || mdText(n.text)];
+    if ((n.replies || []).length) {
+      const thread = document.createElement("ol");
+      thread.className = "thread";
+      thread.setAttribute("aria-label", "Replies");
+      parts.push(fillThread(thread, n, "pop"));
+    }
+    const answer = editorFor(`${n.id} reply`, "pop");
+    if (answer) parts.push(answer);
+    const row = document.createElement("div");
+    row.className = "row";
+    noteEdits(n, row, "pop");
+    pop.replaceChildren(...parts, row);
+    field();
   }
-  function closePin() { $("pin-pop").classList.remove("open"); pinNote = null; }
-  // The open pin's note, while its mockup is the one shown.
-  // The open note's pin, and the note, while its mockup is shown.
+  // The number and place of a note being written ("Note on Title").
+  function draftHead(at) {
+    const by = document.createElement("div");
+    by.className = "note-by";
+    by.append(document.createElement("b"), document.createElement("strong"));
+    by.children[0].textContent = notes.length + 1;
+    by.children[1].textContent = at.name ? `Note on ${at.name}` : "Note";
+    return by;
+  }
+  // Beside its pin, or its spot while it is written; inside the window.
+  function placePinPop() {
+    if (!pinOpen()) return closePin();
+    let r;
+    if (pinNote.at) {
+      const o = $("pins").getBoundingClientRect();
+      r = { right: o.left + (pinNote.at.x - cam.x) * cam.z, top: o.top + (pinNote.at.y - cam.y) * cam.z };
+    } else {
+      const pin = pinButton();
+      if (!pin) return closePin();
+      r = pin.getBoundingClientRect();
+    }
+    const pop = $("pin-pop");
+    pop.style.left = Math.max(8, Math.min(r.right + 8, window.innerWidth - pop.offsetWidth - 8)) + "px";
+    pop.style.top = Math.max(8, Math.min(r.top, window.innerHeight - pop.offsetHeight - 12)) + "px";
+  }
+  function closePin() {
+    if (editing && editing.where === "pop") editing = null;
+    $("pin-pop").classList.remove("open");
+    pinNote = null;
+  }
   // Declarations (hoisted): renderPins and the keys use them.
   function pinOpen() { return !!pinNote && pinNote.project === current.project; }
-  function pinButton() { return pinOpen() ? [...$("pins").children].find((b) => b.dataset.id === pinNote.id) : null; }
-  const pinned = () => (pinOpen() ? notes.find((x) => x.id === pinNote.id) : null);
-  $("pin-delete").onclick = async () => {
-    const note = pinNote;
-    closePin();
-    if (note) await deleteNotes([note.id], note.project);
-    stage.focus();
-  };
-  $("pin-edit").onclick = () => {
-    const n = pinned();
-    closePin();
-    if (n) editNote(n);
-  };
-  $("pin-reply").onclick = () => {
-    const n = pinned();
-    closePin();
-    if (n) replyTo(n);
-  };
-  // What the note dialog does: add a note (`at`: on a layer, pinned at its top right corner, at
-  // a point of the canvas, or on the whole maquette with `{ general: true }`, no pin), edit one
-  // or reply to one (`note`).
-  let noteMode = null;
-  function showNoteDialog(title, text, action, placeholder) {
-    $("note-add-send").hidden = true;
-    $("note-title").textContent = title;
-    $("note-text").defaultValue = $("note-text").value = text;
-    $("note-text").placeholder = placeholder;
-    $("note-save-label").textContent = action;
-    $("note-dialog").classList.add("open");
-    $("note-text").focus();
-  }
-  function openNote(target, text) {
-    if (!current.project) return;
-    const at = target && (target.node || target.general) ? target : target ? { x: target[0], y: target[1] } : { x: cam.x + viewSize().w / 2 / cam.z, y: cam.y + viewSize().h / 2 / cam.z };
-    noteMode = { kind: "add", at };
-    const title = at.name ? `Annotation on ${at.name}` : at.general ? "Annotation on the whole mockup" : "Annotation";
-    showNoteDialog(title, text || "", "Add", "What should the agent change here?");
-    if (!agentApps) loadAgentApps();
-    showAddAndSend();
-  }
-  // Once the agent apps are known (the first note may open before).
-  function showAddAndSend() {
-    const to = chosenApp();
-    $("note-add-send").hidden = !to;
-    if (to) $("note-add-send-label").textContent = `Add and send to ${to.name}`;
-  }
-  function editNote(n) {
-    noteMode = { kind: "edit", note: n };
-    showNoteDialog(n.node_name ? `Edit the annotation on ${n.node_name}` : "Edit the annotation", n.text, "Save", "What should the agent change here?");
-  }
-  function replyTo(n) {
-    noteMode = { kind: "reply", note: n };
-    showNoteDialog(`Reply to ${theAgent()}`, "", "Send", "Yes, no, or what to change");
-  }
-  function closeNote() { $("note-dialog").classList.remove("open"); noteMode = null; stage.focus(); }
-  $("note-cancel").onclick = closeNote;
-  // `send`: the new note goes to the chosen agent app right away.
-  async function saveNote(send) {
-    const text = $("note-text").value.trim();
-    if (!text) return $("note-text").focus();
-    // One save at a time: a second click would add the note twice.
-    const buttons = [$("note-save"), $("note-add-send")];
-    if (buttons[0].disabled) return;
-    buttons.forEach((b) => { b.disabled = true; });
-    let added = null;
-    try {
-      const { kind, at, note } = noteMode;
-      if (kind === "reply") {
-        await app.invoke("reply_annotation", { project: current.project, id: note.id, text });
-        toast(`Reply sent: ${agentName()} reads it through MCP.`, 3500);
-      } else if (kind === "edit") {
-        await app.invoke("update_annotation", { project: current.project, id: note.id, text });
-      } else {
-        // Without a layer or a spot (a note on the whole maquette), the app keeps no page; in the
-        // Library, the note goes on the page of the block it is in, at that page's coordinates.
-        const page = at.general ? null : pageAt(at.x, at.y);
-        const [dx, dy] = offsetOf(page) || [0, 0];
-        const spot = at.general ? {} : { page, node: at.node || null, x: at.x - dx, y: at.y - dy };
-        added = await app.invoke("add_annotation", { project: current.project, nodeName: at.name || null, text, ...spot });
-        if (!send) toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
+  function pinButton() { return pinOpen() && !pinNote.at ? [...$("pins").children].find((b) => b.dataset.id === pinNote.id) : null; }
+
+  // One field to write in at a time, in the Annotations panel or the popover (`where`): `key`
+  // says what it writes ("draft": a note at a spot, "new": on the whole mockup, "<id> note": a
+  // note edited, "<id> reply": an answer to it, "<id> r<created>": a reply of yours edited), `el` is
+  // the field and its buttons. A panel or popover drawn again puts the same element back.
+  let editing = null;
+  const editorFor = (key, where) => (editing && editing.key === key && editing.where === where ? editing.el : null);
+  // `save(text, send)` writes it (`send`: from one of `more`'s buttons, like Add and send);
+  // Cancel or Esc closes it, the action or ⌘↩ saves.
+  function startEditing(key, where, { text = "", label, placeholder = "", action, icon = "#icon-check", save, more = () => [] }) {
+    // Text typed in the open field is not thrown away: it keeps the focus instead.
+    const typed = typedField();
+    if (typed) return typed.focus();
+    const field = document.createElement("md-field"), row = document.createElement("div"), el = document.createElement("div");
+    field.setAttribute("aria-label", label);
+    field.placeholder = placeholder;
+    field.defaultValue = field.value = text;
+    const cancel = iconButton("#icon-x", "Cancel"), ok = iconButton(icon, action);
+    cancel.insertAdjacentHTML("beforeend", "<kbd>Esc</kbd>");
+    ok.className = "primary";
+    ok.insertAdjacentHTML("beforeend", `<kbd>${[MOD === "⌘" ? "⌘" : "Ctrl", "↩"].map(keyPart).join("")}</kbd>`);
+    const write = async (send) => {
+      const value = field.value.trim();
+      if (!value) return field.focus();
+      // One save at a time: a second click would add the note twice.
+      if (ok.disabled) return;
+      const buttons = [...row.querySelectorAll("button")];
+      buttons.forEach((b) => { b.disabled = true; });
+      try {
+        await save(value, send);
+      } catch (err) {
+        // The field stays open with the text, to try again.
+        buttons.forEach((b) => { b.disabled = false; });
+        return fail(`${err}`);
       }
-    } catch (err) {
-      // The dialog stays open with the text, to try again.
-      return fail(`${err}`);
-    } finally { buttons.forEach((b) => { b.disabled = false; }); }
-    closeNote();
-    if (send && added) {
-      if (await sendNotes([added.id])) return;
-      toast("Annotation added, not sent: send it from the Annotations panel.", 5000);
-    }
-    loadAnnotations();
+      if (editing && editing.el === el) stopEditing();
+      loadAnnotations();
+    };
+    row.className = "row";
+    row.append(cancel, ...more(write), ok);
+    el.className = "note-editor";
+    el.append(field, row);
+    cancel.onclick = () => stopEditing();
+    ok.onclick = () => write(false);
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stopEditing(); }
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); write(false); }
+    });
+    // A note being written at a spot goes with another field.
+    if (pinNote && pinNote.at && key !== "draft") closePin();
+    editing = { key, where, el };
+    renderNotes();
+    fillPin();
+    field.focus();
   }
-  $("note-save").onclick = () => saveNote(false);
-  $("note-add-send").onclick = () => saveNote(true);
+  // Closes the field; the focus goes back to its note (the canvas for a note not added).
+  function stopEditing() {
+    if (!editing) return;
+    const { key, where } = editing;
+    editing = null;
+    if (key === "draft") { closePin(); return stage.focus(); }
+    renderNotes();
+    fillPin();
+    const id = key.split(" ")[0];
+    const home = where === "pop" ? $("pin-pop") : [...$("notes-list").children].find((li) => li.dataset.key === id);
+    const b = home && home.querySelector(":scope > .row:last-child button");
+    (b || stage).focus();
+  }
+  // The open field, when text was typed in it since it opened (closing it would lose it); not
+  // one whose note went away meanwhile.
+  function typedField() {
+    const field = editing && editing.el.isConnected && editing.el.querySelector("md-field");
+    return field && field.value.trim() && field.value !== field.defaultValue ? field : null;
+  }
+  // The popover keeps a note being written once text is typed in it: a click elsewhere goes
+  // back to it instead of losing the text.
+  function holdsText() {
+    const field = editing && editing.where === "pop" && typedField();
+    if (field) field.focus();
+    return !!field;
+  }
+  // Before `box` (the panel's list or the popover) is drawn again: the open field inside it goes
+  // back in as the same element, and the returned function gives it back its focus and caret.
+  // It returns whether it did.
+  function keepFocus(box) {
+    const el = editing && box.contains(editing.el) ? editing.el : null, active = document.activeElement;
+    if (!el || !el.contains(active)) return () => false;
+    const sel = getSelection(), at = sel.rangeCount ? [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset] : null;
+    return () => {
+      if (!active.isConnected) return false;
+      // The element's own focus: the field's would move the caret to the end.
+      HTMLElement.prototype.focus.call(active, { preventScroll: true });
+      if (at && active.contains(at[0])) sel.setBaseAndExtent(...at);
+      return true;
+    };
+  }
+
+  // A new note (`at`: on a layer, pinned at its top right corner, at a point of the canvas, or on
+  // the whole maquette with `{ general: true }`, no pin): written in the popover at its spot, or
+  // at the top of the Annotations panel for the whole mockup.
+  function openNote(at) {
+    const typed = typedField();
+    if (typed) return typed.focus();
+    if (!current.project) return;
+    if (!agentApps) loadAgentApps();
+    const add = {
+      label: "Note for the agent",
+      placeholder: "What should the agent change here?",
+      action: "Add",
+      save: (text, send) => addNote(at, text, send),
+      more: (write) => {
+        const b = iconButton("#icon-send", "");
+        b.className = "agent-action";
+        b.hidden = true;
+        b.onclick = () => write(true);
+        return [b];
+      },
+    };
+    if (at.general) {
+      startEditing("new", "panel", add);
+      return showAddAndSend();
+    }
+    closePin();
+    pinNote = { project: current.project, at };
+    startEditing("draft", "pop", add);
+    showAddAndSend();
+    $("pin-pop").classList.add("open");
+    placePinPop();
+    editing.el.querySelector("md-field").focus();
+  }
+  // Add and send, once the agent apps are known (the first note may open before).
+  function showAddAndSend() {
+    const b = editing && editing.el.querySelector(".agent-action");
+    if (!b) return;
+    const to = chosenApp();
+    b.hidden = !to;
+    b.disabled = sending;
+    if (to) b.lastChild.textContent = `Add and send to ${to.name}`;
+  }
+  // `send`: the new note goes to the chosen agent app right away.
+  async function addNote(at, text, send) {
+    // Without a layer or a spot (a note on the whole maquette), the app keeps no page; in the
+    // Library, the note goes on the page of the block it is in, at that page's coordinates.
+    const page = at.general ? null : pageAt(at.x, at.y);
+    const [dx, dy] = offsetOf(page) || [0, 0];
+    const spot = at.general ? {} : { page, node: at.node || null, x: at.x - dx, y: at.y - dy };
+    const added = await app.invoke("add_annotation", { project: current.project, nodeName: at.name || null, text, ...spot });
+    if (!send) return toast(`Annotation added: ${agentName()} sees it through MCP.`, 3500);
+    if (!(await sendNotes([added.id]))) toast("Annotation added, not sent: send it from the Annotations panel.", 5000);
+  }
+  function editNote(n, where) {
+    startEditing(`${n.id} note`, where, {
+      text: n.text, label: "Annotation", placeholder: "What should the agent change here?", action: "Save",
+      save: (text) => app.invoke("update_annotation", { project: current.project, id: n.id, text }),
+    });
+  }
+  function replyTo(n, where) {
+    startEditing(`${n.id} reply`, where, {
+      label: `Reply to ${theAgent()}`, placeholder: "Yes, no, or what to change", action: "Send", icon: "#icon-send",
+      save: async (text) => {
+        await app.invoke("reply_annotation", { project: current.project, id: n.id, text });
+        toast(`Reply sent: ${agentName()} reads it through MCP.`, 3500);
+      },
+    });
+  }
+  // The user's own replies (`r`), found by the time they were written: edited in place, or
+  // deleted with Undo for a few seconds.
+  function editReply(n, r, where) {
+    startEditing(`${n.id} r${r.created}`, where, {
+      text: r.text, label: "Your reply", action: "Save",
+      save: (text) => app.invoke("update_reply", { project: current.project, id: n.id, created: r.created, text }),
+    });
+  }
+  async function deleteReply(n, reply) {
+    const project = current.project;
+    try {
+      await app.invoke("remove_reply", { project, id: n.id, created: reply.created });
+    } catch (err) {
+      return fail(`${err}`);
+    }
+    await loadAnnotations();
+    const undo = async () => {
+      try {
+        await app.invoke("restore_reply", { project, id: n.id, reply });
+      } catch (err) {
+        fail(`Could not restore the reply: ${err}`);
+      }
+      if (project === current.project) loadAnnotations();
+    };
+    toast("Reply deleted.", 10000, { action: { label: "Undo", icon: "#icon-undo-2", run: undo } });
+  }
 
   // Annotate (button or N) opens the Annotations panel and, on a device page, makes a click on
   // the canvas annotate the layer under the pointer — the deepest one, like a button inside a
@@ -2264,6 +2481,8 @@
     const panel = $("notes-panel"), shown = !!current.project && annotating;
     // Focus would vanish with the panel: it goes back to the button that opens it.
     if (!shown && panel.contains(document.activeElement)) $("annotate-btn").focus();
+    // A field open in it closes with it.
+    if (!shown && editing && editing.where === "panel") editing = null;
     panel.hidden = !shown;
     $("annotate-btn").setAttribute("aria-expanded", String(annotating));
   }
@@ -2279,7 +2498,7 @@
       const box = boxOf(el);
       openNote({ node: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), x: box[0] + box[2], y: box[1] });
     } else {
-      openNote([cam.x + x / cam.z, cam.y + y / cam.z]);
+      openNote({ x: cam.x + x / cam.z, y: cam.y + y / cam.z });
     }
   }
   // The outline is redrawn only when the layer under the pointer (or the camera) changes: no
@@ -2303,7 +2522,7 @@
   function renderNotes() {
     setCount($("notes-count"), notes.length);
     setCount($("notes-total"), notes.length);
-    $("note-add-send").disabled = sending;
+    showAddAndSend();
     if ($("notes-panel").hidden) return;
     // Asked once there are notes to send (it runs a login shell to find the apps).
     if (!agentApps && notes.length) loadAgentApps();
@@ -2320,9 +2539,16 @@
       b.append(sending ? "Sending…" : waiting ? `Send ${plural(waiting, "note")}` : "All sent");
       b.disabled = sending || !waiting;
     }
-    const list = $("notes-list"), focused = focusIn(list);
+    const list = $("notes-list"), focused = focusIn(list), field = keepFocus(list);
     list.innerHTML = "";
-    if (!notes.length) {
+    const fresh = editorFor("new", "panel");
+    if (fresh) {
+      const li = document.createElement("li");
+      li.dataset.key = "new";
+      li.append(draftHead({ name: "the whole mockup" }), fresh);
+      list.appendChild(li);
+    }
+    if (!notes.length && !fresh) {
       const li = document.createElement("li");
       li.className = "empty-notes";
       li.textContent = "No annotation yet.";
@@ -2333,13 +2559,7 @@
       const li = document.createElement("li");
       li.dataset.key = n.id;
       // Who wrote it and its version (Show goes to where it is).
-      const by = document.createElement("div");
-      by.className = `note-by${byAgent(n) ? " agent" : ""}`;
-      by.append(document.createElement("b"), document.createElement("strong"));
-      by.children[0].textContent = i + 1;
-      by.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
-      if (hasAlternatives()) by.appendChild(noteVersion(n));
-      const text = mdText(n.text);
+      const by = noteBy(n, i), text = editorFor(`${n.id} note`, "panel") || mdText(n.text);
       if (onIt(n)) {
         const status = document.createElement("small");
         status.className = "on-it";
@@ -2359,21 +2579,16 @@
         const thread = document.createElement("ol");
         thread.className = "thread";
         thread.setAttribute("aria-label", "Replies");
-        li.appendChild(fillThread(thread, replies));
+        li.appendChild(fillThread(thread, n, "panel"));
         // The last word is the user's: the agent has it.
         if (replies[replies.length - 1].author === "user") sentTo(theAgent());
       }
       if (n.sent) sentTo(n.sent.app);
+      const answer = editorFor(`${n.id} reply`, "panel");
+      if (answer) li.appendChild(answer);
       const row = document.createElement("div");
       row.className = "row";
-      // Each action with its icon, in its own color (`tone`: a class, or none for the gray).
-      const button = (icon, label, tone, run) => {
-        const b = iconButton(icon, label);
-        if (tone) b.className = tone;
-        b.onclick = run;
-        row.appendChild(b);
-        return b;
-      };
+      const button = (icon, label, tone, run) => rowButton(row, icon, label, tone, run);
       if (!n.general) {
         button("#icon-eye", "Show", "tone-blue", async () => {
           // Its pin is on the version it is about.
@@ -2388,13 +2603,11 @@
           .title = `Open the ${n.sent.app} thread it was sent to`;
       }
       if (to && !byAgent(n) && !n.sent) button("#icon-send", "Send", "agent-action", () => sendNotes([n.id])).disabled = sending;
-      if (answerable(n)) button("#icon-reply", "Reply", "tone-pink", () => replyTo(n));
-      if (!byAgent(n)) button("#icon-pencil", "Edit", "", () => editNote(n));
-      button("#icon-trash", "Delete", "soft-danger", () => deleteNotes([n.id])).setAttribute("aria-label", `Delete annotation ${i + 1}`);
+      noteEdits(n, row, "panel").setAttribute("aria-label", `Delete annotation ${i + 1}`);
       li.appendChild(row);
       list.appendChild(li);
     }
-    refocus(list, focused);
+    if (!field()) refocus(list, focused);
   }
   // The focus inside `list` (its row's `data-key` and the control's name), put back by
   // `refocus` once the list is rebuilt: lists refresh while the agent works, and keyboard users
@@ -2441,13 +2654,11 @@
     if (project === current.project) loadAnnotations();
   }
   $("notes-new").onclick = () => openNote({ general: true });
-  // Escape cancels, ⌘↩ saves (the note and version dialogs).
-  for (const name of ["note", "version"]) {
-    $(`${name}-dialog`).addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { e.preventDefault(); $(`${name}-cancel`).click(); }
-      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $(`${name}-save`).click(); }
-    });
-  }
+  // Escape cancels, ⌘↩ saves the version dialog.
+  $("version-dialog").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); $("version-cancel").click(); }
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("version-save").click(); }
+  });
 
   async function openDoc(name) {
     try {

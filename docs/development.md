@@ -58,6 +58,11 @@ there, which move and zoom the window.
 - A page reaches the viewer as parts: one self-contained SVG group per top-level layer
   (`render::Part`, ids prefixed from the layer id), each with a fingerprint. A refresh sends the
   fingerprints it shows (`/api/page?…&have=`) and gets the markup of the changed parts only.
+- The viewer's SVG covers the view and one view around it. Panning and zooming move it with a
+  CSS transform; once the view stops, `commit` draws it again at the new zoom (a new viewBox
+  lays every layer and text out again), but a pan at the same zoom that stays inside that
+  margin keeps its transform. On a page of 40 frames or more, `cull` hides the sections and
+  screens outside that area, a section's area including the frames it holds.
 - Zoomed out, the viewer draws less (`#layer.lod-fx`, `#layer.lod-text`): no filters below
   40%, and below 25% each text shows as bars of its lines (`.mq-bars`, emitted for the viewer
   only by `Emitter::with_text_bars`).

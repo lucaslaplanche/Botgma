@@ -85,10 +85,12 @@ An annotation is a note on the mockup: yours for the agent ("more spacing here")
 agent's for you (a proposal, a question), which you answer.
 
 - **Annotate** (or `N`, in the top right bar) opens the Annotations panel and turns on
-  annotate mode (the count of every note shows beside it): click a layer, or an empty spot, then type the note and
-  **Add** (⌘↩). ⇧ click notes a spot without taking the layer under it; the **Note on the whole
-  mockup** button, at the top of the panel, notes the mockup as a whole, without a pin, whatever
-  page is open.
+  annotate mode (the count of every note shows beside it): click a layer, or an empty spot, and
+  the note opens right there, beside the spot, with its future number and the layer's name
+  ("Note on Title"): type it, then **Add** (⌘↩) or **Cancel** (Esc). Once text is typed, a
+  click elsewhere keeps it open. ⇧ click notes a spot without taking the layer under it; the
+  **Note on the whole mockup** button, at the top of the panel, writes a note on the mockup as a
+  whole at the top of the list, without a pin, whatever page is open.
 - The panel is as high as its notes, never past the bottom of the window: past that, only the
   list scrolls, under the panel's buttons. It lists every note, numbered like its pin. Each one says who wrote it: **You**, with
   a yellow number, or the AI agent (named after it, e.g. **Claude**), with a lavender one like
@@ -97,12 +99,17 @@ agent's for you (a proposal, a question), which you answer.
   color: **Show** blue, **Thread** orange, **Send** lavender, **Reply** pink, **Edit** gray,
   **Delete** red.
   - Yours have **Show** (goes to it), **Edit** and **Delete**.
-  - The agent's (a proposal, a question) have **Reply**, which sends it your answer: the agent
-    reads it with the MCP tool `annotations` and acts on it. The replies show under each note
-    as full-width message bubbles, each with who wrote it (**You**, or the agent's name after
-    a robot), and *Sent to …* once yours is the last.
+  - The agent's (a proposal, a question) have **Reply**, which opens a field under the note:
+    **Send** (⌘↩) sends it your answer, and the agent reads it with the MCP tool `annotations`
+    and acts on it. The replies show under each note as full-width message bubbles in their
+    writer's pin color (the agent's lavender, yours yellow), each with who wrote it (**You**, or
+    the agent's name after a robot), and *Sent to …* once yours is the last.
+  - Your replies have **Edit**, which turns the bubble into its field (**Save**, ⌘↩, or
+    **Cancel**, Esc), and **Delete**, with **Undo** for 10 seconds. The agent's replies stay as
+    they are.
+  - **Edit** on a note turns its text into its field the same way, in the panel or by its pin.
 - Notes and replies are Markdown (**bold**, *italic*, `code`, links, `- ` items), shown rendered,
-  and the note dialog renders them as you type: a marker turns into its style once closed and
+  and their fields render them as you type: a marker turns into its style once closed and
   disappears, `- ` at the start of a line becomes a bullet (Enter goes on with the list, Enter
   on an empty item or ⌫ at its start ends it). The text kept, the one agents read, is the
   Markdown. Version descriptions work the same way.
@@ -114,9 +121,10 @@ agent's for you (a proposal, a question), which you answer.
 - The layer outlined under the pointer is the deepest one, with its name: a button inside a
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
 - **Annotate** again, `N` or `Esc` leaves annotate mode and closes the panel.
-- Numbered pins show the notes on a layer or a spot. Click a pin to read it, then **Edit** (or
-  **Reply** to one of the agent's) or **Delete** it; it follows its pin as the view moves, and
-  `Esc`, a click elsewhere or another mockup or page closes it. A deleted note can be brought back with
+- Numbered pins show the notes on a layer or a spot. Click a pin and the note opens beside it,
+  as it does while you write it: its replies, then **Reply**, **Edit** or **Delete**, each done
+  right there. It follows its pin as the view moves, and `Esc`, a click elsewhere or another
+  mockup or page closes it. A deleted note can be brought back with
   **Undo** for 10 seconds (it waits while the pointer is on it), replies included.
 - **Send to** (at the top of the panel) hands your notes to an agent app installed on this
   computer: **T3 Code** (found by its `t3` command), **Claude Code** (`claude`) or **Codex**
@@ -124,7 +132,7 @@ agent's for you (a proposal, a question), which you answer.
   list next to it picks the thread: **New thread**, or one of the project's ten newest threads
   not settled, which gets the notes as its next message (a busy thread is not interrupted).
   **Send N notes** sends every note not sent yet to that thread, **Send** on a note sends it
-  alone, and **Add and send to …** in the note dialog adds the note and sends it at once. T3
+  alone, and **Add and send to …** beside **Add** adds the note and sends it at once. T3
   Code starts a thread in the project (added to T3 Code if it is not one of its projects yet),
   or messages the chosen one, and opens it in the T3 Code app; Claude Code and Codex start in a new terminal window, in the project folder
   (Terminal on macOS, or your app for `.command` files). The thread gets the notes and fixes them

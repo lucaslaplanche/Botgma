@@ -316,7 +316,7 @@ impl Shell {
             }
             // Notes: off the main thread, as they wait for an agent's change of the maquette
             // (its lock) to end.
-            "add_annotation" | "reply_annotation" | "restore_annotations" | "update_annotation" | "remove_annotations" => {
+            "add_annotation" | "reply_annotation" | "update_reply" | "remove_reply" | "restore_reply" | "restore_annotations" | "update_annotation" | "remove_annotations" => {
                 let (cmd, args) = (cmd.to_string(), args.clone());
                 return self.later(cx, id, "saving the annotations", move |store| annotation_command(store, &cmd, &args), |_, v, _| Ok(v));
             }
@@ -645,8 +645,8 @@ fn import(store: &Store, path: &Path) -> Result<Value, String> {
     Ok(json!({"project": r.project, "report": figma::report_text(&r)}))
 }
 
-/// The page's commands on notes (`add_annotation`, `reply_annotation`, `restore_annotations`,
-/// `update_annotation`, `remove_annotations`): answers the notes as saved.
+/// The page's commands on notes (`add_annotation`, `reply_annotation`, `update_reply`,
+/// `remove_reply`, `restore_reply`, `restore_annotations`, `update_annotation`, `remove_annotations`): answers the notes as saved.
 fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, String> {
     use botgma_core::annotations::{self, Author};
     let arg = |k: &str| args[k].as_str().map(str::to_string);
@@ -664,6 +664,13 @@ fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, S
         }
         // The user's answer to a note, read by the agent with the MCP tool `annotations`.
         "reply_annotation" => serde_json::to_value(annotations::reply(store, &project, &need("id")?, Author::User, &need("text")?)?),
+        // The user's own replies, by the time they were written (their id within the note).
+        "update_reply" => serde_json::to_value(annotations::update_reply(store, &project, &need("id")?, reply_created(args)?, &need("text")?)?),
+        "remove_reply" => serde_json::to_value(annotations::remove_reply(store, &project, &need("id")?, reply_created(args)?)?),
+        "restore_reply" => {
+            let reply: annotations::Reply = serde_json::from_value(args["reply"].clone()).map_err(|e| format!("bad reply: {e}"))?;
+            serde_json::to_value(annotations::restore_reply(store, &project, &need("id")?, reply)?)
+        }
         // Undo of a deletion: the notes come back whole (author, place, replies).
         "restore_annotations" => {
             let notes: Vec<annotations::Annotation> = serde_json::from_value(args["notes"].clone()).map_err(|e| format!("bad notes: {e}"))?;
@@ -678,6 +685,11 @@ fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, S
         other => return Err(format!("'{other}' is not a command on notes")),
     };
     saved.map_err(|e| e.to_string())
+}
+
+/// The time a reply was written (`created`), its id, in a request from the page.
+fn reply_created(args: &Value) -> Result<u64, String> {
+    args["created"].as_u64().ok_or_else(|| "missing reply created".to_string())
 }
 
 /// Records the maquette and page the page shows, for the agents' MCP servers: their calls
@@ -826,6 +838,19 @@ mod tests {
         let gone = annotation_command(&store, "remove_annotations", &json!({"project": "beta", "ids": [added["id"]]})).unwrap();
         assert_eq!(gone[0]["text"], "Bigger");
         assert!(annotation_command(&store, "add_annotation", &json!({"text": "x"})).unwrap_err().contains("missing project"));
+        // The user's replies: edited, then deleted, by rank.
+        let note = annotation_command(&store, "add_annotation", &json!({"project": "beta", "text": "Darker"})).unwrap();
+        let id = note["id"].clone();
+        annotation_command(&store, "reply_annotation", &json!({"project": "beta", "id": id, "text": "Also bigger"})).unwrap();
+        let replied = annotation_command(&store, "reply_annotation", &json!({"project": "beta", "id": id, "text": "Also bigger"})).unwrap();
+        let created = replied["replies"][1]["created"].clone();
+        let edited = annotation_command(&store, "update_reply", &json!({"project": "beta", "id": id, "created": created, "text": "Also wider"})).unwrap();
+        assert_eq!(edited["replies"][1]["text"], "Also wider");
+        let left = annotation_command(&store, "remove_reply", &json!({"project": "beta", "id": id, "created": created})).unwrap();
+        assert_eq!(left["replies"].as_array().map(Vec::len), Some(1));
+        let back = annotation_command(&store, "restore_reply", &json!({"project": "beta", "id": id, "reply": edited["replies"][1]})).unwrap();
+        assert_eq!(back, edited);
+        assert_eq!(annotation_command(&store, "remove_reply", &json!({"project": "beta", "id": id})).unwrap_err(), "missing reply created");
         let _ = std::fs::remove_dir_all(dir);
     }
 

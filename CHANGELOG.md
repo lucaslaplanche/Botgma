@@ -10,6 +10,7 @@ the Homebrew tap and in the update manifest.
 ### Added
 
 - A Library button opens the Library from the bar at the top center.
+- Your replies to the agent have **Edit** and **Delete** (with **Undo**), right in the reply.
 
 ### Changed
 
@@ -41,6 +42,11 @@ the Homebrew tap and in the update manifest.
   Mockups are gone. **Show** has an eye icon.
 - Search shows each command's key as a key, and the Annotations panel is narrower, with the
   same space between its notes.
+- A new note opens beside the layer or spot you clicked instead of in the middle of the
+  window, and a pin opens its note at the same place. Replying to the agent and editing a note
+  happen in place, in the note, instead of in a dialog.
+- Replies are colored like their writer's pin: the agent's lavender, yours yellow.
+- Panning a large page stays smooth: a short pan no longer redraws the whole mockup.
 
 ### Fixed
 
@@ -48,6 +54,7 @@ the Homebrew tap and in the update manifest.
   its light mode.
 - A fast two-finger swipe on a trackpad pans the canvas instead of zooming it; a mouse wheel
   pans too, and ⌘ + wheel zooms.
+- Zoomed in, screens placed past the edge of their section no longer disappear.
 
 ## [0.18.0] - 2026-12-09
 

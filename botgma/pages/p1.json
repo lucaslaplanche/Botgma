@@ -4559,6 +4559,7 @@
                                   "w": 14
                                 },
                                 {
+                                  "fill": "$color.fixed-ink",
                                   "id": "n3821",
                                   "name": "Name",
                                   "text": "{agent}",
@@ -4573,6 +4574,7 @@
                               "type": "frame"
                             },
                             {
+                              "fill": "$color.fixed-ink",
                               "id": "n3822",
                               "name": "Text",
                               "text": "{reply}",
@@ -4580,7 +4582,7 @@
                               "w": "fill"
                             }
                           ],
-                          "fill": "$color.subtle",
+                          "fill": "$color.lavender",
                           "gap": 6,
                           "id": "n3818",
                           "layout": "column",
@@ -4611,6 +4613,7 @@
                               "align": "center",
                               "children": [
                                 {
+                                  "fill": "$color.fixed-ink",
                                   "id": "n4307",
                                   "name": "Who",
                                   "text": "You",
@@ -4618,22 +4621,48 @@
                                   "weight": 700
                                 },
                                 {
-                                  "fill": "$color.ui",
-                                  "id": "n4639",
-                                  "name": "Edit reply",
-                                  "note": "Changes this reply in place; the agent reads the new text through MCP, and a note already sent to an agent app says Edited.",
-                                  "of": "Button",
-                                  "props": {
-                                    "icon": "pencil",
-                                    "label": "Edit",
-                                    "showIcon": true,
-                                    "showShortcut": false
-                                  },
-                                  "variant": {
-                                    "State": "Default",
-                                    "Type": "Outline"
-                                  },
-                                  "visible": "{canEditReply}"
+                                  "align": "center",
+                                  "children": [
+                                    {
+                                      "fill": "$color.ui",
+                                      "id": "n4639",
+                                      "name": "Edit reply",
+                                      "note": "Changes this reply in place; the agent reads the new text through MCP, and a note already sent to an agent app says Edited.",
+                                      "of": "Button",
+                                      "props": {
+                                        "icon": "pencil",
+                                        "label": "Edit",
+                                        "showIcon": true,
+                                        "showShortcut": false
+                                      },
+                                      "variant": {
+                                        "State": "Default",
+                                        "Type": "Outline"
+                                      },
+                                      "visible": "{canEditReply}"
+                                    },
+                                    {
+                                      "id": "n7178",
+                                      "name": "Delete reply",
+                                      "note": "Deletes this reply, with Undo for 10 seconds.",
+                                      "of": "Button",
+                                      "props": {
+                                        "icon": "trash",
+                                        "label": "Delete",
+                                        "showIcon": true,
+                                        "showShortcut": false
+                                      },
+                                      "variant": {
+                                        "State": "Default",
+                                        "Type": "Soft danger"
+                                      },
+                                      "visible": "{canEditReply}"
+                                    }
+                                  ],
+                                  "gap": 8,
+                                  "id": "n7177",
+                                  "layout": "row",
+                                  "name": "Tools"
                                 }
                               ],
                               "id": "n7176",
@@ -4644,6 +4673,7 @@
                               "w": "fill"
                             },
                             {
+                              "fill": "$color.fixed-ink",
                               "id": "n4308",
                               "name": "Text",
                               "text": "{yourReply}",
@@ -4651,7 +4681,7 @@
                               "w": "fill"
                             }
                           ],
-                          "fill": "$color.void",
+                          "fill": "$color.handle",
                           "gap": 6,
                           "id": "n4306",
                           "layout": "column",
