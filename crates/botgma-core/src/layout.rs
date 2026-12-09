@@ -19,6 +19,9 @@ pub struct Ctx {
     pub text_styles: BTreeMap<String, Value>,
     pub components: Library,
     pub assets_dir: PathBuf,
+    /// Where resized copies of the maquette's images are kept (`render::resized_file`), for
+    /// raster renders; none, the originals.
+    pub image_cache: Option<PathBuf>,
     pub warnings: RefCell<Vec<String>>,
     /// Text styles already checked for problems (`text_style_warnings`).
     checked_styles: RefCell<HashSet<String>>,
@@ -34,6 +37,7 @@ impl Ctx {
             text_styles: p.styles.text.clone(),
             components: p.components(),
             assets_dir,
+            image_cache: None,
             warnings: RefCell::new(vec![]),
             checked_styles: RefCell::new(HashSet::new()),
             image_sizes: RefCell::default(),
@@ -1231,6 +1235,18 @@ pub fn generated_nodes(p: &Project, page_idx: usize) -> Option<Vec<Value>> {
         Some("inspiration") => Some(crate::docs::inspiration(p)),
         _ => None,
     }
+}
+
+/// The generated layers of page `page_idx` that hold layer `id`: the page's own, or for the
+/// Design system, the Library's bento of it (`docs::library_design_system`), whose layers the
+/// user selects and annotates in the app.
+pub fn generated_nodes_holding(p: &Project, page_idx: usize, id: &str) -> Option<Vec<Value>> {
+    let holds = |nodes: &Vec<Value>| crate::store::find_in(nodes, id).is_some();
+    generated_nodes(p, page_idx).filter(holds).or_else(|| {
+        (p.pages[page_idx].kind.as_deref() == Some("design-system"))
+            .then(|| crate::docs::library_design_system(p))
+            .filter(holds)
+    })
 }
 
 pub fn page_root(p: &Project, page_idx: usize, ctx: &Ctx) -> N {

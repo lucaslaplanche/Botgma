@@ -218,10 +218,58 @@ pub fn mark_sent(store: &Store, project: &str, sent: &[Annotation], app: &str, l
 pub fn reply(store: &Store, project: &str, id: &str, author: Author, text: &str) -> Result<Annotation, String> {
     let text = trimmed(text, "a reply")?;
     change(store, project, id, |a| {
-        a.replies.push(Reply { author, text, created: now_ms() });
+        // Later than the last reply, even within the same millisecond: a reply's time is its id.
+        let created = now_ms().max(a.replies.last().map_or(0, |r| r.created + 1));
+        a.replies.push(Reply { author, text, created });
         if author == Author::Agent {
             a.working = None;
         }
+    })
+}
+
+/// Change the text of the user's reply to the note `id` written at `created` (a reply's time,
+/// unique within its note, is its id); the agent's replies are its own. Returns the note with
+/// its replies.
+pub fn update_reply(store: &Store, project: &str, id: &str, created: u64, text: &str) -> Result<Annotation, String> {
+    let text = trimmed(text, "a reply")?;
+    own_reply(store, project, id, created, |replies, at| replies[at].text = text)
+}
+
+/// Delete the user's reply to the note `id` written at `created`. Returns the note with the
+/// replies left.
+pub fn remove_reply(store: &Store, project: &str, id: &str, created: u64) -> Result<Annotation, String> {
+    own_reply(store, project, id, created, |replies, at| {
+        replies.remove(at);
+    })
+}
+
+/// Put back a reply of the user just deleted (the app's Undo), among the others by its time.
+/// Returns the note with its replies.
+pub fn restore_reply(store: &Store, project: &str, id: &str, reply: Reply) -> Result<Annotation, String> {
+    if reply.author != Author::User {
+        return Err("only the user's own replies can change".into());
+    }
+    change(store, project, id, |a| {
+        // Its time is its id in the note: restored twice (two Undo), it is there once.
+        if a.replies.iter().any(|r| r.created == reply.created) {
+            return;
+        }
+        let at = a.replies.iter().position(|r| r.created > reply.created).unwrap_or(a.replies.len());
+        a.replies.insert(at, reply);
+    })
+}
+
+/// Apply `f` to the replies of note `id` and the rank of the one written at `created`, once it
+/// is checked to be the user's.
+fn own_reply(store: &Store, project: &str, id: &str, created: u64, f: impl FnOnce(&mut Vec<Reply>, usize)) -> Result<Annotation, String> {
+    edit(store, project, |all| {
+        let a = all.iter_mut().find(|a| a.id == id).ok_or_else(|| format!("annotation '{id}' not found"))?;
+        match a.replies.iter().position(|r| r.created == created) {
+            None => return Err(format!("annotation '{id}' has no reply written at {created}")),
+            Some(at) if a.replies[at].author != Author::User => return Err("only the user's own replies can change".into()),
+            Some(at) => f(&mut a.replies, at),
+        }
+        Ok(a.clone())
     })
 }
 
@@ -415,6 +463,41 @@ mod tests {
         assert!(reply(&store, "demo", "a7", Author::User, "Hi").is_err());
         let saved = std::fs::read_to_string(dir.join("workspace/demo/annotations.json")).unwrap();
         assert!(saved.contains("\"author\": \"agent\""), "{saved}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_user_edits_and_deletes_their_own_replies() {
+        let (dir, store) = demo("own-replies");
+        add(&store, "demo", Author::Agent, None, None, "Proposal", (None, None)).unwrap();
+        reply(&store, "demo", "a1", Author::User, "Yes").unwrap();
+        reply(&store, "demo", "a1", Author::Agent, "Which color?").unwrap();
+        let a = reply(&store, "demo", "a1", Author::User, "Blue").unwrap();
+        // Replies written in the same millisecond still get distinct times.
+        let at: Vec<u64> = a.replies.iter().map(|r| r.created).collect();
+        assert!(at[0] < at[1] && at[1] < at[2], "{at:?}");
+        let a = update_reply(&store, "demo", "a1", at[2], " Dark blue ").unwrap();
+        let said: Vec<&str> = a.replies.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(said, ["Yes", "Which color?", "Dark blue"]);
+        let before = a.clone();
+        let a = remove_reply(&store, "demo", "a1", at[0]).unwrap();
+        let said: Vec<&str> = a.replies.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(said, ["Which color?", "Dark blue"]);
+        assert_eq!(list(&store, "demo"), vec![a.clone()]);
+        // A reply already gone is not mistaken for another one.
+        assert!(update_reply(&store, "demo", "a1", at[0], "Yes!").is_err());
+        assert!(remove_reply(&store, "demo", "a1", at[0]).is_err());
+        // Undo puts it back where it was, as it was; an agent's reply cannot be made up.
+        assert_eq!(restore_reply(&store, "demo", "a1", before.replies[0].clone()).unwrap(), before);
+        // Restored again (a second Undo): still once.
+        assert_eq!(restore_reply(&store, "demo", "a1", before.replies[0].clone()).unwrap(), before);
+        assert!(restore_reply(&store, "demo", "a1", before.replies[1].clone()).is_err());
+        // The agent's replies are its own; an empty text or a missing note changes nothing.
+        assert!(update_reply(&store, "demo", "a1", at[1], "Red?").is_err());
+        assert!(remove_reply(&store, "demo", "a1", at[1]).is_err());
+        assert!(update_reply(&store, "demo", "a1", at[2], "  ").is_err());
+        assert!(remove_reply(&store, "demo", "a7", at[2]).is_err());
+        assert_eq!(list(&store, "demo"), vec![before]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

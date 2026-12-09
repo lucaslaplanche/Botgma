@@ -41,8 +41,8 @@ pub const TEMPLATE: &str = "# Project\n\n\
     ## Platforms\n\n\
     Devices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n\
     ## Look and feel\n\n\
-    Brand, references, mood, keywords, what to avoid. The Library shows the inspiration images;\n\
-    another look to compare is an alternative of the mockup.\n\n\
+    Brand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration\n\
+    images; another look to compare is an alternative of the mockup.\n\n\
     ## Code\n\n\
     How it is built and where: the folders and files that draw the screens and components (each\n\
     layer's `source` names its file), framework, styling (the tokens exported from the mockup),\n\
@@ -57,9 +57,13 @@ pub const TEMPLATE: &str = "# Project\n\n\
     One `- ` item per question for you; once answered, it moves to Decisions.\n";
 
 /// The templates of older Botgmas, newest first, each as its changes to the next one: such a
-/// project.md says nothing yet either. Botgma 0.17 offered graphic directions in the Library;
-/// 0.16 and earlier named the Moodboard.
-const OLDER_TEMPLATES: [&[(&str, &str)]; 2] = [
+/// project.md says nothing yet either. Botgma 0.18 showed the inspiration images in the Library,
+/// 0.17 offered graphic directions there; 0.16 and earlier named the Moodboard.
+const OLDER_TEMPLATES: [&[(&str, &str)]; 3] = [
+    &[(
+        "The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.",
+        "The Library shows the inspiration images;\nanother look to compare is an alternative of the mockup.",
+    )],
     &[
         (
             "The Library shows the inspiration images;\nanother look to compare is an alternative of the mockup.",
@@ -565,16 +569,22 @@ mod tests {
         let (dir, store) = store("older-template");
         let p = store.create("Demo").unwrap();
         assert!(untouched(&store, &p.id).unwrap());
-        // project.md as Botgma 0.17, then 0.16, wrote it for a new maquette.
-        let v17 = TEMPLATE
+        // project.md as Botgma 0.18, 0.17, then 0.16, wrote it for a new maquette.
+        let v18 = TEMPLATE.replace(
+            "The Inspiration page shows the inspiration\nimages; another look",
+            "The Library shows the inspiration images;\nanother look",
+        );
+        let v17 = v18
             .replace("The Library shows the inspiration images;\nanother look to compare is an alternative of the mockup.", "The Library shows the graphic directions\nto choose from and the inspiration images.")
             .replace("an alternative of the mockup, the chat)", "an alternative of the mockup, a direction ticked, the chat)");
         let older = v17
             .replace("The Library shows the graphic directions\nto choose from and the inspiration images.", "The Moodboard shows the direction chosen.")
             .replace("a direction ticked, the chat", "the Moodboard, the chat");
-        assert!(older != v17 && v17 != TEMPLATE);
-        std::fs::write(store.project_dir(&p.id).join(FILE), &v17).unwrap();
-        assert!(untouched(&store, &p.id).unwrap());
+        assert!(older != v17 && v17 != v18 && v18 != TEMPLATE);
+        for version in [&v18, &v17] {
+            std::fs::write(store.project_dir(&p.id).join(FILE), version).unwrap();
+            assert!(untouched(&store, &p.id).unwrap());
+        }
         std::fs::write(store.project_dir(&p.id).join(FILE), older.replace('\n', "\r\n")).unwrap();
         assert!(untouched(&store, &p.id).unwrap());
         std::fs::write(store.project_dir(&p.id).join(FILE), older + "\nSplit bills.\n").unwrap();

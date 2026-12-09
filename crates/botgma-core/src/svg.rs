@@ -18,6 +18,9 @@ pub enum Mode {
 
 type M = [f32; 6];
 const IDENTITY: M = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+/// Id kind of the blurs and shadows: zoomed out, the viewer drops the filters whose id holds it
+/// (`#layer.lod-fx [filter*="fx"]`; an id prefix is hexadecimal, so has no "x").
+const EFFECT: &str = "fx";
 
 fn mul(a: M, b: M) -> M {
     [
@@ -613,7 +616,7 @@ impl<'c> Emitter<'c> {
     }
 
     fn blur_filter(&mut self, std: f32, w: f32, h: f32) -> String {
-        let id = self.uid("f");
+        let id = self.uid(EFFECT);
         let pad = std * 3.0 + 2.0;
         let _ = write!(
             self.defs,
@@ -629,7 +632,7 @@ impl<'c> Emitter<'c> {
 
     /// Drop shadows as a filter on arbitrary content (text, icons, groups...).
     fn shadow_filter(&mut self, shadows: &[&Shadow], w: f32, h: f32) -> String {
-        let id = self.uid("f");
+        let id = self.uid(EFFECT);
         let pad = shadows
             .iter()
             .map(|s| s.x.abs().max(s.y.abs()) + s.blur * 1.5 + s.spread.max(0.0) + 2.0)
@@ -926,7 +929,9 @@ impl<'c> Emitter<'c> {
         if n == 0 {
             return None;
         }
-        let id = self.uid("f");
+        // A filter that only changes colors (a dark screenshot by `invert`) stays when the viewer
+        // drops effects.
+        let id = self.uid(if prims.contains("feGaussianBlur") { EFFECT } else { "f" });
         let _ = write!(
             self.defs,
             "<filter id=\"{id}\" filterUnits=\"userSpaceOnUse\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" color-interpolation-filters=\"sRGB\">{prims}</filter>",
@@ -1253,7 +1258,7 @@ impl<'c> Emitter<'c> {
         sub.emit(root, root, 0.0, 0.0);
         self.defs += &sub.defs;
         let cid = self.clip(s);
-        let fid = self.uid("f");
+        let fid = self.uid(EFFECT);
         let _ = write!(
             self.defs,
             "<filter id=\"{fid}\" filterUnits=\"userSpaceOnUse\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"><feGaussianBlur stdDeviation=\"{}\" edgeMode=\"duplicate\"/></filter>",
@@ -1419,6 +1424,10 @@ impl<'c> Emitter<'c> {
         // as it zooms in (viewer.html, sizeImages).
         let href = if self.mode == Mode::Web && crate::render::mime(&href) != "image/svg+xml" {
             format!("{href}?w={}", crate::viewer::IMAGE_WIDTHS[0])
+        } else if let (Mode::Raster, true, Some(cache)) = (self.mode, crate::render::resizable(&href), &self.ctx.image_cache) {
+            // The renderer picks a copy of the image as wide as it draws it (render::load_image).
+            let cache = crate::viewer::percent_encode(&cache.to_string_lossy());
+            format!("{href}#w={}&h={}&c={cache}", w.ceil(), h.ceil())
         } else {
             href
         };
@@ -1614,7 +1623,7 @@ fn inline_styles(src: &str, color: Option<&str>) -> Option<String> {
     if let Some(hit) = done.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
         return hit.clone();
     }
-    let out = crate::render::parse_with(src, color.map(|c| format!("svg {{ color: {c} }}")))
+    let out = crate::render::parse_with(src, color.map(|c| format!("svg {{ color: {c} }}")), None)
         .ok()
         .map(|t| t.to_string(&resvg::usvg::WriteOptions::default()));
     let mut done = done.lock().unwrap_or_else(|e| e.into_inner());

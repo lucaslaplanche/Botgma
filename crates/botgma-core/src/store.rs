@@ -225,7 +225,7 @@ pub struct Project {
     pub variables: Vec<Collection>,
     #[serde(default)]
     pub styles: Styles,
-    /// The inspiration images (the Library's Inspiration page, the `brief` tool).
+    /// The inspiration images (the Inspiration page, the `brief` tool).
     #[serde(default, skip_serializing_if = "Brief::is_empty")]
     pub brief: Brief,
     #[serde(default, skip_serializing)]
@@ -256,7 +256,7 @@ impl Project {
     /// Bring a maquette an older Botgma wrote up to date: v1 tokens (colors + typography) become
     /// a variable collection and text styles; component sets lose the purple dashed border Botgma
     /// drew around them (`rules::group_sets` no longer adds it); a stroke given to a set stays;
-    /// the Moodboard page becomes the Library's Inspiration page (same id: notes on the page stay;
+    /// the Moodboard page becomes the Inspiration page (same id: notes on the page stay;
     /// notes on its layers lose them, as those layers are drawn anew).
     pub fn migrate(&mut self) {
         for pg in self.pages.iter_mut().filter(|pg| pg.kind.as_deref() == Some(OLDER_MOODBOARD)) {
@@ -1880,7 +1880,7 @@ mod tests {
         // The alternative lost them too: switching to it later adds nothing.
         let saved: Value = serde_json::from_slice(&fs::read(versions.join("1.json")).unwrap()).unwrap();
         assert!(saved["brief"].get("goal").is_none(), "{}", saved["brief"]);
-        // maquette.json keeps only what the Library shows; a second opening adds nothing.
+        // maquette.json keeps only what the Inspiration page shows; a second opening adds nothing.
         let written: Value = serde_json::from_slice(&fs::read(&meta).unwrap()).unwrap();
         assert_eq!(written["brief"], json!({"references": [{"id": "r1", "note": "Calm"}]}));
         open();

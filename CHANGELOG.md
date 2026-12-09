@@ -7,6 +7,67 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- A Library button opens the Library from the bar at the top center.
+- Your replies to the agent have **Edit** and **Delete** (with **Undo**), right in the reply.
+- A `botgma-polish` skill: the checks that polish the current look, apart from the `botgma`
+  skill.
+
+### Changed
+
+- The top bars' buttons fill their bar, with the same space around them on every side; the
+  mockup's name has an arrow, like its version.
+- Each version in Versions always shows its buttons (Describe, Set default, Delete), not only
+  the version shown.
+- The Annotations panel is wider and as high as its notes, up to the bottom of the window, and
+  only its list scrolls; each note's buttons have an icon and a color, and **Open thread** is
+  now **Thread**.
+- The welcome panel fills the window, laid out in tiles.
+- The drop zone of a dragged file stays clear of the bars at the top and bottom.
+- Export's buttons are as wide as their text.
+- The Library shows the design system as tiles, without names or values (the colors in a Light
+  and a Dark column, each text style written in its style, the spacing, radius, shadows and
+  icons), beside the components. The Inspiration and Icons pages open on their own from ⌘K
+  search, and agents still get the detailed Design system page.
+- The app icon is the new logo: the B as five colored blocks, without outline.
+- A control focused from the keyboard shows a darker contour of its own color instead of a
+  blue ring.
+- Every button has an icon and a color for what it does (create, send to the agent, show,
+  open elsewhere, reply, delete), and shows its keyboard shortcut when it has one: **Open a
+  folder…** shows ⇧⌘O, and the dialogs' **Cancel** shows Esc.
+- **Mockups** fills the window under the bars, three large cards per row, with **×** (Esc) to go
+  back to the canvas and **New or existing folder…** as the last card.
+- Dialogs no longer dim the window, and the canvas no longer shows a focus contour.
+- Fewer explanatory lines: Export without a selection, the tokens' "for your code", the New
+  alternative dialog's hint, the empty Annotations list's instructions and "a click opens one" in
+  Mockups are gone. **Show** has an eye icon.
+- Search shows each command's key as a key, and the Annotations panel is narrower, with the
+  same space between its notes.
+- A new note opens beside the layer or spot you clicked instead of in the middle of the
+  window, and a pin opens its note at the same place. Replying to the agent and editing a note
+  happen in place, in the note, instead of in a dialog.
+- Replies are colored like their writer's pin: the agent's lavender, yours yellow.
+- Panning a large page stays smooth: a short pan no longer redraws the whole mockup.
+- Zooming and panning a large page are faster in the app: zoomed in, each stop takes about a
+  third of the time it took.
+- Agents spend fewer tokens: `get_tree` gives positions only where no auto-layout places a
+  layer, in whole pixels; `components` lists the first sentence of each description; the
+  annotations list and the project.md reminders are shorter; the skills render the layer they
+  changed rather than its whole screen.
+- Agent renders of pages with large images are faster (a section of the Botgma mockup: 0.7 s
+  to 0.1 s), and an `update` answers in a fraction of the time (44 ms to 7 ms).
+- `history` without `action` is refused instead of undoing a step.
+
+### Fixed
+
+- The light / dark button no longer shows for a mockup whose dark mode holds the same values as
+  its light mode.
+- A fast two-finger swipe on a trackpad pans the canvas instead of zooming it; a mouse wheel
+  pans too, and ⌘ + wheel zooms.
+- Zoomed in, screens placed past the edge of their section no longer disappear.
+- Zoomed out under 40%, a screen drawn dark with a filter stays dark.
+
 ## [0.18.0] - 2026-12-09
 
 ### Added

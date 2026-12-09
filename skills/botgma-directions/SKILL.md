@@ -1,6 +1,6 @@
 ---
 name: botgma-directions
-description: Propose the graphic directions of a Botgma maquette — at least three styles, each an alternative version with the project's key screen — starting from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial, bold blocks). Use at the start of a new maquette, when the user asks for directions, a style, a look, a theme or "another direction", or wants to restyle a whole maquette with a new look (refining the current look: botgma, Polish).
+description: Propose the graphic directions of a Botgma maquette — at least three styles, each an alternative version with the project's key screen — starting from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial, bold blocks). Use at the start of a new maquette, when the user asks for directions, a style, a look, a theme or "another direction", or wants to restyle a whole maquette with a new look (refining the current look: botgma-polish).
 ---
 
 # Graphic directions
@@ -11,7 +11,7 @@ of the maquette; the user keeps one and the design system follows it. Syntax:
 
 ## 1. Before drawing
 
-Read `project.md` and the Library's references, then settle:
+Read `project.md` and the inspiration images (`botgma.brief()`), then settle:
 
 - **Mode**: an app people work in (dashboard, tool, account, back office) or a page that
   persuades (landing, store front). In an app, the style brings only the type, the palette, the

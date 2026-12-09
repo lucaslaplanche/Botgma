@@ -59,8 +59,8 @@ means do what you proposed, "no" means drop it, anything else says what to do in
      (from the default version, or the one the note names), design it there, then resolve the
      note with a reply saying which alternative holds it. When you change a version, keep its
      description true (`botgma.versions({action: "describe", id, description})`).
-   A note about the look ("cramped", "hard to read", "looks cheap") gets the Polish checks of
-   the `botgma` skill, and a fix that applies to every screen goes in a variable, a text style
+   A note about the look ("cramped", "hard to read", "looks cheap") gets the checks of the
+   `botgma-polish` skill, and a fix that applies to every screen goes in a variable, a text style
    or a main component.
    A note is about a pattern, not one layer: fix the same thing everywhere it shows, on every
    screen and every device page (a note on the mobile header fixes the tablet and desktop
