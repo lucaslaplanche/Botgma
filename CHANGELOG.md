@@ -30,6 +30,9 @@ the Homebrew tap and in the update manifest.
 - Agents keep every screen and situation when they restyle a whole maquette or draw an app from
   its code: dialogs, menus, panels, toasts, first launch, empty, loading, error and
   narrow-window cases.
+- Screens stay in order: a state named "Screen · state" lands right after its screen, in that
+  screen's flow, and `audit` lists screens outside a section, sections numbered with a gap, a
+  catch-all section of states and a state away from its screen.
 - The agent skills ask for components that follow their text, variants or props instead of new
   components, fixes made everywhere a note's pattern shows, and nothing the user did not ask
   for.

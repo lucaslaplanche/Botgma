@@ -76,7 +76,8 @@ built from instances, with the app's real copy and data. Name each screen after 
 ("Expenses", "Expense detail") and set its `source` to the file that draws it
 (`src/routes/expenses.tsx`). Say in each layer what it is in code (`as`, `link`, `scroll`).
 Routes are not the only screens: list from the code every dialog, menu, panel, toast, first
-launch, empty, loading and error state and narrow-window layout, and give each one a screen.
+launch, empty, loading and error state and narrow-window layout, and give each one a screen,
+named "Screen · state" right after the screen it belongs to, in that screen's flow section.
 Compare with the running app (screenshots from the user, or run it) and fix the differences.
 
 ## 6. Keep them in step

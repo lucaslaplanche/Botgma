@@ -1184,6 +1184,41 @@ mod tests {
     }
 
     #[test]
+    fn a_state_goes_right_after_its_screen_and_the_audit_flags_disorder() {
+        let (dir, store) = store("states");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let screen = |name: &str| json!({"type": "frame", "name": name});
+        let section = |name: &str, screens: &[&str]| json!({"type": "section", "name": name, "children": screens.iter().map(|s| screen(s)).collect::<Vec<_>>()});
+        tool(&store, "add", json!({"page": "Desktop", "nodes": [section("1 · Sign in", &["Sign in", "Sign in · error", "Forgot password"]), section("2 · Home", &["Home"])]}));
+        let names = |i: usize| -> Vec<String> {
+            let p = store.load("demo").unwrap();
+            p.page(Some("Desktop")).unwrap().children[i]["children"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect()
+        };
+        // Added to the page, a state lands in its screen's section, after the screen's other states.
+        let (text, failed) = tool(&store, "add", json!({"page": "Desktop", "nodes": [screen("Sign in · loading")]}));
+        assert!(!failed && text.contains("placed after its screen, in section '1 · Sign in'"), "{text}");
+        assert_eq!(names(0), ["Sign in", "Sign in · error", "Sign in · loading", "Forgot password"]);
+        // An index the agent gives wins.
+        let home = store.load("demo").unwrap().page(Some("Desktop")).unwrap().children[1]["id"].as_str().unwrap().to_string();
+        tool(&store, "add", json!({"parent": home, "index": 0, "nodes": [screen("Home · empty")]}));
+        assert_eq!(names(1), ["Home · empty", "Home"]);
+        let (audit, _) = tool(&store, "audit", json!({}));
+        assert!(audit.contains("'Home · empty' (page Desktop): not right after 'Home'"), "{audit}");
+        assert!(!audit.contains("'Sign in ·"), "{audit}");
+        // A gap in the numbers, a catch-all section and a state away from its screen.
+        tool(&store, "add", json!({"page": "Desktop", "nodes": [section("4 · States", &["Forgot password · sent"])]}));
+        let (audit, _) = tool(&store, "audit", json!({}));
+        for expected in [
+            "page Desktop: sections numbered 1, 2, 4; number them 1, 2, 3…",
+            "section '4 · States' (page Desktop): a catch-all",
+            "'Forgot password · sent' (page Desktop) is in '4 · States', its screen 'Forgot password' in '1 · Sign in'",
+        ] {
+            assert!(audit.contains(expected), "{expected}\n{audit}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn styles_warn_about_bad_device_values() {
         let (dir, store) = store("styles");
         assert!(!tool(&store, "projects", json!({"action": "create", "name": "Demo"})).1);

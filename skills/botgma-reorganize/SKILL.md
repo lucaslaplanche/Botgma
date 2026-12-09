@@ -12,7 +12,7 @@ The goal is the structure every Botgma maquette follows, with nothing removed:
 | Components | every main component, in sets: in the section of the device it is specific to (Mobile, Tablet, Desktop), else outside the sections (Shared) |
 | Inspiration · Design system · Icons | generated from the references and data (never edited) |
 | project.md, docs/ | the project's documents: kept as they are (the user's) |
-| Mobile · Tablet · Desktop | screens only, grouped in titled scenario sections |
+| Mobile · Tablet · Desktop | screens only, one titled section per flow, numbered 1, 2, 3… in the order of the journey; each state ("Screen · state") right after its screen |
 
 ## Steps
 
@@ -35,7 +35,9 @@ The goal is the structure every Botgma maquette follows, with nothing removed:
    Nothing is deleted: titles become section names, mains become instances of themselves.
 3. Check: `render` the device pages and the Components page again, `components`
    action=states and `audit`. Fix what looks wrong with `update` / `move` (never `delete`
-   unless the user asks for it).
+   unless the user asks for it): under "Screens out of order", move each state right after
+   its screen, a state left in a catch-all section to its screen's flow, and number the
+   sections 1, 2, 3… in the order of the journey.
 4. Tell the user what moved (the reorganize report), and that `history` action=undo reverts
    the whole reorganization if they do not like it.
 

@@ -71,7 +71,7 @@ pub(super) fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "parent": {"type": "string"},
-                "index": {"type": "integer", "description": "Position among siblings (default: on top)"},
+                "index": {"type": "integer", "description": "Position among siblings (default: on top; a screen named \"Screen · state\" on a device page goes right after its screen, in that screen's section)"},
                 "nodes": {"type": "array", "items": {"type": "object"}},
                 "render": render
             }, "required": ["nodes"]}
@@ -234,7 +234,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "audit",
-            "description": "Check a maquette: screens without instances, repeated structures, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, components set to a width around their text, texts that do not fit, rows of controls of different heights, components drawn alike under different names, unused variables, missing component states.",
+            "description": "Check a maquette: screens without instances, repeated structures, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, components set to a width around their text, texts that do not fit, rows of controls of different heights, components drawn alike under different names, unused variables, missing component states, screens out of order (outside a section, sections numbered with a gap, a catch-all section, a state away from its screen).",
             "inputSchema": {"type": "object", "properties": {"project": project}}
         },
         {

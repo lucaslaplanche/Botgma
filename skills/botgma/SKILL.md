@@ -70,8 +70,13 @@ decisions in `docs/decisions.md`, never a log of your steps.
    `botgma-directions` skill. The user keeps one; write the choice in Decisions.
 5. **Foundations**: in the version kept, variables (light/dark), text styles and
    components with every state: the `botgma-design-system` skill.
-6. **Screens**: on a device page, one titled `section` per scenario, each screen a named frame
-   built from instances and variables. Only the devices `project.md` asks for.
+6. **Screens**: on a device page, one titled `section` per flow, numbered in the order of the
+   journey ("1 · Sign in", "2 · Home"…, no gap), its screens in the order of the steps; each
+   screen a named frame built from instances and variables. A state of a screen (empty,
+   loading, error, a dialog or toast it opens) is named "Screen · state" and sits right after
+   its screen, in its flow: `add` puts it there when you give no `index`; never a catch-all
+   section of states. `audit` lists what is out of order. Only the devices `project.md` asks
+   for.
 7. **Notes and proposals**: fix the user's notes one screen at a time, resolving each as soon
    as it is done (the `botgma-annotations` skill). Your proposals and questions go in notes
    (`annotations {action: "add"}`). One bigger than a tweak (another layout, palette or flow,

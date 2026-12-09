@@ -924,11 +924,22 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         p.assign_ids(n, false);
         check_keys(n, &mut warnings);
     }
-    let parent = match s(a, "parent") {
+    let mut parent = match s(a, "parent") {
         Some(par) => par.to_string(),
         None => p.pages[page_idx(store, &p, a)?].id.clone(),
     };
     botgma_core::rules::prepare_nodes(&p, &parent, &mut nodes, &mut warnings)?;
+    let mut index = a.get("index").and_then(Value::as_u64).map(|i| i as usize);
+    // A state ("Screen · state") goes right after its screen unless the agent says where.
+    if let (None, Some(first)) = (index, nodes.first())
+        && let Some((section, at)) = botgma_core::rules::state_place(&p, &parent, first)
+    {
+        if section != parent {
+            let title = p.find(&section).and_then(|v| v.get("name")).and_then(Value::as_str).unwrap_or(&section);
+            warnings.push(format!("placed after its screen, in section '{title}'"));
+        }
+        (parent, index) = (section, Some(at));
+    }
     let adds_components = botgma_core::rules::has_component(&nodes);
     let ids: Vec<String> = nodes
         .iter()
@@ -936,11 +947,7 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         .collect();
     {
         let list = p.children_mut(&parent)?;
-        let at = a
-            .get("index")
-            .and_then(Value::as_u64)
-            .map(|i| (i as usize).min(list.len()))
-            .unwrap_or(list.len());
+        let at = index.map_or(list.len(), |i| i.min(list.len()));
         for (k, n) in nodes.into_iter().enumerate() {
             list.insert(at + k, n);
         }

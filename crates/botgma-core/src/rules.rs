@@ -8,7 +8,8 @@
 //!   in a "set" frame, its variants in a grid;
 //! - audits: missing component states, repeated structures that should be components,
 //!   raw colors, radii, shadows and text sizes that should be variables / text styles,
-//!   restyled instances, and what the laid-out screens cut or round twice.
+//!   restyled instances, what the laid-out screens cut or round twice, and screens out of
+//!   order (a state, "Screen · state", right after its screen; `add` places it there).
 
 use crate::layout::{self, Laid};
 use crate::model::{Ty, node_type, parse_box, parse_shadows};
@@ -86,6 +87,91 @@ pub fn prepare_nodes(p: &Project, parent: &str, nodes: &mut [Value], warnings: &
         }
     }
     Ok(())
+}
+
+/// A state of a screen is named "Screen · state"; its screen is the part before the first " · ".
+fn base_name(name: &str) -> &str {
+    name.split(" · ").next().unwrap_or(name)
+}
+
+fn name_of(v: &Value) -> &str {
+    v.get("name").and_then(Value::as_str).unwrap_or("")
+}
+
+fn is_section(v: &Value) -> bool {
+    v.get("type").and_then(Value::as_str) == Some("section")
+}
+
+/// Where a new screen named "Screen · state", added without an index, goes on a device page:
+/// right after its screen and that screen's other states, in their section (the section given
+/// as parent, else the one holding the screen). None when it is not a state or its screen is
+/// not there.
+pub fn state_place(p: &Project, parent: &str, node: &Value) -> Option<(String, usize)> {
+    let name = name_of(node);
+    let base = base_name(name);
+    if base == name || !is_screen_candidate(node) {
+        return None;
+    }
+    let page = &p.pages[p.pages.iter().position(|pg| pg.id == parent).or_else(|| p.page_of(parent))?];
+    if !page.is_device() {
+        return None;
+    }
+    let after = |kids: &[Value]| kids.iter().rposition(|c| is_screen_candidate(c) && base_name(name_of(c)) == base).map(|i| i + 1);
+    if parent != page.id {
+        return after(p.find(parent)?.get("children")?.as_array()?).map(|i| (parent.to_string(), i));
+    }
+    page.children
+        .iter()
+        .filter(|c| is_section(c))
+        .find_map(|s| Some((s.get("id")?.as_str()?.to_string(), after(s.get("children")?.as_array()?)?)))
+        .or_else(|| after(&page.children).map(|i| (page.id.clone(), i)))
+}
+
+/// How the device pages are organized, against the rule: one titled section per flow,
+/// numbered 1, 2, 3… in the order of the journey, each state named "Screen · state" right
+/// after its screen, no catch-all section of states.
+fn organization(p: &Project) -> Vec<String> {
+    let mut out = vec![];
+    for pg in p.pages.iter().filter(|pg| pg.is_device()) {
+        let page = &pg.name;
+        let sections: Vec<&Value> = pg.children.iter().filter(|c| is_section(c)).collect();
+        for c in pg.children.iter().filter(|c| is_screen_candidate(c)) {
+            out.push(format!("'{}' (page {page}): outside a section; put it in the section of its flow", name_of(c)));
+        }
+        let numbers: Vec<u32> = sections.iter().filter_map(|s| name_of(s).split(" · ").next()?.trim().parse().ok()).collect();
+        if !numbers.is_empty() && numbers.iter().copied().ne(1..=numbers.len() as u32) {
+            let list = numbers.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+            out.push(format!("page {page}: sections numbered {list}; number them 1, 2, 3… in the order of the journey"));
+        }
+        // Each screen with the section holding it ("" for the page itself).
+        let mut placed: Vec<(&str, Vec<&Value>)> = vec![("", pg.children.iter().filter(|c| is_screen_candidate(c)).collect())];
+        for s in &sections {
+            let title = name_of(s);
+            let topic = title.split_once(" · ").filter(|(n, _)| n.trim().parse::<u32>().is_ok()).map_or(title, |(_, t)| t);
+            if ["states", "misc", "other", "others"].contains(&topic.trim().to_lowercase().as_str()) {
+                out.push(format!("section '{title}' (page {page}): a catch-all; put each state right after its screen, in that screen's flow"));
+            }
+            placed.push((title, s.get("children").and_then(Value::as_array).into_iter().flatten().filter(|c| is_screen_candidate(c)).collect()));
+        }
+        for (section, screens) in &placed {
+            for (i, screen) in screens.iter().enumerate() {
+                let name = name_of(screen);
+                let base = base_name(name);
+                if base == name {
+                    continue;
+                }
+                let home = placed.iter().find_map(|(s, list)| list.iter().position(|c| name_of(c) == base).map(|at| (*s, at)));
+                match home {
+                    Some((s, _)) if s != *section => out.push(format!("'{name}' (page {page}) is in '{section}', its screen '{base}' in '{s}'; put it right after its screen")),
+                    Some((_, at)) if at > i || screens[at..i].iter().any(|c| base_name(name_of(c)) != base) => {
+                        out.push(format!("'{name}' (page {page}): not right after '{base}' and its other states"))
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Stack top-level nodes that came without a position below the existing content.
@@ -1532,6 +1618,7 @@ pub fn audit(store: &Store, p: &Project) -> String {
         (&drawn.cut, "Layers cut by a container inside the screen (a carousel or a row runs to the screen's edge: clip:false on that container and its parents up to the screen)"),
         (&drawn.shadows, "Shadows cut by a container (give it padding as wide as the shadow, offset + blur + spread, or clip:false)"),
         (&drawn.corners, "Nested corners as round as the corner around them (inner radius = outer radius − the space between them)"),
+        (&organization(p), "Screens out of order (one titled section per flow, numbered 1, 2, 3… in the order of the journey; each state named \"Screen · state\", right after its screen)"),
     ] {
         if !found.is_empty() {
             out += &format!("\n{title}:\n{}\n", bullets(found));
