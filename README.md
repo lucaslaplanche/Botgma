@@ -70,3 +70,9 @@ The desktop app is built with [PrismSDK](https://github.com/0xtlt/prismsdk).
 - [MCP reference](crates/botgma-cli/src/reference.md): node types and props, by topic
 - [Skills](docs/agents.md#skills): the agent's workflows, served by the MCP server (nothing to
   install)
+
+## License
+
+[MIT](LICENSE) © 2026 Lucas Laplanche. Bundled assets keep their own licenses: Lucide icons
+([ISC / MIT](crates/botgma-core/assets/LUCIDE-LICENSE)) and JetBrains Mono
+([OFL 1.1](crates/botgma-core/assets/ui-fonts/JETBRAINS-MONO-OFL.txt)).

@@ -3,6 +3,7 @@ name = "botgma"
 description = "Botgma CLI: MCP server for Claude and command-line tools"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [[bin]]
 name = "botgma"

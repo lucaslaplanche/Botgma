@@ -3,6 +3,7 @@ name = "botgma-app"
 description = "Botgma desktop app: the maquettes viewer in a native window"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [build-dependencies]
 prism-build = { package = "prismsdk-build", version = "0.7.1" }

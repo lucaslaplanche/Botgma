@@ -3,6 +3,7 @@ name = "xtask"
 description = "Botgma's project tasks (cargo xtask): versioning, release files, viewer page check"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish = false
 
 [dependencies]

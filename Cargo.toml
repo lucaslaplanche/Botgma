@@ -5,6 +5,7 @@ resolver = "3"
 [workspace.package]
 version = "0.17.1"
 edition = "2024"
+license = "MIT"
 
 [workspace.dependencies]
 botgma-core = { path = "crates/botgma-core" }
