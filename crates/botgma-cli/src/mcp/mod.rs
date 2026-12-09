@@ -513,7 +513,7 @@ fn page_idx(store: &Store, p: &Project, a: &Map<String, Value>) -> Result<usize,
 
 /// A view the app no longer has, which older agents and skills still show: `all` (the overview
 /// of every screen) is the first device page with screens; `brief` (the documents' view) and
-/// `moodboard` (the whole brief) are the Inspiration page, in the Library.
+/// `moodboard` (the whole brief) are the Inspiration page.
 fn removed_view(p: &Project, name: &str) -> Option<usize> {
     match name.to_ascii_lowercase().as_str() {
         "all" => p
@@ -1366,7 +1366,7 @@ mod tests {
         tool(&store, "brief", json!({"action": "remove", "ids": ["r1"]}));
         let (added, _) = tool(&store, "brief", json!({"action": "add",
             "references": [{"src": PNG, "note": "Soft cards", "tag": "layout"}, {"source": "https://example.com", "note": "Tone"}]}));
-        assert!(added.contains("new references r1, r2") && added.contains("(shown in the Library, on the Inspiration page)"), "{added}");
+        assert!(added.contains("new references r1, r2") && added.contains("(shown on the Inspiration page)"), "{added}");
         let p = store.load("demo").unwrap();
         assert!(p.brief.references[0].src.starts_with("asset:"), "the image is copied into the maquette");
 
@@ -1374,7 +1374,7 @@ mod tests {
         let (dirs, failed) = tool(&store, "brief", json!({"action": "add", "directions": [{"name": "A · Neo-brutal"}]}));
         assert!(failed && dirs.contains("graphic directions are alternatives now") && dirs.contains("`versions` action=create"), "{dirs}");
         let (brief, _) = tool(&store, "brief", json!({"action": "get"}));
-        assert!(brief.starts_with("references of demo (Library, Inspiration):\nReferences (2):"), "{brief}");
+        assert!(brief.starts_with("references of demo (Inspiration page):\nReferences (2):"), "{brief}");
         assert!(brief.contains("r1 [layout] Soft cards") && brief.contains("r2 (link) Tone — https://example.com"), "{brief}");
         // Opening the maquette gives the agent its references.
         assert!(tool(&store, "projects", json!({"action": "open", "project": "demo"})).0.contains("r1 [layout] Soft cards"));
@@ -1698,7 +1698,7 @@ mod tests {
         assert!(tool(&store, "history", json!({"project": "demo"})).0.contains("undid 1"));
         assert!(store.load("demo").unwrap().find(&id).is_none());
 
-        // The removed Brief and Moodboard views fall back to the Inspiration page, in the Library.
+        // The removed Brief and Moodboard views fall back to the Inspiration page.
         let inspiration = store.load("demo").unwrap().pages.iter().find(|pg| pg.kind.as_deref() == Some("inspiration")).map(|pg| pg.id.clone());
         assert!(inspiration.is_some());
         for view in ["brief", "Moodboard"] {

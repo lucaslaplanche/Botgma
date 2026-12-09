@@ -10,7 +10,7 @@
       ],
       "vars": {
         "color.bad": {
-          "dark": "#f87171",
+          "dark": "#b91c1c",
           "light": "#b91c1c"
         },
         "color.bad-hover": "#a81919",
@@ -19,11 +19,11 @@
           "light": "#bfdbfe"
         },
         "color.button": {
-          "dark": "#38342d",
+          "dark": "#e4e0d6",
           "light": "#e4e0d6"
         },
         "color.button-hover": {
-          "dark": "#443f37",
+          "dark": "#d9d4c8",
           "light": "#d9d4c8"
         },
         "color.fixed-ink": {
@@ -31,7 +31,7 @@
           "light": "#181611"
         },
         "color.focus": {
-          "dark": "#60a5fa",
+          "dark": "#2563eb",
           "light": "#2563eb"
         },
         "color.handle": {
@@ -39,11 +39,11 @@
           "light": "#feef84"
         },
         "color.ink": {
-          "dark": "#f4f1ea",
+          "dark": "#181611",
           "light": "#181611"
         },
         "color.label": {
-          "dark": "#d6d1c6",
+          "dark": "#57534e",
           "light": "#57534e"
         },
         "color.lavender": {
@@ -59,11 +59,11 @@
           "light": "#cfee92"
         },
         "color.line": {
-          "dark": "#7f7c77",
+          "dark": "#85837f",
           "light": "#85837f"
         },
         "color.line-strong": {
-          "dark": "#f4f1ea",
+          "dark": "#181611",
           "light": "#181611"
         },
         "color.logo.blue": "#60a5fa",
@@ -72,11 +72,11 @@
         "color.logo.orange": "#fb923c",
         "color.logo.pink": "#f472b6",
         "color.muted": {
-          "dark": "#b3ad9f",
+          "dark": "#5b574f",
           "light": "#5b574f"
         },
         "color.ok": {
-          "dark": "#4ade80",
+          "dark": "#16a34a",
           "light": "#16a34a"
         },
         "color.on-bad": "#ffffff",
@@ -91,15 +91,15 @@
         "color.sample-canvas": "#eaeaea",
         "color.sample-canvas-dark": "#262522",
         "color.subtle": {
-          "dark": "#2a2722",
+          "dark": "#f0ede5",
           "light": "#f0ede5"
         },
         "color.ui": {
-          "dark": "#1e1c18",
+          "dark": "#fbfaf7",
           "light": "#fbfaf7"
         },
         "color.void": {
-          "dark": "#100f0c",
+          "dark": "#e9e6df",
           "light": "#e9e6df"
         },
         "color.white": "#ffffff",

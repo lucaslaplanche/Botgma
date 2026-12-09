@@ -44,7 +44,7 @@ agent makes opens on the page it edited.
 - **File › Import .fig File…** (⌘O) or drop a `.fig` file on the window to import a Figma file.
   The agent can import too (`import_figma`, or a file dropped in `~/.botgma/inbox`).
 - Drop images (PNG, JPEG, GIF, WebP, SVG) on an open mockup: they are added to its
-  references (r1, r2…), in the **Library**. Tell the agent what to take from each one.
+  references (r1, r2…), on its **Inspiration** page (⌘K, "Inspiration"). Tell the agent what to take from each one.
 
 ## Views
 
@@ -52,7 +52,7 @@ In the order a design is built:
 
 | View | Shows |
 | --- | --- |
-| **Library** (the first button of the bar at the top center, or ⌘K, "Library") | one canvas, its blocks side by side: the **Inspiration** (the inspiration images, generated), the **Design system** (variables and text styles in one column, generated), the **Icons** the mockup uses (generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side |
+| **Library** (the first button of the bar at the top center, or ⌘K, "Library") | one canvas, its blocks side by side: the **Design system** as tiles that show the tokens without their names or values (the colors in a Light and a Dark column, each text style written in its style, the spacing, radius, shadows and icons; generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side. The **Inspiration** (the inspiration images) and the **Icons** pages open alone from ⌘K search |
 | **Screens** | the Mobile, Tablet or Desktop page: a button per device that has screens, after the Library's, in the bar at the top center; the view shown has its name on its button |
 
 The view you are on refreshes when the agent edits it, without moving your camera.
@@ -148,7 +148,7 @@ is told to look at it: nothing is lost. The goal, audience, flows, rules, mood, 
 fonts that an earlier Botgma kept in its Moodboard are added once at the end of `project.md`
 (**Brief (former Moodboard: …)**, one per brief, naming the versions of the mockup that held
 it), for your agent to move into its sections; the Moodboard's
-images move to the Library.
+images move to the Inspiration page.
 
 ## Graphic directions
 

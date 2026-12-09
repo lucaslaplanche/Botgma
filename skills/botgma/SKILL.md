@@ -57,7 +57,7 @@ state, never a log of your steps.
 2. **Project**: if `project.md` is still the template, write it with the user, then ask them
    to check `botgma/project.md` before you design.
 3. **Inspiration**: references for the look `project.md` describes
-   (`botgma.brief({action: "add", references})`); the Library shows them.
+   (`botgma.brief({action: "add", references})`); the Inspiration page shows them.
 4. **Directions** (new project): the `botgma-directions` skill. The user keeps one.
 5. **Foundations**: in the version kept, variables (light/dark), text styles and components
    with every state: the `botgma-design-system` skill.

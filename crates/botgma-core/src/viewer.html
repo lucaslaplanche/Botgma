@@ -666,7 +666,7 @@
   </header>
   <div id="cards-scroll"><div class="cards" id="cards"></div><p id="picker-none" hidden>No mockup with that name.</p></div>
 </div>
-<div id="drop" aria-hidden="true">Drop a .fig file to import it, or images to add them to the Library's references</div>
+<div id="drop" aria-hidden="true">Drop a .fig file to import it, or images to add them to the inspiration images</div>
 <div id="toast"><span id="toast-badge" aria-hidden="true"></span><span id="toast-text"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
 <!-- Always rendered, so screen readers hear what fills it (a region that appears with its text is often not read): the toasts, an empty page, a connected agent. -->
 <span class="sr" id="said" role="status" aria-live="polite"></span>
@@ -845,12 +845,13 @@
   let svgEl = null;
   let commitTimer = null;
 
-  // --- views, in the order a design is built: Library (Inspiration, Design system, Icons and
-  // Components on one canvas) · Screens ----------------------------------------------------
+  // --- views, in the order a design is built: Library (Design system and Components on one
+  // canvas) · Screens; Inspiration and Icons open alone, from search ------------------------
   const KIND_LABEL = { inspiration: "Inspiration", components: "Components", "design-system": "Design system", icons: "Icons", mobile: "Mobile", tablet: "Tablet", desktop: "Desktop" };
   const MEDIA = ["mobile", "tablet", "desktop"];
-  const LIBRARY = ["inspiration", "design-system", "icons", "components"];
-  const viewOf = (pg) => (LIBRARY.includes(pg.kind) ? "library" : "screens");
+  const LIBRARY = ["design-system", "components"];
+  const ALONE = ["inspiration", "icons"];
+  const viewOf = (pg) => (LIBRARY.includes(pg.kind) ? "library" : ALONE.includes(pg.kind) ? "page" : "screens");
   // Where a page sits on the canvas shown ([dx, dy]); null when it is not shown. The Library
   // moves its other pages beside the Components, which keep their place.
   const offsetOf = (pageId) => (data && data.offsets && data.offsets[pageId]) || null;
@@ -2723,7 +2724,7 @@
     if (!$("theme").hidden) command(currentMode() === "dark" ? "Light theme" : "Dark theme", "T", () => setMode(currentMode() === "dark" ? "light" : "dark"));
     command("Keyboard shortcuts", "?", () => openKeys(true));
     const cur = currentProject();
-    if (cur && pagesOf(cur, "library").length) items.push({ label: "Library", hint: "design system and references", run: () => openView("library") });
+    if (cur && pagesOf(cur, "library").length) items.push({ label: "Library", hint: "design system and components", run: () => openView("library") });
     for (const pg of cur ? cur.pages : []) items.push({ label: pageLabel(pg), hint: "page", page: pg.id });
     const pageName = (id) => { const pg = cur && cur.pages.find((x) => x.id === id); return pg ? pageLabel(pg) : ""; };
     // The page shown (generated pages included), then the other pages once the index is here.

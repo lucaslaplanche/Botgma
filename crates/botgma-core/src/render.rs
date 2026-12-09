@@ -155,22 +155,29 @@ fn page_tree<'a>(ctx: &Ctx, p: &'a Project, page_idx: usize) -> (std::borrow::Co
 }
 
 /// The pages the app shows together in its Library view, by kind.
-pub const LIBRARY: [&str; 4] = ["inspiration", "design-system", "icons", "components"];
+pub const LIBRARY: [&str; 2] = ["design-system", "components"];
 
 /// Space between the pages of the Library, in canvas units.
 const LIBRARY_GAP: f32 = 240.0;
 
-/// The app's Library view: the Inspiration, the Design system, the Icons and the Components on
-/// one row, tops aligned, each titled with its page's name; a page the maquette lacks is left out. The
-/// Components page keeps its place, so that its layers, annotations and `show` bounds need no
-/// change; `offsets` says how far the others moved.
+/// The app's Library view: the Design system (as a bento, see `docs::library_design_system`) and
+/// the Components on one row, tops aligned, each titled with its page's name; a page the maquette
+/// lacks is left out. The Components page keeps its place, so that its layers, annotations and
+/// `show` bounds need no change; `offsets` says how far the others moved.
 pub fn library_parts(store: &Store, p: &Project) -> PageParts {
     let ctx = ctx(store, p);
+    let is_bento = |i: usize| p.pages[i].kind.as_deref() == Some("design-system");
     let trees: Vec<(usize, std::borrow::Cow<[Value]>, N)> = LIBRARY
         .iter()
         .filter_map(|kind| p.pages.iter().position(|pg| pg.kind.as_deref() == Some(kind)))
         .map(|i| {
-            let (nodes, root) = page_tree(&ctx, p, i);
+            let (nodes, root) = if is_bento(i) {
+                let nodes = crate::docs::library_design_system(p);
+                let root = layout::page_root_from(p, i, &ctx, &nodes);
+                (std::borrow::Cow::Owned(nodes), root)
+            } else {
+                page_tree(&ctx, p, i)
+            };
             (i, nodes, root)
         })
         .collect();
@@ -178,7 +185,8 @@ pub fn library_parts(store: &Store, p: &Project) -> PageParts {
         .iter()
         .map(|(i, nodes, root)| {
             let laid = layout::layout_page(root, &ctx);
-            let frames = frames_of(&laid, nodes, &p.pages[*i]);
+            // The bento's tiles carry their own titles: no canvas title for its frames.
+            let frames = if is_bento(*i) { vec![] } else { frames_of(&laid, nodes, &p.pages[*i]) };
             (*i, laid, frames)
         })
         .collect();

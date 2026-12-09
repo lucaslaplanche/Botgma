@@ -23,6 +23,11 @@ the Homebrew tap and in the update manifest.
 - The welcome panel fills the window, laid out in tiles.
 - The drop zone of a dragged file stays clear of the bars at the top and bottom.
 - Export's buttons are as wide as their text.
+- The Library shows the design system as tiles, without names or values (the colors in a Light
+  and a Dark column, each text style written in its style, the spacing, radius, shadows and
+  icons), beside the components. The Inspiration and Icons pages open on their own from ⌘K
+  search, and agents still get the detailed Design system page.
+- The app icon is the new logo: the B as five colored blocks, without outline.
 
 ## [0.18.0] - 2026-12-09
 

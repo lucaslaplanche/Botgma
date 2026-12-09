@@ -11,7 +11,7 @@ of the maquette; the user keeps one and the design system follows it. Syntax:
 
 ## 1. Before drawing
 
-Read `project.md` and the Library's references, then settle:
+Read `project.md` and the inspiration images (`botgma.brief()`), then settle:
 
 - **Mode**: an app people work in (dashboard, tool, account, back office) or a page that
   persuades (landing, store front). In an app, the style brings only the type, the palette, the

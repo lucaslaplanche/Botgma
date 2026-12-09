@@ -287,7 +287,7 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
         let shared = themed(store.load_shared(project)?, mode);
         let p = shared;
         let mut idx = p.page_index(page)?;
-        // The Design system, Icons and Components pages are one view, the Library: any of them
+        // The Design system and Components pages are one view, the Library: either of them
         // opens it, under the Components page (else the first of them).
         let library = p.pages[idx].kind.as_deref().is_some_and(|k| render::LIBRARY.contains(&k));
         let view = if library {
@@ -980,7 +980,7 @@ mod tests {
     }
 
     #[test]
-    fn the_library_shows_inspiration_design_system_icons_and_components_on_one_canvas() {
+    fn the_library_shows_the_design_system_bento_and_the_components_on_one_canvas() {
         let (dir, store, _) = demo("viewer-library");
         crate::text::init(&store.font_dirs());
         let mut p = store.load("demo").unwrap();
@@ -988,38 +988,43 @@ mod tests {
         let comps_id = p.pages[comps].id.clone();
         p.pages[comps].children = vec![json!({"id": "b1", "type": "frame", "name": "Button", "component": "Button", "x": 100, "y": 50, "w": 120, "h": 40})];
         store.save(&p).unwrap();
-        let title = |page: &Value, name: &str| page["frames"].as_array().unwrap().iter().find(|f| f["kind"] == "section" && f["name"] == name).cloned().unwrap();
+        let title = |page: &Value, name: &str| page["frames"].as_array().unwrap().iter().find(|f| f["kind"] == "section" && f["name"] == name).cloned();
 
-        // Any of the four pages opens the Library, under the Components page.
-        for asked in ["Components", "Design system", "Icons", "Inspiration"] {
-            let (status, page) = get(&store, "/api/page", &format!("project=demo&page={}", asked.replace(' ', "%20")));
+        // The Design system and the Components open the Library, under the Components page.
+        for asked in ["Components", "Design%20system"] {
+            let (status, page) = get(&store, "/api/page", &format!("project=demo&page={asked}"));
             assert_eq!((status, page["page"].as_str()), (200, Some(comps_id.as_str())), "{asked}");
         }
         let (_, page) = get(&store, "/api/page", "project=demo&page=Components");
-        // The Components keep their place; the others sit to their left on one row, 240 apart,
-        // tops aligned: Inspiration, Design system, Icons, Components.
+        // The Components keep their place; the Design system ends 240 to their left, tops aligned.
         assert_eq!(page["offsets"][&comps_id], json!([0.0, 0.0]));
+        assert_eq!(page["offsets"].as_object().unwrap().len(), 2);
         assert!(page["parts"].as_array().unwrap().iter().any(|part| part["id"] == "b1"));
-        let (ds, icons) = (title(&page, "Design system"), title(&page, "Icons"));
+        let ds = title(&page, "Design system").unwrap();
         let n = |f: &Value, k: &str| f[k].as_f64().unwrap();
-        assert!((n(&icons, "x") + n(&icons, "w") - (100.0 - 240.0)).abs() < 0.5, "{icons}");
-        assert!((n(&ds, "x") + n(&ds, "w") - (n(&icons, "x") - 240.0)).abs() < 0.5, "{ds} {icons}");
-        assert!((n(&ds, "y") - 50.0).abs() < 0.5 && (n(&icons, "y") - 50.0).abs() < 0.5, "{ds} {icons}");
-        let inspiration = title(&page, "Inspiration");
-        assert!((n(&inspiration, "x") + n(&inspiration, "w") - (n(&ds, "x") - 240.0)).abs() < 0.5, "{inspiration} {ds}");
-        assert_eq!(page["offsets"].as_object().unwrap().len(), 4);
+        assert!((n(&ds, "x") + n(&ds, "w") - (100.0 - 240.0)).abs() < 0.5, "{ds}");
+        assert!((n(&ds, "y") - 50.0).abs() < 0.5, "{ds}");
+        assert!(title(&page, "Icons").is_none() && title(&page, "Inspiration").is_none());
+        // Its bento: the demo's $bg in both modes, and no token name.
+        let svg: String = page["parts"].as_array().unwrap().iter().filter_map(|part| part["svg"].as_str()).collect();
+        assert!(svg.contains("#ffffff") && svg.contains("#123456"), "both modes of $bg");
+        assert!(!svg.contains("$bg") && !svg.contains(">bg<"), "no names");
         assert!(page.get("groups").is_none(), "no device groups any more");
-        // Another page shows alone, unmoved.
-        let (_, mobile) = get(&store, "/api/page", "project=demo&page=Mobile");
-        assert_eq!(mobile["offsets"].as_object().unwrap().len(), 1);
 
-        // An older maquette without a Components page: the Library of what it has.
+        // The Icons, the Inspiration and another page show alone, unmoved.
+        for asked in ["Icons", "Inspiration", "Mobile"] {
+            let (_, alone) = get(&store, "/api/page", &format!("project=demo&page={asked}"));
+            assert_eq!(alone["page"].as_str(), Some(p.page(Some(asked)).unwrap().id.as_str()), "{asked}");
+            assert_eq!(alone["offsets"].as_object().unwrap().len(), 1, "{asked}");
+        }
+
+        // An older maquette without a Components page: the Library of its Design system.
         p.pages.remove(comps);
         store.save(&p).unwrap();
-        let (status, page) = get(&store, "/api/page", "project=demo&page=Icons");
-        let first = p.page(Some("Inspiration")).unwrap().id.clone();
+        let (status, page) = get(&store, "/api/page", "project=demo&page=Design%20system");
+        let first = p.page(Some("Design system")).unwrap().id.clone();
         assert_eq!((status, page["page"].as_str()), (200, Some(first.as_str())));
-        assert_eq!(page["offsets"].as_object().unwrap().len(), 3);
+        assert_eq!(page["offsets"].as_object().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1364,7 +1369,7 @@ mod tests {
     }
 
     #[test]
-    fn dropped_images_go_to_the_library() {
+    fn dropped_images_go_to_the_inspiration_page() {
         let (dir, store, _) = demo("viewer-inspiration");
         crate::text::init(&store.font_dirs());
         // A maquette without an Inspiration page.
@@ -1383,7 +1388,7 @@ mod tests {
         let page = p.page(Some("Inspiration")).unwrap();
         assert_eq!(added["page"], page.id.as_str());
 
-        // In the Library: a generated page showing the reference.
+        // A generated page showing the reference.
         let (_, list) = get(&store, "/api/projects", "");
         assert!(list["projects"][0]["pages"].as_array().unwrap().iter().any(|pg| pg["kind"] == "inspiration"));
         let (status, view) = get(&store, "/api/page", &format!("project=demo&page={}", page.id));

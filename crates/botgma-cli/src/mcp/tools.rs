@@ -199,7 +199,7 @@ pub(super) fn brief_text(p: &Project) -> String {
             p.id
         );
     }
-    format!("references of {} (Library, Inspiration):\n{}", p.id, p.brief.summary())
+    format!("references of {} (Inspiration page):\n{}", p.id, p.brief.summary())
 }
 
 /// The maquette's documents (project.md, docs/): their paths, then the project's own Markdown files.
@@ -378,7 +378,7 @@ pub(super) fn brief(store: &Store, a: &Map<String, Value>) -> ToolResult {
         done.push(format!("{change} page"));
     }
     store.save(&p)?;
-    let mut text = format!("brief of {} saved: {} (shown in the Library, on the Inspiration page)", p.id, done.join("; "));
+    let mut text = format!("brief of {} saved: {} (shown on the Inspiration page)", p.id, done.join("; "));
     append_warnings(&mut text, &warnings);
     Ok(vec![Content::Text(text)])
 }
@@ -509,7 +509,7 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 })
                 .collect();
             Ok(vec![Content::Text(format!(
-                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then design the key screens; another look to compare is an alternative (`versions` action=create). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated (the Library).",
+                "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then design the key screens; another look to compare is an alternative (`versions` action=create). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated; the app's Library shows the Design system and the Components.",
                 p.id,
                 store.project_dir(&p.id).display(),
                 pages.join(", ")

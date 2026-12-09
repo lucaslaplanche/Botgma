@@ -89,7 +89,7 @@ act as with `--tools` (`export` still writes its file).
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Describe the project (the card of a new project), `project.md` | `brief` files / write (`project.md`, and documents in `docs/`) |
 | Versions: the default one and alternatives to compare | `versions` list / create (from a version, with a description) / switch / describe any version (no titles: Default, then numbers; the agent writes the descriptions, never empty, the user edits them); **Set default** stays the user's; the agent edits the current version, and its `history` starts over at each switch |
-| Library's Inspiration (drop images) | `brief` get / set / add / remove (references) |
+| Inspiration page (drop images) | `brief` get / set / add / remove (references) |
 | — (no undo in the app) | `history` undo / redo |
 
 The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `variables`, `styles`,

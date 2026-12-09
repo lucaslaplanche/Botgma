@@ -1,6 +1,7 @@
-//! Generated pages of the Library: "Inspiration" (the inspiration images), "Design system" (variables per mode, text styles, spacing, radius,
-//! shadows) and "Icons" (icons used by the maquette and icon components). They are built from
-//! the maquette's data at render time, so they are always up to date.
+//! Generated pages: "Inspiration" (the inspiration images), "Design system" (variables per mode,
+//! text styles, spacing, radius, shadows; the app's Library shows it as a bento) and "Icons"
+//! (icons used by the maquette and icon components). They are built from the maquette's data at
+//! render time, so they are always up to date.
 
 use crate::store::Project;
 use crate::tokens_export::category;
@@ -11,9 +12,9 @@ use std::collections::BTreeSet;
 const MUTED: &str = "#6b7280";
 const LINE: &str = "#ececec";
 
-/// Ids of a generated page's layers, `g<page><n>`: one letter per page (`d` Design system, `i`
-/// Icons, `r` Inspiration), so that the app's Library, which shows them on one canvas, never
-/// gets the same id twice.
+/// Ids of a generated page's layers, `g<page><n>`: one letter per page (`d` Design system, `l`
+/// its bento in the Library, `i` Icons, `r` Inspiration), so that the layers of two generated
+/// pages never share an id.
 struct Ids(char, std::cell::Cell<u32>);
 
 impl Ids {
@@ -233,6 +234,117 @@ pub fn design_system(p: &Project) -> Vec<Value> {
     columns(&ids, vec![(width, cards)])
 }
 
+/// The Design system as the app's Library shows it: a bento of tiles that show the tokens
+/// without their names or values (colors in a column per mode, each text style written in its
+/// style, spacing bars, radius and shadow samples, the icons). `design_system` keeps the
+/// detailed page for agents.
+pub fn library_design_system(p: &Project) -> Vec<Value> {
+    let ids = Ids::new('l');
+    let vars = Vars::new(&p.variables);
+    let tile = |name: &str, body: Vec<Value>| {
+        let mut children = vec![text(&ids, name, 11.0, 600, MUTED)];
+        children.extend(body);
+        json!({"id": ids.next(), "type": "frame", "name": name, "w": "fill", "layout": "column", "gap": 12, "padding": 16,
+               "radius": 12, "fill": "#ffffff", "stroke": "1 #e5e7eb", "children": children})
+    };
+    let frame = |name: &str, layout: &str, gap: f32, children: Vec<Value>| {
+        json!({"id": ids.next(), "type": "frame", "name": name, "w": "fill", "layout": layout, "gap": gap, "align": "stretch", "children": children})
+    };
+
+    // A column per mode; a collection without a second mode repeats its colors under Dark.
+    let color_collections: Vec<(&crate::store::Collection, Vec<&String>)> = p
+        .variables
+        .iter()
+        .map(|c| (c, c.vars.keys().filter(|n| vars.type_of(n) == "color").collect::<Vec<_>>()))
+        .filter(|(c, names)| !names.is_empty() && !c.modes.is_empty())
+        .collect();
+    let several = color_collections.len() > 1;
+    let colors: Vec<Value> = color_collections
+        .into_iter()
+        .map(|(c, names)| {
+            let columns: Vec<(&str, &String)> = match c.modes.as_slice() {
+                [only] => vec![("Light", only), ("Dark", only)],
+                modes => modes.iter().map(|m| (m.as_str(), m)).collect(),
+            };
+            let labels = columns.iter().map(|(m, _)| json!({"id": ids.next(), "type": "text", "text": literal(m), "size": 11, "color": MUTED, "w": "fill", "transform": "capitalize"}));
+            let swatches = names.iter().map(|n| {
+                let pair = columns.iter().map(|(_, m)| {
+                    json!({"id": ids.next(), "type": "frame", "w": "fill", "h": 24, "radius": 6, "fill": format!("${n}"), "stroke": "1 #0000001f",
+                           "modes": {c.name.clone(): m}})
+                });
+                frame("Pair", "row", 8.0, pair.collect())
+            });
+            let name = if several { format!("Colors · {}", c.name) } else { "Colors".into() };
+            tile(&name, vec![frame("Modes", "row", 8.0, labels.collect()), frame("Swatches", "column", 6.0, swatches.collect())])
+        })
+        .collect();
+
+    // Each style but `default` (applied to every text), the largest first.
+    let size_of = |name: &str| {
+        let mut st = Value::Object(crate::layout::effective_text_style(&p.styles.text, Some(name), None));
+        vars.apply(&mut st, &Modes::new());
+        st.get("size").and_then(Value::as_f64).unwrap_or(16.0)
+    };
+    let mut by_size: Vec<(f64, &String)> =
+        p.styles.text.iter().filter(|(name, st)| st.is_object() && name.as_str() != "default").map(|(name, _)| (size_of(name), name)).collect();
+    by_size.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let styles: Vec<Value> = by_size
+        .into_iter()
+        .map(|(_, name)| json!({"id": ids.next(), "type": "text", "text": literal(name), "textStyle": name, "w": "fill", "maxLines": 1}))
+        .collect();
+    let (mut spacing, mut radius, mut shadows) = (vec![], vec![], vec![]);
+    for c in &p.variables {
+        for name in c.vars.keys() {
+            let ty = vars.type_of(name);
+            let token = format!("${name}");
+            match (category(name, ty, vars.scope_of(name).as_deref()), ty) {
+                (Some("spacing"), "number") => spacing.push(json!({"id": ids.next(), "type": "rect", "w": token, "h": 8, "radius": 2, "fill": "#a5b4fc", "maxW": 172})),
+                (Some("radius"), "number") => radius.push(json!({"id": ids.next(), "type": "rect", "w": 28, "h": 28, "radius": token, "fill": "#eef2ff", "stroke": "1.5 #a5b4fc"})),
+                (Some("shadow"), _) => shadows.push(json!({"id": ids.next(), "type": "rect", "w": 40, "h": 32, "radius": 8, "fill": "#ffffff", "shadow": token})),
+                _ => {}
+            }
+        }
+    }
+    let icons: Vec<Value> = icon_components(p)
+        .into_iter()
+        .map(|(id, _)| json!({"id": ids.next(), "of": id}))
+        .chain(used_icons(p).iter().map(|icon| json!({"id": ids.next(), "icon": icon, "size": 18, "color": "#111111"})))
+        .collect();
+    // A tile of samples, none without any.
+    let samples = |name: &str, layout: &str, gap: f32, padding: Value, items: Vec<Value>| {
+        (!items.is_empty()).then(|| {
+            let row = json!({"id": ids.next(), "type": "frame", "name": "Samples", "layout": layout, "wrap": layout == "row", "gap": gap,
+                             "padding": padding, "clip": false, "children": items});
+            tile(name, vec![row])
+        })
+    };
+    let text_styles = (!styles.is_empty()).then(|| tile("Text styles", styles));
+    let spacing = samples("Spacing", "column", 6.0, json!(0), spacing);
+    let radius = samples("Radius", "row", 8.0, json!(0), radius);
+    let shadows = samples("Shadows", "row", 12.0, json!([8, 16, 16, 16]), shadows);
+    let icons = samples("Icons", "row", 12.0, json!(0), icons);
+
+    // Tiles side by side, as tall as the tallest; none when every tile is missing.
+    let side_by_side = |name: &str, tiles: Vec<Value>| (!tiles.is_empty()).then(|| frame(name, "row", 12.0, tiles));
+    let column = |name: &str, tiles: Vec<Value>| (!tiles.is_empty()).then(|| frame(name, "column", 12.0, tiles));
+    // The colors beside the text styles and spacing, then radius and shadows, then the icons.
+    let top = [column("Colors", colors), column("Right", [text_styles, spacing].into_iter().flatten().collect())];
+    let rows: Vec<Value> = [
+        side_by_side("Top", top.into_iter().flatten().collect()),
+        side_by_side("Bottom", [radius, shadows].into_iter().flatten().collect()),
+        icons,
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if rows.is_empty() {
+        return vec![json!({"id": ids.next(), "type": "text", "name": "Design system", "x": 0, "y": 0, "w": 240, "size": 14, "lineHeight": 1.5,
+            "color": MUTED, "text": "Tailwind's default colors and type sizes until your agent sets the project's own."})];
+    }
+    vec![json!({"id": ids.next(), "type": "frame", "name": "Bento", "x": 0, "y": 0, "w": 420, "layout": "column", "gap": 12,
+                "align": "stretch", "clip": false, "children": rows})]
+}
+
 /// Lucide icon names used anywhere in the maquette (icon layers, props, overrides).
 fn used_icons(p: &Project) -> BTreeSet<String> {
     fn walk(v: &Value, key: Option<&str>, out: &mut BTreeSet<String>) {
@@ -261,11 +373,10 @@ fn used_icons(p: &Project) -> BTreeSet<String> {
     out
 }
 
-pub fn icons(p: &Project) -> Vec<Value> {
-    let ids = Ids::new('i');
-    let used = used_icons(p);
-    let lib = p.components();
-    let icon_mains: Vec<(String, String)> = lib
+/// Main components of the icon sets (a name with "icon"): their id and label (the variant's
+/// values, else the set's name).
+fn icon_components(p: &Project) -> Vec<(String, String)> {
+    p.components()
         .iter()
         .filter(|(k, m)| m[0].get("component").and_then(Value::as_str) == Some(k.as_str()) && k.to_lowercase().contains("icon"))
         .flat_map(|(k, mains)| {
@@ -275,7 +386,13 @@ pub fn icons(p: &Project) -> Vec<Value> {
                 Some((id, if variant.is_empty() { k.clone() } else { variant }))
             })
         })
-        .collect();
+        .collect()
+}
+
+pub fn icons(p: &Project) -> Vec<Value> {
+    let ids = Ids::new('i');
+    let used = used_icons(p);
+    let icon_mains = icon_components(p);
     // Plain icons with a short name under each: no cards.
     let tile = |ids: &Ids, content: Value, label: &str| {
         json!({"id": ids.next(), "type": "frame", "w": 88, "layout": "column", "gap": 8, "align": "center", "children": [
@@ -386,6 +503,31 @@ mod tests {
         assert_eq!(page.len(), 1, "one column");
         let cards: Vec<&str> = page[0]["children"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
         assert_eq!(cards, ["Colors · Colors", "Typography", "Spacing", "Tailwind"]);
+    }
+
+    #[test]
+    fn library_design_system_is_a_bento_without_names() {
+        let mut p = Project::new("demo", "Demo");
+        assert!(library_design_system(&p)[0]["text"].as_str().unwrap().starts_with("Tailwind's default colors"));
+        p.variables = vec![crate::store::Collection {
+            name: "Theme".into(),
+            modes: vec!["light".into()],
+            vars: serde_json::from_value(json!({"color.bg": {"light": "#ffffff"}, "space.lg": {"light": 40}, "radius.card": {"light": 12}})).unwrap(),
+        }];
+        p.styles.text.insert("body".into(), json!({"size": 16}));
+        p.styles.text.insert("title".into(), json!({"size": 24}));
+        p.styles.text.insert("default".into(), json!({"font": "Inter"}));
+        let bento = &library_design_system(&p)[0];
+        let mut all = vec![];
+        texts(bento, &mut all);
+        // Tile titles, the mode columns (one mode: its colors again under Dark) and each style
+        // in its style, the largest first, `default` left out.
+        assert_eq!(all, ["Colors", "Light", "Dark", "Text styles", "title", "body", "Spacing", "Radius"]);
+        let rows: Vec<&str> = bento["children"].as_array().unwrap().iter().map(|r| r["name"].as_str().unwrap()).collect();
+        assert_eq!(rows, ["Top", "Bottom"]);
+        let swatches = &bento["children"][0]["children"][0]["children"][0]["children"][2]["children"][0]["children"];
+        assert_eq!(swatches[0]["modes"], json!({"Theme": "light"}));
+        assert_eq!(swatches[1]["modes"], json!({"Theme": "light"}));
     }
 
     /// Every text of a generated tree.
