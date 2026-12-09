@@ -30,6 +30,9 @@ the Homebrew tap and in the update manifest.
 - The app icon is the new logo: the B as five colored blocks, without outline.
 - A control focused from the keyboard shows a darker contour of its own color instead of a
   blue ring.
+- Every button has an icon and a color for what it does (create, send to the agent, show,
+  open elsewhere, reply, delete), and shows its keyboard shortcut when it has one: **Open a
+  folder…** shows ⇧⌘O, and the dialogs' **Cancel** shows Esc.
 
 ## [0.18.0] - 2026-12-09
 

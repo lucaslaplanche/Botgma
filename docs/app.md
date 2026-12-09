@@ -15,6 +15,11 @@ The window has no title bar on macOS: the page fills it and the window buttons s
 first bar. The empty top edge, above and between the bars, moves the window; a double click
 there zooms it. Linux keeps its standard title bar.
 
+Every button has an icon, its keyboard shortcut when it has one (⌘ on a Mac, Ctrl elsewhere),
+and a color for what it does: lime creates or confirms, lavender sends to the agent, blue shows
+something on the canvas, orange opens it outside Botgma, pink replies, red deletes; the others
+are gray. A control focused from the keyboard has a darker contour of its own color.
+
 ## First launch
 
 Each project is a folder of its own: an app you are starting (empty at first, its code comes
@@ -246,7 +251,7 @@ page). How updates work: [Install, update, release](install.md#in-app-updates).
 
 ⌘K (Ctrl+K on Linux), or **Search** after the logo, searches commands (Annotate, light / dark, the keyboard shortcuts, the Library), pages, other mockups, and the screens,
 sections, components and frames of every page of the mockup: a result on another page opens
-it. Buttons with a shortcut show it (⌘ on a Mac, Ctrl elsewhere).
+it.
 
 ## Undo
 

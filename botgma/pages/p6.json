@@ -156,10 +156,11 @@
                           "id": "n7150",
                           "of": "Button",
                           "props": {
-                            "icon": "folder",
+                            "icon": "folder-open",
                             "label": "Open a folder…",
+                            "shortcut": "⇧⌘O",
                             "showIcon": true,
-                            "showShortcut": false
+                            "showShortcut": true
                           },
                           "variant": {
                             "State": "Default",
@@ -856,7 +857,7 @@
                       },
                       "variant": {
                         "State": "Default",
-                        "Type": "Outline"
+                        "Type": "Orange"
                       }
                     }
                   ],
@@ -1048,14 +1049,14 @@
                       "name": "Open",
                       "of": "Button",
                       "props": {
-                        "icon": "file-text",
+                        "icon": "external-link",
                         "label": "Open project.md",
                         "showIcon": true,
                         "showShortcut": false
                       },
                       "variant": {
                         "State": "Default",
-                        "Type": "Outline"
+                        "Type": "Orange"
                       }
                     }
                   ],
@@ -1354,7 +1355,10 @@
                         }
                       },
                       "props": {
+                        "icon": "x",
                         "label": "Close",
+                        "shortcut": "Esc",
+                        "showIcon": true,
                         "showShortcut": true
                       },
                       "variant": {
@@ -2869,7 +2873,10 @@
                         }
                       },
                       "props": {
+                        "icon": "x",
                         "label": "Cancel",
+                        "shortcut": "Esc",
+                        "showIcon": true,
                         "showShortcut": true
                       },
                       "variant": {
@@ -2882,7 +2889,9 @@
                       "name": "Send",
                       "of": "Button",
                       "props": {
+                        "icon": "send",
                         "label": "Add and send to T3 Code",
+                        "showIcon": true,
                         "showShortcut": false
                       },
                       "variant": {
@@ -2905,7 +2914,10 @@
                         }
                       },
                       "props": {
+                        "icon": "plus",
                         "label": "Add",
+                        "shortcut": "⌘↩",
+                        "showIcon": true,
                         "showShortcut": true
                       },
                       "variant": {
@@ -4753,7 +4765,9 @@
                         }
                       },
                       "props": {
+                        "icon": "x",
                         "label": "Close",
+                        "showIcon": true,
                         "showShortcut": true
                       },
                       "variant": {

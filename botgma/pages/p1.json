@@ -815,7 +815,10 @@
                     }
                   },
                   "props": {
+                    "icon": "x",
                     "label": "Cancel",
+                    "shortcut": "Esc",
+                    "showIcon": true,
                     "showShortcut": true
                   },
                   "variant": {
@@ -838,7 +841,9 @@
                     }
                   },
                   "props": {
+                    "icon": "check",
                     "label": "{action}",
+                    "showIcon": true,
                     "showShortcut": true
                   },
                   "variant": {
@@ -1587,9 +1592,9 @@
                           "id": "n6368",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "image",
                             "label": "PNG",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -1601,9 +1606,9 @@
                           "id": "n6369",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "image",
                             "label": "WebP",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -1615,9 +1620,9 @@
                           "id": "n6370",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "file-text",
                             "label": "PDF",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -1629,9 +1634,9 @@
                           "id": "n6371",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "pen-tool",
                             "label": "SVG",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -1695,9 +1700,9 @@
                           "id": "n6378",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "braces",
                             "label": "JSON",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -1709,9 +1714,9 @@
                           "id": "n6379",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "wind",
                             "label": "Tailwind",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -1723,9 +1728,9 @@
                           "id": "n6715",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "wind",
                             "label": "Tailwind 3",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -1737,9 +1742,9 @@
                           "id": "n6380",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "file-code",
                             "label": "CSS",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -1895,9 +1900,9 @@
                           "id": "n4360",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "image",
                             "label": "PNG",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -1909,9 +1914,9 @@
                           "id": "n4361",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "image",
                             "label": "WebP",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -1923,9 +1928,9 @@
                           "id": "n4362",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "file-text",
                             "label": "PDF",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -1937,9 +1942,9 @@
                           "id": "n4363",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "pen-tool",
                             "label": "SVG",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -2003,9 +2008,9 @@
                           "id": "n4370",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "braces",
                             "label": "JSON",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -2017,9 +2022,9 @@
                           "id": "n4371",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "wind",
                             "label": "Tailwind",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -2031,9 +2036,9 @@
                           "id": "n6716",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "wind",
                             "label": "Tailwind 3",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -2045,9 +2050,9 @@
                           "id": "n4372",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "file-code",
                             "label": "CSS",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -2201,7 +2206,10 @@
                             }
                           },
                           "props": {
+                            "icon": "x",
                             "label": "Cancel",
+                            "shortcut": "Esc",
+                            "showIcon": true,
                             "showShortcut": true
                           },
                           "variant": {
@@ -2224,7 +2232,10 @@
                             }
                           },
                           "props": {
+                            "icon": "plus",
                             "label": "Add",
+                            "shortcut": "⌘↩",
+                            "showIcon": true,
                             "showShortcut": true
                           },
                           "variant": {
@@ -2323,12 +2334,14 @@
                       "name": "Send",
                       "of": "Button",
                       "props": {
+                        "icon": "send",
                         "label": "Send 1 note",
+                        "showIcon": true,
                         "showShortcut": false
                       },
                       "variant": {
                         "State": "Default",
-                        "Type": "Primary"
+                        "Type": "Agent"
                       }
                     }
                   ],
@@ -2519,7 +2532,7 @@
                       },
                       "variant": {
                         "State": "Default",
-                        "Type": "Outline"
+                        "Type": "Primary"
                       },
                       "w": "fill"
                     }
@@ -2606,12 +2619,14 @@
                       "name": "Send",
                       "of": "Button",
                       "props": {
+                        "icon": "send",
                         "label": "Send 1 note",
+                        "showIcon": true,
                         "showShortcut": false
                       },
                       "variant": {
                         "State": "Default",
-                        "Type": "Primary"
+                        "Type": "Agent"
                       }
                     }
                   ],
@@ -2803,7 +2818,7 @@
                       },
                       "variant": {
                         "State": "Default",
-                        "Type": "Outline"
+                        "Type": "Primary"
                       },
                       "w": "fill"
                     }
@@ -5415,7 +5430,7 @@
                       },
                       "variant": {
                         "State": "Default",
-                        "Type": "Outline"
+                        "Type": "Primary"
                       }
                     }
                   ],
@@ -5571,9 +5586,9 @@
                           "note": "Swaps this alternative with the default version, notes included.",
                           "of": "Button",
                           "props": {
-                            "icon": "plus",
+                            "icon": "star",
                             "label": "Set default",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -5694,8 +5709,9 @@
                           "note": "Swaps this alternative with the default version, notes included.",
                           "of": "Button",
                           "props": {
+                            "icon": "star",
                             "label": "Set default",
-                            "showIcon": false,
+                            "showIcon": true,
                             "showShortcut": false
                           },
                           "variant": {
@@ -6709,12 +6725,14 @@
                   "name": "Show",
                   "of": "Button",
                   "props": {
+                    "icon": "locate-fixed",
                     "label": "Show",
+                    "showIcon": true,
                     "showShortcut": false
                   },
                   "variant": {
                     "State": "Default",
-                    "Type": "Outline"
+                    "Type": "Blue"
                   }
                 }
               ],
@@ -7613,7 +7631,9 @@
                         }
                       },
                       "props": {
+                        "icon": "x",
                         "label": "Cancel",
+                        "showIcon": true,
                         "showShortcut": true
                       },
                       "variant": {
@@ -7636,7 +7656,9 @@
                         }
                       },
                       "props": {
+                        "icon": "trash-2",
                         "label": "{confirm}",
+                        "showIcon": true,
                         "showShortcut": true
                       },
                       "variant": {
