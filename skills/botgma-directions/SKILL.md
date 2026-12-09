@@ -1,13 +1,13 @@
 ---
 name: botgma-directions
-description: Propose the graphic directions of a Botgma maquette — at least three styles, each an alternative version with the project's key screen — starting from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial). Use at the start of a new maquette, when the user asks for directions, a style, a look, a theme or "another direction", or wants to restyle a whole maquette.
+description: Propose the graphic directions of a Botgma maquette — at least three styles, each an alternative version with the project's key screen — starting from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial, bold blocks). Use at the start of a new maquette, when the user asks for directions, a style, a look, a theme or "another direction", or wants to restyle a whole maquette with a new look (refining the current look: botgma, Polish).
 ---
 
 # Graphic directions
 
 A direction is a look for the whole product, shown as its key screen in an alternative version
 of the maquette; the user keeps one and the design system follows it. Syntax:
-`reference {topic: "brief"}` (references, Versions).
+`botgma.reference({topic: "brief"})` (references, Versions).
 
 ## 1. Before drawing
 
@@ -56,24 +56,33 @@ clay are effects, not directions: only when the domain calls for them.
   - the signature, and the honest risk (what may not work).
 - Check each plan against `project.md` and the generated look below: what you would draw for
   any similar app is a default, not a choice; change it.
-- Each direction is an alternative (`versions` action=create from 0, its plan as the
-  `description`) holding the key screen in that style, with real content in the user's language
-  and every kind of element: titles, text, numbers, badges, a card, a field, buttons, navigation.
+- Each direction is an alternative: `botgma.versions({action: "create", from: 0,
+  description})`, the description one short sentence (its name and idea); each plan goes in
+  `docs/directions.md` (`botgma.brief({action: "write", name: "directions.md", append: true, text})`).
+- Variables and text styles belong to each version: in the alternative, first set the Theme
+  colors and text styles of the direction, then draw its key screen with them (`$color.*`,
+  `textStyle`, `$space.*`), with real content in the user's language and every kind of
+  element: titles, text, numbers, badges, a card, a field, buttons, navigation.
 
 ```js
 async () => {
   const project = "kwitzy";
-  await botgma.versions({project, action: "create", from: 0,
-    description: "A · Ledger — minimal: paper #fbfaf7, ink #181611, stamp red for actions; one serif for amounts; borders only"});
+  await botgma.versions({project, action: "create", from: 0, description: "A · Ledger: paper and ink, amounts in a serif, borders only"});
+  await botgma.variables({project, action: "set", collection: "Theme", modes: ["light", "dark"], vars: {
+    "color.bg": {light: "#fbfaf7", dark: "#1e1c18"}, "color.text": {light: "#181611", dark: "#f4f1ea"},
+    "color.primary": {light: "#b3261e", dark: "#e46b5f"}}});
+  await botgma.fonts({action: "add", family: "Newsreader"});
+  await botgma.styles({project, text: {h1: {font: "Newsreader", size: 28, weight: 700, lineHeight: 1.2}}});
   return await botgma.add({project, page: "Mobile", render: true, nodes: [{name: "Expenses", w: 390, h: 844,
-    layout: "column", padding: 20, gap: 16, fill: "#fbfaf7",
-    children: [{name: "Title", text: "Dépenses", size: 28, weight: 700, color: "#181611"}]}]});
+    layout: "column", padding: "$space.5", gap: "$space.4", fill: "$color.bg",
+    children: [{name: "Title", text: "Dépenses", textStyle: "h1"}]}]});
 }
 ```
 
-Switch back to the default (`versions` action=switch `{"id": 0}`) when done. The user compares
-them in the app's Versions and keeps one: write it and why in Decisions, then build the design
-system in that version. The others stay; a note "Another direction: …" asks for one more.
+Switch back to the default (`botgma.versions({action: "switch", id: 0})`) when done. The
+user compares them in the app's Versions and keeps one: they make it the default there
+(Versions › Set default; agents cannot). Write the choice and why in Decisions, then build the
+design system in it. The others stay; a note "Another direction: …" asks for one more.
 
 ## 4. The generated look
 
