@@ -64,8 +64,9 @@ the Homebrew tap and in the update manifest.
 - In code mode, `botgma.<tool>()` returns a promise (`await`, `.then`, `.catch`); a rejection
   nothing handles, or a result that is not plain JSON, fails the run instead of passing
   silently. Agents in code mode get the same rules as with `--tools`.
-- An agent's calls go to the mockup the app shows unless they name another, and adding a
-  layer or a page no longer switches the mockup the app shows.
+- An agent that names no mockup works on the one it used last, else its folder's, else the
+  one the app shows (now kept up to date when you switch mockup); adding a layer or a page no
+  longer switches the mockup the app shows.
 - `update` refuses `children: null` (use `delete`) and says how many layers new children
   replaced.
 - A Figma import downloads at most 10 missing fonts and lists the others to install.

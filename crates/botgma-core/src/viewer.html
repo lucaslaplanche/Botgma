@@ -1100,6 +1100,15 @@
     return true;
   }
 
+  // The maquette and page shown, as the app last recorded them: agents' calls without a
+  // `project` or `page` go to them.
+  let told = null;
+  function tellShown() {
+    const { project, page } = current;
+    if (told && told.project === project && told.page === page) return;
+    told = { project, page };
+    app.invoke("show_project", { project, page }).catch((err) => fail(`Could not tell agents which mockup is open: ${err}`));
+  }
   async function loadPage({ keepCamera, full } = {}) {
     const seq = ++loadSeq;
     const empty = $("empty");
@@ -1120,6 +1129,7 @@
     const first = !data || data.project !== current.project || data.page !== current.page;
     data = next;
     current.page = data.page;
+    tellShown();
     stage.style.setProperty("--canvas", data.background);
     const dark = isDark(data.background);
     // Titles and backdrops of the canvas follow the page (CSS: body[data-page]).
@@ -1174,8 +1184,6 @@
   async function select(project, page, opts) {
     const p = projects.find((x) => x.id === project);
     if (page && !(p && p.pages.some((pg) => pg.id === page))) page = null;
-    // Agents' calls without a `project` go to the maquette shown.
-    if (p && project !== current.project) app.invoke("show_project", { project }).catch((err) => fail(`Could not tell agents which mockup is open: ${err}`));
     current = { project, page: page || null };
     closePin();
     await loadPage(opts);
@@ -1333,7 +1341,7 @@
   async function exportSelection(format) {
     if (!selected) return;
     try {
-      const paths = await app.invoke("save_export", { project: current.project, id: selected.id, page: null, format, mode: currentMode() });
+      const paths = await app.invoke("save_export", { project: current.project, id: selected.id, format, mode: currentMode() });
       exported(paths);
     } catch (err) {
       fail(`Export failed: ${err.message || err}`);

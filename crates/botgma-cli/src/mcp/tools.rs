@@ -487,12 +487,15 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
             // a new folder in the workspace.
             let p = match s(a, "folder") {
                 Some(folder) => {
-                    let mut p = store.open_folder(&botgma_core::store::shellexpand(folder))?;
-                    if p.name != name {
-                        p.name = name.to_string();
-                        store.save(&p)?;
+                    let p = store.open_folder(&botgma_core::store::shellexpand(folder))?;
+                    if p.name == name {
+                        p
+                    } else {
+                        store.edit(&p.id.clone(), |p| {
+                            p.name = name.to_string();
+                            Ok(p.clone())
+                        })?
                     }
-                    p
                 }
                 None => store.create(name)?,
             };
@@ -540,13 +543,12 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
             ))])
         }
         "rename" => {
-            let mut p = load_project(store, a)?;
-            p.name = s(a, "name").ok_or("'name' is required")?.to_string();
-            store.save(&p)?;
-            Ok(vec![Content::Text(format!(
-                "renamed {} to \"{}\"",
-                p.id, p.name
-            ))])
+            let name = s(a, "name").ok_or("'name' is required")?.to_string();
+            let id = store.edit(&project_id(store, a)?, |p| {
+                p.name = name.clone();
+                Ok(p.id.clone())
+            })?;
+            Ok(vec![Content::Text(format!("renamed {id} to \"{name}\""))])
         }
         "delete" => {
             let id = s(a, "project").ok_or("'project' is required to delete")?;

@@ -314,39 +314,12 @@ impl Shell {
                 cx.write_clipboard(ClipboardItem::new().text(arg("text").unwrap_or_default()));
                 Ok(Value::Null)
             }
-            "add_annotation" => (|| {
-                let node = arg("node").map(|id| {
-                    let name = arg("nodeName").unwrap_or_else(|| id.clone());
-                    (id, name)
-                });
-                // Without a layer or a spot: a note on the whole maquette, with no page.
-                let at = (args["x"].as_f64(), args["y"].as_f64());
-                let author = botgma_core::annotations::Author::User;
-                let a = botgma_core::annotations::add(&store, &need("project")?, author, arg("page").as_deref(), node, &need("text")?, at)?;
-                serde_json::to_value(a).map_err(|e| e.to_string())
-            })(),
-            // The user's answer to a note, read by the agent with the MCP tool `annotations`.
-            "reply_annotation" => (|| {
-                let author = botgma_core::annotations::Author::User;
-                let a = botgma_core::annotations::reply(&store, &need("project")?, &need("id")?, author, &need("text")?)?;
-                serde_json::to_value(a).map_err(|e| e.to_string())
-            })(),
-            // Undo of a deletion: the notes come back whole (author, place, replies).
-            "restore_annotations" => (|| {
-                let notes: Vec<botgma_core::annotations::Annotation> = serde_json::from_value(args["notes"].clone()).map_err(|e| format!("bad notes: {e}"))?;
-                let back = botgma_core::annotations::restore(&store, &need("project")?, &notes)?;
-                serde_json::to_value(back).map_err(|e| e.to_string())
-            })(),
-            "update_annotation" => (|| {
-                let a = botgma_core::annotations::update(&store, &need("project")?, &need("id")?, &need("text")?)?;
-                serde_json::to_value(a).map_err(|e| e.to_string())
-            })(),
-            "remove_annotations" => (|| {
-                let ids: Vec<String> = serde_json::from_value(args["ids"].clone()).map_err(|e| e.to_string())?;
-                // The notes removed, as saved: the page's Undo puts them back.
-                let gone = botgma_core::annotations::remove(&store, &need("project")?, &ids)?;
-                serde_json::to_value(gone).map_err(|e| e.to_string())
-            })(),
+            // Notes: off the main thread, as they wait for an agent's change of the maquette
+            // (its lock) to end.
+            "add_annotation" | "reply_annotation" | "restore_annotations" | "update_annotation" | "remove_annotations" => {
+                let (cmd, args) = (cmd.to_string(), args.clone());
+                return self.later(cx, id, "saving the annotations", move |store| annotation_command(store, &cmd, &args), |_, v, _| Ok(v));
+            }
             // The agent apps installed here (T3 Code, Claude Code, Codex), for the Annotations panel.
             "agent_apps" => {
                 return self.later(cx, id, "finding the agent apps", |_| {
@@ -387,7 +360,7 @@ impl Shell {
             "cli_command" => Ok(json!(cli_command())),
             // The maquette the page shows: agents' calls without a `project` go to it, and their
             // answers say when they work on another one.
-            "show_project" => need("project").and_then(|project| show_project(&store, &project)).map(|_| Value::Null),
+            "show_project" => need("project").and_then(|project| show_project(&store, &project, arg("page").as_deref())).map(|_| Value::Null),
             // The version selector: a new version from any other, switching, describing one,
             // making one the default and deleting one (off the main thread: a large maquette
             // takes a moment to copy).
@@ -672,13 +645,53 @@ fn import(store: &Store, path: &Path) -> Result<Value, String> {
     Ok(json!({"project": r.project, "report": figma::report_text(&r)}))
 }
 
-/// Records the maquette the page shows, for the agents' MCP servers: their calls without a
-/// `project` go to it, and their answers say when they work on another one.
-fn show_project(store: &Store, project: &str) -> Result<(), String> {
+/// The page's commands on notes (`add_annotation`, `reply_annotation`, `restore_annotations`,
+/// `update_annotation`, `remove_annotations`): answers the notes as saved.
+fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, String> {
+    use botgma_core::annotations::{self, Author};
+    let arg = |k: &str| args[k].as_str().map(str::to_string);
+    let need = |k: &str| arg(k).ok_or_else(|| format!("{cmd}: missing {k}"));
+    let project = need("project")?;
+    let saved = match cmd {
+        "add_annotation" => {
+            let node = arg("node").map(|id| {
+                let name = arg("nodeName").unwrap_or_else(|| id.clone());
+                (id, name)
+            });
+            // Without a layer or a spot: a note on the whole maquette, with no page.
+            let at = (args["x"].as_f64(), args["y"].as_f64());
+            serde_json::to_value(annotations::add(store, &project, Author::User, arg("page").as_deref(), node, &need("text")?, at)?)
+        }
+        // The user's answer to a note, read by the agent with the MCP tool `annotations`.
+        "reply_annotation" => serde_json::to_value(annotations::reply(store, &project, &need("id")?, Author::User, &need("text")?)?),
+        // Undo of a deletion: the notes come back whole (author, place, replies).
+        "restore_annotations" => {
+            let notes: Vec<annotations::Annotation> = serde_json::from_value(args["notes"].clone()).map_err(|e| format!("bad notes: {e}"))?;
+            serde_json::to_value(annotations::restore(store, &project, &notes)?)
+        }
+        "update_annotation" => serde_json::to_value(annotations::update(store, &project, &need("id")?, &need("text")?)?),
+        "remove_annotations" => {
+            let ids: Vec<String> = serde_json::from_value(args["ids"].clone()).map_err(|e| e.to_string())?;
+            // The notes removed, as saved: the page's Undo puts them back.
+            serde_json::to_value(annotations::remove(store, &project, &ids)?)
+        }
+        other => return Err(format!("'{other}' is not a command on notes")),
+    };
+    saved.map_err(|e| e.to_string())
+}
+
+/// Records the maquette and page the page shows, for the agents' MCP servers: their calls
+/// without a `project` or `page` go to them, and their answers say when they work on another
+/// maquette. Without a page, no page is recorded (another maquette's page id would match an
+/// unrelated page).
+fn show_project(store: &Store, project: &str, page: Option<&str>) -> Result<(), String> {
     if !store.exists(project) {
         return Err(format!("no maquette '{project}'"));
     }
-    store.set_active(project, None);
+    store.set_active(project, page);
+    if page.is_none() {
+        store.set_state("page", Value::Null);
+    }
     Ok(())
 }
 
@@ -802,12 +815,21 @@ mod tests {
         let open = || Store::open_at(dir.join("machine"), dir.join("workspace"));
         let store = open();
         let (a, b) = (store.create("Alpha").unwrap().id, store.create("Beta").unwrap().id);
-        show_project(&store, &a).unwrap();
-        show_project(&store, &b).unwrap();
-        // Another process (an agent's MCP server) reads it from the state file.
+        show_project(&store, &a, Some("p3")).unwrap();
+        show_project(&store, &b, None).unwrap();
+        // Another process (an agent's MCP server) reads it from the state file; Alpha's page
+        // is not taken for one of Beta's.
         assert_eq!(open().active_project().as_deref(), Some("beta"));
-        assert_eq!(show_project(&store, "nope").unwrap_err(), "no maquette 'nope'");
+        assert_eq!(open().state()["page"], Value::Null);
+        show_project(&store, &b, Some("p1")).unwrap();
+        assert_eq!(open().state()["page"], "p1");
+        assert_eq!(show_project(&store, "nope", None).unwrap_err(), "no maquette 'nope'");
         assert_eq!(store.active_project(), Some(b));
+        // Notes from the page: added, then removed.
+        let added = annotation_command(&store, "add_annotation", &json!({"project": "beta", "text": "Bigger"})).unwrap();
+        let gone = annotation_command(&store, "remove_annotations", &json!({"project": "beta", "ids": [added["id"]]})).unwrap();
+        assert_eq!(gone[0]["text"], "Bigger");
+        assert!(annotation_command(&store, "add_annotation", &json!({"text": "x"})).unwrap_err().contains("missing project"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
