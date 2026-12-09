@@ -163,8 +163,8 @@ fn fetch(
         return Ok((v, true));
     }
     let v = get_json(url, token)?;
-    let _ = std::fs::create_dir_all(path.parent().unwrap());
-    let _ = std::fs::write(&path, serde_json::to_vec(&v).unwrap_or_default());
+    // A cache that cannot be written only costs a request next time.
+    let _ = serde_json::to_vec(&v).map_err(|e| e.to_string()).and_then(|bytes| crate::store::write_atomic(&path, &bytes));
     Ok((v, false))
 }
 
@@ -298,7 +298,6 @@ struct Conv<'a> {
     fig: Option<&'a crate::fig::FigDoc>,
     key: String,
     token: String,
-    refresh: bool,
     image_urls: Option<HashMap<String, String>>,
     images: HashMap<String, String>,
     fonts: BTreeSet<String>,
@@ -345,16 +344,9 @@ impl Conv<'_> {
             self.image_urls = Some(HashMap::new());
         }
         if self.image_urls.is_none() {
+            // Never cached: the image URLs are signed links that expire.
             let url = format!("{API}/files/{}/images", self.key);
-            let map = match fetch(
-                self.store,
-                &self.token,
-                &format!("{}-images", self.key),
-                &url,
-                self.refresh,
-            )
-            .map(|r| r.0)
-            {
+            let map = match get_json(&url, &self.token) {
                 Ok(v) => v
                     .get("meta")
                     .and_then(|m| m.get("images"))
@@ -2352,7 +2344,6 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         fig: fig_doc.as_ref(),
         key: key.clone(),
         token,
-        refresh: opts.refresh,
         image_urls: None,
         images: HashMap::new(),
         fonts: BTreeSet::new(),
