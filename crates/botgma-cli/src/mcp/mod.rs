@@ -141,7 +141,7 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             let args = args.as_object().cloned().unwrap_or_default();
             let res = if code_mode {
-                set_agent(store, name, &args);
+                set_agent(store, name, &args, false);
                 catch_panic(|| match name {
                     "search" => code_mode::search(&args),
                     "execute" => code_mode::execute(store, &args),
@@ -216,11 +216,11 @@ fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult 
         if let Some(p) = s(args, "project").filter(|_| !NO_PROJECT.contains(&name)).and_then(|p| store.load_shared(p).ok()) {
             store.choose(&p.id);
         }
-        set_agent(store, name, args);
+        set_agent(store, name, args, true);
         let res = call(store, name, args);
         // A version created or switched to is the one its next edits go to: say it now.
         if name == "versions" {
-            set_agent(store, name, args);
+            set_agent(store, name, args, false);
         }
         res
     })
@@ -240,11 +240,17 @@ pub(super) fn agent_name() -> String {
     AGENT.get().map_or("Agent", String::as_str).to_string()
 }
 
-/// The agent working now, for the activity button of the app: its name, the tool it calls and
-/// what the call works on ([`focus`]).
-fn set_agent(store: &Store, tool: &str, args: &Map<String, Value>) {
+/// The agent working now, for the activity button of the app: its name, the tool it calls, what
+/// the call works on ([`focus`]) and how many operations it has run (`calls`, one more for a
+/// `new_call`; code mode's `search` and `execute` count the operations they run, not
+/// themselves).
+fn set_agent(store: &Store, tool: &str, args: &Map<String, Value>, new_call: bool) {
+    let name = agent_name();
+    let last = store.state().remove("agent").unwrap_or_default();
+    let calls = if last["name"] == name.as_str() { last["calls"].as_u64().unwrap_or(0) } else { 0 };
     let mut agent = focus(store, tool, args);
-    agent.insert("name".into(), agent_name().into());
+    agent.insert("calls".into(), (calls + u64::from(new_call)).into());
+    agent.insert("name".into(), name.into());
     agent.insert("tool".into(), tool.into());
     agent.insert("t".into(), now_ms().into());
     store.set_state("agent", agent.into());
@@ -1322,6 +1328,9 @@ mod tests {
         assert_eq!(focus()["version"].as_u64(), Some(1));
         assert!(!tool(&store, "render", json!({"page": "Mobile"})).1);
         assert_eq!(focus()["version"].as_u64(), Some(1));
+        // Every call above counts once: projects, add, update, 2 annotations, add, move, brief,
+        // versions (said twice, counted once) and render.
+        assert_eq!(focus()["calls"].as_u64(), Some(10));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -227,6 +227,8 @@ fn projects(store: &Store) -> Response {
                 "id": p.id, "name": p.name, "updated": mtime, "folder": folder_json(store, &p.id),
                 "pages": p.pages.iter().map(|pg| json!({"id": pg.id, "name": pg.name, "kind": pg.kind, "empty": !pg.generated() && pg.children.is_empty()})).collect::<Vec<_>>(),
                 "modes": modes(&p),
+                // What a tokens export holds: its variables and text styles.
+                "tokens": {"variables": p.variables.iter().map(|c| c.vars.len()).sum::<usize>(), "styles": p.styles.text.len()},
             })
         })
         .collect();
@@ -547,6 +549,27 @@ pub fn export_file(
         name.trim().to_string()
     };
     Ok((format!("{} - {}.{format}", safe(&p.name), safe(&base)), bytes))
+}
+
+/// The clipboard's content for a layer copied as `format`: PNG or lossless WebP at the export
+/// scale, or SVG (text as outlines) as an image and as its markup, which design tools and code
+/// editors paste. Each entry is a MIME type and its data.
+pub fn copy_export(
+    store: &Store,
+    project: &str,
+    id: &str,
+    format: &str,
+    mode: Option<&str>,
+) -> Result<Vec<(&'static str, Vec<u8>)>, String> {
+    if !["png", "webp", "svg"].contains(&format) {
+        return Err(format!("copy: unknown format '{format}' (png, webp or svg)"));
+    }
+    let (name, bytes) = export_file(store, project, Some(id), None, format, mode)?;
+    let mut out = vec![(render::mime(&name), bytes)];
+    if format == "svg" {
+        out.push(("text/plain", out[0].1.clone()));
+    }
+    Ok(out)
 }
 
 /// Name of a node (or of the instance layer "n12/n3"), for file names.
@@ -1034,6 +1057,19 @@ mod tests {
         let (dir, store, screen) = demo("viewer-views");
         let (_, list) = get(&store, "/api/projects", "");
         assert_eq!(list["projects"][0]["modes"], json!(["Light", "Dark"]));
+        // The demo's one variable ($bg) and no text style.
+        assert_eq!(list["projects"][0]["tokens"], json!({"variables": 1, "styles": 0}));
+
+        // ⌘C: the screen as PNG, WebP (RIFF…WEBP) or SVG, the SVG also as text.
+        crate::text::init(&store.font_dirs());
+        let png = copy_export(&store, "demo", &screen, "png", None).unwrap();
+        assert_eq!((png.len(), png[0].0, &png[0].1[..4]), (1, "image/png", &b"\x89PNG"[..]));
+        let webp = copy_export(&store, "demo", &screen, "webp", None).unwrap();
+        assert_eq!((webp[0].0, &webp[0].1[..4], &webp[0].1[8..12]), ("image/webp", &b"RIFF"[..], &b"WEBP"[..]));
+        let svg = copy_export(&store, "demo", &screen, "svg", None).unwrap();
+        assert_eq!((svg[0].0, svg[1].0), ("image/svg+xml", "text/plain"));
+        assert!(String::from_utf8_lossy(&svg[1].1).contains("<svg"));
+        assert!(copy_export(&store, "demo", &screen, "pdf", None).is_err());
 
         // Light / dark switch: the same page rendered with the other mode's values.
         let (status, light) = get(&store, "/api/page", "project=demo&page=Mobile");

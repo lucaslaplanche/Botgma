@@ -171,7 +171,8 @@ client gives), **Working** with a spinner and for how long, or **Done** and when
 what it does (or did last), down to the screen its last call targets ("Editing Expenses in
 Mobile", "Checking Profile in Mobile", "Fixing note 2 on Expenses", "Writing project.md",
 "Working") and the mockup it works on (always, even the one open: an agent can edit another);
-then the version its edits go to, the open notes and the screens it changed. It works for 10
+then the version its edits go to, the open notes, the screens it changed and how many calls it
+made in how long (counted by its MCP server). It works for 10
 seconds after the agent's last call. Before any agent, it says how to start. Click it to open
 the activity list: what agents edited or suggested, newest first, with **Show** to go there.
 
@@ -217,13 +218,16 @@ history for the agent: its steps belong to the version left.
 
 ## Export
 
-**Export** (a tile; compact: a menu) saves the selection as PNG, WebP (lossless, smaller), vector PDF or SVG, or the
-variables as JSON, Tailwind or CSS: the system's save panel opens for each file, with its name
+**Export** (a tile; compact: the same panel under its button) shows the selection (its view,
+size and mode) and how many variables and text styles the mockup has. It saves the selection as
+PNG, WebP (lossless, smaller), vector PDF or SVG, or the variables and text styles as JSON,
+Tailwind or CSS: the system's save panel opens for each file, with its name
 (Botgma writes nothing before you choose where; the panel asks before replacing a file). PNG and
 WebP are drawn at 3× (a very large page at the largest scale that fits 120 megapixels). The PDF
 keeps text as text with its fonts; the SVG turns text into outlines and embeds images, so it
-looks the same on a computer without the fonts. ⌘C copies the selection to the clipboard as
-PNG. Exports use the mockup's light or dark mode shown. An error stays on screen
+looks the same on a computer without the fonts. ⌘C copies the selection to the clipboard in
+the format chosen beside **⌘C copies** (kept on this Mac): PNG, WebP or SVG (as an image and as
+its markup, which design tools and code editors paste). Exports use the mockup's light or dark mode shown. An error stays on screen
 until you close it (× or `Esc`), so it can be read and copied.
 
 ## The mockup's light and dark
@@ -271,5 +275,5 @@ tool `history`.
 | `?` | the keyboard shortcuts |
 | ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |
 | `Tab` / ⇧`Tab` | with a layer selected: the next / previous layer beside it |
-| ⌘C | copy the selection as PNG |
+| ⌘C | copy the selection (PNG, WebP or SVG, chosen in Export) |
 | `Esc` | close an error, menus, the activity list, clear the selection |

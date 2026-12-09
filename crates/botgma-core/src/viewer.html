@@ -275,7 +275,7 @@
   #version-new-hint { margin: 0; color: var(--muted); }
   #version-dialog label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
   /* The agent: lime while it works or just did, its name on ink; what it does under it. */
-  #agent-tile { flex: 1; align-items: stretch; justify-content: flex-start; gap: 6px; height: auto; text-align: left; white-space: normal; cursor: pointer; }
+  #agent-tile { flex: 1; overflow: hidden; align-items: stretch; justify-content: flex-start; gap: 6px; height: auto; text-align: left; white-space: normal; cursor: pointer; }
   #agent-tile.idle { background: var(--ui); }
   #agent-tile:not(.idle) { background: var(--lime); color: var(--on-pastel); }
   #agent-tile:hover { filter: brightness(0.98); }
@@ -319,14 +319,21 @@
   .thread li { padding: 8px 12px; border-radius: var(--r-control); background: var(--subtle); }
   .thread .who { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; color: var(--muted); }
   .thread .who svg { width: 14px; height: 14px; flex: none; }
-  #export-tile { flex: none; gap: 16px; }
+  #export-tile { flex: none; }
+  /* The same panel in its tile and under the Export button: what ⌘C copies, the selection, the
+     tokens. */
+  #export-menu { flex-direction: column; gap: 16px; }
+  body:not(.compact) #export-menu { display: flex; }
+  #export-menu.menu { width: 300px; padding: 8px; gap: 16px; border-radius: var(--r-tile); }
+  #copy-as { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  #copy-as label { display: flex; align-items: center; gap: 4px; }
+  #copy-format { min-height: 28px; padding: 0 28px 0 10px; }
   .export-what { display: flex; flex-direction: column; gap: 2px; padding: 0 12px; }
   .export-what strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #export-menu [role="group"] { display: flex; flex-direction: column; gap: 8px; }
+  #export-menu [role="group"] + [role="group"] { margin-top: 8px; }
   .formats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  #export-tile [role="group"] { display: flex; flex-direction: column; gap: 8px; }
-  #export-tile [role="group"] + [role="group"] { margin-top: 8px; }
-  #export-tile .formats button { padding: 0 4px; }
-  #export-tile .formats small { display: none; }
+  .formats button { padding: 0 4px; }
 
   /* Compact: three bars at the top (the mockup, the views, the actions), the agent at the
      bottom left. The window's buttons sit inside the first bar. */
@@ -364,18 +371,14 @@
   /* Menus (compact: under their bar). */
   .menu { position: fixed; display: none; flex-direction: column; gap: 2px; min-width: 200px; padding: 4px; border-radius: var(--r-card); z-index: 12; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
   .menu.open { display: flex; }
-  /* Its rows: the menu's own buttons and the export formats (a version's actions stay bordered). */
-  .menu > button, .menu .formats button { justify-content: flex-start; width: 100%; background: transparent; padding: 0 8px; min-height: 32px; }
-  .menu .formats button { justify-content: space-between; }
-  :is(.menu > button, .menu .formats button, .menu .version-item):hover { background: var(--subtle); }
-  .menu .menu-title { padding: 8px 8px 4px; color: var(--muted); }
+  /* Its rows (a version's actions stay bordered). */
+  .menu > button { justify-content: flex-start; width: 100%; background: transparent; padding: 0 8px; min-height: 32px; }
+  :is(.menu > button, .menu .version-item):hover { background: var(--subtle); }
   .menu [role="group"] { display: flex; flex-direction: column; gap: 2px; }
-  .menu .formats { display: flex; flex-direction: column; gap: 2px; }
   #version-menu { width: 300px; }
   #version-menu #version-list { max-height: 50vh; }
   #version-menu .version-item { padding: 0 8px; min-height: 32px; }
   #version-menu .version-options { padding: 0 8px 4px; }
-  #export-menu { min-width: 260px; }
 
   /* Mockups: a scrolling grid of cards (Bento: in place of the canvas). */
   #picker { position: fixed; display: none; flex-direction: column; gap: 12px; padding: 8px; border-radius: var(--r-tile); z-index: 10; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
@@ -684,7 +687,7 @@
 <div id="actions" class="bar compact-only">
   <button id="annotate-btn" hidden aria-expanded="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it, ⇧ click for a spot without a layer; every annotation is listed. Click again to close."><svg aria-hidden="true" focusable="false"><use href="#icon-note-plus"/></svg>Annotate<span id="notes-count" class="count" hidden></span><kbd>N</kbd></button>
   <div id="export">
-    <button id="export-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu"><svg aria-hidden="true" focusable="false"><use href="#icon-download"/></svg>Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="export-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="export-menu"><svg aria-hidden="true" focusable="false"><use href="#icon-download"/></svg>Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <span class="slot" data-slot="export-menu" data-layout="compact"></span>
   </div>
   <button id="bento-btn" title="Bento mode: every part of the app in its tile, beside the canvas"><svg aria-hidden="true" focusable="false"><use href="#icon-grid"/></svg>Bento<kbd data-key="\"></kbd></button>
@@ -705,30 +708,35 @@
     </div>
     <ul id="notes-list" aria-label="Annotations"></ul>
   </aside>
-  <section id="export-tile" class="tile bento-only" aria-labelledby="export-title">
-    <div class="tile-head"><h2 id="export-title">Export</h2><small id="export-copy-hint"></small></div>
+  <section id="export-tile" class="tile bento-only" aria-label="Export">
     <span class="slot" data-slot="export-menu" data-layout="bento"></span>
   </section>
 </div>
-<div id="export-menu" class="menu" role="menu" aria-label="Export">
-  <div id="export-selection" role="group" aria-labelledby="export-selection-title">
-    <div class="menu-title compact-only" id="export-selection-title">Selection</div>
-    <div class="export-what bento-only"><small>Selection</small><strong id="export-name">Nothing selected</strong><small id="export-detail">Click a layer or a screen on the canvas to export it.</small></div>
+<!-- Export: in its tile (Bento), or under its button (compact). -->
+<div id="export-menu" role="group" aria-labelledby="export-title">
+  <div class="tile-head">
+    <h2 id="export-title">Export</h2>
+    <span id="copy-as"><label for="copy-format"><kbd data-key="C"></kbd> copies</label>
+      <select id="copy-format" title="What ⌘C copies the selection as: PNG or WebP (lossless) at 3×, or SVG with its text as outlines">
+        <option value="png">PNG</option><option value="webp">WebP</option><option value="svg">SVG</option>
+      </select></span>
+  </div>
+  <div id="export-selection" role="group" aria-labelledby="export-name">
+    <div class="export-what"><small>Selection</small><strong id="export-name">Nothing selected</strong><small id="export-detail">Click a layer or a screen on the canvas to export it.</small></div>
     <div class="formats">
-      <button role="menuitem" data-node-format="png">PNG <small>image</small></button>
-      <button role="menuitem" data-node-format="webp">WebP <small>smaller image</small></button>
-      <button role="menuitem" data-node-format="pdf">PDF <small>document</small></button>
-      <button role="menuitem" data-node-format="svg">SVG <small>vector</small></button>
+      <button data-node-format="png" title="PNG image at 3×">PNG</button>
+      <button data-node-format="webp" title="WebP image at 3×, lossless and smaller">WebP</button>
+      <button data-node-format="pdf" title="PDF document">PDF</button>
+      <button data-node-format="svg" title="SVG vector, text as outlines">SVG</button>
     </div>
   </div>
-  <div role="group" aria-labelledby="export-tokens-title">
-    <div class="menu-title compact-only" id="export-tokens-title">Variables</div>
-    <div class="export-what bento-only"><small>Tokens</small><strong>Variables and text styles</strong><small>Every mode, for your code</small></div>
+  <div role="group" aria-labelledby="export-tokens">
+    <div class="export-what"><small>Tokens</small><strong id="export-tokens">Variables and text styles</strong><small id="export-tokens-detail">Every mode, for your code</small></div>
     <div class="formats">
-      <button role="menuitem" data-format="json">JSON <small>W3C</small></button>
-      <button role="menuitem" data-format="tailwind" title="Tailwind v4 (theme.css)">Tailwind <small>v4 · theme.css</small></button>
-      <button role="menuitem" data-format="tailwind-v3" title="Tailwind v3 (config.js)">Tailwind 3 <small>config.js</small></button>
-      <button role="menuitem" data-format="css">CSS <small>tokens.css</small></button>
+      <button data-format="json" title="JSON (W3C design tokens)">JSON</button>
+      <button data-format="tailwind" title="Tailwind v4 (theme.css)">Tailwind</button>
+      <button data-format="tailwind-v3" title="Tailwind v3 (config.js)">Tailwind 3</button>
+      <button data-format="css" title="CSS variables (tokens.css)">CSS</button>
     </div>
   </div>
 </div>
@@ -873,10 +881,8 @@
       const el = $(slot.dataset.slot);
       if (slot.nextElementSibling !== el) slot.after(el);
     }
-    // Export, in its tile, is a group of buttons; in a bar, a menu that opens.
-    const exportMenu = $("export-menu");
-    exportMenu.classList.toggle("menu", compact);
-    exportMenu.setAttribute("role", compact ? "menu" : "group");
+    // Export, in its tile, is always shown; in a bar, a panel that opens under its button.
+    $("export-menu").classList.toggle("menu", compact);
   }
   function setCompact(on) {
     if (on === compact) return;
@@ -1136,8 +1142,12 @@
 
   function viewSize() { return { w: stage.clientWidth, h: stage.clientHeight }; }
   // A point of the window (a pointer's clientX / clientY) in the canvas tile's coordinates.
+  // The canvas tile's place, measured again only when its size changes (a resize, Bento or
+  // compact, a mockup opened or closed): zooming asks it on every event.
+  let stageRect = null;
+  new ResizeObserver(() => { stageRect = null; }).observe(stage);
   function toStage(x, y) {
-    const r = stage.getBoundingClientRect();
+    const r = (stageRect ??= stage.getBoundingClientRect());
     return [x - r.left, y - r.top];
   }
 
@@ -1564,11 +1574,16 @@
       fail(`Export failed: ${err.message || err}`);
     }
   }
+  // What ⌘C copies the selection as, kept on this Mac.
+  const COPY_AS = { png: "PNG (3×)", webp: "WebP (3×, lossless)", svg: "SVG (text as outlines)" };
+  $("copy-format").value = COPY_AS[store.get("copyFormat")] ? store.get("copyFormat") : "png";
+  $("copy-format").onchange = (e) => store.set("copyFormat", e.target.value);
   async function copySelection() {
     if (!selected) return;
+    const format = $("copy-format").value;
     try {
-      await app.invoke("copy_export", { project: current.project, id: selected.id, page: null, mode: currentMode() });
-      toast(`${selected.name} copied as PNG`, 3000);
+      await app.invoke("copy_export", { project: current.project, id: selected.id, format, mode: currentMode() });
+      toast(`${selected.name} copied as ${COPY_AS[format]}.`, 3000);
     } catch (err) {
       fail(`Copy failed: ${err.message || err}`);
     }
@@ -1920,7 +1935,7 @@
     b.onclick = () => { openExport(false); stage.focus(); exportSelection(b.dataset.nodeFormat); };
   }
   // Arrow keys move between the choices of a menu.
-  for (const m of MENUS.map((name) => $(`${name}-menu`))) {
+  for (const m of MENUS.map((name) => $(`${name}-menu`)).filter((m) => m.getAttribute("role") === "menu")) {
     m.addEventListener("keydown", (e) => {
       const items = [...m.querySelectorAll("button")].filter((b) => b.offsetParent && !b.disabled);
       const i = items.indexOf(document.activeElement);
@@ -1964,17 +1979,17 @@
     syncAnnotating();
     fillExport();
   }
-  // Export: what is selected and its formats (compact: only once something is), then the
-  // variables.
+  // Export: what is selected and its formats, then the tokens: how many, in which modes.
   function fillExport() {
-    const pg = currentPage(), mode = currentMode();
-    $("export-selection").hidden = !selected && compact;
+    const pg = currentPage(), mode = currentMode(), p = currentProject();
     for (const b of $("export-selection").querySelectorAll("button")) b.disabled = !selected;
     $("export-name").textContent = selected ? selected.name : "Nothing selected";
     $("export-detail").textContent = selected
-      ? [pg && pageLabel(pg), `${Math.round(selected.box[2])} × ${Math.round(selected.box[3])}`, mode].filter(Boolean).join(" · ")
+      ? [pg && pageLabel(pg), `${Math.round(selected.box[2])} × ${Math.round(selected.box[3])}`, mode, "PNG and WebP at 3×"].filter(Boolean).join(" · ")
       : "Click a layer or a screen on the canvas to export it.";
-    $("export-copy-hint").textContent = selected ? `${MOD}C copies it as PNG` : "";
+    const tokens = p && p.tokens, modes = projectModes();
+    $("export-tokens").textContent = tokens ? `${plural(tokens.variables, "variable")} · ${plural(tokens.styles, "text style")}` : "Variables and text styles";
+    $("export-tokens-detail").textContent = `${modes.length > 1 ? `${capital(new Intl.ListFormat("en").format(modes))} modes` : "Every mode"}, for your code`;
   }
 
   // --- annotations: notes for the agent, and the agent's notes for the user (MCP `annotations`)
@@ -1994,6 +2009,8 @@
     if (seq !== notesSeq) return;
     notes = next;
     renderPins();
+    // The agent tile counts them.
+    renderActivity();
   }
   const byAgent = (n) => n.author === "agent";
   // The note an agent is fixing (`annotations` action=start), while that agent works.
@@ -2004,8 +2021,8 @@
   // The agent's notes, and the user's the agent answered, take a reply.
   const answerable = (n) => byAgent(n) || !!(n.replies || []).length;
   // Agent apps installed here (T3 Code, Claude Code, Codex): the user's notes go to a new thread
-  // of the one chosen, which fixes them through MCP. Asked again each time the Annotations panel
-  // opens (an app installed meanwhile shows up).
+  // of the one chosen, which fixes them through MCP. Asked when annotating starts or notes show
+  // (setAnnotating, renderNotes).
   let agentApps = null, appsRequest = null, sending = false, chosenAppId = store.get("agentApp");
   function loadAgentApps() {
     appsRequest ??= app.invoke("agent_apps")
@@ -2016,7 +2033,7 @@
         renderNotes();
         if (noteMode && noteMode.kind === "add") showAddAndSend();
       })
-      .catch((err) => fail(`Could not find the agent apps: ${err}`))
+      .catch((err) => { agentApps ??= []; fail(`Could not find the agent apps: ${err}`); })
       .finally(() => { appsRequest = null; });
   }
   const chosenApp = () => agentApps && (agentApps.find((a) => a.id === chosenAppId) || agentApps[0]);
@@ -2396,6 +2413,8 @@
   let hovered = null; // the outlined layer and camera, to skip unchanged pointer moves
   function setAnnotating(on) {
     annotating = on && !!current.project;
+    // Asked again each time annotating starts: an app installed meanwhile shows up.
+    if (annotating) loadAgentApps();
     syncAnnotating();
     renderNotes();
   }
@@ -2406,7 +2425,6 @@
     const panel = $("notes-panel"), shown = !!current.project && (annotating || !compact);
     // Focus would vanish with the panel: it goes back to the button that opens it.
     if (!shown && panel.contains(document.activeElement)) (compact ? $("annotate-btn") : stage).focus();
-    if (shown && panel.hidden) loadAgentApps();
     panel.hidden = !shown;
     $("annotate-btn").setAttribute("aria-expanded", String(annotating));
     $("notes-annotate").setAttribute("aria-pressed", String(annotating));
@@ -2450,6 +2468,8 @@
     setCount($("notes-total"), notes.length);
     $("note-add-send").disabled = sending;
     if ($("notes-panel").hidden) return;
+    // Asked once there are notes to send (it runs a login shell to find the apps).
+    if (!agentApps && notes.length) loadAgentApps();
     const to = chosenApp(), waiting = unsent().length;
     $("notes-send").hidden = !to;
     if (to) {
@@ -3068,14 +3088,17 @@
     const what = { components: "the components", variables: "the variables", styles: "the styles", pages: "the pages" }[tool];
     return where ? `${verb} ${where}` : what ? `${verb} ${what}` : verb === "checking" ? "checking the design" : "editing";
   }
-  // The agent's run: since when it works, and the screens it worked on (from its calls).
+  // The agent's run: since when it works, the screens it worked on and its calls before it
+  // (the MCP server counts the agent's calls: `calls`).
   let run = null;
   function agentCalled(d) {
-    if (!agentWorking() || !run) run = { start: Date.now(), screens: new Set() };
+    const calls = d.calls || 0;
+    if (!agentWorking() || !run || d.name !== agent.name || calls < run.before) run = { start: d.t || Date.now(), screens: new Set(), before: Math.max(0, calls - 1) };
     agent = d;
     if (d.screen && VERBS.editing.includes(d.tool)) run.screens.add(`${d.project}/${d.screen}`);
   }
-  const minutes = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "under a minute" : `${m} min`; };
+  // How long from `from` to `to` (now unless said): "under a minute", "4 min".
+  const minutes = (from, to = Date.now()) => { const m = Math.round((to - from) / 60000); return m < 1 ? "under a minute" : `${m} min`; };
   const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   // A cell of the agent tile: a key, a value and a line under it.
   function agentCell(key, value, sub, wide) {
@@ -3121,6 +3144,11 @@
     }
     if (agent.project === current.project) cells.append(agentCell("Notes", String(notes.length), "open"));
     if (run && run.screens.size) cells.append(agentCell("Changed", String(run.screens.size), run.screens.size === 1 ? "screen" : "screens"));
+    if (run && agent.calls) {
+      // The run's length, from its first call to its last: seconds under a minute.
+      const s = Math.max(0, Math.round((agent.t - run.start) / 1000));
+      cells.append(agentCell("Calls", String(agent.calls - run.before), `in ${s < 60 ? `${s} s` : minutes(run.start, agent.t)}`));
+    }
     tile.replaceChildren(who, cells);
     tile.setAttribute("aria-label", `${agentName()}, ${state.textContent}: ${agentDoing()}. What agents did`);
   }

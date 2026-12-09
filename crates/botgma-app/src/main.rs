@@ -452,19 +452,18 @@ impl Shell {
                     r
                 }, |_, v, _| Ok(v));
             }
-            // ⌘C: the selection as a PNG image, made off the main thread.
+            // ⌘C: the selection in the format chosen (PNG unless said), made off the main thread.
             "copy_export" => {
-                let (project, node, page, mode) = (arg("project"), arg("id"), arg("page"), arg("mode"));
+                let (project, node, format, mode) = (arg("project"), arg("id"), arg("format"), arg("mode"));
                 return self.later(cx, id, "the copy", move |store| {
-                    let (_, bytes) = viewer::export_file(
+                    let entries = viewer::copy_export(
                         store,
                         &project.ok_or("copy_export: missing project")?,
-                        node.as_deref(),
-                        page.as_deref(),
-                        "png",
+                        &node.ok_or("copy_export: missing id")?,
+                        format.as_deref().unwrap_or("png"),
                         mode.as_deref(),
                     )?;
-                    Ok(ClipboardItem::new().image(bytes, "image/png"))
+                    Ok(entries.into_iter().fold(ClipboardItem::new(), |item, (mime, data)| item.custom(mime, data)))
                 }, |_, item, cx| {
                     cx.write_clipboard(item);
                     Ok(Value::Null)

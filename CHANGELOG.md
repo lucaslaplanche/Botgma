@@ -15,7 +15,9 @@ the Homebrew tap and in the update manifest.
 - Compact mode (⌘\, the **Compact** button or the Search command): the canvas fills the window
   under small bars, as before; the app remembers the mode you chose.
 - The agent tile says what the agent does or did last, for how long, the version it edits, the
-  open notes and the screens it changed; Search also lists commands.
+  open notes, the screens it changed and its calls; Search also lists commands.
+- ⌘C copies the selection as PNG, WebP or SVG, chosen in Export, which also counts the
+  mockup's variables and text styles.
 - `audit` also lists components set to a width around their text, texts that do not fit their
   box, controls of different heights in one row, components drawn alike under different names
   and variables nothing uses.
