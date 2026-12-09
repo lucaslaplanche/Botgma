@@ -56,7 +56,7 @@
     --focus: #2563eb;
     --ok: #16a34a;
     --bad: #b91c1c;
-    /* The active view's color, from the logo's blocks (set per view below). */
+    /* The active view's color, the pastel of one of the logo's blocks (set per view below). */
     --view: var(--pink);
   }
   /* Light or dark: the system's. */
@@ -398,7 +398,7 @@
     box-shadow: 0 1px 4px rgba(24, 22, 17, 0.25); pointer-events: auto; padding: 0; min-width: 0; min-height: 0;
   }
   .pin:hover, .pin:focus-visible { background: #fde047; }
-  /* The agent's notes: the logo's lavender, so they stand apart from the user's. */
+  /* The agent's notes: lavender, so they stand apart from the user's. */
   .pin.agent { background: var(--lavender); }
   .pin.agent:hover, .pin.agent:focus-visible { background: #d8b4fe; }
   /* The note an agent is fixing: its pin ringed in lavender (the agent's color), pulsing. */
@@ -542,21 +542,14 @@
   <!-- Keys drawn on buttons: Lucide icons (ISC). -->
   <symbol id="key-command" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
   <symbol id="key-enter" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></g></symbol>
-  <!-- The logo: its blocks, its handle and its outline (the text color). -->
-  <symbol id="logo" viewBox="-3 -3 92 106">
-    <g style="stroke: var(--ink)" stroke-width="5" stroke-linejoin="round">
-      <path style="fill: var(--orange)" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
-      <path style="fill: var(--lavender)" d="M0 33.2 H28 V66.8 H0 Z"/>
-      <path style="fill: var(--lime)" d="M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z"/>
-      <path style="fill: var(--blue)" d="M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z"/>
-      <path style="fill: var(--pink)" d="M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z"/>
-    </g>
-    <g style="stroke: var(--ink)" stroke-width="3">
-      <path d="M80.6 56 V88"/>
-      <circle cx="80.6" cy="56" r="4.5" style="fill: var(--handle)"/>
-      <circle cx="80.6" cy="88" r="4.5" style="fill: var(--handle)"/>
-      <rect x="75.6" y="67" width="10" height="10" fill="#fff"/>
-    </g>
+  <!-- The logo: the B as five rounded blocks with gaps, in the logo colors (the maquette's
+       Logo component, botgma/). -->
+  <symbol id="logo" viewBox="0 0 82 104">
+    <path fill="#fb923c" d="M0 14 A14 14 0 0 1 14 0 H23 A5 5 0 0 1 28 5 V25.7 A5 5 0 0 1 23 30.7 H5 A5 5 0 0 1 0 25.7 Z"/>
+    <rect fill="#c084fc" x="0" y="36.7" width="28" height="30.7" rx="5"/>
+    <path fill="#a3e635" d="M0 78.3 A5 5 0 0 1 5 73.3 H23 A5 5 0 0 1 28 78.3 V99 A5 5 0 0 1 23 104 H14 A14 14 0 0 1 0 90 Z"/>
+    <path fill="#60a5fa" d="M39 0 H52 A24.5 24.5 0 0 1 52 49 H39 A5 5 0 0 1 34 44 V5 A5 5 0 0 1 39 0 Z"/>
+    <path fill="#f472b6" d="M39 55 H57 A24.5 24.5 0 0 1 57 104 H39 A5 5 0 0 1 34 99 V60 A5 5 0 0 1 39 55 Z"/>
   </symbol>
 </svg>
 <div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component); arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers (past the last one, or with Escape to clear the selection, Tab leaves the canvas)">
@@ -571,7 +564,7 @@
 
 <!-- The bars. -->
 <nav id="top" class="bar" aria-label="Mockup">
-  <button id="logo-btn" class="ghost" aria-label="Botgma (check for updates)" title="Check for updates"><svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false"><use href="#logo"/></svg><span id="update-state" hidden></span></button>
+  <button id="logo-btn" class="ghost" aria-label="Botgma (check for updates)" title="Check for updates"><svg viewBox="0 0 82 104" aria-hidden="true" focusable="false"><use href="#logo"/></svg><span id="update-state" hidden></span></button>
   <span class="sr" id="update-notes"></span>
   <button id="picker-btn" class="ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span></button>
   <div id="version" hidden>
@@ -695,7 +688,7 @@
 </div>
 <div id="welcome" role="region" aria-labelledby="welcome-title">
   <section id="welcome-brand" class="tile">
-    <h2 id="welcome-title"><svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false"><use href="#logo"/></svg>Botgma</h2>
+    <h2 id="welcome-title"><svg viewBox="0 0 82 104" aria-hidden="true" focusable="false"><use href="#logo"/></svg>Botgma</h2>
     <p>Mockups your agent draws, live beside your terminal.</p>
   </section>
   <section id="welcome-keys" class="tile" aria-labelledby="welcome-keys-title">

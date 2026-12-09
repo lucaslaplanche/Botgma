@@ -45,6 +45,8 @@ the Homebrew tap and in the update manifest.
 - Bars, menus, panels and dialogs share one spacing: their text 20 px from the edge, their
   buttons and fields 8, and rounder corners that follow the buttons'. Export is one panel with
   the selection, the tokens and what ⌘C copies.
+- The logo in the app is the B as five rounded blocks in brighter colors, without outline or
+  handle.
 
 ### Removed
 
