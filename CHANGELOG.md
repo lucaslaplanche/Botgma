@@ -47,6 +47,8 @@ the Homebrew tap and in the update manifest.
   happen in place, in the note, instead of in a dialog.
 - Replies are colored like their writer's pin: the agent's lavender, yours yellow.
 - Panning a large page stays smooth: a short pan no longer redraws the whole mockup.
+- Zooming and panning a large page are faster in the app: zoomed in, each stop takes about a
+  third of the time it took.
 
 ### Fixed
 

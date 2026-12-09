@@ -1065,6 +1065,30 @@
     for (const [img, href] of changes) img.setAttribute("href", href);
   }
 
+  // A culled frame leaves the document: hidden (`display: none`, or in `<defs>`), WebKit still
+  // lays its text out again on each zoom. An empty group with the frame's `data-*` attributes
+  // holds its place, so the drawing keeps its order and `drawParts` its parts.
+  const awayMarks = new Map(); // frame element → the group holding its place
+  const awayFrames = new WeakMap(); // and back
+  // The element drawing a layer, for an element found in the document (its place holder for a
+  // frame away).
+  const real = (el) => (el && awayFrames.get(el)) || el;
+  // Where element `el` is in the document: itself, or the group holding its place.
+  const placeOf = (el) => awayMarks.get(el) || el;
+  function setAway(el, away) {
+    const mark = awayMarks.get(el);
+    if (away && !mark) {
+      const g = document.createElementNS(SVG_NS, "g");
+      for (const a of ["data-part", "data-id", "data-name", "data-hash"]) if (el.hasAttribute(a)) g.setAttribute(a, el.getAttribute(a));
+      el.replaceWith(g);
+      awayMarks.set(el, g);
+      awayFrames.set(g, el);
+    } else if (!away && mark) {
+      mark.replaceWith(el);
+      awayMarks.delete(el);
+    }
+  }
+
   // Big pages: frames far outside the view (sections, and the screens in them) are not drawn,
   // so after each move the browser lays out and repaints what is on screen, plus a margin of
   // one screen around. `w` and `h`: the view's size, read before the drawing changed (read
@@ -1078,6 +1102,8 @@
     if (cull.data !== data) {
       cull.data = data;
       cull.els = new Map();
+      // Frames whose place went with a redrawn part or page: drawn again, or gone.
+      for (const [el, mark] of awayMarks) if (!mark.isConnected) awayMarks.delete(el);
       // Where each frame draws: a section also covers the frames it holds, which may lie past
       // its own box (hiding it with them would hide screens in view).
       cull.extents = new Map(data.frames.map((f) => [f.id, [f.x, f.y, f.x + f.w, f.y + Math.max(f.h, 1)]]));
@@ -1094,14 +1120,14 @@
       // A top-level frame is its part's group (`data-part`), the others their layer. A part
       // drawn again (a live refresh) is a new element: found again.
       let el = cull.els.get(f.id);
-      if (!el || !el.isConnected) {
+      if (!el || !placeOf(el).isConnected) {
         const id = CSS.escape(f.id);
-        el = svgEl.querySelector(`[data-part="${id}"], [data-id="${id}"]`);
+        el = real(svgEl.querySelector(`[data-part="${id}"], [data-id="${id}"]`));
         if (!el) continue;
         cull.els.set(f.id, el);
       }
       const [fx0, fy0, fx1, fy1] = cull.extents.get(f.id);
-      el.style.display = big && (fx0 > x1 || fy0 > y1 || fx1 < x0 || fy1 < y0) ? "none" : "";
+      setAway(el, big && (fx0 > x1 || fy0 > y1 || fx1 < x0 || fy1 < y0));
     }
   }
 
@@ -1401,7 +1427,16 @@
   }
   // The element drawing a layer of the page shown.
   function layerEl(id) {
-    return svgEl && svgEl.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    if (!svgEl) return null;
+    const sel = `[data-id="${CSS.escape(id)}"]`;
+    const el = svgEl.querySelector(sel);
+    if (el) return real(el);
+    // A layer inside a frame away from the view.
+    for (const frame of awayMarks.keys()) {
+      const inner = frame.querySelector(sel);
+      if (inner) return real(inner);
+    }
+    return null;
   }
   // After a refresh, the selection follows its layer (or goes away with it, or with its page:
   // another maquette may use the same layer ids).
@@ -1519,10 +1554,15 @@
   function stepLayer(dir) {
     const el = layerEl(selected.id);
     if (!el) return false;
-    const holder = (x) => x.parentElement && x.parentElement.closest("#layer [data-id]");
-    const inside = (p) => [...p.querySelectorAll("[data-id]")].filter((x) => holder(x) === p);
+    // Frames away from the view (cull) count, through the groups holding their place.
+    const holder = (x) => {
+      const up = placeOf(x).parentElement;
+      // Not "#layer [data-id]": a frame away is outside #layer.
+      return real(up && up.closest("[data-id]"));
+    };
+    const inside = (p) => [...p.querySelectorAll("[data-id]")].map(real).filter((x) => holder(x) === p);
     // Top-level layers of the view.
-    const tops = () => [...svgEl.querySelectorAll("[data-id]")].filter((x) => !holder(x));
+    const tops = () => [...svgEl.querySelectorAll("[data-id]")].map(real).filter((x) => !holder(x));
     let next = null;
     if (dir === "in") next = inside(el)[0];
     else if (dir === "out") next = holder(el);
