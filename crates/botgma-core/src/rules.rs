@@ -455,6 +455,7 @@ pub fn extract_nested_components(p: &mut Project) -> usize {
     };
     // Layout props the instance keeps from the main it replaces.
     const PLACE: &[&str] = &["x", "y", "w", "h", "right", "bottom", "absolute", "alignSelf", "minW", "maxW", "minH", "maxH", "rotation", "colSpan", "visible"];
+    const SIZE: &[&str] = &["w", "h", "minW", "maxW", "minH", "maxH"];
     fn take(v: &mut Value, next_id: &mut u64, out: &mut Vec<Value>, top: bool) {
         let Some(kids) = v.get_mut("children").and_then(Value::as_array_mut) else { return };
         for k in kids.iter_mut() {
@@ -474,9 +475,9 @@ pub fn extract_nested_components(p: &mut Project) -> usize {
                 }
                 let mut main = std::mem::replace(k, Value::Object(inst));
                 if let Some(o) = main.as_object_mut() {
-                    for key in PLACE {
-                        o.remove(*key);
-                    }
+                    // The main keeps a set size: without it, a text that fills its width
+                    // would stretch the main and every instance that gives no width.
+                    o.retain(|key, v| !PLACE.contains(&key.as_str()) || (SIZE.contains(&key.as_str()) && v.is_number()));
                 }
                 out.push(main);
             } else {
@@ -2103,6 +2104,7 @@ mod tests {
         let comps = &p.pages[0].children;
         assert_eq!(comps[0]["children"][0]["component"], "Button");
         assert!(comps[0]["children"][0].get("x").is_none());
+        assert_eq!(comps[0]["children"][0]["w"], 120, "the main keeps its width");
 
         assert_eq!(sections_from_titles(&mut p), 2);
         let names: Vec<&str> = p.pages[1].children.iter().filter_map(|c| c["name"].as_str()).collect();

@@ -63,6 +63,8 @@ the Homebrew tap and in the update manifest.
 
 ### Fixed
 
+- Reorganizing keeps the width of a component moved out of a screen, so its texts and its
+  instances no longer stretch.
 - `variables` delete with `name` deletes that variable only, not its whole collection, and
   refuses an argument it does not read; with both `names` and `name`, it deletes them all.
 - `styles` merges the given keys into a text style instead of replacing the whole style.
