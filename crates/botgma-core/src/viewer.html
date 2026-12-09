@@ -280,7 +280,7 @@
   .note-by.agent b { background: var(--lavender); }
   .note-by strong { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .note-by .version-tag { margin-left: auto; }
-  #notes-list .row { justify-content: flex-start; flex-wrap: wrap; }
+  #notes-list .row { justify-content: flex-start; }
   #notes-list .sent { font-weight: 600; }
   .on-it { display: flex; align-items: center; gap: 6px; }
   .on-it svg { width: 14px; height: 14px; flex: none; }
@@ -306,7 +306,6 @@
   .note-editor.composer md-field { padding: 4px 4px 0; background: transparent; }
   .note-editor.composer md-field:focus-visible { outline: none; }
   .note-editor.composer:has(md-field:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
-  #notes-list .note-editor.composer .row { flex-wrap: wrap; }
   /* Export, under its button: what ⌘C copies, the selection, the tokens. As wide as its
      content, 300 to 380 px; each button as wide as its text. */
   #export-menu { min-width: 300px; max-width: 380px; gap: 16px; }
@@ -467,7 +466,9 @@
   #pin-pop > :is(.note-by, small, .md) { padding: 0 12px; }
   #pin-pop > .note-by { padding-top: 4px; }
   #pin-pop .md { user-select: text; -webkit-user-select: text; }
-  .row { display: flex; justify-content: flex-end; gap: 8px; }
+  /* A row of buttons wraps when it runs out of room (Cancel, Add and send, Add in a 400 px
+     note): a button is never cut. */
+  .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   /* Annotate mode: click a layer or a spot; the layer under the pointer is outlined. */
   body.annotating #stage { cursor: crosshair; }
 
@@ -565,7 +566,7 @@
   #welcome ol h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 11px; }
   #welcome ol h3::before { content: counter(step); flex: none; width: 22px; height: 22px; border-radius: var(--r-small); background: var(--handle); color: var(--fixed-ink); display: inline-flex; align-items: center; justify-content: center; }
   #welcome ol p { margin: 0; color: var(--muted); line-height: 1.45; }
-  #welcome .row { justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+  #welcome .row { justify-content: flex-start; align-items: center; gap: 8px 12px; }
   #welcome .hint { color: var(--muted); }
   #welcome #welcome-command { flex: 1; min-width: 0; padding: 6px 10px; border-radius: var(--r-control); background: var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; -webkit-user-select: text; }
   #welcome-agent { color: var(--muted); }
