@@ -27,6 +27,9 @@ the Homebrew tap and in the update manifest.
   `/botgma:directions`).
 - The design skill checks every flow for its states, dead ends, touch targets, form errors
   and status shown by color alone.
+- Agents keep every screen and situation when they restyle a whole maquette or draw an app from
+  its code: dialogs, menus, panels, toasts, first launch, empty, loading, error and
+  narrow-window cases.
 - The agent skills ask for components that follow their text, variants or props instead of new
   components, fixes made everywhere a note's pattern shows, and nothing the user did not ask
   for.

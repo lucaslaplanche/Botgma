@@ -109,6 +109,12 @@ decisions in `docs/decisions.md`, never a log of your steps.
   one name through a flow, labels use the user's words, not the system's.
 - Symbols are icons (`{"icon": "check"}`, Lucide, search with `icons`), never text glyphs:
   ✓ × + sit on their baseline, off-center in their box.
+- A new look or layout for the whole maquette (a restyle, a mode removed, another layout)
+  keeps every screen and situation: list them first (each section's screens, plus every
+  dialog, menu, panel, toast, first-launch, empty, loading, error and narrow-window case the
+  app has, from its code when it has some), carry each one over, delete an old screen only
+  once its replacement exists, then compare the two lists. Its notes and names follow: none
+  still describes the old layout.
 - The same screen on several devices keeps the same name; `note` on a layer says what it does
   (the handoff reads it). Prefer `update` over delete + add; never edit the maquette's JSON
   files by hand.

@@ -75,6 +75,8 @@ One screen per route and state, on the devices the app supports, in a section pe
 built from instances, with the app's real copy and data. Name each screen after its route
 ("Expenses", "Expense detail") and set its `source` to the file that draws it
 (`src/routes/expenses.tsx`). Say in each layer what it is in code (`as`, `link`, `scroll`).
+Routes are not the only screens: list from the code every dialog, menu, panel, toast, first
+launch, empty, loading and error state and narrow-window layout, and give each one a screen.
 Compare with the running app (screenshots from the user, or run it) and fix the differences.
 
 ## 6. Keep them in step
