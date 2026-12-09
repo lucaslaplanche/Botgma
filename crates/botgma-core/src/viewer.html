@@ -17,18 +17,19 @@
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Medium.woff2") format("woff2"); font-weight: 500; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; }
   @font-face { font-family: "JetBrains Mono"; src: url("/ui/fonts/JetBrainsMono-Bold.woff2") format("woff2"); font-weight: 700; }
-  /* "Blocs + poignées": the interface is drawn like the logo. Bars are blocks of segments under
-     one ink outline (rounded outside, square inside, like the B); the active segment takes a
-     color of the logo; the selection and the annotation pins borrow its vector handle. No
-     shadows. Text colors checked for WCAG 2.2 AA (4.5:1) on their backgrounds; a focused
-     control shows it by its border alone, in the text color. */
+  /* Bento: every part of the app is a tile on one grid (8 px gaps), the canvas the largest, and
+     nothing floats over the mockup. Compact mode (⌘\) puts the canvas under the whole window
+     with small bars. Values from the maquette's variables (botgma/, Theme): radius 16 for a
+     tile, 12 for a bar, a card or a toast, 8 for a control or a box inside a tile, 4 for a
+     badge. Text colors checked for WCAG 2.2 AA (4.5:1) on their backgrounds. */
   :root {
     --ui: #fbfaf7;
     --ink: #181611;
     --muted: #5b574f;
-    /* Thin outlines, lighter than the text: still 3:1 on --ui and --subtle (WCAG 1.4.11). */
-    --line: color-mix(in srgb, var(--ink) 52%, transparent);
+    --line: #85837f;
     --subtle: #f0ede5;
+    --button: #e4e0d6;
+    --button-hover: #d9d4c8;
     /* The logo's ink, light or dark: on pastels, handles and pins. */
     --fixed-ink: #181611;
     --on-pastel: var(--fixed-ink);
@@ -37,14 +38,16 @@
     --orange: #ffb86a;
     --lavender: #e9d5ff;
     --lime: #d8f999;
+    --lime-hover: #cfee92;
     --blue: #bfdbfe;
     --pink: #fbcfe8;
     --handle: #feef84;
     --void: #e9e6df;
-    --edge-w: 1px;
-    --round: 11px;
-    --bar-h: 32px;
-    --pad: 9px;
+    --r-tile: 16px;
+    --r-card: 12px;
+    --r-control: 8px;
+    --r-small: 4px;
+    --bar-h: 40px;
     /* Canvas titles: the logo's warm ink, 4.5:1 or more on light page backgrounds. */
     --label: #57534e;
     --label-strong: #181611;
@@ -64,9 +67,11 @@
       --ui: #1e1c18;
       --ink: #f4f1ea;
       --muted: #b3ad9f;
-      --line: color-mix(in srgb, var(--ink) 45%, transparent);
+      --line: #7f7c77;
       --void: #100f0c;
       --subtle: #2a2722;
+      --button: #38342d;
+      --button-hover: #443f37;
       --focus: #60a5fa;
       --ok: #4ade80;
       --bad: #f87171;
@@ -83,22 +88,29 @@
      text areas scroll. */
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
   body {
-    --edge: var(--edge-w) solid var(--line);
-    --focus-w: var(--edge-w);
-    --inner: calc(var(--round) - var(--edge-w));
+    /* Where the canvas tile sits (Bento: between the columns; compact: the whole window). */
+    --left-w: 200px; --right-w: 300px;
+    --cl: calc(var(--left-w) + 16px); --cr: calc(var(--right-w) + 16px); --ct: 8px; --cb: 8px;
     font: 11px/1.35 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-ligatures: contextual common-ligatures;
     font-feature-settings: "calt" 1, "liga" 1;
     color: var(--ink);
+    background: var(--void);
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
   }
+  body.no-mockup { --cr: 8px; }
+  body.compact { --cl: 0px; --cr: 0px; --ct: 0px; --cb: 0px; }
+  body.compact .bento-only, body:not(.compact) .compact-only { display: none !important; }
+  /* The canvas tile, and what covers it: the drop zone and a new project's first step. */
+  #stage, #drop, #start { position: fixed; inset: var(--ct) var(--cr) var(--cb) var(--cl); }
   #stage {
-    position: fixed; inset: 0; cursor: grab; outline: none;
-    /* The page's own background once a mockup is open; the app's canvas color before. */
-    background-color: var(--canvas, var(--void));
+    border-radius: var(--r-tile); overflow: hidden; cursor: grab; outline: none;
+    /* The page's own background once a mockup is open; the canvas tile's color before. */
+    background-color: var(--canvas, var(--subtle));
   }
+  body.compact #stage { border-radius: 0; }
   #stage.dragging { cursor: grabbing; }
   #layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
   #layer > svg { position: absolute; left: 0; top: 0; overflow: visible; }
@@ -132,62 +144,94 @@
   .label.set { font-weight: 600; color: var(--accent); padding-bottom: 6px; }
   .label.variant { color: var(--accent); }
   .label.small { display: none; }
-
-  /* Blocks: one outline; their visible parts are segments split by the same ink line. */
-  .chip, .panel, .menu, .dialog, #picker, #toast, #version-tip { background: var(--ui); color: var(--ink); border: var(--edge); border-radius: var(--round); }
-  /* A block clips its segments to its rounded ends; its menus are fixed, outside the clip. */
-  .chip { display: flex; align-items: stretch; height: var(--bar-h); overflow: hidden; }
-  .chip > :not([hidden]) ~ :not([hidden]), #views > button + button { border-left: var(--edge); }
-  .float { position: fixed; z-index: 5; }
-
-  select, button {
-    font: inherit;
-    color: inherit;
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    padding: 6px var(--pad);
-    min-height: 28px;
-    min-width: 28px;
-    cursor: pointer;
-  }
-  .chip button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 0; white-space: nowrap; }
-  select:hover, button:hover { background: var(--subtle); }
-  button:disabled { cursor: default; opacity: 0.45; background: transparent; }
-  select, button, .card, #stage { outline: none; }
-  /* Focus: the control's border turns to the text color, drawn over it by an outline as wide;
-     a segment without a border of its own gets one inside. */
-  :is(select, button, .card, md-field, input):focus-visible { outline: var(--focus-w) solid var(--ink); outline-offset: calc(-1 * var(--focus-w)); }
-  /* Active segments take a color of the logo, with ink text in light and dark. */
-  button[aria-pressed="true"] { background: var(--view); color: var(--on-pastel); font-weight: 700; }
-  button[aria-expanded="true"] { background: var(--subtle); color: var(--ink); }
-  #annotate-btn[aria-expanded="true"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
-  #theme[aria-pressed="true"] { background: var(--lavender); color: var(--on-pastel); }
-  .chev { width: 14px; height: 14px; flex: none; }
   #empty {
-    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
     color: var(--label); font-size: 13px; text-align: center; padding: 16px; pointer-events: none;
   }
-  .primary { background: var(--lime); color: var(--on-pastel); font-weight: 700; border: var(--edge); border-radius: 10px; }
-  .primary:hover { background: var(--lime); filter: brightness(0.96); }
-  /* Disabled (Saved), it keeps its color, faded, as in the maquette. */
-  .primary:disabled, .primary:disabled:hover { background: var(--lime); filter: none; }
-  .outline { border: var(--edge); border-radius: 10px; align-self: flex-start; }
-  .dialog .row button:not(.primary), #pin-pop .row button { border: var(--edge); border-radius: 10px; }
 
-  /* The window keeps the system's title bar: the bars start at the top of the page. */
-  /* Without a title bar, the window buttons sit at the top left (macOS): the bars leave them
-     room (--chrome-left / --chrome-right, from the app). */
-  #top { top: 12px; left: calc(12px + var(--chrome-left, 0px)); max-width: calc(100vw - 140px - var(--chrome-left, 0px)); }
-  #nav { min-width: 0; }
+  /* Surfaces: tiles (Bento), bars (compact), menus, dialogs and panels. No outlines: the
+     surface color against the window's sets them apart. */
+  .tile, .bar, .menu, .dialog, #picker, #version-tip, #pin-pop { background: var(--ui); color: var(--ink); }
+  .tile { border-radius: var(--r-tile); padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .bar { position: fixed; z-index: 5; display: flex; align-items: center; gap: 4px; height: var(--bar-h); padding: 4px; border-radius: var(--r-card); }
+  .column { position: fixed; top: 8px; bottom: 8px; z-index: 5; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .column > * { pointer-events: auto; }
+  #left { left: 8px; width: var(--left-w); }
+  #right { right: 8px; width: var(--right-w); }
+  body.no-mockup :is(#right, #views-tile, #versions-tile, #top-views, #actions, #version) { display: none !important; }
+  /* Compact: the Annotations panel floats on the right, under the bars, while it is open. */
+  body.compact #right { top: calc(var(--bar-h) + 16px); }
+  .tile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding-left: 12px; }
+  .tile-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 11px; font-weight: 700; }
+  /* Text inside a tile sits 20 px from its edge (8 of the tile + 12). */
+  .inset { padding: 0 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  small, .small { font-size: 11px; color: var(--muted); }
+
+  /* Controls: filled, radius 8, 28 px high. */
+  select, button {
+    font: inherit; color: inherit;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 28px; min-width: 28px; padding: 0 10px;
+    background: var(--button); border: 0; border-radius: var(--r-control);
+    white-space: nowrap; cursor: pointer;
+  }
+  select:hover, button:hover { background-color: var(--button-hover); }
+  /* A select draws its own chevron. */
+  select {
+    appearance: none; -webkit-appearance: none; padding-right: 28px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%235b574f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23b3ad9f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+  }
+  button:disabled, button:disabled:hover { cursor: default; opacity: 0.45; background: var(--button); }
+  /* Text-like buttons: the logo, a mockup's name, list rows, close buttons. */
+  .ghost, .ghost:disabled:hover { background: transparent; }
+  .ghost:hover { background: var(--subtle); }
+  select, button, .card, #stage { outline: none; }
+  :is(select, button, .card, md-field, input):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  button svg, .icon { width: 14px; height: 14px; flex: none; }
+  .primary { background: var(--lime); color: var(--on-pastel); font-weight: 700; }
+  .primary:hover { background: var(--lime-hover); }
+  .primary:disabled, .primary:disabled:hover { background: var(--lime); }
+  .danger { background: var(--bad); color: var(--on-bad); font-weight: 700; }
+  .danger:hover { background: var(--bad); filter: brightness(0.95); }
+  /* Delete: red on a light red. */
+  .soft-danger { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+  .soft-danger:hover { background: color-mix(in srgb, var(--bad) 20%, transparent); }
+  .agent-action { background: var(--lavender); color: var(--on-pastel); }
+  .agent-action:hover { background: #d8b4fe; }
+  .chev { width: 12px; height: 12px; flex: none; }
+  /* A shortcut shown on its button, drawn as a key (⌘K on a Mac, Ctrl+K elsewhere: filled at
+     start). */
+  kbd { display: inline-flex; align-items: center; gap: 3px; font: inherit; font-size: 10px; font-weight: 400; line-height: 1.3; padding: 1px 4px; border-radius: var(--r-small); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--muted); }
+  /* ⌘ and ↩ are icons, centered in the key (a text glyph sits on its baseline). */
+  kbd svg { width: 10px; height: 10px; flex: none; display: block; }
+  .count { border-radius: var(--r-small); padding: 0 5px; font-size: 11px; line-height: 16px; font-weight: 700; background: var(--handle); color: var(--on-pastel); }
+
+  /* A version in a tag: its number after a tag icon (Default for version 0). */
+  .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border-radius: var(--r-small); background: var(--subtle); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .version-tag svg { width: 12px; height: 12px; flex: none; }
+
+  /* Bento, the left column: Project, Views, Versions, Agent. */
+  #project-tile .window-row { height: 20px; flex: none; }
+  .tile-row { display: flex; align-items: center; gap: 8px; }
+  #project-top { padding-left: 4px; }
+  #project-top #search-btn { flex: 1; }
+  #project-info h2 { margin: 0; font-size: 20px; line-height: 1.2; letter-spacing: -0.02em; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #project-folder { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  #project-folder svg { width: 14px; height: 14px; flex: none; }
+  #project-folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #project-tile > button { width: 100%; }
   /* The logo checks for an update, or installs the one waiting; where things stand shows
      beside it: a spinner while checking or downloading, then the result (no toast). */
-  #logo-btn { min-width: calc(var(--bar-h) + 4px); padding: 0 10px; }
-  #logo-btn svg { flex: none; height: calc(var(--bar-h) * 0.58); width: auto; display: block; }
+  #logo-btn { padding: 0 6px; gap: 6px; }
+  #logo-btn svg { height: 22px; width: auto; display: block; }
   #logo-btn[data-state="available"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
   #update-state { display: inline-flex; align-items: center; gap: 6px; }
   #update-state::before {
-    content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px;
+    content: ""; flex: none; width: 14px; height: 14px; border-radius: var(--r-small);
     font-size: 10px; line-height: 14px; text-align: center; font-weight: 700;
   }
   [data-state="available"] > #update-state::before { content: none; }
@@ -196,73 +240,176 @@
   [data-state="latest"] > #update-state::before { content: "✓✓"; width: auto; height: auto; letter-spacing: -4px; padding-right: 4px; font-size: 15px; line-height: 1; color: var(--ok); }
   [data-state="error"] > #update-state::before { content: "!"; background: var(--bad); color: var(--on-bad); }
   @keyframes spin { to { transform: rotate(360deg); } }
+  /* The loader icon turns wherever it shows (an agent at work, a toast while busy). */
+  svg:has(> use[href="#icon-loader"]) { animation: spin 1s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { svg:has(> use[href="#icon-loader"]) { animation: none; } }
   @media (prefers-reduced-motion: reduce) { [data-state="busy"] > #update-state::before { animation: none; border-top-color: currentColor; opacity: 0.5; } }
-  #picker-btn { font-weight: 700; max-width: 26vw; }
-  /* Beside the mockup's name: the version it is, a tag with its number. */
-  #version { display: flex; }
-  #version-btn { font-weight: 700; font-variant-numeric: tabular-nums; }
-  .version-tag svg, #version-menu svg { width: 14px; height: 14px; flex: none; }
-  .version-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 5px; border: var(--edge); border-radius: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  /* Compact: tight rows, each a tag with its age and its actions under it. */
-  #version-menu { min-width: 0; width: 320px; }
-  #version-menu > button { justify-content: flex-start; padding: 7px 10px; }
-  #version-list { max-height: 50vh; overflow-y: auto; }
-  /* A version: its tag (green on the version shown, no box) and its age; its description shows
-     beside the menu while the pointer is on the version or its actions. */
-  #version-list .version-item { justify-content: flex-start; padding: 7px 10px; }
-  #version-list .version-item small { margin-left: auto; }
-  #version-list .version-item[aria-checked="true"] .version-tag { background: var(--lime); color: var(--on-pastel); }
-  /* Under each version, its actions: bordered buttons on one line, no line above them. */
-  #version-list .version-options { display: flex; align-items: center; gap: 8px; padding: 0 10px 8px; border-top: none; }
-  #version-list .version-action { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 28px; padding: 0 8px; border: var(--edge); border-radius: 8px; }
-  #version-list .version-action.danger-icon { color: var(--bad); }
-  #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.4; pointer-events: none; }
+  /* A view: a box with what it holds; the one shown takes its color, the Screens one holds the
+     devices and light / dark. */
+  .view-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--r-control); background: var(--button); }
+  .view-box.on { background: var(--view); color: var(--on-pastel); }
+  .view-box.on small { color: var(--on-pastel); }
+  button.view-box { align-items: stretch; height: auto; }
+  .view-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .view-head > span { display: flex; flex-direction: column; gap: 2px; text-align: left; min-width: 0; }
+  .view-head small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .view-box.on button { background: rgba(255, 255, 255, 0.45); color: var(--on-pastel); }
+  .view-box.on button:hover { background: rgba(255, 255, 255, 0.7); }
+  .devices { display: flex; gap: 8px; }
+  .devices button { flex: 1; border-radius: var(--r-small); }
+  .devices button[aria-pressed="true"] { flex: 2; font-weight: 700; }
+  .view-box.on .devices button[aria-pressed="true"] { background: var(--fixed-ink); color: var(--view); }
+  /* Versions: a row per version (a click switches), the actions under the one shown. */
+  #version-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
+  #version-list > div { display: flex; flex-direction: column; gap: 6px; }
+  .version-item { justify-content: flex-start; gap: 8px; padding: 4px 12px; background: transparent; width: 100%; }
+  .version-item .what { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+  .version-item .box { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--button); display: inline-flex; align-items: center; justify-content: center; }
+  .version-item .box svg { width: 10px; height: 10px; }
+  .version-item[aria-checked="true"] .box { background: var(--lime); color: var(--on-pastel); }
+  .version-item[aria-checked="true"] .version-tag { background: var(--lime); color: var(--on-pastel); }
+  .version-options { display: flex; gap: 8px; }
+  .version-options button:not(.icon-btn) { flex: 1; }
+  #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 8px 12px; border-radius: var(--r-card); font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: 0 4px 16px rgba(24, 22, 17, 0.12); }
   #version-title { display: flex; align-items: center; gap: 8px; }
   #version-new-hint { margin: 0; color: var(--muted); }
   #version-dialog label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
-  #search-btn .icon { width: 16px; height: 16px; flex: none; }
-  /* A shortcut shown on its button, drawn as a key (⌘K on a Mac, Ctrl+K elsewhere: filled at
-     start). */
-  kbd { display: inline-flex; align-items: center; gap: 3px; font: inherit; font-size: 10px; font-weight: 400; line-height: 1.3; padding: 1px 5px; border: var(--edge); border-radius: 4px; background: var(--subtle); color: var(--muted); }
-  /* ⌘ and ↩ are icons, centered in the key (a text glyph sits on its baseline). */
-  kbd svg { width: 10px; height: 10px; flex: none; display: block; }
-  #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #views { display: flex; align-items: stretch; }
-  #views button { color: var(--muted); }
-  #views button[aria-pressed="true"] { color: var(--on-pastel); }
-  #actions { top: 12px; right: calc(12px + var(--chrome-right, 0px)); }
-  /* Bottom right: the theme switch, then the zoom. */
-  #corner { bottom: 12px; right: 12px; display: flex; align-items: center; gap: 10px; }
-  /* No mockup open (first run, an empty folder): nothing to zoom, theme or export. */
-  body.no-mockup :is(#search-btn, #corner, #actions, #version) { display: none; }
-  #theme-chip button { width: var(--bar-h); padding: 0; }
-  #zoom button { min-width: calc(var(--bar-h) - 4px); }
+  /* The agent: lime while it works or just did, its name on ink; what it does under it. */
+  #agent-tile { flex: 1; align-items: stretch; justify-content: flex-start; gap: 6px; height: auto; text-align: left; white-space: normal; cursor: pointer; }
+  #agent-tile.idle { background: var(--ui); }
+  #agent-tile:not(.idle) { background: var(--lime); color: var(--on-pastel); }
+  #agent-tile:hover { filter: brightness(0.98); }
+  #agent-tile .cell { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--r-control); background: rgba(24, 22, 17, 0.08); min-width: 0; }
+  #agent-tile .cell b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+  #agent-tile .cell :is(b, small) { color: var(--on-pastel); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #agent-tile .who { background: var(--fixed-ink); color: var(--lime); gap: 6px; padding: 10px; }
+  #agent-tile .who small { color: var(--lime); }
+  #agent-tile .who > span { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  #agent-tile .who svg { width: 16px; height: 16px; flex: none; }
+  #agent-tile .who .state svg { width: 14px; height: 14px; margin-left: auto; }
+  #agent-tile .cells { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #agent-tile .idle-text { padding: 8px 12px; display: flex; flex-direction: column; gap: 10px; }
+  #agent-tile .idle-text b { display: flex; align-items: center; gap: 8px; }
+  #agent-tile .idle-text svg { width: 16px; height: 16px; }
+  #agent-tile .idle-text span { color: var(--muted); }
 
-  /* Mockups dialog: as wide as the navigation, a scrolling grid of cards. */
-  #picker { position: fixed; display: none; flex-direction: column; gap: 12px; padding: 14px; z-index: 10; }
+  /* Bento, the right column: Annotations (always open), then Export. */
+  .panel { flex: 1; overflow: auto; }
+  #notes-new { width: 100%; }
+  /* Send the notes to an agent app installed here: [app | Send N]. */
+  #notes-send { flex: none; display: flex; align-items: center; gap: 8px; }
+  #notes-app { flex: 1; min-width: 0; justify-content: space-between; }
+  #notes-list { list-style: none; margin: 0; padding: 0 12px; display: flex; flex-direction: column; gap: 24px; }
+  #notes-list > li { display: flex; flex-direction: column; gap: 6px; }
+  #notes-list .empty-notes { color: var(--muted); }
+  /* Who wrote the note: its pin's number and color (yellow for you, lavender for the agent),
+     and a name, so the color is not the only cue. */
+  .note-by { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .note-by b { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--handle); color: var(--fixed-ink); }
+  .note-by.agent b { background: var(--lavender); }
+  .note-by strong { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note-by .version-tag { margin-left: auto; }
+  /* Under the author: the layer, screen and page the note is on. */
+  #notes-list .note-on { overflow-wrap: anywhere; }
+  #notes-list .row { justify-content: flex-start; flex-wrap: wrap; }
+  .on-it { display: flex; align-items: center; gap: 6px; }
+  .on-it svg { width: 14px; height: 14px; flex: none; }
+  /* The replies under a note: boxes, each with who wrote it (the agent after a robot). */
+  .thread { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .thread li { padding: 8px 12px; border-radius: var(--r-control); background: var(--subtle); }
+  .thread .who { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; color: var(--muted); }
+  .thread .who svg { width: 14px; height: 14px; flex: none; }
+  #export-tile { flex: none; gap: 16px; }
+  .export-what { display: flex; flex-direction: column; gap: 2px; padding: 0 12px; }
+  .export-what strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .formats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #export-tile [role="group"] { display: flex; flex-direction: column; gap: 8px; }
+  #export-tile [role="group"] + [role="group"] { margin-top: 8px; }
+  #export-tile .formats button { padding: 0 4px; }
+  #export-tile .formats small { display: none; }
+
+  /* Compact: three bars at the top (the mockup, the views, the actions), the agent at the
+     bottom left. The window's buttons sit inside the first bar. */
+  #top { top: 8px; left: 8px; padding-left: calc(4px + var(--chrome-left, 0px)); max-width: calc(50vw - 180px); }
+  #picker-btn { font-weight: 700; max-width: 26vw; min-width: 0; }
+  #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #version { display: flex; }
+  #version-btn { gap: 4px; padding: 0 6px; }
+  #top-views { top: 8px; left: 50%; transform: translateX(-50%); }
+  #top-views.below { top: calc(var(--bar-h) + 16px); }
+  #views { display: flex; gap: 4px; }
+  #views button { background: transparent; }
+  #views button:hover { background: var(--subtle); }
+  #views button[aria-pressed="true"] { background: var(--fixed-ink); color: var(--view); font-weight: 700; }
+  #actions { top: 8px; right: calc(8px + var(--chrome-right, 0px)); }
+  #annotate-btn[aria-expanded="true"], #notes-annotate[aria-pressed="true"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
+  #activity-wrap { position: fixed; bottom: 8px; left: 8px; z-index: 5; max-width: calc(100vw - 16px); }
+  #activity { position: static; padding: 4px 12px 4px 4px; gap: 10px; background: var(--lime); color: var(--on-pastel); cursor: pointer; min-width: 0; max-width: 100%; }
+  #activity.idle { background: var(--ui); color: var(--ink); }
+  #activity .agent { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: var(--r-control); background: var(--fixed-ink); color: var(--lime); font-weight: 700; flex: none; }
+  #activity .agent svg { width: 14px; height: 14px; flex: none; }
+  #activity .info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #activity-text { font-weight: 700; }
+  /* The list of what agents did: beside the agent tile (Bento), above the agent bar (compact). */
+  #activity-panel { position: fixed; left: var(--cl); bottom: 8px; width: min(440px, calc(100vw - var(--cl) - 16px)); max-height: 60vh; overflow: auto; }
+  body.compact #activity-panel { left: 8px; bottom: calc(var(--bar-h) + 16px); width: min(440px, calc(100vw - 16px)); }
+  .log-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; }
+  .log-head span { display: flex; flex-direction: column; gap: 2px; }
+  .log-row { display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 12px; border-radius: var(--r-control); background: var(--subtle); }
+  .log-row.latest { background: var(--lime); color: var(--on-pastel); }
+  .log-row time { flex: none; width: 48px; color: inherit; opacity: 0.8; }
+  .log-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-empty { padding: 8px 12px; color: var(--muted); }
+
+  /* Menus (compact: under their bar). */
+  .menu { position: fixed; display: none; flex-direction: column; gap: 2px; min-width: 200px; padding: 4px; border-radius: var(--r-card); z-index: 12; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
+  .menu.open { display: flex; }
+  /* Its rows: the menu's own buttons and the export formats (a version's actions stay bordered). */
+  .menu > button, .menu .formats button { justify-content: flex-start; width: 100%; background: transparent; padding: 0 8px; min-height: 32px; }
+  .menu .formats button { justify-content: space-between; }
+  :is(.menu > button, .menu .formats button, .menu .version-item):hover { background: var(--subtle); }
+  .menu .menu-title { padding: 8px 8px 4px; color: var(--muted); }
+  .menu [role="group"] { display: flex; flex-direction: column; gap: 2px; }
+  .menu .formats { display: flex; flex-direction: column; gap: 2px; }
+  #version-menu { width: 300px; }
+  #version-menu #version-list { max-height: 50vh; }
+  #version-menu .version-item { padding: 0 8px; min-height: 32px; }
+  #version-menu .version-options { padding: 0 8px 4px; }
+  #export-menu { min-width: 260px; }
+
+  /* Mockups: a scrolling grid of cards (Bento: in place of the canvas). */
+  #picker { position: fixed; display: none; flex-direction: column; gap: 12px; padding: 8px; border-radius: var(--r-tile); z-index: 10; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
+  body:not(.compact) #picker { box-shadow: none; }
   #picker.open { display: flex; }
-  #picker header { display: flex; align-items: center; gap: 10px; margin: 2px 4px 0; }
+  #picker header { display: flex; align-items: center; gap: 10px; padding-left: 12px; }
   #picker header .spacer { flex: 1; }
   #picker h2 { font-size: 13px; margin: 0; }
-  #picker .hint { color: var(--muted); font-size: 11px; }
-  #cards-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
-  .cards { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 12px; }
-  .card { display: flex; flex-direction: column; text-align: left; padding: 0; border: var(--edge); border-radius: 12px; overflow: hidden; background: var(--ui); cursor: pointer; }
-  .card:hover { background: var(--subtle); }
-  .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: var(--void); display: block; border-bottom: var(--edge); }
-  .card .name { padding: 8px 10px; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card :is(.when, .folder) { padding: 0 10px 8px; margin-top: -4px; text-align: center; color: var(--muted); font-size: 11px; }
-  .card[aria-current="true"] :is(.name, .when, .folder) { background: var(--handle); color: var(--on-pastel); }
-  #picker-filter { flex: 1; min-width: 0; max-width: 260px; font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px; padding: 6px 10px; user-select: text; -webkit-user-select: text; }
-  #picker-none { margin: 4px; color: var(--muted); }
-  /* The folder button: [git icon] path [branch]. */
-  #open-folder { display: inline-flex; align-items: center; gap: 6px; }
-  #open-folder .icon { width: 14px; height: 14px; flex: none; }
+  #picker .hint { color: var(--muted); }
+  #cards-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .cards { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 8px; }
+  .card { display: flex; flex-direction: column; text-align: left; padding: 8px; gap: 8px; border: 0; border-radius: var(--r-card); overflow: hidden; background: var(--subtle); cursor: pointer; }
+  .card:hover { background: var(--button); }
+  .card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: var(--void); display: block; border-radius: var(--r-small); }
+  .card .name { padding: 0 4px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card :is(.when, .folder) { padding: 0 4px; color: var(--muted); margin-top: -6px; }
+  .card[aria-current="true"] { background: var(--handle); color: var(--on-pastel); }
+  .card[aria-current="true"] :is(.when, .folder) { color: var(--on-pastel); }
+  #picker-filter { flex: 1; min-width: 0; max-width: 260px; font: inherit; color: inherit; background: var(--subtle); border: 0; border-radius: var(--r-control); padding: 6px 10px; user-select: text; -webkit-user-select: text; }
+  #picker-none { margin: 4px 12px; color: var(--muted); }
   /* A card's project folder (and git branch), after GitHub's mark or a branch icon when it is a
      repository. */
-  .card .folder { display: flex; justify-content: center; align-items: center; gap: 5px; white-space: nowrap; }
+  .card .folder { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
   .card .folder svg { width: 12px; height: 12px; flex: none; }
   .card .folder span { overflow: hidden; text-overflow: ellipsis; }
+  /* A card to open a folder, and a delete button on each. */
+  .card-wrap { position: relative; display: flex; }
+  .card-wrap > .card { flex: 1; }
+  .card-delete { position: absolute; top: 12px; right: 12px; padding: 0; background: var(--ui); opacity: 0; }
+  .card-wrap:hover .card-delete, .card-delete:focus-visible { opacity: 1; }
+  .card.new { align-items: center; justify-content: center; gap: 6px; min-height: 120px; background: transparent; outline: 1.5px dashed var(--line); outline-offset: -1.5px; color: var(--muted); }
+  .card.new svg { width: 24px; height: 24px; flex: none; }
+  /* One line at any card width, as the project cards' names. */
+  .card.new span { max-width: 100%; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* Selection: a thin ink frame, with its name and size above; no corner handles, since a
      layer cannot be resized here. In annotate mode, the layer under the pointer gets a dashed
@@ -273,160 +420,79 @@
   #hover { border: 1.5px dashed var(--fixed-ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
   body.annotating #hover.on { display: block; }
   #selection .tag, #hover .tag {
-    position: absolute; bottom: calc(100% + 6px); left: -2px; padding: 1px 6px; border-radius: 4px;
+    position: absolute; bottom: calc(100% + 6px); left: -2px; padding: 1px 6px; border-radius: var(--r-small);
     background: var(--fixed-ink); color: var(--handle); font-size: 11px; font-weight: 700; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
   }
-  #hover .tag { background: var(--handle); color: var(--fixed-ink); border: 1.5px solid var(--fixed-ink); }
-
-  .menu { position: absolute; display: none; flex-direction: column; min-width: 200px; padding: 0; overflow: hidden; z-index: 12; }
-  .menu.open { display: flex; }
-  .menu > button, .menu [role="group"] > button { width: 100%; text-align: left; padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  .menu[role="menu"] > :not([hidden]) ~ :not([hidden]), .menu [role="group"] > :not([hidden]) ~ :not([hidden]) { border-top: var(--edge); }
-  .menu small { color: var(--muted); }
-  .menu .menu-title { padding: 8px 12px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--subtle); }
-  /* Fixed: a block clips what overflows it; openMenu places them under their block. */
-  #export-menu, #version-menu { position: fixed; }
-  #export-menu { min-width: 240px; }
+  #hover .tag { background: var(--handle); color: var(--fixed-ink); }
 
   #drop {
-    position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20;
-    background: rgba(254, 239, 132, 0.25); border: 3px dashed var(--line); color: var(--ink); font-size: 16px; font-weight: 700;
+    display: none; align-items: center; justify-content: center; z-index: 20;
+    border-radius: var(--r-tile); background: rgba(254, 239, 132, 0.35); outline: 3px dashed var(--line); outline-offset: -3px; color: var(--ink); font-size: 16px; font-weight: 700;
   }
   #drop.on { display: flex; }
+  /* Messages: on ink, at the bottom of the canvas (compact: bottom right), a badge before the
+     text: a check, a spinner while it works, ! for an error. */
   #toast {
-    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: none; z-index: 30;
-    padding: 10px 14px; max-width: calc(100vw - 24px); align-items: center; gap: 12px;
+    position: fixed; bottom: 16px; left: calc(var(--cl) + (100vw - var(--cl) - var(--cr)) / 2); transform: translateX(-50%); display: none; z-index: 30;
+    min-height: var(--bar-h); max-width: min(480px, calc(100vw - 32px)); padding: 8px 12px 8px 8px; align-items: center; gap: 10px;
+    border-radius: var(--r-card); background: var(--ink); color: var(--ui);
     /* A message only: clicks go through to the canvas (e.g. in annotate mode)… */
     pointer-events: none;
   }
+  body.compact #toast { left: auto; right: 8px; bottom: 8px; transform: none; }
   #toast.on { display: flex; }
   /* …unless it has a button: an error stays until closed (it can be read and selected), an
      action (Undo) stays a few seconds. */
   #toast.error, #toast.act { pointer-events: auto; }
-  #toast.error { border-color: var(--bad); }
+  #toast-badge { flex: none; width: 24px; height: 24px; border-radius: var(--r-small); background: var(--lime); color: var(--fixed-ink); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+  #toast-badge svg { width: 14px; height: 14px; }
+  #toast.error #toast-badge { background: var(--bad); color: var(--on-bad); }
   #toast-text { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
-  #toast button { flex: none; min-height: 24px; padding: 3px 10px; border: var(--edge); border-radius: 8px; font-weight: 700; }
-  #toast #toast-close { border: 0; min-width: 24px; padding: 3px 6px; }
+  #toast button { flex: none; min-height: 24px; padding: 0 10px; font-weight: 700; background: color-mix(in srgb, var(--ui) 18%, transparent); color: var(--ui); }
+  #toast button:hover { background: color-mix(in srgb, var(--ui) 28%, transparent); }
+  #toast #toast-close { min-width: 24px; padding: 0; background: transparent; }
+  #toast-close svg { width: 16px; height: 16px; }
 
-  /* Agent activity: a block at the bottom left [status | mockup | robot, name and what it does],
-     shown while an agent works (and while its panel is open); the panel lists what agents did. */
-  #activity-wrap { bottom: 12px; left: 12px; }
-  #activity .agent-icon { width: 16px; height: 16px; flex: none; }
-  /* As wide as the room before the corner block (fitActivity): what the agent does is cut
-     short; the mockup's name keeps its width, up to 160 px. */
-  #activity { padding: 0; height: calc(var(--bar-h) - 4px); gap: 0; align-items: stretch; max-width: 100%; }
-  #activity > span { display: flex; align-items: center; gap: 8px; }
-  #activity .status { flex: none; width: calc(var(--bar-h) - 4px); justify-content: center; background: var(--subtle); }
-  #activity .dot { width: 9px; height: 9px; border-radius: 50%; background: #9ca3af; border: 1.5px solid var(--fixed-ink); flex: none; }
-  #activity.working .status { background: var(--lime); }
-  #activity.working .dot { background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.35; } }
-  @media (prefers-reduced-motion: reduce) { #activity.working .dot { animation: none; } }
-  #activity :is(.info, .project) { padding: 0 12px; color: var(--muted); white-space: nowrap; }
-  #activity .info { min-width: 0; }
-  #activity .project { flex: none; }
-  #activity :is(#activity-text, #activity-project-name) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  #activity-project-name { max-width: 160px; }
-  #activity .project svg { width: 14px; height: 14px; flex: none; }
-  #activity.working :is(.info, .project) { color: var(--ink); }
-  .count { border-radius: 4px; padding: 0 5px; font-size: 11px; line-height: 15px; font-weight: 700; background: var(--fixed-ink); color: var(--handle); }
-  #activity-panel { bottom: calc(100% + 10px); left: 0; width: min(420px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; }
-  .log-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
-  .log-row + .log-row { border-top: var(--edge); }
-  .log-row span { flex: 1; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .log-row button { font-weight: 700; flex: none; border: var(--edge); border-radius: 8px; padding: 3px 10px; }
-  .log-empty { padding: 10px 12px; color: var(--muted); }
-
-  /* Annotation pins: the handle's yellow nodes, numbered. */
+  /* Annotation pins: bubbles, yellow for you, lavender for the agent, numbered. */
   #pins { position: absolute; inset: 0; pointer-events: none; }
   .pin {
-    /* 24 px: the smallest target WCAG 2.2 allows (2.5.8). */
-    position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%;
-    background: var(--handle); color: var(--fixed-ink); font-size: 11px; font-weight: 700; border: 2px solid var(--fixed-ink);
-    pointer-events: auto; padding: 0; min-width: 0; min-height: 0;
+    /* 26 px: more than the smallest target WCAG 2.2 allows (2.5.8). */
+    position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
+    background: var(--handle); color: var(--fixed-ink); font-size: 11px; font-weight: 700; border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(24, 22, 17, 0.25); pointer-events: auto; padding: 0; min-width: 0; min-height: 0;
   }
   .pin:hover, .pin:focus-visible { background: #fde047; }
   /* The agent's notes: the logo's lavender, so they stand apart from the user's. */
   .pin.agent { background: var(--lavender); }
   .pin.agent:hover, .pin.agent:focus-visible { background: #d8b4fe; }
-  #pin-pop { position: fixed; width: 260px; z-index: 13; padding: 12px; gap: 8px; }
+  /* The note an agent is fixing: its pin ringed in lavender (the agent's color), pulsing. */
+  .pin.working { outline: 3px solid var(--lavender); outline-offset: 1px; animation: pin-work 1.4s ease-in-out infinite; }
+  @keyframes pin-work { 50% { outline-offset: 4px; } }
+  @media (prefers-reduced-motion: reduce) { .pin.working { animation: none; } }
+  #pin-pop { position: fixed; display: none; flex-direction: column; width: 280px; z-index: 13; padding: 12px; gap: 8px; border-radius: var(--r-card); box-shadow: 0 8px 24px rgba(24, 22, 17, 0.14); }
+  #pin-pop.open { display: flex; }
   #pin-text { user-select: text; -webkit-user-select: text; }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
   /* Annotate mode: click a layer or a spot; the layer under the pointer is outlined. */
   body.annotating #stage { cursor: crosshair; }
 
-  /* Side panels: a block with a colored header, then segments. */
-  .panel { top: calc(var(--bar-h) + 24px); right: 12px; max-height: calc(100vh - 140px); overflow: auto; display: flex; flex-direction: column; align-items: stretch; padding: 0; }
-  .panel > * + * { border-top: var(--edge); }
-  :is(.panel, #keys-dialog) header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .panel header { padding: 6px 6px 6px 14px; color: var(--on-pastel); }
-  :is(.panel, #keys-dialog) header button { padding: 2px 8px; min-width: 24px; min-height: 24px; border-radius: 6px; }
-  .panel header button:hover { background: rgba(24, 22, 17, 0.1); }
-  .panel h2 { font-size: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #notes-panel { width: 320px; }
-  :is(.panel, #keys-dialog) header button svg, #toast-close svg, .card-delete svg { width: 16px; height: 16px; display: block; }
-  /* The note an agent is fixing: its pin ringed in lavender (the agent's color), pulsing. */
-  .pin.working { outline: 3px solid var(--lavender); outline-offset: 1px; animation: pin-work 1.4s ease-in-out infinite; }
-  @keyframes pin-work { 50% { outline-offset: 4px; } }
-  @media (prefers-reduced-motion: reduce) { .pin.working { animation: none; } }
-  .on-it { display: flex; align-items: center; gap: 6px; font-size: 11px; }
-  .on-it svg { width: 14px; height: 14px; flex: none; }
-  #notes-new { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px 14px; padding: 4px 10px; font-weight: 600; }
-  #notes-new svg { width: 14px; height: 14px; flex: none; }
-  /* Send the notes to an agent app installed here: [Send to | app | Send N]. */
-  #notes-send { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
-  #notes-send label { color: var(--muted); font-weight: 600; white-space: nowrap; }
-  #notes-app { flex: 1; min-width: 0; border: var(--edge); border-radius: 8px; padding: 3px 6px; min-height: 28px; }
-  #notes-send-btn { padding: 3px 10px; white-space: nowrap; }
-  #notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-  #notes-list > li { padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
-  #notes-list > li + li { border-top: var(--edge); }
-  #notes-list small { color: var(--muted); font-weight: 600; }
-  /* Who wrote the note: its pin's number and color (yellow for you, lavender for the agent),
-     and a name, so the color is not the only cue. */
-  .note-by { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .note-by b { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--handle); color: var(--fixed-ink); border: 1.5px solid var(--fixed-ink); }
-  .note-by.agent b { background: var(--lavender); }
-  .note-by strong { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #notes-list .row button { padding: 3px 8px; min-height: 24px; border-radius: 6px; }
-  /* The version a note is about (only once the mockup has alternatives): the one shown when
-     it was written. */
-  .note-by .version-tag { margin-left: auto; font-size: 11px; }
-  .note-by .version-tag svg { width: 12px; height: 12px; }
-  /* Under the author: the layer, screen and page the note is on. */
-  #notes-list .note-on { font-weight: 400; overflow-wrap: anywhere; }
-  /* The replies under a note: full-width message bubbles, each with who wrote it (the agent
-     after a robot); the user's on the panel's color. */
-  .thread { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .thread li { padding: 6px 9px; border: var(--edge); border-radius: 10px; background: var(--subtle); }
-  .thread li.user { background: var(--ui); }
-  .thread .who { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; font-size: 11px; font-weight: 700; }
-  .thread .who svg { width: 14px; height: 14px; flex: none; }
-
-  /* Media of the Screens view: a block at the top, in the middle of the room between the bars
-     (placeTopBars sets its left), like a space-between row; under them, at the center, when
-     they leave it no room. */
-  #media-nav { top: 12px; left: 50%; transform: translateX(-50%); }
-  #media-nav.below { top: calc(12px + var(--bar-h) + 10px); }
-  #media-nav button { color: var(--muted); padding: 6px calc(var(--pad) + 2px); }
-  #media-nav button[aria-pressed="true"] { color: var(--on-pastel); }
-
   /* Dialogs sit in the middle of the window over a scrim that dims the rest. Search stays near
      the top: its results grow downwards. */
   .dialog {
-    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 24px)); z-index: 14;
-    max-height: calc(100vh - 24px); overflow: auto;
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 32px)); z-index: 14;
+    max-height: calc(100vh - 32px); overflow: auto; border-radius: var(--r-tile);
     display: none; flex-direction: column; gap: 12px; padding: 16px;
   }
-  #search { top: 18vh; transform: translateX(-50%); max-height: 76vh; }
+  #search { top: 18vh; transform: translateX(-50%); max-height: 76vh; width: min(540px, calc(100vw - 32px)); padding: 8px; gap: 8px; }
   #scrim { position: fixed; inset: 0; z-index: 13; display: none; background: rgba(24, 22, 17, 0.32); }
   body:has(.dialog.open) #scrim { display: block; }
   .dialog.open { display: flex; }
   .dialog h2 { font-size: 13px; margin: 0; }
   .dialog md-field, .dialog input, .dialog select {
-    font: inherit; color: inherit; background: var(--ui); border: var(--edge); border-radius: 10px;
-    padding: 9px 11px; user-select: text; -webkit-user-select: text;
+    font: inherit; color: inherit; background-color: var(--subtle); border: 0; border-radius: var(--r-control);
+    padding: 9px 12px; user-select: text; -webkit-user-select: text;
   }
+  .dialog select { justify-content: flex-start; }
   /* A Markdown field: three lines high, then it scrolls; its placeholder while it is empty. */
   md-field { display: block; position: relative; min-height: calc(3 * 1.35em + 18px); max-height: 40vh; overflow-y: auto; cursor: text; }
   md-field.empty::before { content: attr(aria-placeholder); position: absolute; color: var(--muted); pointer-events: none; }
@@ -436,64 +502,76 @@
   .md .li::before { content: "•"; position: absolute; left: 0.3em; }
   .md code { font: inherit; color: var(--focus); }
   .md a { text-decoration: underline; }
-  #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; border: var(--edge); border-radius: 10px; }
+  #search-input { min-height: 36px; }
+  #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
   #search-list:empty { display: none; }
-  #search-list li { padding: 8px 10px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
-  #search-list li + li { border-top: var(--edge); }
+  #search-list li { padding: 6px 12px; border-radius: var(--r-control); cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
   #search-list li[aria-selected="true"], #search-list li:hover { background: var(--view); color: var(--on-pastel); }
   #search-list small { color: inherit; opacity: 0.75; }
-
-  /* Mockups dialog: a card to create one, and a delete button on each. */
-  .card-wrap { position: relative; display: flex; }
-  .card-wrap > .card { flex: 1; }
-  .card-delete { position: absolute; top: 6px; right: 6px; min-width: 28px; min-height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: var(--edge); border-radius: 8px; background: var(--ui); opacity: 0; }
-  .card-wrap:hover .card-delete, .card-delete:focus-visible { opacity: 1; }
-  .card.new { align-items: center; justify-content: center; gap: 6px; min-height: 120px; border-style: dashed; color: var(--muted); }
-  .card.new svg { width: 24px; height: 24px; flex: none; }
-  /* One line at any card width, as the project cards' names. */
-  .card.new span { max-width: 100%; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .danger { background: var(--bad); color: var(--on-bad); font-weight: 700; border: var(--edge); border-radius: 10px; }
-  .danger:hover { background: var(--bad); filter: brightness(0.95); }
-
-  /* First run (#welcome), and a new project's first step in its Library: what to tell the
-     agent (#start). */
-  :is(#welcome, #start) { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
-  :is(#welcome, #start).on { display: flex; }
-  :is(#welcome, #start) .panel { pointer-events: auto; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
-  :is(#welcome, #start) header { padding: 8px 8px 8px 18px; }
-  #start header { background: var(--orange); }
-  #start .start-body { display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; line-height: 1.5; }
-  #start p { margin: 0; }
-  #start-prompt { padding: 8px 10px; border: var(--edge); border-radius: 10px; background: var(--subtle); user-select: text; -webkit-user-select: text; }
-  #start .row { justify-content: flex-start; }
-  #start .row button { display: inline-flex; align-items: center; gap: 6px; }
-  #start .row svg { width: 14px; height: 14px; }
+  #search-none { margin: 4px 12px 8px; color: var(--muted); }
   /* The keyboard shortcuts (?). */
-  #keys-list { list-style: none; margin: 0; padding: 0; border: var(--edge); border-radius: 10px; }
-  #keys-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 10px; }
-  #keys-list li + li { border-top: var(--edge); }
-  #welcome header { background: var(--lavender); }
-  #welcome h2 { font-size: 14px; white-space: normal; }
-  #welcome-agent { display: block; margin-top: 6px; color: var(--muted); }
-  /* The steps are segments of the block, numbered on the logo's colors. */
-  #welcome ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
-  #welcome li { display: flex; gap: 12px; padding: 14px 18px; counter-increment: step; }
-  #welcome li + li { border-top: var(--edge); }
-  #welcome li::before {
-    content: counter(step); flex: none; width: 22px; height: 22px; border: var(--edge); border-radius: 6px;
-    font-weight: 700; font-size: 11px; line-height: 20px; text-align: center; color: var(--on-pastel); background: var(--orange);
+  #keys-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #keys-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  #keys-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; }
+  .icon-btn { padding: 0; width: 28px; }
+  .icon-btn svg { width: 16px; height: 16px; }
+
+  /* A new project's first step in its Library: what to tell the agent, over the canvas. */
+  #start { display: none; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
+  #start.on { display: flex; }
+  #start .tile { pointer-events: auto; width: min(520px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; box-shadow: 0 8px 24px rgba(24, 22, 17, 0.12); }
+  #start header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 12px; }
+  #start h2 { font-size: 13px; margin: 0; }
+  #start .start-body { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 4px; line-height: 1.5; }
+  #start p { margin: 0; }
+  #start-prompt { padding: 8px 12px; border-radius: var(--r-control); background: var(--subtle); user-select: text; -webkit-user-select: text; }
+  #start .row { justify-content: flex-start; }
+
+  /* First run: tiles over the whole window. The brand and the main shortcuts on the left, the
+     three steps on the right. */
+  #welcome {
+    position: fixed; inset: 0; z-index: 9; display: none; padding: 8px; gap: 8px; background: var(--void);
+    grid-template-columns: var(--left-w) 3fr 2fr; grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr);
   }
-  #welcome li:nth-child(2)::before { background: var(--blue); }
-  #welcome li:nth-child(3)::before { background: var(--pink); }
-  #welcome li > div { min-width: 0; flex: 1; line-height: 1.5; }
-  #welcome code { padding: 1px 5px; border-radius: 6px; background: var(--subtle); user-select: text; -webkit-user-select: text; }
-  #welcome-command { display: block; padding: 8px 10px; border: var(--edge); border-radius: 10px; overflow-wrap: anywhere; margin: 6px 0; }
-  #welcome li .outline { display: flex; margin-top: 8px; }
-  #theme svg { width: 16px; height: 16px; display: block; }
+  #welcome.on { display: grid; }
+  #welcome ol { display: contents; list-style: none; counter-reset: step; }
+  #welcome .tile { position: relative; padding: 20px; overflow: auto; }
+  #welcome-brand { grid-column: 1; grid-row: 1; justify-content: flex-end; }
+  #welcome-brand h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+  #welcome-brand h2 svg { height: 24px; width: auto; }
+  #welcome-brand p { margin: 0; color: var(--muted); line-height: 1.4; }
+  #welcome-keys { grid-column: 1; grid-row: 2; }
+  #welcome-keys h3, #welcome li h3 { margin: 0; font-size: 11px; }
+  #welcome-keys ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  #welcome-keys li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #welcome li.tile { gap: 10px; line-height: 1.5; counter-increment: step; }
+  #welcome li.tile::before { content: counter(step); width: 22px; height: 22px; border-radius: var(--r-small); background: var(--handle); color: var(--fixed-ink); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  #welcome ol > li:nth-child(1) { grid-column: 2 / 4; grid-row: 1; justify-content: flex-end; background: var(--pink); color: var(--on-pastel); }
+  #welcome ol > li:nth-child(1) h3 { font-size: 20px; letter-spacing: -0.02em; }
+  #welcome ol > li:nth-child(1) p { max-width: 460px; }
+  #welcome ol > li:nth-child(2) { grid-column: 2; grid-row: 2; }
+  #welcome ol > li:nth-child(3) { grid-column: 3; grid-row: 2; }
+  #welcome p { margin: 0; }
+  #welcome .row { justify-content: flex-start; align-items: center; flex-wrap: wrap; }
+  #welcome .hint { display: inline-flex; align-items: center; gap: 6px; }
+  #welcome code { padding: 1px 5px; border-radius: var(--r-small); background: var(--subtle); user-select: text; -webkit-user-select: text; }
+  #welcome-command { display: block; padding: 8px 12px; border-radius: var(--r-control); overflow-wrap: anywhere; }
+  #welcome-copy { align-self: flex-start; }
+  #welcome-agent { color: var(--muted); }
+  #welcome-close { position: absolute; top: 12px; right: 12px; background: rgba(255, 255, 255, 0.45); color: var(--on-pastel); }
+  @media (max-width: 760px) {
+    #welcome { grid-template-columns: 1fr; grid-template-rows: none; overflow: auto; }
+    #welcome > .tile, #welcome li.tile { grid-column: 1 !important; grid-row: auto !important; }
+  }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .slot { display: none; }
 </style>
 </head>
 <body>
+<script>
+  // Compact or Bento, as the user left it: set before the page draws, so it does not jump.
+  if (store.get("compact")) document.body.classList.add("compact");
+</script>
 <h1 class="sr">Botgma</h1>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <symbol id="chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -501,7 +579,7 @@
        branch (Lucide, ISC) for another one. -->
   <symbol id="logo-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
   <symbol id="icon-git-branch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></g></symbol>
-  <!-- Open a folder…, the notes, the start card and the close buttons: Lucide icons (ISC). -->
+  <!-- The app's icons: Lucide (ISC). -->
   <symbol id="icon-tag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></g></symbol>
   <symbol id="icon-pencil" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></g></symbol>
   <symbol id="icon-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></g></symbol>
@@ -511,11 +589,41 @@
   <symbol id="icon-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></g></symbol>
   <symbol id="icon-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
   <symbol id="icon-folder-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></g></symbol>
+  <symbol id="icon-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></g></symbol>
+  <symbol id="icon-layers" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></g></symbol>
+  <symbol id="icon-minimize" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 10 7-7"/><path d="M20 10h-6V4"/><path d="m3 21 7-7"/><path d="M4 14h6v6"/></g></symbol>
+  <symbol id="icon-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></g></symbol>
+  <symbol id="icon-library" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></g></symbol>
+  <symbol id="icon-smartphone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></g></symbol>
+  <symbol id="icon-tablet" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></g></symbol>
+  <symbol id="icon-monitor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></g></symbol>
+  <symbol id="icon-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="icon-circle-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></g></symbol>
+  <symbol id="icon-loader" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+  <symbol id="icon-branch-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M15 6a9 9 0 0 0-9 9"/><path d="M18 15v6"/><path d="M21 18h-6"/></g></symbol>
+  <symbol id="icon-note-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/></g></symbol>
+  <symbol id="icon-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></g></symbol>
   <!-- Every agent, before its name: Lucide's bot (ISC). No brand logo: the name says which agent it is. -->
   <symbol id="icon-bot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></g></symbol>
   <!-- Keys drawn on buttons: Lucide icons (ISC). -->
   <symbol id="key-command" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
   <symbol id="key-enter" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></g></symbol>
+  <!-- The logo: its blocks, its handle and its outline (the text color). -->
+  <symbol id="logo" viewBox="-3 -3 92 106">
+    <g style="stroke: var(--ink)" stroke-width="5" stroke-linejoin="round">
+      <path style="fill: var(--orange)" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
+      <path style="fill: var(--lavender)" d="M0 33.2 H28 V66.8 H0 Z"/>
+      <path style="fill: var(--lime)" d="M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z"/>
+      <path style="fill: var(--blue)" d="M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z"/>
+      <path style="fill: var(--pink)" d="M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z"/>
+    </g>
+    <g style="stroke: var(--ink)" stroke-width="3">
+      <path d="M80.6 56 V88"/>
+      <circle cx="80.6" cy="56" r="4.5" style="fill: var(--handle)"/>
+      <circle cx="80.6" cy="88" r="4.5" style="fill: var(--handle)"/>
+      <rect x="75.6" y="67" width="10" height="10" fill="#fff"/>
+    </g>
+  </symbol>
 </svg>
 <div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component); arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers (past the last one, or with Escape to clear the selection, Tab leaves the canvas)">
   <div id="layer"></div>
@@ -523,88 +631,126 @@
   <div id="pins"></div>
   <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span></div>
   <div id="hover" aria-hidden="true"><span class="tag" id="hover-name"></span></div>
+  <div id="empty" role="status"></div>
 </div>
 <span class="sr" id="selection-status" role="status" aria-live="polite"></span>
-<div id="empty" role="status"></div>
-<div id="top" class="float">
-  <nav id="nav" class="chip" aria-label="Mockup">
-    <button id="logo-btn" aria-label="Botgma (check for updates)" title="Check for updates">
-    <svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false">
-      <!-- In the app's colors: its blocks, handle and outline (the text color, like the bars). -->
-      <g style="stroke: var(--ink)" stroke-width="5" stroke-linejoin="round">
-        <path style="fill: var(--orange)" d="M0 14 A14 14 0 0 1 14 0 H28 V33.2 H0 Z"/>
-        <path style="fill: var(--lavender)" d="M0 33.2 H28 V66.8 H0 Z"/>
-        <path style="fill: var(--lime)" d="M0 66.8 H28 V100 H14 A14 14 0 0 1 0 86 Z"/>
-        <path style="fill: var(--blue)" d="M28 0 H48.4 A23.8 23.8 0 0 1 48.4 47.6 H28 Z"/>
-        <path style="fill: var(--pink)" d="M28 47.6 H53.4 A26.2 26.2 0 0 1 53.4 100 H28 Z"/>
-      </g>
-      <!-- The vector handle of the app icon, on the lower bowl (drawn a bit bolder: the logo is
-           small here). -->
-      <g style="stroke: var(--ink)" stroke-width="3">
-        <path d="M80.6 56 V88"/>
-        <circle cx="80.6" cy="56" r="4.5" style="fill: var(--handle)"/>
-        <circle cx="80.6" cy="88" r="4.5" style="fill: var(--handle)"/>
-        <rect x="75.6" y="67" width="10" height="10" fill="#fff"/>
-      </g>
-    </svg>
-    <span id="update-state" hidden></span>
-    </button>
-    <span class="sr" id="update-notes"></span>
-  <button id="search-btn" aria-label="Search" aria-haspopup="dialog" aria-controls="search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><kbd data-key="K"></kbd></button>
-  <button id="picker-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+
+<!-- Elements that sit in one place in Bento and another in compact mode: placeSlots moves each
+     after its slot (data-slot) of the mode shown. -->
+<button id="logo-btn" class="ghost" aria-label="Botgma (check for updates)" title="Check for updates"><svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false"><use href="#logo"/></svg><span id="update-state" hidden></span></button>
+<span class="sr" id="update-notes"></span>
+<button id="search-btn" aria-haspopup="dialog" aria-controls="search"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg><span>Search</span><kbd data-key="K"></kbd></button>
+<button id="theme" aria-pressed="false" aria-label="Dark theme" title="Light / dark (T)" hidden></button>
+<button id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-branch-plus"/></svg><span class="bento-only">New</span><span class="compact-only">New alternative…</span></button>
+<div role="group" aria-label="Versions" id="version-list"></div>
+
+<!-- Bento: the left column. -->
+<div id="left" class="column bento-only">
+  <section id="project-tile" class="tile" aria-label="Mockup">
+    <div class="window-row"></div>
+    <div class="tile-row" id="project-top"><span class="slot" data-slot="logo-btn" data-layout="bento"></span><span class="slot" data-slot="search-btn" data-layout="bento"></span></div>
+    <div class="inset" id="project-info">
+      <h2 id="project-name">Botgma</h2>
+      <span id="project-folder" class="small" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg><span id="project-folder-text"></span></span>
+    </div>
+    <button id="mockups-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><svg aria-hidden="true" focusable="false"><use href="#icon-layers"/></svg>Mockups<kbd>M</kbd></button>
+    <button id="compact-btn" title="Compact mode: the canvas under the whole window, with small bars"><svg aria-hidden="true" focusable="false"><use href="#icon-minimize"/></svg>Compact<kbd data-key="\"></kbd></button>
+  </section>
+  <section id="views-tile" class="tile" aria-label="View"></section>
+  <section id="versions-tile" class="tile" aria-labelledby="versions-title" hidden>
+    <div class="tile-head"><h2 id="versions-title">Versions</h2><span class="slot" data-slot="version-new" data-layout="bento"></span></div>
+    <span class="slot" data-slot="version-list" data-layout="bento"></span>
+  </section>
+  <button id="agent-tile" class="tile idle" aria-expanded="false" aria-controls="activity-panel"></button>
+</div>
+
+<!-- Compact: the bars. -->
+<nav id="top" class="bar compact-only" aria-label="Mockup">
+  <span class="slot" data-slot="logo-btn" data-layout="compact"></span>
+  <button id="picker-btn" class="ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span></button>
   <div id="version" hidden>
-    <button id="version-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe, make one the default, delete one)"><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="version-btn" class="ghost" aria-haspopup="menu" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe, make one the default, delete one)"><span id="version-name"></span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="version-menu" class="menu" role="menu" aria-label="Versions" data-align="start">
-      <button role="menuitem" id="version-new"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg><span>New alternative…</span></button>
-      <div role="group" aria-label="Versions" id="version-list"></div>
+      <span class="slot" data-slot="version-new" data-layout="compact"></span>
+      <span class="slot" data-slot="version-list" data-layout="compact"></span>
     </div>
   </div>
-  <div id="views" role="group" aria-label="View" hidden></div>
-  </nav>
-</div>
-<div id="actions" class="chip float">
-  <button id="annotate-btn" hidden aria-expanded="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it, ⇧ click for a spot without a layer; every annotation is listed. Click again to close.">Annotate<span id="notes-count" class="count" hidden></span></button>
+  <span class="slot" data-slot="search-btn" data-layout="compact"></span>
+</nav>
+<nav id="top-views" class="bar compact-only" aria-label="View">
+  <div id="views" role="group" aria-label="View"></div>
+  <span class="slot" data-slot="theme" data-layout="compact"></span>
+</nav>
+<div id="actions" class="bar compact-only">
+  <button id="annotate-btn" hidden aria-expanded="false" aria-controls="notes-panel" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it, ⇧ click for a spot without a layer; every annotation is listed. Click again to close."><svg aria-hidden="true" focusable="false"><use href="#icon-note-plus"/></svg>Annotate<span id="notes-count" class="count" hidden></span><kbd>N</kbd></button>
   <div id="export">
-    <button id="export-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu">Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
-    <div id="export-menu" class="menu" role="menu" aria-label="Export">
-      <div id="export-selection" role="group" aria-labelledby="export-selection-title" hidden>
-        <div class="menu-title" id="export-selection-title">Selection</div>
-        <button role="menuitem" data-node-format="png">PNG <small>image</small></button>
-        <button role="menuitem" data-node-format="webp">WebP <small>smaller image</small></button>
-        <button role="menuitem" data-node-format="pdf">PDF <small>document</small></button>
-        <button role="menuitem" data-node-format="svg">SVG <small>vector</small></button>
-      </div>
-      <div class="menu-title">Variables</div>
-      <button role="menuitem" data-format="json">Variables JSON <small>W3C</small></button>
-      <button role="menuitem" data-format="tailwind">Tailwind v4 <small>theme.css</small></button>
-      <button role="menuitem" data-format="tailwind-v3">Tailwind v3 <small>config.js</small></button>
-      <button role="menuitem" data-format="css">CSS variables <small>tokens.css</small></button>
+    <button id="export-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="export-menu"><svg aria-hidden="true" focusable="false"><use href="#icon-download"/></svg>Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <span class="slot" data-slot="export-menu" data-layout="compact"></span>
+  </div>
+  <button id="bento-btn" title="Bento mode: every part of the app in its tile, beside the canvas"><svg aria-hidden="true" focusable="false"><use href="#icon-grid"/></svg>Bento<kbd data-key="\"></kbd></button>
+</div>
+<div id="activity-wrap" class="compact-only" hidden>
+  <button id="activity" class="bar" aria-expanded="false" aria-controls="activity-panel"><span class="agent"><svg aria-hidden="true" focusable="false"><use href="#icon-bot"/></svg><span id="activity-name"></span><svg class="state" aria-hidden="true" focusable="false"><use id="activity-state" href="#icon-loader"/></svg></span><span class="info"><span id="activity-text"></span> <span id="activity-where"></span></span><span id="activity-count" class="count" hidden></span></button>
+</div>
+
+<!-- Bento: the right column (compact: the Annotations panel alone, while it is open). -->
+<div id="right" class="column">
+  <aside id="notes-panel" class="tile panel" aria-labelledby="notes-title" hidden>
+    <div class="tile-head"><h2 id="notes-title">Annotations<span id="notes-total" class="count" hidden></span></h2><button id="notes-annotate" aria-pressed="false" title="Annotate (N): click a layer or an empty spot, ⌥ click for the layer holding it, ⇧ click for a spot without a layer"><svg aria-hidden="true" focusable="false"><use href="#icon-note-plus"/></svg>Annotate<kbd>N</kbd></button></div>
+    <button id="notes-new" title="A note on the whole mockup, whatever the page, without choosing a layer"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg>Note on the whole mockup</button>
+    <div id="notes-send" hidden>
+      <label for="notes-app" class="sr">Send to</label>
+      <select id="notes-app"></select>
+      <button id="notes-send-btn" class="primary" title="A new thread of this agent app fixes the notes not sent yet"></button>
+    </div>
+    <ul id="notes-list" aria-label="Annotations"></ul>
+  </aside>
+  <section id="export-tile" class="tile bento-only" aria-labelledby="export-title">
+    <div class="tile-head"><h2 id="export-title">Export</h2><small id="export-copy-hint"></small></div>
+    <span class="slot" data-slot="export-menu" data-layout="bento"></span>
+  </section>
+</div>
+<div id="export-menu" class="menu" role="menu" aria-label="Export">
+  <div id="export-selection" role="group" aria-labelledby="export-selection-title">
+    <div class="menu-title compact-only" id="export-selection-title">Selection</div>
+    <div class="export-what bento-only"><small>Selection</small><strong id="export-name">Nothing selected</strong><small id="export-detail">Click a layer or a screen on the canvas to export it.</small></div>
+    <div class="formats">
+      <button role="menuitem" data-node-format="png">PNG <small>image</small></button>
+      <button role="menuitem" data-node-format="webp">WebP <small>smaller image</small></button>
+      <button role="menuitem" data-node-format="pdf">PDF <small>document</small></button>
+      <button role="menuitem" data-node-format="svg">SVG <small>vector</small></button>
+    </div>
+  </div>
+  <div role="group" aria-labelledby="export-tokens-title">
+    <div class="menu-title compact-only" id="export-tokens-title">Variables</div>
+    <div class="export-what bento-only"><small>Tokens</small><strong>Variables and text styles</strong><small>Every mode, for your code</small></div>
+    <div class="formats">
+      <button role="menuitem" data-format="json">JSON <small>W3C</small></button>
+      <button role="menuitem" data-format="tailwind" title="Tailwind v4 (theme.css)">Tailwind <small>v4 · theme.css</small></button>
+      <button role="menuitem" data-format="tailwind-v3" title="Tailwind v3 (config.js)">Tailwind 3 <small>config.js</small></button>
+      <button role="menuitem" data-format="css">CSS <small>tokens.css</small></button>
     </div>
   </div>
 </div>
+<div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
+
 <div id="picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
   <header>
     <h2 id="picker-title">Mockups</h2><span class="hint" id="picker-hint"></span>
     <input id="picker-filter" type="search" placeholder="Filter" aria-label="Filter the mockups" autocomplete="off" spellcheck="false" hidden><span class="spacer"></span>
-    <button id="open-folder" class="outline" title="Open a project folder: an existing project (code, README…) or a new folder"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-folder-plus"/></svg>Open a folder…</button>
+    <button id="open-folder" title="Open a project folder: an existing project (code, README…) or a new folder"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-folder-plus"/></svg>Open a folder…</button>
   </header>
   <div id="cards-scroll"><div class="cards" id="cards"></div><p id="picker-none" hidden>No mockup with that name.</p></div>
 </div>
 <div id="drop" aria-hidden="true">Drop a .fig file to import it, or images to add them to the Library's references</div>
-<div id="toast"><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
-<div id="activity-wrap" class="float" hidden>
-  <button id="activity" class="chip" aria-expanded="false" aria-controls="activity-panel">
-    <span class="status" aria-hidden="true"><span class="dot"></span></span><span class="project" id="activity-project" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg><b id="activity-project-name"></b><span id="activity-version" hidden></span></span><span class="info"><svg class="agent-icon" aria-hidden="true" focusable="false"><use href="#icon-bot"/></svg><span id="activity-text"></span><span id="activity-count" class="count" hidden></span></span>
-  </button>
-  <div id="activity-panel" class="menu" role="region" aria-label="Agent activity"></div>
-</div>
+<div id="toast"><span id="toast-badge" aria-hidden="true"></span><span id="toast-text" role="status" aria-live="polite"></span><button id="toast-action" hidden></button><button id="toast-close" aria-label="Dismiss" hidden><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></div>
 <span class="sr" id="activity-status" role="status" aria-live="polite"></span>
 <span class="sr" id="update-status" role="status" aria-live="polite"></span>
-<div id="pin-pop" class="menu" role="dialog" aria-label="Annotation">
+<div id="pin-pop" role="dialog" aria-label="Annotation">
   <small id="pin-on"></small>
   <div id="pin-text"></div>
   <ol id="pin-replies" class="thread" aria-label="Replies" hidden></ol>
-  <div class="row"><button id="pin-reply">Reply</button><button id="pin-edit">Edit</button><button id="pin-delete">Delete</button></div>
+  <div class="row"><button id="pin-reply" class="agent-action">Reply</button><button id="pin-edit">Edit</button><button id="pin-delete" class="soft-danger">Delete</button></div>
 </div>
 <div id="scrim" aria-hidden="true"></div>
 <div id="note-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="note-title">
@@ -626,52 +772,38 @@
   <div class="row"><button id="confirm-cancel">Cancel</button><button id="confirm-ok" class="danger"></button></div>
 </div>
 <div id="keys-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="keys-title">
-  <header><h2 id="keys-title">Keyboard shortcuts</h2><button id="keys-close" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
+  <header><h2 id="keys-title">Keyboard shortcuts</h2><button id="keys-close" class="ghost icon-btn" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
   <ul id="keys-list"></ul>
 </div>
 <div id="search" class="dialog" role="dialog" aria-modal="true" aria-label="Search">
-  <input id="search-input" placeholder="Search screens, components, pages" role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
+  <input id="search-input" placeholder="Search screens, components, pages, commands" role="combobox" aria-expanded="true" aria-controls="search-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
   <ul id="search-list" role="listbox" aria-label="Results"></ul>
+  <p id="search-none" hidden>Nothing with that name.</p>
 </div>
-<aside id="notes-panel" class="float panel" aria-label="Annotations" hidden>
-  <button id="notes-new" class="outline" title="A note on the whole mockup, whatever the page, without choosing a layer"><svg aria-hidden="true" focusable="false"><use href="#icon-plus"/></svg>Note on the whole mockup</button>
-  <div id="notes-send" hidden>
-    <label for="notes-app">Send to</label>
-    <select id="notes-app"></select>
-    <button id="notes-send-btn" class="primary" title="A new thread of this agent app fixes the notes not sent yet"></button>
-  </div>
-  <ul id="notes-list" aria-label="Annotations"></ul>
-</aside>
-<nav id="media-nav" class="chip float" aria-label="Media" hidden></nav>
 <div id="start">
-  <section class="panel" aria-labelledby="start-title">
-    <header><h2 id="start-title">Describe the project</h2><button id="start-close" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
+  <section class="tile" aria-labelledby="start-title">
+    <header><h2 id="start-title">Describe the project</h2><button id="start-close" class="ghost icon-btn" aria-label="Close"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
     <div class="start-body">
       <p>Tell your agent what this project is for and how it will be made. It writes it in <strong>botgma/project.md</strong>, keeps the decisions there, then draws the key screens; another take goes in a version.</p>
       <p id="start-prompt">Ask me what this project is for and how it will be made, write it in botgma/project.md, then draw the key screens.</p>
-      <div class="row"><button id="start-copy" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy the prompt</button><button id="start-open" class="outline"><svg aria-hidden="true" focusable="false"><use href="#icon-external-link"/></svg>Open project.md</button></div>
+      <div class="row"><button id="start-copy" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy the prompt</button><button id="start-open"><svg aria-hidden="true" focusable="false"><use href="#icon-external-link"/></svg>Open project.md</button></div>
     </div>
   </section>
 </div>
-<div id="welcome">
-  <div class="panel" role="region" aria-labelledby="welcome-title">
-    <header><h2 id="welcome-title">Welcome to Botgma</h2><button id="welcome-close" aria-label="Close the welcome"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></header>
-    <ol>
-      <li><div>Open a project folder: an existing project (code, README…) or a new folder. Botgma keeps its mockups and its <code>project.md</code> in its <code>botgma/</code> folder, next to the code.<button id="welcome-folder" class="outline">Open a folder…</button></div></li>
-      <li><div>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:<code id="welcome-command"></code><button id="welcome-copy" class="outline">Copy the command</button><span id="welcome-agent" role="status" hidden></span></div></li>
-      <li><div>Ask it: “design a sign-in screen”. It shows up here. In Claude Code, ask it once to “add the Botgma hook”: your code changes then update the mockups too.</div></li>
-    </ol>
-  </div>
-</div>
-<div id="corner" class="float">
-<div id="theme-chip" class="chip" hidden>
-  <button id="theme" aria-pressed="false" aria-label="Dark theme" title="Light / dark (T)"></button>
-</div>
-<div id="zoom" class="chip">
-  <button id="zoomOut" aria-label="Zoom out">−</button>
-  <button id="zoomLabel" title="Fit all (0) · 100% (1)"><span class="sr">Fit everything, zoom </span><span id="zoomValue">100%</span></button>
-  <button id="zoomIn" aria-label="Zoom in">+</button>
-</div>
+<div id="welcome" role="region" aria-labelledby="welcome-title">
+  <section id="welcome-brand" class="tile">
+    <h2 id="welcome-title"><svg viewBox="-3 -3 92 106" aria-hidden="true" focusable="false"><use href="#logo"/></svg>Botgma</h2>
+    <p>Mockups your agent draws, live beside your terminal.</p>
+  </section>
+  <section id="welcome-keys" class="tile" aria-labelledby="welcome-keys-title">
+    <h3 id="welcome-keys-title">Shortcuts</h3>
+    <ul id="welcome-keys-list"></ul>
+  </section>
+  <ol>
+    <li class="tile"><h3>Open a project folder</h3><p>An existing project (code, README…) or an empty folder: Botgma keeps the mockup in its <code>botgma/</code> folder, next to the code.</p><div class="row"><button id="welcome-folder" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-folder"/></svg>Open a folder…</button><span class="hint">or drop a .fig file on the window</span></div><button id="welcome-close" class="icon-btn" aria-label="Close the welcome"><svg aria-hidden="true" focusable="false"><use href="#icon-x"/></svg></button></li>
+    <li class="tile"><p>Connect your agent (once): add this MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:</p><code id="welcome-command"></code><button id="welcome-copy"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy the command</button><span id="welcome-agent" role="status" hidden></span></li>
+    <li class="tile"><p>Ask it: “design a sign-in screen”. It shows up here; you annotate it and the agent fixes each note. In Claude Code, ask it once to “add the Botgma hook”: your code changes then update the mockups too.</p></li>
+  </ol>
 </div>
 <script>
 (() => {
@@ -690,13 +822,16 @@
   for (const k of document.querySelectorAll("kbd[data-key]")) {
     k.innerHTML = (MOD === "⌘" ? ["⌘", k.dataset.key] : ["Ctrl", k.dataset.key]).map(keyPart).join("");
   }
-  $("search-btn").title = `Search screens, components and pages (${MOD}K)`;
+  $("search-btn").title = `Search screens, components, pages and commands (${MOD}K)`;
+  $("compact-btn").title += ` (${MOD}\\)`;
+  $("bento-btn").title += ` (${MOD}\\)`;
   // The keyboard shortcuts dialog (?): [what it does, keys]; "mod" is ⌘ on a Mac, Ctrl elsewhere.
   const SHORTCUTS = [
-    ["Search screens, components, pages", ["mod", "K"]],
+    ["Search screens, components, pages, commands", ["mod", "K"]],
     ["Mockups", ["M"]],
     ["Annotate (again: close)", ["N"]],
     ["Light / dark", ["T"]],
+    ["Compact or Bento mode", ["mod", "\\"]],
     ["Zoom in / out, fit, 100%", ["+", "-", "0", "1"]],
     ["Previous / next frame", ["[", "]"]],
     ["Copy the selection as PNG", ["mod", "C"]],
@@ -705,15 +840,21 @@
     ["Close, clear the selection", ["Esc"]],
     ["These shortcuts", ["?"]],
   ];
-  for (const [label, keys] of SHORTCUTS) {
-    const li = document.createElement("li");
-    const text = document.createElement("span");
+  // The main ones, on the welcome.
+  const WELCOME_KEYS = [
+    ["Mockups", ["M"]], ["Annotate", ["N"]], ["Search", ["mod", "K"]], ["Light / dark", ["T"]],
+    ["Compact mode", ["mod", "\\"]], ["Copy as PNG", ["mod", "C"]], ["Fit to window", ["0"]],
+    ["Next screen", ["]"]], ["All shortcuts", ["?"]],
+  ];
+  function keyRow([label, keys]) {
+    const li = document.createElement("li"), text = document.createElement("span"), kbd = document.createElement("kbd");
     text.textContent = label;
-    const kbd = document.createElement("kbd");
     kbd.innerHTML = keys.flatMap((k) => (k === "mod" ? (MOD === "⌘" ? ["⌘"] : ["Ctrl"]) : [k])).map(keyPart).join("");
     li.append(text, kbd);
-    $("keys-list").appendChild(li);
+    return li;
   }
+  $("keys-list").append(...SHORTCUTS.map(keyRow));
+  $("welcome-keys-list").append(...WELCOME_KEYS.map(keyRow));
 
   // --- desktop app bridge ------------------------------------------------------------------
   // Pages, thumbnails, assets and fonts come from the app's own scheme (app://main/); live
@@ -721,29 +862,81 @@
   // (bridge.js, put before this script): commands and events over the web view's messages.
   const app = window.botgma;
 
-  // The media selector sits in the middle of the room between the top bars, as in a
+  // Bento (tiles beside the canvas) or compact (the canvas under the whole window, small bars):
+  // the user's choice, kept on this Mac.
+  let compact = document.body.classList.contains("compact");
+  // Some elements sit in a tile in Bento and in a bar or a menu in compact mode: each goes after
+  // its slot of the mode shown (`data-slot`: its id, `data-layout`: the mode).
+  function placeSlots() {
+    const layout = compact ? "compact" : "bento";
+    for (const slot of document.querySelectorAll(`.slot[data-layout="${layout}"]`)) {
+      const el = $(slot.dataset.slot);
+      if (slot.nextElementSibling !== el) slot.after(el);
+    }
+    // Export, in its tile, is a group of buttons; in a bar, a menu that opens.
+    const exportMenu = $("export-menu");
+    exportMenu.classList.toggle("menu", compact);
+    exportMenu.setAttribute("role", compact ? "menu" : "group");
+  }
+  function setCompact(on) {
+    if (on === compact) return;
+    closeMenus();
+    openActivity(false);
+    // The canvas changes size: the spot in its middle stays there.
+    const before = viewSize(), mid = { x: cam.x + before.w / 2 / cam.z, y: cam.y + before.h / 2 / cam.z };
+    compact = on;
+    store.set("compact", on);
+    document.body.classList.toggle("compact", on);
+    const after = viewSize();
+    cam.x = mid.x - after.w / 2 / cam.z;
+    cam.y = mid.y - after.h / 2 / cam.z;
+    fillNav();
+    fillActions();
+    setAnnotating(annotating);
+    renderActivity();
+    placeTopBars();
+    if ($("picker").classList.contains("open")) placePicker();
+    apply();
+    commit();
+    toast(on ? `Compact mode: ${MOD}\\ brings the tiles back.` : "Bento mode: every part in its tile.", 3000);
+  }
+  $("compact-btn").onclick = () => setCompact(true);
+  $("bento-btn").onclick = () => setCompact(false);
+
+  // Compact: the views bar sits in the middle of the room between the other top bars, as in a
   // space-between row, or under them, at the center, when they leave it no room.
   function placeTopBars() {
-    const media = $("media-nav"), gap = 10;
-    const from = $("nav").getBoundingClientRect().right, to = $("actions").getBoundingClientRect().left;
-    const below = media.offsetWidth > 0 && media.offsetWidth + 2 * gap > to - from;
-    media.classList.toggle("below", below);
-    media.style.left = below ? "" : `${(from + to) / 2}px`;
+    if (compact) {
+      const views = $("top-views"), gap = 8;
+      const from = $("top").getBoundingClientRect().right, to = $("actions").getBoundingClientRect().left;
+      const below = views.offsetWidth > 0 && views.offsetWidth + 2 * gap > to - from;
+      views.classList.toggle("below", below);
+      views.style.left = below ? "" : `${(from + to) / 2}px`;
+    }
     reportDragRegions();
   }
   // The window has no title bar: the app says how much room its buttons take, and the page
-  // tells it where the top edge is empty (the band above the bars, around and between them):
-  // pressing there moves the window.
-  let dragKey = "";
+  // tells it where the top edge is empty, so that pressing there moves the window: the band
+  // above the tiles and the rest of the first tile's top row (Bento), or the band above the
+  // bars, around and between them (compact).
+  let dragKey = "", chromeLeft = 0;
   function reportDragRegions() {
-    const w = window.innerWidth, band = 12, bar = 52;
+    const w = window.innerWidth, band = 8;
     const rects = [[0, 0, w, band]];
-    // The bars of the top row, left to right (a hidden one has no width), then the window's edge.
-    const bars = ["top", "media-nav", "actions"].map((id) => $(id).getBoundingClientRect()).filter((r) => r.width && r.top < bar);
-    let from = 0;
-    for (const r of [...bars, { left: w + 8, right: w }]) {
-      if (r.left - 8 > from) rects.push([from, 0, r.left - 8 - from, bar]);
-      from = r.right + 8;
+    if (!compact) {
+      // The first tile's row of window buttons, right of them.
+      const row = document.querySelector("#project-tile .window-row").getBoundingClientRect();
+      const from = Math.max(chromeLeft, row.left);
+      if (!$("welcome").classList.contains("on") && row.right > from) rects.push([from, band, row.right - from, row.bottom - band]);
+    } else {
+      // The bars of the top row, left to right (a hidden one has no width), then the window's edge.
+      const bar = barsBottom();
+      const bars = ["top", "top-views", "actions"].map((id) => $(id).getBoundingClientRect()).filter((r) => r.width && r.top < bar);
+      let from = 0;
+      for (const r of [...bars, { left: w + 8, right: w }]) {
+        if (r.left - 8 > from) rects.push([from, 0, r.left - 8 - from, bar]);
+        from = r.right + 8;
+      }
     }
     const key = JSON.stringify(rects.map((r) => r.map(Math.round)));
     if (key === dragKey) return;
@@ -754,6 +947,7 @@
   // asked at start until known (never on Linux, which keeps its title bar), and on each resize.
   function placeForChrome(tries = 0) {
     app.invoke("window_chrome").then(({ left, right }) => {
+      chromeLeft = left;
       document.body.style.setProperty("--chrome-left", `${left}px`);
       document.body.style.setProperty("--chrome-right", `${right}px`);
       placeTopBars();
@@ -761,7 +955,7 @@
     }).catch(() => {});
   }
   placeForChrome();
-  for (const id of ["top", "media-nav", "actions"]) new ResizeObserver(placeTopBars).observe($(id));
+  for (const id of ["top", "top-views", "actions"]) new ResizeObserver(placeTopBars).observe($(id));
   window.addEventListener("resize", () => { placeTopBars(); placeForChrome(6); });
 
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
@@ -815,52 +1009,116 @@
     return [p ? p.name : projectId, where].filter(Boolean).join(" · ");
   };
 
-  function fillNav() {
-    const cur = currentProject();
-    $("picker-name").textContent = cur ? cur.name : "Mockups";
-    $("actions").style.display = cur ? "" : "none";
-    const views = $("views");
-    views.innerHTML = "";
-    views.hidden = !cur;
-    const view = currentView();
-    // The active view's color (CSS --view), from the logo's blocks.
-    document.body.dataset.view = view || "";
-    for (const v of VIEWS) {
-      const pages = pagesOf(cur, v.id);
-      if (!cur || !pages.length) continue;
-      const b = document.createElement("button");
-      b.setAttribute("aria-pressed", String(v.id === view));
-      b.textContent = v.label;
-      b.onclick = () => {
-        if (v.id === view) return;
-        const last = store.get(`view:${current.project}:${v.id}`);
-        const pg = pages.find((x) => x.id === last) || pages[0];
-        select(current.project, pg.id);
-        stage.focus();
-      };
-      views.appendChild(b);
-    }
-    fillVariant(cur, view);
+  // A view opens on the page last shown in it, else its first page.
+  function openView(id) {
+    const pages = pagesOf(currentProject(), id);
+    const last = store.get(`view:${current.project}:${id}`);
+    const pg = pages.find((x) => x.id === last) || pages[0];
+    if (pg) select(current.project, pg.id);
+    stage.focus();
+  }
+  const DEVICE_ICONS = { mobile: "#icon-smartphone", tablet: "#icon-tablet", desktop: "#icon-monitor" };
+  // A button with an icon (`href`) and a label; `labelShown` false keeps the label for screen
+  // readers and the tooltip.
+  function iconButton(href, label, labelShown = true) {
+    const b = document.createElement("button");
+    if (href) b.innerHTML = iconSvg(href);
+    const span = document.createElement("span");
+    span.textContent = label;
+    if (!labelShown) { span.className = "sr"; b.title = label; }
+    b.appendChild(span);
+    return b;
+  }
+  // The pages of the Screens view: one button each, the one shown with its name (the others by
+  // their icon); a device without screens is left out unless it is shown.
+  function deviceButtons(cur, view) {
+    return pagesOf(cur, "screens").filter((pg) => !pg.empty || pg.id === current.page).map((pg) => {
+      const on = view === "screens" && pg.id === current.page, icon = DEVICE_ICONS[pg.kind];
+      const b = iconButton(icon, pageLabel(pg), on || !icon);
+      b.setAttribute("aria-pressed", String(on));
+      b.onclick = () => { if (!on) select(current.project, pg.id); stage.focus(); };
+      return b;
+    });
+  }
+  // What a view holds, under its name.
+  function viewHint(cur, id) {
+    const pages = pagesOf(cur, id);
+    if (id === "screens") return pages.map(pageLabel).join(" · ") || "No screen yet";
+    return pages.some((pg) => pg.kind === "components") ? "Design system, components" : "Design system";
   }
 
-  // The bar at the top, between the other bars: the media of the Screens view (Mobile, Tablet, Desktop).
-  function fillVariant(cur, view) {
-    const bar = $("media-nav");
-    bar.innerHTML = "";
-    const add = (text, pressed, onclick, disabled) => {
-      const b = document.createElement("button");
-      b.textContent = text;
-      b.setAttribute("aria-pressed", String(pressed));
-      b.disabled = !!disabled;
-      if (disabled) b.title = `No ${text} screen yet: ask your agent for one`;
-      b.onclick = () => { onclick(); stage.focus(); };
-      bar.appendChild(b);
-    };
-    if (view === "screens") {
-      const pages = pagesOf(cur, "screens");
-      for (const pg of pages) add(pageLabel(pg), pg.id === current.page, () => select(current.project, pg.id), pg.empty && pg.id !== current.page);
+  function fillNav() {
+    const cur = currentProject(), view = currentView();
+    // The active view's color (CSS --view), from the logo's blocks.
+    document.body.dataset.view = view || "";
+    $("picker-name").textContent = cur ? cur.name : "Mockups";
+    $("project-name").textContent = cur ? cur.name : "Botgma";
+    // Its folder, and its branch in a git repository.
+    const git = cur && cur.folder && cur.folder.git;
+    $("project-folder").hidden = !(cur && cur.folder);
+    $("project-folder").title = cur && cur.folder ? cur.folder.path : "";
+    $("project-folder").querySelector("use").setAttribute("href", git ? (git.github ? "#logo-github" : "#icon-git-branch") : "#icon-folder");
+    $("project-folder-text").textContent = cur && cur.folder ? cur.folder.label + (git ? ` · ${git.branch || "detached"}` : "") : "";
+    $("actions").style.display = cur ? "" : "none";
+    if (compact) fillViewsBar(cur, view); else fillViewsTile(cur, view);
+    placeSlots();
+  }
+  // Compact: Library, then the devices of the Screens view, in one bar.
+  function fillViewsBar(cur, view) {
+    const bar = $("views");
+    bar.replaceChildren();
+    if (!cur) return;
+    if (pagesOf(cur, "library").length) {
+      const lib = iconButton("#icon-library", "Library");
+      lib.setAttribute("aria-pressed", String(view === "library"));
+      lib.onclick = () => { if (view !== "library") openView("library"); };
+      bar.appendChild(lib);
     }
-    bar.hidden = bar.children.length < 2;
+    bar.append(...deviceButtons(cur, view));
+  }
+  // Bento: a box per view, the one shown in its color; Screens holds the devices, and the view
+  // shown light / dark.
+  function fillViewsTile(cur, view) {
+    const tile = $("views-tile");
+    // Light / dark is in the box rebuilt: it waits in its compact place meanwhile.
+    if (tile.contains($("theme"))) document.querySelector('.slot[data-slot="theme"][data-layout="compact"]').after($("theme"));
+    tile.replaceChildren();
+    if (!cur) return;
+    for (const id of ["library", "screens"]) {
+      if (!pagesOf(cur, id).length) continue;
+      const on = id === view, name = VIEWS.find((v) => v.id === id).label;
+      const head = document.createElement("span"), text = document.createElement("strong"), hint = document.createElement("small");
+      text.textContent = name;
+      hint.textContent = viewHint(cur, id);
+      head.append(text, hint);
+      if (!on) {
+        const b = document.createElement("button");
+        b.className = "view-box";
+        b.setAttribute("aria-label", `${name}: ${hint.textContent}`);
+        const row = document.createElement("span");
+        row.className = "view-head";
+        row.append(head);
+        row.insertAdjacentHTML("beforeend", iconSvg(id === "library" ? "#icon-library" : "#icon-smartphone"));
+        b.appendChild(row);
+        b.onclick = () => openView(id);
+        tile.appendChild(b);
+        continue;
+      }
+      const box = document.createElement("div"), row = document.createElement("div");
+      box.className = "view-box on";
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", `${name}, shown`);
+      row.className = "view-head";
+      row.append(head, $("theme"));
+      box.appendChild(row);
+      if (id === "screens") {
+        const devices = document.createElement("div");
+        devices.className = "devices";
+        devices.append(...deviceButtons(cur, view));
+        box.appendChild(devices);
+      }
+      tile.appendChild(box);
+    }
   }
 
   const visibleBounds = () => data && data.bounds;
@@ -877,23 +1135,31 @@
   }
 
   function viewSize() { return { w: stage.clientWidth, h: stage.clientHeight }; }
+  // A point of the window (a pointer's clientX / clientY) in the canvas tile's coordinates.
+  function toStage(x, y) {
+    const r = stage.getBoundingClientRect();
+    return [x - r.left, y - r.top];
+  }
 
   // --- camera limits: the content never gets lost ----------------------------------------------
   // The center of the view always stays on the content: any element, even one at an edge, can be
   // brought to the center when zoomed in, and the view cannot drift into empty space. No zooming
   // out past "everything fits" (margins in screen pixels; the top bar and the frame titles get
   // room above). Cheap (called on every pan and zoom event): no DOM work.
-  const EDGE = 48, ABOVE = 56 + 24;
+  // Compact: the bars cover the top of the canvas.
+  // Compact: the bars cover the top of the canvas (their bottom, and the 8 px under them).
+  const barsBottom = () => $("top").getBoundingClientRect().bottom + 8;
+  const EDGE = 48, above = () => (compact ? barsBottom() : 0) + 24;
   function contentBounds() {
     if (!data || data.empty) return null;
     const b = data.bounds;
     return b && b[2] > 0 && b[3] > 0 ? b : null;
   }
-  // The zoom at which bounds `b` fit the view, `pad` px around them and ABOVE px on top, up to
+  // The zoom at which bounds `b` fit the view, `pad` px around them and above() px on top, up to
   // `max`; a tiny window must not give a zero or negative zoom.
   function fitZoom(b, pad, max) {
     const { w, h } = viewSize();
-    return Math.max(Math.min((w - pad * 2) / b[2], (h - pad * 2 - ABOVE) / b[3], max), 0.02);
+    return Math.max(Math.min((w - pad * 2) / b[2], (h - pad * 2 - above()) / b[3], max), 0.02);
   }
   function minZoom() {
     const b = contentBounds();
@@ -921,7 +1187,6 @@
     // The annotate outline follows the pointer, not the camera: hidden while the view pans or
     // zooms, drawn again where the pointer is on its next move (its key holds the camera).
     $("hover").classList.remove("on");
-    $("zoomValue").textContent = Math.round(cam.z * 100) + "%";
     placeLabels();
     clearTimeout(commitTimer);
     commitTimer = setTimeout(commit, 120);
@@ -955,10 +1220,10 @@
   const IMAGE_WIDTHS = [256, 512, 1024, 2048];
   function sizeImages() {
     const dpr = window.devicePixelRatio || 1;
-    const { w: vw, h: vh } = viewSize();
+    const s = stage.getBoundingClientRect();
     for (const img of svgEl.querySelectorAll('image[href*="?w="]')) {
       const r = img.getBoundingClientRect();
-      if (r.right < 0 || r.bottom < 0 || r.left > vw || r.top > vh) continue;
+      if (r.right < s.left || r.bottom < s.top || r.left > s.right || r.top > s.bottom) continue;
       const [base, w] = img.getAttribute("href").split("?w=");
       const want = IMAGE_WIDTHS.find((x) => x >= r.width * dpr);
       if (!want) img.setAttribute("href", base);
@@ -1005,7 +1270,7 @@
     const { w, h } = viewSize();
     if (!b || b[2] <= 0 || b[3] <= 0) { cam = { x: -w / 2, y: -h / 2, z: 1 }; apply(); return; }
     const z = fitZoom(b, pad, 4);
-    cam = { z, x: b[0] + b[2] / 2 - w / 2 / z, y: b[1] + b[3] / 2 - (h + ABOVE) / 2 / z };
+    cam = { z, x: b[0] + b[2] / 2 - w / 2 / z, y: b[1] + b[3] / 2 - (h + above()) / 2 / z };
     apply();
   }
 
@@ -1160,7 +1425,7 @@
       const [c, d] = [...pointers.values()];
       const after = Math.hypot(c.x - d.x, c.y - d.y);
       const mx = (c.x + d.x) / 2, my = (c.y + d.y) / 2;
-      if (before > 0) zoomAt(after / before, mx, my);
+      if (before > 0) zoomAt(after / before, ...toStage(mx, my));
       cam.x -= (e.clientX - prev.x) / 2 / cam.z;
       cam.y -= (e.clientY - prev.y) / 2 / cam.z;
       apply();
@@ -1196,7 +1461,7 @@
     // big steps) zooms too, like most design tools.
     const mouseWheel = e.deltaMode !== 0 || (dx === 0 && Math.abs(dy) >= 50 && Number.isInteger(dy));
     if (e.ctrlKey || e.metaKey || mouseWheel) {
-      zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.002)), e.clientX, e.clientY);
+      zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.002)), ...toStage(e.clientX, e.clientY));
     } else {
       cam.x += dx / cam.z;
       cam.y += dy / cam.z;
@@ -1208,12 +1473,13 @@
   let gestureZ = 1;
   // The page itself never zooms (a pinch or ⌘ scroll anywhere); only the canvas does.
   window.addEventListener("gesturestart", (e) => { e.preventDefault(); gestureZ = 1; });
-  window.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomAt(e.scale / gestureZ, e.clientX, e.clientY); gestureZ = e.scale; });
+  window.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomAt(e.scale / gestureZ, ...toStage(e.clientX, e.clientY)); gestureZ = e.scale; });
   window.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
   window.addEventListener("gestureend", (e) => e.preventDefault());
 
   stage.addEventListener("dblclick", (e) => {
-    const wx = cam.x + e.clientX / cam.z, wy = cam.y + e.clientY / cam.z;
+    const [sx, sy] = toStage(e.clientX, e.clientY);
+    const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
     const f = data && data.frames.find((f) => wx >= f.x && wx <= f.x + f.w && wy >= f.y && wy <= f.y + f.h);
     fit(f ? [f.x, f.y, f.w, f.h] : visibleBounds());
   });
@@ -1232,15 +1498,14 @@
     return el;
   }
   function boxOf(el) {
-    const r = el.getBoundingClientRect();
-    return [cam.x + r.left / cam.z, cam.y + r.top / cam.z, r.width / cam.z, r.height / cam.z];
+    const r = el.getBoundingClientRect(), [x, y] = toStage(r.left, r.top);
+    return [cam.x + x / cam.z, cam.y + y / cam.z, r.width / cam.z, r.height / cam.z];
   }
   function setSelection(el) {
     selected = el ? { project: current.project, page: current.page, id: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), box: boxOf(el) } : null;
     $("selection").classList.toggle("on", !!selected);
     $("selection-name").textContent = selected ? `${selected.name} · ${Math.round(selected.box[2])} × ${Math.round(selected.box[3])}` : "";
     $("selection-status").textContent = selected ? `Selected ${selected.name}` : "";
-    $("export-selection").hidden = !selected;
     placeSelection();
     fillActions();
     shareSelection();
@@ -1317,6 +1582,12 @@
       openSearch(true);
       return;
     }
+    // ⌘\ / Ctrl+\: compact or Bento mode (`code`: the key, whatever the keyboard layout gives).
+    if ((e.metaKey || e.ctrlKey) && (e.key === "\\" || e.code === "Backslash") && !document.querySelector(".dialog.open")) {
+      e.preventDefault();
+      setCompact(!compact);
+      return;
+    }
     // Keep the keyboard inside the open dialog (Mockups, annotation, version, search, a
     // confirmation).
     const modal = (document.activeElement && document.activeElement.closest("#picker.open, .dialog.open")) || document.querySelector("#picker.open, .dialog.open");
@@ -1350,7 +1621,7 @@
       case "m": case "M": openPicker(); break;
       // Esc closes what is open first; annotate mode goes once nothing else is.
       case "Escape": if ($("toast").classList.contains("error")) { hideToast(); break; } if (annotating && !document.querySelector(".menu.open, #picker.open")) { setAnnotating(false); break; } openPicker(false); closeMenus(); openActivity(false); closePin(); setSelection(null); break;
-      case "t": case "T": if (!$("theme-chip").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
+      case "t": case "T": if (!$("theme").hidden) setMode(currentMode() === "dark" ? "light" : "dark"); break;
       case "?": openKeys(true); break;
       case "n": case "N": if (!$("annotate-btn").hidden) setAnnotating(!annotating); break;
       case "1": zoomCenter(1 / cam.z); break;
@@ -1416,9 +1687,6 @@
     toast(`${f.name || f.id} (${frameIndex + 1}/${visible.length})`, 2500);
   }
 
-  $("zoomIn").onclick = () => zoomCenter(1.25);
-  $("zoomOut").onclick = () => zoomCenter(0.8);
-  $("zoomLabel").onclick = () => fit(visibleBounds());
 
   // --- mockups dialog ------------------------------------------------------------------------
   function ago(ms) {
@@ -1550,25 +1818,28 @@
   }
   // As wide as the navigation; 3 or 4 cards per row; half of the next row always peeks out
   // so it is clear the grid scrolls.
+  // Bento: in place of the canvas tile. Compact: under the mockup's bar, as wide as it or more.
   function placePicker() {
     const el = $("picker");
-    const nav = $("nav").getBoundingClientRect();
-    // Never wider or taller than the window, 12px from its edges.
-    const width = clamp(nav.width, 560, window.innerWidth - 24);
-    const left = Math.max(12, Math.min(nav.left, window.innerWidth - 12 - width));
-    const top = nav.bottom + 8;
+    const s = stage.getBoundingClientRect(), nav = $("top").getBoundingClientRect();
+    // Never wider or taller than the window, 8px from its edges.
+    const width = compact ? clamp(nav.width, 560, window.innerWidth - 16) : s.width;
+    const left = compact ? Math.max(8, Math.min(nav.left, window.innerWidth - 8 - width)) : s.left;
+    const top = compact ? nav.bottom + 8 : s.top;
     el.style.left = left + "px";
     el.style.top = top + "px";
     el.style.width = width + "px";
-    el.style.maxHeight = window.innerHeight - top - 12 + "px";
+    el.style.maxHeight = (compact ? window.innerHeight - top - 8 : s.height) + "px";
+    el.style.height = compact ? "" : s.height + "px";
     const cols = width >= 760 ? 4 : 3;
     $("cards").style.setProperty("--cols", cols);
     const card = $("cards").querySelector(".card");
     const scroll = $("cards-scroll");
-    if (!card) { scroll.style.maxHeight = ""; return; }
+    // Bento: the grid fills the tile and scrolls.
+    if (!card || !compact) { scroll.style.maxHeight = ""; return; }
     const rows = Math.ceil((shownProjects().length + 1) / cols); // + the New mockup card
     const rowH = card.getBoundingClientRect().height + 10;
-    const room = window.innerHeight - top - 12 - 24 - (el.offsetHeight - scroll.offsetHeight);
+    const room = parseFloat(el.style.maxHeight) - 16 - (el.offsetHeight - scroll.offsetHeight);
     const fit = Math.max(1, Math.floor((room - rowH / 2) / rowH));
     scroll.style.maxHeight = rows > fit ? (fit + 0.5) * rowH + "px" : "";
   }
@@ -1578,7 +1849,7 @@
     const on = typeof open === "boolean" ? open : !el.classList.contains("open");
     if (on === el.classList.contains("open")) return;
     el.classList.toggle("open", on);
-    $("picker-btn").setAttribute("aria-expanded", String(on));
+    for (const id of ["picker-btn", "mockups-btn"]) $(id).setAttribute("aria-expanded", String(on));
     if (on) {
       pickerReturn = document.activeElement;
       $("picker-filter").value = "";
@@ -1592,7 +1863,7 @@
       pickerReturn.focus();
     }
   }
-  $("picker-btn").onclick = () => openPicker();
+  $("picker-btn").onclick = $("mockups-btn").onclick = () => openPicker();
   $("picker-filter").addEventListener("input", () => { renderCards(); placePicker(); });
   // Enter opens the first mockup left.
   $("picker-filter").addEventListener("keydown", (e) => {
@@ -1608,13 +1879,15 @@
   const MENUS = ["export", "version"];
   // Under its block, aligned on the block's start or end edge (data-align, end by default).
   function placeMenu(name) {
-    const m = $(`${name}-menu`), block = $(`${name}-btn`).closest(".chip").getBoundingClientRect();
-    m.style.top = block.bottom + 10 + "px";
+    const m = $(`${name}-menu`), block = $(`${name}-btn`).closest(".bar").getBoundingClientRect();
+    m.style.top = block.bottom + 8 + "px";
     const start = m.dataset.align === "start";
     m.style.left = start ? block.left + "px" : "";
     m.style.right = start ? "" : window.innerWidth - block.right + "px";
   }
   function openMenu(name, open) {
+    // Bento: the menus are inline in their tiles, always shown.
+    if (!compact) return;
     const m = $(`${name}-menu`), btn = $(`${name}-btn`);
     const on = typeof open === "boolean" ? open : !m.classList.contains("open");
     if (on === m.classList.contains("open")) return;
@@ -1647,7 +1920,7 @@
     b.onclick = () => { openExport(false); stage.focus(); exportSelection(b.dataset.nodeFormat); };
   }
   // Arrow keys move between the choices of a menu.
-  for (const m of document.querySelectorAll(".menu")) {
+  for (const m of MENUS.map((name) => $(`${name}-menu`))) {
     m.addEventListener("keydown", (e) => {
       const items = [...m.querySelectorAll("button")].filter((b) => b.offsetParent && !b.disabled);
       const i = items.indexOf(document.activeElement);
@@ -1656,7 +1929,7 @@
     });
   }
   document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest("#picker, #picker-btn, .dialog, #scrim")) openPicker(false);
+    if (!e.target.closest("#picker, #picker-btn, #mockups-btn, .dialog, #scrim")) openPicker(false);
     for (const name of MENUS) if (!e.target.closest(`#${name}`)) openMenu(name, false);
   });
 
@@ -1681,14 +1954,27 @@
     const modes = projectModes().map((m) => m.toLowerCase());
     const theme = $("theme");
     // The switch only shows when the maquette has both a light and a dark mode.
-    $("theme-chip").hidden = !(modes.includes("dark") && modes.includes("light"));
+    theme.hidden = !(modes.includes("dark") && modes.includes("light"));
     const dark = currentMode() === "dark";
-    theme.innerHTML = dark ? SUN : MOON;
+    theme.innerHTML = (dark ? SUN : MOON) + "<kbd>T</kbd>";
     theme.setAttribute("aria-pressed", String(dark));
     theme.setAttribute("aria-label", dark ? "Light theme" : "Dark theme");
     $("annotate-btn").hidden = !current.project;
     if (annotating && $("annotate-btn").hidden) setAnnotating(false);
     syncAnnotating();
+    fillExport();
+  }
+  // Export: what is selected and its formats (compact: only once something is), then the
+  // variables.
+  function fillExport() {
+    const pg = currentPage(), mode = currentMode();
+    $("export-selection").hidden = !selected && compact;
+    for (const b of $("export-selection").querySelectorAll("button")) b.disabled = !selected;
+    $("export-name").textContent = selected ? selected.name : "Nothing selected";
+    $("export-detail").textContent = selected
+      ? [pg && pageLabel(pg), `${Math.round(selected.box[2])} × ${Math.round(selected.box[3])}`, mode].filter(Boolean).join(" · ")
+      : "Click a layer or a screen on the canvas to export it.";
+    $("export-copy-hint").textContent = selected ? `${MOD}C copies it as PNG` : "";
   }
 
   // --- annotations: notes for the agent, and the agent's notes for the user (MCP `annotations`)
@@ -2110,17 +2396,20 @@
   let hovered = null; // the outlined layer and camera, to skip unchanged pointer moves
   function setAnnotating(on) {
     annotating = on && !!current.project;
-    if (annotating) loadAgentApps();
-    // Focus would vanish with the panel: it goes back to the button that opens it.
-    if (!annotating && $("notes-panel").contains(document.activeElement)) $("annotate-btn").focus();
-    $("notes-panel").hidden = !annotating;
-    $("annotate-btn").setAttribute("aria-expanded", String(annotating));
     syncAnnotating();
     renderNotes();
   }
+  // The Annotations panel is always open in Bento; in compact mode, while annotating.
   function syncAnnotating() {
     document.body.classList.toggle("annotating", annotating);
     if (!annotating) { $("hover").classList.remove("on"); hovered = null; }
+    const panel = $("notes-panel"), shown = !!current.project && (annotating || !compact);
+    // Focus would vanish with the panel: it goes back to the button that opens it.
+    if (!shown && panel.contains(document.activeElement)) (compact ? $("annotate-btn") : stage).focus();
+    if (shown && panel.hidden) loadAgentApps();
+    panel.hidden = !shown;
+    $("annotate-btn").setAttribute("aria-expanded", String(annotating));
+    $("notes-annotate").setAttribute("aria-pressed", String(annotating));
   }
   // The deepest layer under the pointer, or the layer holding it with `parent`.
   function annotatedAt(x, y, parent) {
@@ -2134,7 +2423,8 @@
       const box = boxOf(el);
       openNote({ node: el.getAttribute("data-id"), name: el.getAttribute("data-name") || el.getAttribute("data-id"), x: box[0] + box[2], y: box[1] });
     } else {
-      openNote([cam.x + x / cam.z, cam.y + y / cam.z]);
+      const [sx, sy] = toStage(x, y);
+      openNote([cam.x + sx / cam.z, cam.y + sy / cam.z]);
     }
   }
   // The outline is redrawn only when the layer under the pointer (or the camera) changes: no
@@ -2150,15 +2440,16 @@
     $("hover-name").textContent = el.getAttribute("data-name") || el.getAttribute("data-id");
     placeBox(hover, boxOf(el));
   });
-  $("annotate-btn").onclick = () => setAnnotating(!annotating);
+  $("annotate-btn").onclick = $("notes-annotate").onclick = () => setAnnotating(!annotating);
 
   // The panel lists every note, numbered like its pin: the user's (show, edit or delete) and the
   // agent's (show, reply or delete), each with who wrote it.
   const setCount = (el, n) => { el.hidden = !n; el.textContent = n; };
   function renderNotes() {
     setCount($("notes-count"), notes.length);
+    setCount($("notes-total"), notes.length);
     $("note-add-send").disabled = sending;
-    if (!annotating) return;
+    if ($("notes-panel").hidden) return;
     const to = chosenApp(), waiting = unsent().length;
     $("notes-send").hidden = !to;
     if (to) {
@@ -2171,7 +2462,8 @@
     list.innerHTML = "";
     if (!notes.length) {
       const li = document.createElement("li");
-      li.textContent = "No annotation yet.";
+      li.className = "empty-notes";
+      li.textContent = "No annotation yet. Annotate (N), then click a layer or a spot of the canvas.";
       list.appendChild(li);
       return;
     }
@@ -2228,9 +2520,13 @@
       }
       if (n.sent && n.sent.link) button("Open thread", () => app.invoke("open_thread", { link: n.sent.link }).catch((err) => fail(`${err}`)));
       if (to && !byAgent(n) && !n.sent) button("Send", () => sendNotes([n.id])).disabled = sending;
-      if (answerable(n)) button("Reply", () => replyTo(n));
+      if (answerable(n)) button("Reply", () => replyTo(n)).className = "agent-action";
       if (!byAgent(n)) button("Edit", () => editNote(n));
-      button("Delete", () => deleteNotes([n.id]));
+      const del = button("", () => deleteNotes([n.id]));
+      del.className = "soft-danger icon-btn";
+      del.innerHTML = iconSvg("#icon-trash");
+      del.title = "Delete";
+      del.setAttribute("aria-label", `Delete annotation ${i + 1}`);
       li.appendChild(row);
       list.appendChild(li);
     }
@@ -2321,7 +2617,7 @@
   // The version under the pointer, its description shown beside the menu.
   let hoveredVersion = null;
   function renderVersions() {
-    $("version").hidden = !versions;
+    $("version").hidden = $("versions-tile").hidden = !versions;
     if (!versions) return;
     const now = currentVersion();
     versionTag(versions.current, $("version-name"));
@@ -2332,20 +2628,26 @@
     hideVersionTip();
     list.replaceChildren();
     for (const v of versionsInOrder()) {
-      const b = document.createElement("button"), when = document.createElement("small");
+      // A row: its tag, the start of its description, and a box ticked on the version shown.
+      const b = document.createElement("button"), what = document.createElement("span"), box = document.createElement("span");
+      const shown = v.id === versions.current, when = v.created ? ago(v.created) : "";
       b.setAttribute("role", "menuitemradio");
-      b.setAttribute("aria-checked", String(v.id === versions.current));
+      b.setAttribute("aria-checked", String(shown));
       b.className = "version-item";
-      when.textContent = v.created ? ago(v.created) : "";
-      b.setAttribute("aria-label", [versionWord(v.id), v.description ? mdPlain(v.description) : "no description", when.textContent].filter(Boolean).join(", "));
-      b.append(versionTag(v.id), when);
+      what.className = "what";
+      what.textContent = v.description ? mdPlain(v.description).split("\n")[0] : when;
+      box.className = "box";
+      box.innerHTML = shown ? iconSvg("#icon-check") : "";
+      b.setAttribute("aria-label", [versionWord(v.id), v.description ? mdPlain(v.description) : "no description", when].filter(Boolean).join(", "));
+      b.append(versionTag(v.id), what, box);
       b.onclick = () => switchVersion(v);
-      // The version and its actions: its description shows beside the menu while the pointer
-      // is anywhere on them.
+      // The version and, on the one shown, its actions: its whole description shows beside the
+      // list while the pointer is anywhere on them.
       const section = document.createElement("div");
       section.setAttribute("role", "group");
       section.setAttribute("aria-label", versionWord(v.id));
-      section.append(b, versionActions(v));
+      section.append(b);
+      if (shown) section.append(versionActions(v));
       section.onpointerenter = () => showVersionTip(section, v);
       section.onpointerleave = hideVersionTip;
       list.appendChild(section);
@@ -2358,7 +2660,6 @@
   function versionAction(label, icon, words, action) {
     const b = document.createElement("button");
     b.setAttribute("role", "menuitem");
-    b.className = "version-action";
     b.title = label;
     b.setAttribute("aria-label", label);
     if (icon) b.innerHTML = iconSvg(icon);
@@ -2374,7 +2675,7 @@
     mdText(v.description, tip);
     tip.hidden = false;
     // Beside the menu, on the right unless the window ends there.
-    const r = b.getBoundingClientRect(), m = $("version-menu").getBoundingClientRect();
+    const r = b.getBoundingClientRect(), m = b.closest(".menu, .tile").getBoundingClientRect();
     const left = m.right + 8 + tip.offsetWidth <= innerWidth ? m.right + 8 : Math.max(8, m.left - 8 - tip.offsetWidth);
     tip.style.left = `${left}px`;
     tip.style.top = `${Math.max(8, Math.min(r.top, innerHeight - tip.offsetHeight - 8))}px`;
@@ -2385,11 +2686,13 @@
     const row = document.createElement("div");
     row.className = "version-options";
     row.setAttribute("role", "none");
-    row.append(versionAction(`Describe ${versionWord(v.id)}`, "#icon-pencil", "Describe", () => openVersionDialog(v.id)));
+    const describe = versionAction(`Describe ${versionWord(v.id)}`, "#icon-pencil", isDefault(v.id) ? "Describe" : "", () => openVersionDialog(v.id));
+    row.append(describe);
     if (isDefault(v.id)) return row;
+    describe.classList.add("icon-btn");
     const set = versionAction(`Make ${versionWord(v.id)} the default; the default becomes alternative ${v.id}`, "", "Set default",
       () => changeVersion(v, "set_default_version", `Alternative ${v.id} is now the default; the former default is alternative ${v.id}`));
-    const del = versionAction(`Delete ${versionWord(v.id)}`, "#icon-trash", "Delete", async () => {
+    const del = versionAction(`Delete ${versionWord(v.id)}`, "#icon-trash", "", async () => {
       openMenu("version", false);
       const ok = await confirmAction({
         title: `Delete ${versionWord(v.id)}?`,
@@ -2398,8 +2701,9 @@
       });
       if (ok) changeVersion(v, "delete_version", `Alternative ${v.id} moved to the trash`);
     });
-    del.classList.add("danger-icon");
-    row.append(set, del);
+    del.classList.add("soft-danger", "icon-btn");
+    row.prepend(set);
+    row.append(del);
     return row;
   }
   async function changeVersion(v, command, done) {
@@ -2539,6 +2843,12 @@
   function runSearch() {
     const q = $("search-input").value.trim().toLowerCase();
     const items = [];
+    // Commands first, with their shortcut.
+    const command = (label, keys, run) => items.push({ label, hint: `command · ${keys}`, run });
+    command(compact ? "Bento mode" : "Compact mode", `${MOD}\\`, () => setCompact(!compact));
+    if (current.project) command(annotating ? "Stop annotating" : "Annotate", "N", () => setAnnotating(!annotating));
+    if (!$("theme").hidden) command(currentMode() === "dark" ? "Light theme" : "Dark theme", "T", () => setMode(currentMode() === "dark" ? "light" : "dark"));
+    command("Keyboard shortcuts", "?", () => openKeys(true));
     const cur = currentProject();
     for (const pg of cur ? cur.pages : []) items.push({ label: pageLabel(pg), hint: "page", page: pg.id });
     const pageName = (id) => { const pg = cur && cur.pages.find((x) => x.id === id); return pg ? pageLabel(pg) : ""; };
@@ -2555,6 +2865,7 @@
     results = items.filter((i) => !q || i.label.toLowerCase().includes(q)).slice(0, 40);
     active = 0;
     renderResults();
+    $("search-none").hidden = !!results.length;
   }
   function renderResults() {
     const list = $("search-list");
@@ -2578,6 +2889,7 @@
     const r = results[i];
     openSearch(false);
     if (!r) return;
+    if (r.run) return r.run();
     if (r.project) return select(r.project, null);
     if (r.page) return select(current.project, r.page);
     // A frame of a page not shown: open that page first.
@@ -2641,6 +2953,10 @@
     t.classList.add("on");
     t.classList.toggle("error", !!opts.error);
     t.classList.toggle("act", !!opts.action);
+    // Its badge: ! for an error, a spinner while it lasts (no end time), else a check.
+    const busy = !ms && !opts.error;
+    t.classList.toggle("busy", busy);
+    $("toast-badge").innerHTML = opts.error ? "!" : iconSvg(busy ? "#icon-loader" : "#icon-check");
     action.hidden = !opts.action;
     if (opts.action) {
       action.textContent = opts.action.label;
@@ -2662,7 +2978,7 @@
     clearTimeout(toast.timer);
     // Text selected in it would keep ⌘C copying text (see the ⌘C shortcut).
     if ($("toast").contains(window.getSelection().anchorNode)) window.getSelection().removeAllRanges();
-    $("toast").classList.remove("on", "error", "act");
+    $("toast").classList.remove("on", "error", "act", "busy");
   }
   const fail = (msg) => toast(msg, 0, { error: true });
   $("toast-close").onclick = () => { hideToast(); stage.focus(); };
@@ -2752,49 +3068,109 @@
     const what = { components: "the components", variables: "the variables", styles: "the styles", pages: "the pages" }[tool];
     return where ? `${verb} ${where}` : what ? `${verb} ${what}` : verb === "checking" ? "checking the design" : "editing";
   }
-  // The activity block (bottom left) stops before the corner block (bottom right): what the
-  // agent does is cut short.
-  function fitActivity() {
-    const corner = $("corner").getBoundingClientRect();
-    $("activity-wrap").style.maxWidth = `${(corner.width ? corner.left : window.innerWidth) - 22}px`;
+  // The agent's run: since when it works, and the screens it worked on (from its calls).
+  let run = null;
+  function agentCalled(d) {
+    if (!agentWorking() || !run) run = { start: Date.now(), screens: new Set() };
+    agent = d;
+    if (d.screen && VERBS.editing.includes(d.tool)) run.screens.add(`${d.project}/${d.screen}`);
   }
-  new ResizeObserver(fitActivity).observe($("corner"));
-  window.addEventListener("resize", fitActivity);
+  const minutes = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "under a minute" : `${m} min`; };
+  const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  // A cell of the agent tile: a key, a value and a line under it.
+  function agentCell(key, value, sub, wide) {
+    const cell = document.createElement("span"), k = document.createElement("small"), v = document.createElement("b"), u = document.createElement("small");
+    cell.className = "cell";
+    if (wide) cell.style.gridColumn = "1 / -1";
+    k.textContent = key;
+    v.textContent = value;
+    u.textContent = sub;
+    cell.append(k, v);
+    if (sub) cell.append(u);
+    return cell;
+  }
+  // Bento: the agent tile. Lime once an agent used Botgma: its name and state on ink, what it
+  // does (or did last), the version its edits go to, the notes and the screens of its run.
+  function renderAgentTile(working) {
+    const tile = $("agent-tile"), known = !!agent.name || !!agent.t;
+    tile.classList.toggle("idle", !known);
+    tile.setAttribute("aria-expanded", String($("activity-panel").classList.contains("open")));
+    if (!known) {
+      tile.innerHTML = `<span class="idle-text"><b>${iconSvg("#icon-bot")}No agent at work</b><span>Ask your agent in its terminal: it draws here, you watch and annotate.</span></span>`;
+      tile.setAttribute("aria-label", "No agent at work: what agents did");
+      return;
+    }
+    const who = document.createElement("span"), name = document.createElement("span"), state = document.createElement("small");
+    who.className = "cell who";
+    name.textContent = agentName();
+    name.insertAdjacentHTML("afterbegin", iconSvg("#icon-bot"));
+    const icon = document.createElement("span");
+    icon.className = "state";
+    icon.innerHTML = iconSvg(working ? "#icon-loader" : "#icon-circle-check");
+    name.append(icon);
+    if (unseen) { const c = document.createElement("span"); c.className = "count"; c.textContent = unseen; name.append(c); }
+    state.textContent = working ? `Working · ${minutes(run ? run.start : agent.t)}` : agent.t ? `Done · ${ago(agent.t)}` : "Idle";
+    who.append(name, state);
+    const cells = document.createElement("span");
+    cells.className = "cells";
+    const p = agent.project && projects.find((x) => x.id === agent.project);
+    cells.append(agentCell(working ? "Now" : "Last", capital(agentDoing()), p ? p.name : agent.project || "", true));
+    if (agent.version != null) {
+      const v = versions && agent.project === current.project && versions.versions.find((x) => x.id === agent.version);
+      cells.append(agentCell("Version", isDefault(agent.version) ? "Default" : String(agent.version), v && v.description ? mdPlain(v.description).split("\n")[0] : ""));
+    }
+    if (agent.project === current.project) cells.append(agentCell("Notes", String(notes.length), "open"));
+    if (run && run.screens.size) cells.append(agentCell("Changed", String(run.screens.size), run.screens.size === 1 ? "screen" : "screens"));
+    tile.replaceChildren(who, cells);
+    tile.setAttribute("aria-label", `${agentName()}, ${state.textContent}: ${agentDoing()}. What agents did`);
+  }
+  // Compact: a bar at the bottom left [robot, name | what it does], while an agent works and
+  // while its panel is open.
+  function renderAgentBar(working, open) {
+    $("activity-wrap").hidden = !working && !open;
+    $("activity").classList.toggle("working", working);
+    $("activity").classList.toggle("idle", !working);
+    $("activity-name").textContent = agentName();
+    $("activity-state").setAttribute("href", working ? "#icon-loader" : "#icon-circle-check");
+    $("activity-text").textContent = working ? capital(agentDoing()) : "";
+    // The mockup it works on, always named: it may not be the one open.
+    const p = working && agent.project && projects.find((x) => x.id === agent.project);
+    $("activity-where").textContent = p ? `in ${p.name}${run ? ` · ${minutes(run.start)}` : ""}` : "";
+    setCount($("activity-count"), unseen);
+  }
   function renderActivity() {
     clearTimeout(activityTimer);
     const working = agentWorking();
     const panel = $("activity-panel");
     const open = panel.classList.contains("open");
-    $("activity-wrap").hidden = !working && !open;
-    $("activity").classList.toggle("working", working);
-    $("activity-text").textContent = working ? `${agentName()} · ${agentDoing()}` : agentName();
-    // The mockup it works on, always named: it may not be the one open.
-    const p = working && agent.project && projects.find((x) => x.id === agent.project);
-    $("activity-project").hidden = !working || !agent.project;
-    $("activity-project-name").textContent = p ? p.name : agent.project || "";
-    // And the version its edits go to, tagged as on the version selector.
-    $("activity-version").hidden = agent.version == null;
-    if (agent.version != null) versionTag(agent.version, $("activity-version"));
+    if (compact) renderAgentBar(working, open); else renderAgentTile(working);
     // Pins of the note being fixed ring only while the agent works.
     if (working !== pinsWorking) { pinsWorking = working; renderPins(); }
-    setCount($("activity-count"), unseen);
-    if (working || open) activityTimer = setTimeout(renderActivity, working ? agent.t + WORKING_MS - Date.now() + 50 : 30000);
+    // Times age: "working" ends 10 s after the agent's last call, the minutes go on.
+    if (working || open || (!compact && agent.t)) activityTimer = setTimeout(renderActivity, working ? Math.min(agent.t + WORKING_MS - Date.now() + 50, 30000) : 30000);
     // The list is built when the panel opens (openActivity redraws).
     if (!open) return;
-    panel.innerHTML = "";
+    const head = document.createElement("div"), title = document.createElement("span"), close = document.createElement("button");
+    head.className = "log-head";
+    title.innerHTML = "<strong>What agents did</strong><small></small>";
+    title.querySelector("small").textContent = run ? `${agentName()} · since ${minutes(run.start)}` : "The last changes, newest first";
+    close.innerHTML = "Close <kbd>Esc</kbd>";
+    close.onclick = () => openActivity(false);
+    head.append(title, close);
+    panel.replaceChildren(head);
     if (!activityLog.length) {
       const empty = document.createElement("div");
       empty.className = "log-empty";
       empty.textContent = "Nothing yet: what agents change shows up here.";
       panel.appendChild(empty);
     }
-    for (const entry of activityLog) {
-      const row = document.createElement("div");
-      row.className = "log-row";
-      const text = document.createElement("span");
-      text.textContent = `${entry.text} · ${ago(entry.at)}`;
+    activityLog.forEach((entry, i) => {
+      const row = document.createElement("div"), when = document.createElement("time"), text = document.createElement("span");
+      row.className = `log-row${i === 0 ? " latest" : ""}`;
+      when.textContent = ago(entry.at).replace(" ago", "");
+      text.textContent = entry.text;
       text.title = entry.text;
-      row.appendChild(text);
+      row.append(when, text);
       if (entry.action) {
         const go = document.createElement("button");
         go.textContent = entry.action.label;
@@ -2802,7 +3178,7 @@
         row.appendChild(go);
       }
       panel.appendChild(row);
-    }
+    });
   }
   function logActivity(text, action) {
     activityLog.unshift({ text, action, at: Date.now() });
@@ -2828,9 +3204,9 @@
     if (on) unseen = 0;
     // Closing it may hide the button (no agent working): the focus goes back to the canvas.
     renderActivity();
-    if (!on && $("activity-wrap").hidden && $("activity-wrap").contains(document.activeElement)) stage.focus();
+    if (!on && (panel.contains(document.activeElement) || ($("activity-wrap").hidden && $("activity-wrap").contains(document.activeElement)))) stage.focus();
   }
-  $("activity").onclick = () => openActivity();
+  $("activity").onclick = $("agent-tile").onclick = () => openActivity();
   renderActivity();
 
   // --- updates ---------------------------------------------------------------------------------
@@ -2904,7 +3280,7 @@
   function connect() {
     app.on("change", onChange);
     app.on("show", (d) => logActivity(`${agentName()} suggests ${describe(d.project, d.page)}`, goTo(d)));
-    app.on("agent", (d) => { agent = d; renderActivity(); agentConnected(); });
+    app.on("agent", (d) => { agentCalled(d); renderActivity(); agentConnected(); });
     // project.md changed (the agent, or the user in their editor).
     app.on("project_doc", (d) => { if (d.project === current.project) checkStart(); });
     // File › Connect an Agent…

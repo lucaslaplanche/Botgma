@@ -936,15 +936,21 @@ fn name_words(name: &str) -> String {
 
 /// Whether the words of `name` (`name_words`) hold one of `words`, singular or plural.
 fn names_one_of(name: &str, words: &[&str]) -> bool {
-    words.iter().any(|w| name.contains(&format!(" {w} ")) || name.contains(&format!(" {w}s ")))
+    words.iter().any(|w| ["", "s", "es"].iter().any(|plural| name.contains(&format!(" {w}{plural} "))))
+}
+
+/// Whether a word of `name` (`name_words`) is a compound ending with one of `words`
+/// ("iconbutton", "textfield").
+fn compound_of(name: &str, words: &[&str]) -> bool {
+    name.split(' ').any(|word| words.iter().any(|w| word.len() > w.len() && word.ends_with(w)))
 }
 
 /// States expected for common interactive components.
 fn expected_states(name: &str) -> &'static [&'static str] {
     let n = name_words(name);
-    if names_one_of(&n, &["button", "bouton", "btn", "cta", "link", "lien", "tab", "onglet", "chip", "nav item", "menu item"]) {
+    if names_one_of(&n, &["button", "bouton", "btn", "cta", "link", "lien", "tab", "onglet", "chip", "nav item", "menu item"]) || compound_of(&n, &["button", "btn"]) {
         &["default", "hover", "pressed", "focus", "disabled"]
-    } else if names_one_of(&n, &["input", "field", "champ", "textarea", "select", "search", "dropdown"]) {
+    } else if names_one_of(&n, &["input", "field", "champ", "textarea", "select", "search", "searchbar", "dropdown"]) || compound_of(&n, &["field", "input"]) {
         &["default", "hover", "focus", "filled", "error", "disabled"]
     } else if names_one_of(&n, &["checkbox", "radio", "switch", "toggle"]) {
         &["off", "on", "disabled"]
@@ -1603,8 +1609,11 @@ mod tests {
         for name in ["Table cell", "Tablet", "Selection", "Research", "Fieldset", "Text link"] {
             assert!(!is_control(name), "{name}");
         }
-        for name in ["Tabs", "Select", "IconButton/md", "Search field", "btn-primary", "CTA"] {
+        for name in ["Tabs", "Select", "IconButton/md", "Search field", "btn-primary", "CTA", "iconbutton", "submitbtn", "textfield", "Searchbar"] {
             assert!(is_control(name), "{name}");
+        }
+        for name in ["Checkboxes", "Switches", "Radio"] {
+            assert_eq!(expected_states(name), ["off", "on", "disabled"], "{name}");
         }
         assert!(section("Variables nothing uses").ends_with(":\n- color.alias\n- space.unused"), "{report}");
         let _ = std::fs::remove_dir_all(dir);

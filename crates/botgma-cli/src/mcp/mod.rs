@@ -795,6 +795,10 @@ mod tests {
         let p = store.load("demo").unwrap();
         let left: Vec<Vec<&String>> = p.variables.iter().map(|c| c.vars.keys().collect()).collect();
         assert_eq!(left, [vec![], vec!["space.8"]]);
+        // `names` and `name` together: both go.
+        assert!(!tool(&store, "variables", json!({"action": "set", "collection": "Spacing", "vars": {"space.2": 8, "space.4": 16}})).1);
+        assert!(!tool(&store, "variables", json!({"action": "delete", "collection": "Spacing", "names": ["space.2"], "name": "space.4"})).1);
+        assert_eq!(store.load("demo").unwrap().variables[1].vars.keys().collect::<Vec<_>>(), ["space.8"]);
         // A word it does not know on a delete: an error, nothing deleted.
         let (unknown, failed) = tool(&store, "variables", json!({"action": "delete", "collection": "Spacing", "variable": "space.8"}));
         assert!(failed && unknown.contains("'variable'"), "{unknown}");

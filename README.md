@@ -11,8 +11,8 @@ JSON files you can version with git.
 
 - **Design with an agent**: mockups, screens, design systems, from a prompt (one MCP server,
   its skills built in).
-- **Follow along**: the view you are on refreshes as the agent works, without moving; a dot at
-  the bottom left shows which agent is working and what it did.
+- **Follow along**: the view you are on refreshes as the agent works, without moving; the agent
+  tile shows which agent is working and what it did.
 - **Point at things**: select a layer and say "change this"; pin **annotations** on the
   maquette, the agent reads them and removes each one once fixed. Its own proposals come as
   notes you answer in the app.

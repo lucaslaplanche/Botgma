@@ -32,10 +32,10 @@ fn main() {
     prism::Application::new()
         .title("Botgma")
         .size(1280., 820.)
-        // No title bar: the page fills the window, the traffic lights sit beside its top bar
-        // (centered on its 40-point bars, 12 points from the top), and the empty parts of the
+        // No title bar: the page fills the window, the traffic lights sit in its first tile
+        // (compact: its first bar, 40 points high, 8 from the top), and the empty parts of the
         // top edge move the window (`drag_regions`). Linux keeps its standard frame.
-        .window_chrome(prism::WindowChrome::Custom { traffic_lights: Some(prism::Point::new(16., 25.)) })
+        .window_chrome(prism::WindowChrome::Custom { traffic_lights: Some(prism::Point::new(16., 21.)) })
         .web_scheme("app", move |req| serve(&scheme_store, req))
         .run(move |cx| {
             let store = store.clone();

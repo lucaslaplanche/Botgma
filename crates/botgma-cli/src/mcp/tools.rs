@@ -1373,7 +1373,15 @@ pub(super) fn variables(store: &Store, a: &Map<String, Value>) -> ToolResult {
             {
                 return Err(format!("collection '{name}' not found"));
             }
-            match strings(a, "names").or_else(|| strings(a, "name")) {
+            // `names` and `name` both given: every one of them.
+            let names = match (strings(a, "names"), strings(a, "name")) {
+                (Some(mut many), Some(one)) => {
+                    many.extend(one);
+                    Some(many)
+                }
+                (many, one) => many.or(one),
+            };
+            match names {
                 // Without `collection`, from every collection that holds it.
                 Some(names) => {
                     let mut missing = vec![];

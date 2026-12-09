@@ -9,6 +9,13 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
+- A new look, Bento: each part of the app is a tile beside the canvas (the mockup, the views
+  with their devices and light / dark, the versions, the agent, the annotations always open,
+  and export), and nothing covers the mockup.
+- Compact mode (⌘\, the **Compact** button or the Search command): the canvas fills the window
+  under small bars, as before; the app remembers the mode you chose.
+- The agent tile says what the agent does or did last, for how long, the version it edits, the
+  open notes and the screens it changed; Search also lists commands.
 - `audit` also lists components set to a width around their text, texts that do not fit their
   box, controls of different heights in one row, components drawn alike under different names
   and variables nothing uses.
@@ -34,20 +41,25 @@ the Homebrew tap and in the update manifest.
   `botgma mcp --tools` (one tool per operation); `--code-mode` in an older setup still works.
 - Each agent skill shows its steps as `execute` code.
 - Graphic directions are alternatives of the mockup: compare them in **Versions** and keep
-  one. The Library's Inspiration page shows the inspiration images only; `brief` refuses
-  `directions` and says to make a version instead. An older maquette's directions stay in its
-  file, no longer shown.
+  one.
+
+### Removed
+
+- The zoom buttons: zoom with the trackpad, the wheel or `+`, `-`, `0`, `1`.
+- The Library's graphic directions to tick: its Inspiration page shows the inspiration images
+  only, and `brief` refuses `directions` and says to make a version instead. An older mockup's
+  directions stay in its file, no longer shown.
 
 ### Fixed
 
 - `variables` delete with `name` deletes that variable only, not its whole collection, and
-  refuses an argument it does not read.
+  refuses an argument it does not read; with both `names` and `name`, it deletes them all.
 - `styles` merges the given keys into a text style instead of replacing the whole style.
 - `versions` describe reads `version` as the version to describe, instead of describing the
   current one.
 - The missing states of `components` action=states and `audit` match whole words of a
-  component's name: a table, a tablet or a research page is no longer taken for a tab or a
-  search field.
+  component's name (plurals and compounds such as IconButton or textfield included): a table,
+  a tablet or a research page is no longer taken for a tab or a search field.
 
 ## [0.17.1] - 2026-12-04
 
