@@ -341,7 +341,7 @@ pub fn text_style_warnings(name: &str, style: &Value) -> Vec<String> {
                 // for one device alone would be lost in code.
                 let unset: Vec<&str> = crate::tokens_export::TEXT_PROPS
                     .iter()
-                    .map(|(k, _, _)| *k)
+                    .map(|(k, _)| *k)
                     .filter(|k| props.contains_key(*k) && !o.contains_key(*k))
                     .collect();
                 if !unset.is_empty() {

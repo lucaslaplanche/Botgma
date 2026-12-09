@@ -145,5 +145,5 @@ it: change `color.danger` and every delete button, error text and error border f
   `botgma.update({updates: [{id: copy, modes: {Theme: "dark"}}]})` on the copy (or
   `botgma.pages({action: "set_modes"})` for a page); `render` with `mode: "dark"` checks a
   mode.
-- `botgma.export_tokens({format: "tailwind"})` (or `tailwind-v3`, `css`, `json`) writes to
+- `botgma.export_tokens({format: "tailwind"})` (or `css`, `json`) writes to
   `<maquette>/exports/` (the code side: the `botgma-handoff` skill).

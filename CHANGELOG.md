@@ -18,7 +18,9 @@ the Homebrew tap and in the update manifest.
 
 ### Removed
 
-- The **Tailwind 3** button of Export (Tailwind exports v4; agents keep `tailwind-v3`).
+- Tailwind v3 tokens: the **Tailwind 3** button of Export, and the `tailwind-v3` format of
+  `export_tokens` and `botgma tokens`, which now answer with an error that points to
+  `tailwind` (v4).
 
 ## [0.19.0] - 2026-12-09
 

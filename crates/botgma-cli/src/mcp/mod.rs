@@ -976,18 +976,18 @@ mod tests {
             assert!(!tool(&store, "export", json!({"id": home})).1);
             assert!(!tool(&store, "export_tokens", json!({"format": "css"})).1);
         }
-        // Several files go in a folder, never in one named like a file.
-        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": dir.join("tokens.js").to_string_lossy()}));
-        assert!(failed && out.contains("folder"), "{out}");
-        assert!(!dir.join("tokens.js").exists());
+        // A folder gets the file under the format's name; written there once, the next time
+        // needs `overwrite`.
         let out_dir = dir.join("theme");
-        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": out_dir.to_string_lossy()}));
-        assert!(!failed && out_dir.join("tailwind.config.js").exists() && out_dir.join("tokens.css").exists(), "{out}");
-        // Written there once: the next time needs `overwrite`, and nothing is half written.
-        std::fs::remove_file(out_dir.join("tailwind.config.js")).unwrap();
-        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": out_dir.to_string_lossy()}));
-        assert!(failed && out.contains("tokens.css") && !out_dir.join("tailwind.config.js").exists(), "{out}");
-        assert!(!tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": out_dir.to_string_lossy(), "overwrite": true})).1);
+        std::fs::create_dir_all(&out_dir).unwrap();
+        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind", "path": out_dir.to_string_lossy()}));
+        assert!(!failed && out_dir.join("theme.css").exists(), "{out}");
+        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind", "path": out_dir.to_string_lossy()}));
+        assert!(failed && out.contains("overwrite"), "{out}");
+        assert!(!tool(&store, "export_tokens", json!({"format": "tailwind", "path": out_dir.to_string_lossy(), "overwrite": true})).1);
+        // Tailwind v3 is no longer exported: the error names the format to use.
+        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind-v3"}));
+        assert!(failed && out.contains("use 'tailwind'"), "{out}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

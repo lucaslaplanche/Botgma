@@ -475,8 +475,8 @@ impl Shell {
                 let (project, format) = (arg("project"), arg("format"));
                 return self.export(cx, id, move |store| {
                     let p = store.load_shared(&project.ok_or("save_tokens: missing project")?)?;
-                    let files = viewer::token_files(&p, &format.ok_or("save_tokens: missing format")?)?;
-                    Ok(files.into_iter().map(|(name, body)| (name, body.into_bytes())).collect())
+                    let (name, body) = viewer::token_file(&p, &format.ok_or("save_tokens: missing format")?)?;
+                    Ok(vec![(name, body.into_bytes())])
                 });
             }
             "save_export" => {

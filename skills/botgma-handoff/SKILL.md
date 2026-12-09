@@ -14,8 +14,8 @@ above all: the files you create, how to run and test.
 
 ## 2. Tokens
 
-`botgma.export_tokens({format: "tailwind"})` (Tailwind v4, `@theme`) or `"tailwind-v3"`,
-after the project's version (`package.json`); copy the file into the CSS entry point (a
+`botgma.export_tokens({format: "tailwind"})` (Tailwind v4, `@theme`; a project on Tailwind
+v3 takes `"css"`, its variables); copy the file into the CSS entry point (a
 `path` over an existing file needs `overwrite: true`). Variables become
 utilities: `color.text` → `text-text`, `space.4` → `p-4`, `radius.md` → `rounded-md`, text
 style `h1` → `text-h1`, `breakpoint.md` → `md:`. Mode-dependent colors switch with `.dark` /

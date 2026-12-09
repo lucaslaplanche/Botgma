@@ -1244,7 +1244,7 @@ pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
             .exports_dir(&p.id)
             .join(format!("{}.{format}", id.unwrap_or("page").replace('/', "_"))),
     };
-    may_write(store, &p.id, std::slice::from_ref(&path), a)?;
+    may_write(store, &p.id, &path, a)?;
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -1255,23 +1255,19 @@ pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
 /// Refuses to replace a file outside the maquette's exports/ unless the agent says
 /// `overwrite`: an agent's `path` could name any file of the user's. Checks every path before
 /// one is written, so nothing is half done.
-fn may_write(store: &Store, project: &str, paths: &[std::path::PathBuf], a: &Map<String, Value>) -> Result<(), String> {
+fn may_write(store: &Store, project: &str, path: &std::path::Path, a: &Map<String, Value>) -> Result<(), String> {
     if a.get("overwrite").and_then(Value::as_bool).unwrap_or(false) {
         return Ok(());
     }
     // Resolved, so that neither `..` nor a link leads out of exports/.
     let exports = store.exports_dir(project).canonicalize().ok();
-    let taken: Vec<String> = paths
-        .iter()
-        // A link to nowhere counts: writing it would create its target.
-        .filter(|path| std::fs::symlink_metadata(path).is_ok())
-        .filter(|path| !exports.as_ref().zip(path.canonicalize().ok()).is_some_and(|(d, f)| f.starts_with(d)))
-        .map(|path| path.display().to_string())
-        .collect();
-    if taken.is_empty() {
+    // A link to nowhere counts: writing it would create its target.
+    let taken = std::fs::symlink_metadata(path).is_ok()
+        && !exports.as_ref().zip(path.canonicalize().ok()).is_some_and(|(d, f)| f.starts_with(d));
+    if !taken {
         return Ok(());
     }
-    Err(format!("{} already exists: nothing written; pass `overwrite: true` to replace it, or another `path`", taken.join(", ")))
+    Err(format!("{} already exists: nothing written; pass `overwrite: true` to replace it, or another `path`", path.display()))
 }
 
 pub(super) fn variables_summary(p: &Project) -> String {
@@ -1565,33 +1561,20 @@ pub(super) fn code(store: &Store, a: &Map<String, Value>) -> ToolResult {
 pub(super) fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = load_project(store, a)?;
     let format = s(a, "format").unwrap_or("tailwind");
-    let files = botgma_core::tokens_export::files(&p, format)?;
-    let target = s(a, "path").map(botgma_core::store::shellexpand);
-    // A file name for several files would become a folder of that name.
-    let file_like = target.as_ref().is_some_and(|t| t.extension().is_some() && !t.is_dir());
-    if file_like && files.len() > 1 {
-        let names: Vec<&str> = files.iter().map(|(name, _)| *name).collect();
-        return Err(format!("format {format} writes {} files ({}): give `path` a folder, not a file", files.len(), names.join(", ")));
+    let (name, content) = botgma_core::tokens_export::file(&p, format)?;
+    // `path`: the file, or a folder to write it in (named after the format).
+    let path = match s(a, "path").map(botgma_core::store::shellexpand) {
+        Some(t) if t.extension().is_some() && !t.is_dir() => t,
+        Some(t) => t.join(name),
+        None => store.exports_dir(&p.id).join(name),
+    };
+    may_write(store, &p.id, &path, a)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let paths: Vec<std::path::PathBuf> = files
-        .iter()
-        .map(|(name, _)| match &target {
-            Some(t) if file_like => t.clone(),
-            Some(t) => t.join(name),
-            None => store.exports_dir(&p.id).join(name),
-        })
-        .collect();
-    may_write(store, &p.id, &paths, a)?;
-    let mut text = String::new();
-    for ((_, content), path) in files.iter().zip(&paths) {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-        std::fs::write(path, content).map_err(|e| e.to_string())?;
-        // The file is on disk: its content is not repeated here (read or copy the file).
-        text += &format!("wrote {} ({} lines)\n", path.display(), content.lines().count());
-    }
-    Ok(vec![Content::Text(text)])
+    std::fs::write(&path, &content).map_err(|e| e.to_string())?;
+    // The file is on disk: its content is not repeated here (read or copy the file).
+    Ok(vec![Content::Text(format!("wrote {} ({} lines)\n", path.display(), content.lines().count()))])
 }
 
 /// How many instances of each component the maquette holds, on every page.

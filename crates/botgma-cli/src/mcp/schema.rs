@@ -152,10 +152,10 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "export_tokens",
-            "description": "Write variables and text styles for code: tailwind (v4 @theme, default), tailwind-v3 (two files: config and CSS variables), css, json (W3C). Returns the file paths.",
+            "description": "Write variables and text styles for code: tailwind (v4 @theme, default), css, json (W3C). Returns the file path.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
-                "format": {"type": "string", "enum": ["tailwind", "tailwind-v3", "css", "json"]},
+                "format": {"type": "string", "enum": ["tailwind", "css", "json"]},
                 "path": {"type": "string", "description": "A folder (default: <maquette>/exports/), or a file for a one-file format"},
                 "overwrite": overwrite
             }}

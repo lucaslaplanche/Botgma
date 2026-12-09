@@ -339,10 +339,10 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
     }
 }
 
-/// File names and contents of a tokens export (`tokens_export::files`), named after the maquette.
-pub fn token_files(p: &crate::store::Project, format: &str) -> Result<Vec<(String, String)>, String> {
-    let files = crate::tokens_export::files(p, format)?;
-    Ok(files.into_iter().map(|(name, body)| (format!("{}-{name}", p.id), body)).collect())
+/// File name and content of a tokens export (`tokens_export::file`), named after the maquette.
+pub fn token_file(p: &crate::store::Project, format: &str) -> Result<(String, String), String> {
+    let (name, body) = crate::tokens_export::file(p, format)?;
+    Ok((format!("{}-{name}", p.id), body))
 }
 
 /// A layer the viewer titles: a frame or a section (the type the renderer infers), shown.
