@@ -606,10 +606,13 @@ impl FigDoc {
 
         // Variables (names are local in .fig files, unlike the REST API).
         let mut var_names = HashMap::new();
-        let mut collections: BTreeMap<
-            String,
-            (String, Vec<(String, String)>, BTreeMap<String, Value>),
-        > = BTreeMap::new();
+        /// A variable collection of the file: its name, modes (id, name) and variables.
+        struct VarSet {
+            name: String,
+            modes: Vec<(String, String)>,
+            vars: BTreeMap<String, Value>,
+        }
+        let mut collections: BTreeMap<String, VarSet> = BTreeMap::new();
         for (id, n) in &nodes {
             match n.get("type").and_then(Value::as_str) {
                 Some("VARIABLE_SET") => {
@@ -629,7 +632,7 @@ impl FigDoc {
                         .and_then(Value::as_str)
                         .unwrap_or("Variables")
                         .to_string();
-                    collections.insert(id.clone(), (name, modes, BTreeMap::new()));
+                    collections.insert(id.clone(), VarSet { name, modes, vars: BTreeMap::new() });
                 }
                 Some("VARIABLE") => {
                     let name = crate::figma::token_name(n.get("name").and_then(Value::as_str).unwrap_or(id));
@@ -645,7 +648,7 @@ impl FigDoc {
             let Some(set) = n.get("variableSetID").and_then(gid) else {
                 continue;
             };
-            let Some((_, modes, vars)) = collections.get_mut(&set) else {
+            let Some(VarSet { modes, vars, .. }) = collections.get_mut(&set) else {
                 continue;
             };
             let name = crate::figma::token_name(n.get("name").and_then(Value::as_str).unwrap_or("var"));
@@ -723,8 +726,8 @@ impl FigDoc {
         }
         let variables = collections
             .into_values()
-            .filter(|(_, _, v)| !v.is_empty())
-            .map(|(name, modes, vars)| Collection {
+            .filter(|set| !set.vars.is_empty())
+            .map(|VarSet { name, modes, vars }| Collection {
                 name,
                 modes: if modes.is_empty() {
                     vec!["default".into()]

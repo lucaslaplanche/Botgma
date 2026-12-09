@@ -61,7 +61,7 @@ pub struct Page {
     pub kind: Option<String>,
     /// Screen size (w, h) of a device page; every screen of the page gets this width.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub device: Option<(f32, f32)>,
+    pub device: Option<DeviceSize>,
     #[serde(default)]
     pub children: Vec<Value>,
 }
@@ -75,8 +75,11 @@ fn older_brief_section(versions: &str, fields: &str) -> String {
     format!("## Brief (former Moodboard: {versions})\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n{fields}")
 }
 
+/// The screen size (w, h) of a device page.
+pub type DeviceSize = (f32, f32);
+
 /// Standard pages of a maquette: (kind, name, device size).
-pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
+pub const STANDARD_PAGES: &[(&str, &str, Option<DeviceSize>)] = &[
     ("components", "Components", None),
     ("design-system", "Design system", None),
     ("icons", "Icons", None),
@@ -87,7 +90,7 @@ pub const STANDARD_PAGES: &[(&str, &str, Option<(f32, f32)>)] = &[
 ];
 
 /// Name and device size of the standard page of `kind`.
-pub fn standard_page(kind: &str) -> Option<(&'static str, Option<(f32, f32)>)> {
+pub fn standard_page(kind: &str) -> Option<(&'static str, Option<DeviceSize>)> {
     STANDARD_PAGES.iter().find(|(k, ..)| *k == kind).map(|(_, name, device)| (*name, *device))
 }
 
@@ -565,13 +568,16 @@ pub struct Store {
     /// Where new projects are made (`<workspace>/<name>/botgma/`), and where maquettes of the
     /// older layout (one folder of maquettes) are still found.
     workspace: Arc<RwLock<PathBuf>>,
-    cache: Arc<Mutex<HashMap<String, (u128, Arc<Project>)>>>,
+    cache: Arc<Mutex<HashMap<String, Cached>>>,
     /// config.json with its mtime: every path lookup reads the registry in it.
     config: Arc<Mutex<(u128, Map<String, Value>)>>,
     /// The project this process last made active (an agent's session): it wins over the
     /// project of the folder the agent was started in.
     chosen: Arc<Mutex<Option<String>>>,
 }
+
+/// A project as read, with the stamp of its files then ([`changed_at`]).
+type Cached = (u128, Arc<Project>);
 
 /// On-disk project header (pages without their nodes).
 #[derive(Serialize, Deserialize)]
@@ -600,7 +606,7 @@ struct PageMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    device: Option<(f32, f32)>,
+    device: Option<DeviceSize>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
