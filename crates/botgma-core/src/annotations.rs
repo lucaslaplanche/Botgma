@@ -99,8 +99,20 @@ pub fn list(store: &Store, project: &str) -> Vec<Annotation> {
 pub(crate) fn load(store: &Store, project: &str) -> Result<Vec<Annotation>, String> {
     match std::fs::read(path(store, project)) {
         Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("cannot read annotations.json ({e}): update Botgma; nothing changed")),
-        Err(_) => Ok(vec![]),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(format!("cannot read annotations.json ({e}): nothing changed")),
     }
+}
+
+/// Change the notes as one step: under the maquette's lock (the app and agents' MCP servers
+/// change them from separate processes), read them, apply `f`, save them. Nothing is saved when
+/// `f` fails.
+fn edit<T>(store: &Store, project: &str, f: impl FnOnce(&mut Vec<Annotation>) -> Result<T, String>) -> Result<T, String> {
+    let _lock = store.lock(project)?;
+    let mut all = load(store, project)?;
+    let out = f(&mut all)?;
+    save(store, project, &all)?;
+    Ok(out)
 }
 
 pub(crate) fn save(store: &Store, project: &str, list: &[Annotation]) -> Result<(), String> {
@@ -144,7 +156,6 @@ pub fn add(
         return Err(format!("maquette '{project}' not found"));
     }
     let text = trimmed(text, "an annotation")?;
-    let mut all = load(store, project)?;
     let (x, y) = at.unwrap_or_default();
     let (node, node_name) = match node {
         Some((id, name)) => (Some(id), Some(name)),
@@ -152,19 +163,19 @@ pub fn add(
     };
     // An index that cannot be read leaves the note on every version rather than refusing it.
     let version = crate::versions::list(store, project).ok().map(|v| v.index.current);
-    let a = Annotation { id: next_id('a', all.iter().map(|a| a.id.as_str())), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None };
-    all.push(a.clone());
-    save(store, project, &all)?;
-    Ok(a)
+    edit(store, project, |all| {
+        let a = Annotation { id: next_id('a', all.iter().map(|a| a.id.as_str())), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None };
+        all.push(a.clone());
+        Ok(a)
+    })
 }
 
-fn change(store: &Store, project: &str, id: &str, edit: impl FnOnce(&mut Annotation)) -> Result<Annotation, String> {
-    let mut all = load(store, project)?;
-    let a = all.iter_mut().find(|a| a.id == id).ok_or_else(|| format!("annotation '{id}' not found"))?;
-    edit(a);
-    let updated = a.clone();
-    save(store, project, &all)?;
-    Ok(updated)
+fn change(store: &Store, project: &str, id: &str, f: impl FnOnce(&mut Annotation)) -> Result<Annotation, String> {
+    edit(store, project, |all| {
+        let a = all.iter_mut().find(|a| a.id == id).ok_or_else(|| format!("annotation '{id}' not found"))?;
+        f(a);
+        Ok(a.clone())
+    })
 }
 
 /// Change the text of a note (the user edits it in the app); returns the updated note. The new
@@ -190,16 +201,16 @@ pub fn find(store: &Store, project: &str, ids: &[String]) -> Result<Vec<Annotati
 /// The notes `sent`, as they were sent, went to the agent app `app` (`link`: its thread). A note
 /// edited meanwhile is left unmarked: its new text did not go. Returns the notes marked.
 pub fn mark_sent(store: &Store, project: &str, sent: &[Annotation], app: &str, link: Option<&str>) -> Result<Vec<Annotation>, String> {
-    let mut all = load(store, project)?;
     let mark = Sent { app: app.to_string(), link: link.map(str::to_string) };
     let went = |a: &Annotation| sent.iter().any(|s| s.id == a.id && s.text == a.text);
-    let mut marked = vec![];
-    for a in all.iter_mut().filter(|a| went(a)) {
-        a.sent = Some(mark.clone());
-        marked.push(a.clone());
-    }
-    save(store, project, &all)?;
-    Ok(marked)
+    edit(store, project, |all| {
+        let mut marked = vec![];
+        for a in all.iter_mut().filter(|a| went(a)) {
+            a.sent = Some(mark.clone());
+            marked.push(a.clone());
+        }
+        Ok(marked)
+    })
 }
 
 /// Answer a note: the user in the app, the agent through MCP. Returns the note with its replies.
@@ -217,23 +228,25 @@ pub fn reply(store: &Store, project: &str, id: &str, author: Author, text: &str)
 /// The agent `agent` starts fixing the notes `ids` (one at a time, usually): they are marked as
 /// its work in progress, and no other note is. Returns how many notes are marked.
 pub fn start(store: &Store, project: &str, ids: &[String], agent: &str) -> Result<usize, String> {
-    let mut all = load(store, project)?;
-    if let Some(id) = ids.iter().find(|id| !all.iter().any(|a| &a.id == *id)) {
-        return Err(format!("annotation '{id}' not found"));
-    }
-    for a in &mut all {
-        a.working = ids.contains(&a.id).then(|| agent.to_string());
-    }
-    save(store, project, &all)?;
-    Ok(all.iter().filter(|a| a.working.is_some()).count())
+    edit(store, project, |all| {
+        if let Some(id) = ids.iter().find(|id| !all.iter().any(|a| &a.id == *id)) {
+            return Err(format!("annotation '{id}' not found"));
+        }
+        for a in all.iter_mut() {
+            a.working = ids.contains(&a.id).then(|| agent.to_string());
+        }
+        Ok(all.iter().filter(|a| a.working.is_some()).count())
+    })
 }
 
 /// Remove notes (once fixed, or dismissed by the user). Returns the notes removed, as they were
 /// (for the app's Undo).
 pub fn remove(store: &Store, project: &str, ids: &[String]) -> Result<Vec<Annotation>, String> {
-    let (gone, kept): (Vec<_>, Vec<_>) = load(store, project)?.into_iter().partition(|a| ids.contains(&a.id));
-    save(store, project, &kept)?;
-    Ok(gone)
+    edit(store, project, |all| {
+        let (gone, kept) = std::mem::take(all).into_iter().partition(|a| ids.contains(&a.id));
+        *all = kept;
+        Ok(gone)
+    })
 }
 
 /// Put back notes just removed (the app's Undo), as they were: author, place, replies and their
@@ -243,26 +256,26 @@ pub fn restore(store: &Store, project: &str, notes: &[Annotation]) -> Result<Vec
     if !store.exists(project) {
         return Err(format!("maquette '{project}' not found"));
     }
-    let mut all = load(store, project)?;
-    let mut back = Vec::with_capacity(notes.len());
-    for n in notes {
-        let mut n = n.clone();
-        n.text = trimmed(&n.text, "an annotation")?;
-        // The notes come from the page: keep them in a shape `add` would make.
-        if n.general {
-            (n.node, n.node_name, n.x, n.y) = (None, None, 0.0, 0.0);
-        } else if n.page.is_none() {
-            return Err(format!("annotation '{}' has no page", n.id));
+    edit(store, project, |all| {
+        let mut back = Vec::with_capacity(notes.len());
+        for n in notes {
+            let mut n = n.clone();
+            n.text = trimmed(&n.text, "an annotation")?;
+            // The notes come from the page: keep them in a shape `add` would make.
+            if n.general {
+                (n.node, n.node_name, n.x, n.y) = (None, None, 0.0, 0.0);
+            } else if n.page.is_none() {
+                return Err(format!("annotation '{}' has no page", n.id));
+            }
+            if all.iter().any(|a| a.id == n.id) {
+                n.id = next_id('a', all.iter().map(|a| a.id.as_str()));
+            }
+            all.push(n.clone());
+            back.push(n);
         }
-        if all.iter().any(|a| a.id == n.id) {
-            n.id = next_id('a', all.iter().map(|a| a.id.as_str()));
-        }
-        all.push(n.clone());
-        back.push(n);
-    }
-    all.sort_by_key(|a| a.created);
-    save(store, project, &all)?;
-    Ok(back)
+        all.sort_by_key(|a| a.created);
+        Ok(back)
+    })
 }
 
 /// Notes about version `a` become about `b`, and the other way round (`versions::set_default`,
@@ -482,6 +495,49 @@ mod tests {
         assert!(list(&store, "demo")[1].sent.is_some());
         update(&store, "demo", "a2", "Much more air").unwrap();
         assert!(list(&store, "demo")[1].sent.is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn processes_adding_notes_at_once_keep_them_all() {
+        let (dir, _) = demo("concurrent");
+        // The app and two agents' MCP servers: a store each, like separate processes.
+        let writers: Vec<_> = (0..3)
+            .map(|w| {
+                let dir = dir.clone();
+                std::thread::spawn(move || {
+                    let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+                    for i in 0..10 {
+                        add(&store, "demo", Author::User, None, None, &format!("note {w}-{i}"), (None, None)).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for w in writers {
+            w.join().unwrap();
+        }
+        let all = list(&Store::open_at(dir.join("machine"), dir.join("workspace")), "demo");
+        let mut ids: Vec<&str> = all.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids.len(), 30);
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), 30, "every note has its own id");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn notes_that_cannot_be_read_are_never_written_over() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, store) = demo("unreadable");
+        add(&store, "demo", Author::User, None, None, "Keep me", (None, None)).unwrap();
+        // A read that fails (no permission) is not "no notes": the file is left as it is.
+        let file = path(&store, "demo");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let added = add(&store, "demo", Author::User, None, None, "New", (None, None));
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(added.is_err());
+        assert_eq!(list(&store, "demo").iter().map(|a| a.text.as_str()).collect::<Vec<_>>(), ["Keep me"]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
