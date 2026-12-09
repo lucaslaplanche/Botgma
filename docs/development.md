@@ -15,7 +15,7 @@ them in the same pull request.
 ## Run and test
 
 Tools and commands go through [mise](https://mise.jdx.dev) (`mise.toml`); Rust comes from
-rustup.
+rustup, at the release `rust-toolchain.toml` names (the CI and release workflows use it too).
 
 ```sh
 mise install                     # bun (runs the Tauri CLI's `signer` for update archives)
@@ -24,15 +24,16 @@ mise run test                    # cargo test: engine, viewer routes, live event
                                  # viewer.html check (scripts compile, no function declared
                                  # twice, ids and app commands exist),
                                  # versioning rules (docs/versioning.md)
-mise run lint                    # clippy on the workspace
+mise run lint                    # clippy on the workspace, warnings as errors
 mise run version                 # current version (cargo xtask version; `-- bump minor` for a release)
 mise run app -- --out /Applications   # Botgma.app for this Mac
 mise run install                 # botgma CLI, MCP server in Claude Code, skills
 mise tasks ls                    # every task
 ```
 
-Pull requests have no CI: run `mise run test` before opening one. Each merge into `main` with
-lines under Unreleased publishes a version (the Release workflow; `mise run release` and
+Each pull request runs the [CI workflow](../.github/workflows/ci.yml) on Linux (Ubuntu 24.04)
+and macOS: `cargo test` and clippy with warnings as errors, what `mise run test` and
+`mise run lint` run here. Each merge into `main` with lines under Unreleased publishes a version (the Release workflow; `mise run release` and
 `mise run publish` from a Mac: [Versioning › Release a version](versioning.md#release-a-version)).
 
 Environment: `BOTGMA_WORKSPACE` (folder for new projects), `BOTGMA_DATA` (machine state, default
@@ -100,6 +101,10 @@ inbox (`inbox/`).
 the one of its subsetter, so one copy of usvg, tiny-skia, fontdb, svgtypes and skrifa is built.
 Update them together with `svg2pdf`. (kurbo stays twice: usvg and the subsetter use different
 versions.)
+
+Dependabot (`.github/dependabot.yml`) opens weekly pull requests: one for the workflows'
+actions (pinned by commit, the version in a comment), one for the minor and patch Cargo updates,
+one per major update; it leaves the four crates above to be updated with `svg2pdf`.
 
 Code mode runs JavaScript with `rquickjs` (QuickJS, MIT): about 1 MB in the release binary,
 against about 7 MB for boa, the pure-Rust engine.
