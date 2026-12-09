@@ -485,8 +485,13 @@ fn compute_new<'a>(n: &'a N, iw: Option<f32>, ih: Option<f32>, pass: &Pass<'a, '
                     flex_layout(n, w, h, pass)
                 }
             };
-            let (mut kids, cw, ch) = run(w0, h0);
+            let (mut kids, mut cw, mut ch) = run(w0, h0);
             laid.w = w0.unwrap_or(clamp_dim(n, cw, true));
+            // A hug frame narrowed by maxW lays its content out again at that width: its texts
+            // wrap there and its height follows their lines.
+            if w0.is_none() && laid.w < cw - 0.01 {
+                (kids, cw, ch) = run(Some(laid.w), h0);
+            }
             laid.h = h0.unwrap_or(clamp_dim(n, ch, false));
             // A hug frame grown by minW/minH lays its content out again in the
             // larger box, so justify/align and fill children use that space.
@@ -1373,6 +1378,24 @@ mod tests {
         let t = &laid.children[3];
         assert!([t.x, t.y, t.w, t.h].iter().all(|v| v.is_finite()), "{:?}", (t.x, t.y, t.w, t.h));
         assert_eq!(t.x, 0.0);
+    }
+
+    #[test]
+    fn a_hug_frame_narrowed_by_max_w_wraps_its_text() {
+        // A dialog as wide as its content, 120 at most: its long text wraps at that width and
+        // the frame grows to hold every line, as a frame of that fixed width does.
+        let words = "Its folder moves to the trash; the project's other files stay.";
+        let text = json!({"id": "t", "type": "text", "text": words, "size": 10, "w": "fill"});
+        let hug = json!({"id": "h", "type": "frame", "layout": "column", "maxW": 120, "children": [text.clone()]});
+        let fixed = json!({"id": "f", "type": "frame", "layout": "column", "w": 120, "children": [text]});
+        let p = project(&[hug, fixed]);
+        crate::text::init(&[]);
+        let ctx = Ctx::new(&p, std::env::temp_dir());
+        let root = page_root(&p, p.page_index(Some("Mobile")).unwrap(), &ctx);
+        let laid = layout_page(&root, &ctx);
+        let (hug, fixed) = (&laid.children[0], &laid.children[1]);
+        assert!(fixed.children[0].text.as_ref().is_some_and(|t| t.lines.len() > 1), "the text wraps at 120");
+        assert_eq!((hug.w, hug.h, hug.children[0].w), (fixed.w, fixed.h, fixed.children[0].w));
     }
 
     #[test]

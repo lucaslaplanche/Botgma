@@ -15,6 +15,13 @@ the Homebrew tap and in the update manifest.
   as the other controls.
 - A note on the whole mockup has **Cancel** and **Add** inside its field; an empty Annotations
   panel shows only its button.
+- Menus, rows and the Annotations panel's send bar are as wide as their content, so nothing is
+  cut; spacing and corners follow one rule everywhere.
+
+### Fixed
+
+- A frame as wide as its content with a `maxW` lays its content out again at that width: its
+  text wraps and the frame grows to hold it, instead of running past its edge.
 
 ### Removed
 
