@@ -7,6 +7,19 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- The welcome is centered in the window, as tall as its tiles.
+- Dialogs are as wide as their content, and a focused control's contour sits inside its edge.
+- Even spacing in the mockup's bar and the Versions menu; mockup cards have the same corners
+  as the other controls.
+- A note on the whole mockup has **Cancel** and **Add** inside its field; an empty Annotations
+  panel shows only its button.
+
+### Removed
+
+- The **Tailwind 3** button of Export (Tailwind exports v4; agents keep `tailwind-v3`).
+
 ## [0.19.0] - 2026-12-09
 
 ### Added

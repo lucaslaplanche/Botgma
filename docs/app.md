@@ -18,15 +18,16 @@ there zooms it. Linux keeps its standard title bar.
 Every button has an icon, its keyboard shortcut when it has one (⌘ on a Mac, Ctrl elsewhere),
 and a color for what it does: lime creates or confirms, lavender sends to the agent, blue shows
 something on the canvas, orange opens it outside Botgma, pink replies, red deletes; the others
-are gray. A control focused from the keyboard has a darker contour of its own color; the canvas
-has none. Dialogs open in the middle without dimming the window; a click outside one cancels it.
+are gray. A control focused from the keyboard has a darker contour of its own color, inside its
+edge; the canvas has none. Dialogs open in the middle without dimming the window, as wide as
+their content; a click outside one cancels it.
 
 ## First launch
 
 Each project is a folder of its own: an app you are starting (empty at first, its code comes
 later) or an existing project (its code, its README…). Botgma keeps the project's mockups
 and its `project.md` in its `botgma/` folder, next to the code, and never changes the project's other
-files. A welcome panel in tiles, filling the window between the top bars and the bottom ones, says what Botgma is (your agent draws, you annotate,
+files. A welcome panel in tiles, centered in the window and as tall as its text, says what Botgma is (your agent draws, you annotate,
 you compare and export), then the three steps to start: open a folder, give your agent the MCP
 command (with a copy button; "✓ Connected" and its name once an agent has used Botgma), and
 what to ask it first (in Claude Code, also the Botgma hook); the main shortcuts close it. It stays while there is no mockup, and until an
@@ -90,7 +91,8 @@ agent's for you (a proposal, a question), which you answer.
   ("Note on Title"): type it, then **Add** (⌘↩) or **Cancel** (Esc). Once text is typed, a
   click elsewhere keeps it open. ⇧ click notes a spot without taking the layer under it; the
   **Note on the whole mockup** button, at the top of the panel, writes a note on the mockup as a
-  whole at the top of the list, without a pin, whatever page is open.
+  whole at the top of the list, without a pin, whatever page is open: **Cancel** and **Add** sit
+  inside its field. With no note yet, the panel holds only that button.
 - The panel is as high as its notes, never past the bottom of the window: past that, only the
   list scrolls, under the panel's buttons. It lists every note, numbered like its pin. Each one says who wrote it: **You**, with
   a yellow number, or the AI agent (named after it, e.g. **Claude**), with a lavender one like
