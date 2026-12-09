@@ -507,21 +507,22 @@ pub fn import_file(store: &Store, file: &Path, name: Option<String>) -> Result<c
 /// Add image files to a maquette's brief as references (images dropped on the app). Returns
 /// the Inspiration page (in the Library) and the new reference ids.
 pub fn add_references(store: &Store, project: &str, paths: &[String]) -> Result<Value, String> {
-    let mut p = store.load(project)?;
+    let id = store.load_shared(project)?.id.clone();
     let mut refs: Vec<crate::brief::Reference> = paths
         .iter()
         .map(|path| crate::brief::Reference { src: path.clone(), ..Default::default() })
         .collect();
-    let warnings = crate::brief::import_references(store, &p.id, &mut refs);
+    let warnings = crate::brief::import_references(store, &id, &mut refs);
     refs.retain(|r| !r.src.is_empty());
     if refs.is_empty() {
         return Err(warnings.join("; "));
     }
-    let ids = p.brief.add_references(refs);
-    p.ensure_page("inspiration");
-    store.save(&p)?;
-    let page = p.pages.iter().find(|pg| pg.kind.as_deref() == Some("inspiration")).map(|pg| pg.id.clone());
-    Ok(json!({"page": page, "ids": ids, "warnings": warnings}))
+    store.edit(&id, |p| {
+        let ids = p.brief.add_references(refs);
+        p.ensure_page("inspiration");
+        let page = p.pages.iter().find(|pg| pg.kind.as_deref() == Some("inspiration")).map(|pg| pg.id.clone());
+        Ok(json!({"page": page, "ids": ids, "warnings": warnings}))
+    })
 }
 
 /// File name and content of a node (or page) export: png | svg | pdf.
