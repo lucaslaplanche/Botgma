@@ -134,7 +134,9 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   on their computer (T3 Code, Claude Code, Codex: [Annotations](app.md#annotations)): a new
   thread gets them in its first message, and the list marks them "sent to …" so that other
   sessions leave them to it. Notes, replies and version descriptions are Markdown, rendered
-  in the app ([Annotations](app.md#annotations)).
+  in the app ([Annotations](app.md#annotations)). Every call on a maquette ends with "(the
+  user wrote N new note(s) or replies …)" while the user wrote some since the agent last
+  listed them, so it hears of them without being told to look.
 - **Show, don't move**: `show` offers the user a shortcut ("<agent> suggests …"); the app never
   moves the view by itself.
 - **Undo**: only through `history`.
@@ -225,3 +227,9 @@ hook to `~/.claude/settings.json`: after each `Edit` or `Write` of UI code (comp
 templates, styles) in a project that has a maquette, `botgma hook` tells the agent
 which layers draw that file, or that the maquette does not show it yet, so the maquette is
 updated in the same turn. It says nothing for other files and never blocks an edit.
+
+Only when the user asks for it, `botgma.skills({action: "stop_hook"})` (or `botgma hook
+install --stop`) adds a `Stop` hook running the same `botgma hook`: when the agent is about to
+stop and the user wrote new notes or replies on the maquette of its folder since the session
+started (or since the hook last said so), it goes on to read and fix them. Each note is said
+once, and a stop the hook already made go on is let through, so the agent can always stop.

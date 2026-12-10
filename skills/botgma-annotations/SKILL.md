@@ -13,7 +13,8 @@ request too.
 
 ## 1. Read them all first
 
-- `botgma.annotations({project})` lists them. Each note says who wrote it (`user` or
+- `botgma.annotations({project})` lists them; while you work, a result that ends "the user
+  wrote N new note(s) or replies" means more came in: list them again. Each note says who wrote it (`user` or
   `you`), where it is (a layer `node`, a spot `x`,`y`, or the whole maquette), its text, then
   its replies (`↳ user: …`). Texts are Markdown, rendered in the app: write yours the same way.
 - Your notes to act on are those whose last reply is the user's (marked "the user answered:

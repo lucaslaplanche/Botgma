@@ -9,6 +9,9 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
+- Agents hear of the notes and replies you write while they work: each of their calls on the
+  mockup ends with how many are new. In Claude Code, the Botgma `Stop` hook (added only when you
+  ask the agent for it) makes an agent about to stop go on to fix your new notes.
 - Agents find layers by name, text, component, type or source file in one call (`find`), with
   the screen and page of each, instead of reading whole trees.
 - In code mode, adding layers gives their ids as fields (`added.id`, `added.layers["Home/Title"]`),

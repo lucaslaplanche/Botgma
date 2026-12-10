@@ -20,10 +20,12 @@ Usage:
   botgma figma-token         Save a Figma personal access token (read from stdin)
   botgma import-figma <url> [--name <project name>] [--page <page name>]... [--refresh] [--detach] [--from-file <figma.json>]
   botgma tokens <project> [--format tailwind|tailwind-v3|css|json]
-  botgma hook                Claude Code PostToolUse hook: after an edit of UI code, tells the
-                             agent which layers of the project's maquette to update (reads the
-                             hook's JSON on stdin)
-  botgma hook install        Add that hook to ~/.claude/settings.json
+  botgma hook                Claude Code hook (reads its JSON on stdin). PostToolUse: after an
+                             edit of UI code, tells the agent which layers of the project's
+                             maquette to update. Stop: an agent about to stop while the user
+                             wrote new notes on its folder's maquette goes on to fix them
+  botgma hook install        Add the PostToolUse hook to ~/.claude/settings.json
+  botgma hook install --stop Add the Stop hook (only when the user wants it)
   botgma --version
 
 Environment:
@@ -204,7 +206,8 @@ fn main() {
 
 fn cli_hook(args: &[String]) {
     if args.first().map(String::as_str) == Some("install") {
-        match skills::install_hook(None) {
+        let hook = if args.iter().any(|a| a == "--stop") { skills::Hook::Stop } else { skills::Hook::Edits };
+        match skills::install_hook(hook, None) {
             Ok(line) => println!("{line}"),
             Err(e) => {
                 eprintln!("error: {e}");

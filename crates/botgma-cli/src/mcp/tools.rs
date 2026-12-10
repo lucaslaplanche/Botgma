@@ -80,6 +80,7 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
     };
     match s(a, "action").unwrap_or("list") {
         "list" => {
+            notes_read(store, &p.id);
             let notes = botgma_core::annotations::list(store, &p.id);
             if notes.is_empty() {
                 return Ok(vec![Content::Text(format!("no annotation on {}", p.id))]);
@@ -434,15 +435,16 @@ pub(super) fn skills(a: &Map<String, Value>) -> ToolResult {
             let claude_code = target.is_none();
             let mut lines = skills::install(target)?;
             if claude_code {
-                lines.push(skills::install_hook(None).unwrap_or_else(|e| format!("Claude Code hook: not added, {e}")));
+                lines.push(skills::install_hook(skills::Hook::Edits, None).unwrap_or_else(|e| format!("Claude Code hook: not added, {e}")));
             }
             format!(
                 "{}\nThey take effect in the next Claude Code session.",
                 lines.join("\n")
             )
         }
-        "hook" => skills::install_hook(None)?,
-        other => return Err(format!("unknown action '{other}' (list, read, install, hook)")),
+        "hook" => skills::install_hook(skills::Hook::Edits, None)?,
+        "stop_hook" => skills::install_hook(skills::Hook::Stop, None)?,
+        other => return Err(format!("unknown action '{other}' (list, read, install, hook, stop_hook)")),
     };
     Ok(vec![Content::Text(text)])
 }

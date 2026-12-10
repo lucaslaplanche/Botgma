@@ -27,6 +27,9 @@ pub struct Reply {
     pub author: Author,
     pub text: String,
     pub created: u64,
+    /// When its text last changed, if it did: a new request to the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited: Option<u64>,
 }
 
 /// Where the app sent a note: the agent app that got it, and the thread to open, if the app
@@ -75,6 +78,9 @@ pub struct Annotation {
     /// The agent app the user sent this note to from the app, until they edit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent: Option<Sent>,
+    /// When its text last changed, if it did: a new request to the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited: Option<u64>,
 }
 
 fn page_or_empty<S: serde::Serializer>(page: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
@@ -164,7 +170,7 @@ pub fn add(
     // An index that cannot be read leaves the note on every version rather than refusing it.
     let version = crate::versions::list(store, project).ok().map(|v| v.index.current);
     edit(store, project, |all| {
-        let a = Annotation { id: next_id('a', all.iter().map(|a| a.id.as_str())), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None };
+        let a = Annotation { id: next_id('a', all.iter().map(|a| a.id.as_str())), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None, edited: None };
         all.push(a.clone());
         Ok(a)
     })
@@ -185,6 +191,7 @@ pub fn update(store: &Store, project: &str, id: &str, text: &str) -> Result<Anno
     change(store, project, id, |a| {
         a.text = text;
         a.sent = None;
+        a.edited = Some(now_ms());
     })
 }
 
@@ -220,7 +227,7 @@ pub fn reply(store: &Store, project: &str, id: &str, author: Author, text: &str)
     change(store, project, id, |a| {
         // Later than the last reply, even within the same millisecond: a reply's time is its id.
         let created = now_ms().max(a.replies.last().map_or(0, |r| r.created + 1));
-        a.replies.push(Reply { author, text, created });
+        a.replies.push(Reply { author, text, created, edited: None });
         if author == Author::Agent {
             a.working = None;
         }
@@ -232,7 +239,10 @@ pub fn reply(store: &Store, project: &str, id: &str, author: Author, text: &str)
 /// its replies.
 pub fn update_reply(store: &Store, project: &str, id: &str, created: u64, text: &str) -> Result<Annotation, String> {
     let text = trimmed(text, "a reply")?;
-    own_reply(store, project, id, created, |replies, at| replies[at].text = text)
+    own_reply(store, project, id, created, |replies, at| {
+        replies[at].text = text;
+        replies[at].edited = Some(now_ms());
+    })
 }
 
 /// Delete the user's reply to the note `id` written at `created`. Returns the note with the
@@ -337,6 +347,37 @@ pub(crate) fn swap_versions(store: &Store, project: &str, mut all: Vec<Annotatio
         n.version = n.version.map(|v| if v == a { b } else if v == b { a } else { v });
     }
     save(store, project, &all)
+}
+
+/// Notes and replies the user wrote or edited after `since` (the time, in ms, of the last one an
+/// agent read): how many, and the time of the newest, to count from next. Notes sent to an
+/// agent app's thread are that thread's: not counted.
+pub fn from_user_since(store: &Store, project: &str, since: u64) -> (usize, u64) {
+    let notes = list(store, project);
+    let at = |created: u64, edited: Option<u64>| edited.map_or(created, |e| e.max(created));
+    let times = notes.iter().filter(|n| n.sent.is_none()).flat_map(|n| {
+        std::iter::once((n.author, at(n.created, n.edited))).chain(n.replies.iter().map(|r| (r.author, at(r.created, r.edited))))
+    });
+    let new: Vec<u64> = times.filter(|&(author, created)| author == Author::User && created > since).map(|(_, created)| created).collect();
+    (new.len(), new.iter().copied().max().unwrap_or(since))
+}
+
+/// An agent listed the notes of `project`: the time of the user's newest, kept for the Stop
+/// hook ([`read_mark`]) and returned.
+pub fn mark_read(store: &Store, project: &str) -> u64 {
+    let (_, newest) = from_user_since(store, project, 0);
+    let _ = std::fs::create_dir_all(store.sessions_dir());
+    let _ = std::fs::write(read_mark_path(store, project), newest.to_string());
+    newest
+}
+
+/// The time of the user's newest note when an agent last listed the notes of `project`.
+pub fn read_mark(store: &Store, project: &str) -> Option<u64> {
+    std::fs::read_to_string(read_mark_path(store, project)).ok()?.trim().parse().ok()
+}
+
+fn read_mark_path(store: &Store, project: &str) -> PathBuf {
+    store.sessions_dir().join(format!("read-{project}"))
 }
 
 /// Last change of a maquette's annotations (0 when it has none), to refresh the viewer.

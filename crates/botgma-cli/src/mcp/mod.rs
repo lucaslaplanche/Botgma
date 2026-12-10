@@ -121,6 +121,8 @@ pub fn run(store: Store, code_mode: bool) {
 }
 
 fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
+    // Notes written before the agent's first call are the ones it reads first thing.
+    std::sync::LazyLock::force(&STARTED);
     let id = msg.get("id").cloned();
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
     let params = msg.get("params").cloned().unwrap_or(json!({}));
@@ -168,8 +170,8 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
                 Ok(mut contents) => {
                     // After the tool's own text, which code mode's scripts parse: once per call.
                     let on_project = !NO_PROJECT.contains(&name) || name == "execute";
-                    if let Some(note) = on_project.then(|| elsewhere(store, &args)).flatten() {
-                        contents.push(Content::Text(note));
+                    if let Some(worked) = on_project.then(|| worked_on(store, &args)).flatten() {
+                        contents.extend([elsewhere(store, &worked), unread_notes(store, &worked)].into_iter().flatten().map(Content::Text));
                     }
                     json!({"content": contents.into_iter().filter_map(content_json).collect::<Vec<_>>()})
                 }
@@ -259,13 +261,41 @@ fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult 
     })
 }
 
+/// The maquette a call worked on: a maquette named in the call is the session's by now, by its
+/// id (`run_tool`).
+fn worked_on(store: &Store, args: &Map<String, Value>) -> Option<String> {
+    store.chosen_project().map_or_else(|| project_id(store, args), Ok).ok()
+}
+
 /// When the maquette a call worked on is not the one the user's app shows: says so, so the
 /// agent does not describe the wrong one (the user may open another maquette at any time).
-fn elsewhere(store: &Store, args: &Map<String, Value>) -> Option<String> {
-    // A maquette named in the call is the session's by now, by its id (`run_tool`).
-    let worked = store.chosen_project().map_or_else(|| project_id(store, args), Ok).ok()?;
+fn elsewhere(store: &Store, worked: &str) -> Option<String> {
     let shown = store.active_project().filter(|p| store.exists(p))?;
     (worked != shown).then(|| format!("(you work on {worked}; the user's app shows {shown})"))
+}
+
+/// When this server started.
+static STARTED: std::sync::LazyLock<u64> = std::sync::LazyLock::new(now_ms);
+
+/// For each maquette (by folder), the time of the user's newest note or reply when this agent
+/// last read them (`annotations` list).
+static NOTES_READ: std::sync::Mutex<Option<std::collections::HashMap<std::path::PathBuf, u64>>> = std::sync::Mutex::new(None);
+
+/// The agent listed the notes of `project`: none of them is new to it any more.
+fn notes_read(store: &Store, project: &str) {
+    let newest = botgma_core::annotations::mark_read(store, project);
+    let mut read = NOTES_READ.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    read.get_or_insert_default().insert(store.project_dir(project), newest);
+}
+
+/// The user wrote notes or replies on `project` that the agent has not read: said after every
+/// call, so it hears of them without the user asking it to look.
+fn unread_notes(store: &Store, project: &str) -> Option<String> {
+    let read = NOTES_READ.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let since = read.as_ref().and_then(|r| r.get(&store.project_dir(project)).copied()).unwrap_or(*STARTED);
+    drop(read);
+    let (new, _) = botgma_core::annotations::from_user_since(store, project, since);
+    (new > 0).then(|| format!("(the user wrote {new} new note(s) or replies on {project}: read them with `annotations`)"))
 }
 
 /// The agent's name, as the app shows it.
@@ -921,6 +951,34 @@ mod tests {
         assert!(!failed && out.contains("\"Header\"") && !out.contains("\"Title\"") && out.contains("deeper layers"), "{out}");
         let (out, _) = tool(&store, "add", json!({"project": "demo", "page": "Mobile", "nodes": [{"name": "Flat", "w": 390, "h": 844, "layout": "column", "children": [{"name": "Only", "text": "x"}]}]}));
         assert!(out.contains("\"Only\"") && !out.contains("deeper layers"), "{out}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_users_new_notes_are_said_after_every_call_until_read() {
+        use botgma_core::annotations::{self, Author};
+        let (dir, store) = store("new-notes");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let (out, _) = tool(&store, "get_tree", json!({"project": "demo", "page": "Mobile"}));
+        assert!(!out.contains("new note"), "{out}");
+        let note = annotations::add(&store, "demo", Author::User, None, None, "Bigger title", (None, None)).unwrap();
+        let (out, _) = tool(&store, "get_tree", json!({"project": "demo", "page": "Mobile"}));
+        assert!(out.ends_with("(the user wrote 1 new note(s) or replies on demo: read them with `annotations`)"), "{out}");
+        tool(&store, "annotations", json!({"project": "demo"}));
+        let (out, _) = tool(&store, "get_tree", json!({"project": "demo", "page": "Mobile"}));
+        assert!(!out.contains("new note"), "{out}");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        annotations::reply(&store, "demo", &note.id, Author::User, "And bolder").unwrap();
+        // Code mode says it once per execute, after its result.
+        let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "execute", "arguments": {"code": "async () => { await botgma.get_tree({project: \"demo\", page: \"Mobile\"}); return 1; }"}}});
+        let res = handle(&store, &msg, true).unwrap();
+        let texts: Vec<&str> = res["result"]["content"].as_array().unwrap().iter().filter_map(|c| c["text"].as_str()).collect();
+        assert_eq!(texts, ["1", "(the user wrote 1 new note(s) or replies on demo: read them with `annotations`)"]);
+        // The agent's own notes are not news to it.
+        tool(&store, "annotations", json!({"project": "demo"}));
+        tool(&store, "annotations", json!({"project": "demo", "action": "add", "text": "Done?"}));
+        let (out, _) = tool(&store, "get_tree", json!({"project": "demo", "page": "Mobile"}));
+        assert!(!out.contains("new note"), "{out}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

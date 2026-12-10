@@ -140,18 +140,43 @@ fn hook_command() -> Result<String, String> {
     Ok(format!("'{}' hook", path.display().to_string().replace('\'', r"'\''")))
 }
 
-/// Adds the PostToolUse hook that runs `botgma hook` after the agent's Edit and Write calls
-/// to Claude Code's user settings (`settings`, default ~/.claude/settings.json), keeping
-/// everything else in the file. Does nothing when a `botgma hook` entry is already there.
-pub fn install_hook(settings: Option<PathBuf>) -> Result<String, String> {
+/// A Claude Code hook that runs `botgma hook`.
+#[derive(Clone, Copy)]
+pub enum Hook {
+    /// After the agent's Edit and Write calls: the layers of the maquette to update.
+    Edits,
+    /// When the agent stops: the user's new notes, which it goes on to fix (only on request).
+    Stop,
+}
+
+impl Hook {
+    fn event(self) -> &'static str {
+        match self {
+            Hook::Edits => "PostToolUse",
+            Hook::Stop => "Stop",
+        }
+    }
+
+    fn what(self) -> &'static str {
+        match self {
+            Hook::Edits => "after each edit of UI code, the agent updates the maquette",
+            Hook::Stop => "an agent about to stop while you wrote new notes on the maquette of its folder goes on to fix them",
+        }
+    }
+}
+
+/// Adds `hook` to Claude Code's user settings (`settings`, default ~/.claude/settings.json),
+/// keeping everything else in the file. Does nothing when its `botgma hook` entry is already
+/// there.
+pub fn install_hook(hook: Hook, settings: Option<PathBuf>) -> Result<String, String> {
     let path = match settings {
         Some(p) => p,
         None => claude_dir()?.join("settings.json"),
     };
-    add_hook(&path, &hook_command()?)
+    add_hook(&path, &hook_command()?, hook)
 }
 
-fn add_hook(path: &Path, command: &str) -> Result<String, String> {
+fn add_hook(path: &Path, command: &str, hook: Hook) -> Result<String, String> {
     let mut settings: serde_json::Value = match std::fs::read_to_string(path) {
         Ok(text) if !text.trim().is_empty() => serde_json::from_str(&text)
             .map_err(|e| format!("{} is not valid JSON ({e}): left as is", path.display()))?,
@@ -161,11 +186,12 @@ fn add_hook(path: &Path, command: &str) -> Result<String, String> {
         return Err(format!("{} is not a JSON object: left as is", path.display()));
     };
     let hooks = root.entry("hooks").or_insert_with(|| serde_json::json!({}));
-    let Some(post) = hooks.as_object_mut().map(|h| h.entry("PostToolUse").or_insert_with(|| serde_json::json!([]))) else {
+    let event = hook.event();
+    let Some(entries) = hooks.as_object_mut().map(|h| h.entry(event).or_insert_with(|| serde_json::json!([]))) else {
         return Err(format!("`hooks` in {} is not an object: left as is", path.display()));
     };
-    let Some(list) = post.as_array_mut() else {
-        return Err(format!("`hooks.PostToolUse` in {} is not a list: left as is", path.display()));
+    let Some(list) = entries.as_array_mut() else {
+        return Err(format!("`hooks.{event}` in {} is not a list: left as is", path.display()));
     };
     // An entry from an earlier install is updated in place (the binary may have moved).
     let ours = |c: &str| c.contains("botgma") && c.trim_end().ends_with(" hook");
@@ -182,10 +208,14 @@ fn add_hook(path: &Path, command: &str) -> Result<String, String> {
         }
     }
     if found && !changed {
-        return Ok(format!("Claude Code hook: already in {}", path.display()));
+        return Ok(format!("Claude Code {event} hook: already in {}", path.display()));
     }
     if !found {
-        list.push(serde_json::json!({"matcher": "Edit|MultiEdit|Write", "hooks": [{"type": "command", "command": command, "timeout": 10}]}));
+        let run = serde_json::json!([{"type": "command", "command": command, "timeout": 10}]);
+        list.push(match hook {
+            Hook::Edits => serde_json::json!({"matcher": "Edit|MultiEdit|Write", "hooks": run}),
+            Hook::Stop => serde_json::json!({"hooks": run}),
+        });
     }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -195,9 +225,10 @@ fn add_hook(path: &Path, command: &str) -> Result<String, String> {
     // Written whole then renamed: Claude Code never reads half a file.
     botgma_core::store::write_atomic(path, text.as_bytes())?;
     Ok(format!(
-        "Claude Code hook: {} {} (after each edit of UI code, the agent updates the maquette)",
+        "Claude Code {event} hook: {} {} ({})",
         if found { "updated in" } else { "added to" },
-        path.display()
+        path.display(),
+        hook.what()
     ))
 }
 
@@ -279,30 +310,36 @@ mod tests {
         // A file without hooks keeps its other settings.
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&path, r#"{"model": "opus", "hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "lint"}]}]}}"#).unwrap();
-        assert!(add_hook(&path, "botgma hook").unwrap().contains("added"));
+        assert!(add_hook(&path, "botgma hook", Hook::Edits).unwrap().contains("added"));
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["model"], "opus");
         assert_eq!(v["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "lint");
         assert_eq!(v["hooks"]["PostToolUse"][1]["matcher"], "Edit|MultiEdit|Write");
         assert_eq!(v["hooks"]["PostToolUse"][1]["hooks"][0]["command"], "botgma hook");
         // Twice: once.
-        assert!(add_hook(&path, "botgma hook").unwrap().contains("already"));
+        assert!(add_hook(&path, "botgma hook", Hook::Edits).unwrap().contains("already"));
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["hooks"]["PostToolUse"].as_array().unwrap().len(), 2);
         // The binary moved: the entry follows it.
-        assert!(add_hook(&path, "'/opt/homebrew/bin/botgma' hook").unwrap().contains("updated"));
+        assert!(add_hook(&path, "'/opt/homebrew/bin/botgma' hook", Hook::Edits).unwrap().contains("updated"));
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["hooks"]["PostToolUse"].as_array().unwrap().len(), 2);
         assert_eq!(v["hooks"]["PostToolUse"][1]["hooks"][0]["command"], "'/opt/homebrew/bin/botgma' hook");
         assert_eq!(v["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "lint");
         // A file that is not JSON is never overwritten.
         std::fs::write(&path, "{ oops").unwrap();
-        assert!(add_hook(&path, "botgma hook").is_err());
+        assert!(add_hook(&path, "botgma hook", Hook::Edits).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ oops");
         // No file yet.
         let fresh = dir.join("new/settings.json");
-        add_hook(&fresh, "botgma hook").unwrap();
+        add_hook(&fresh, "botgma hook", Hook::Edits).unwrap();
         assert!(std::fs::read_to_string(&fresh).unwrap().contains("botgma hook"));
+        // The Stop hook, asked for: its own entry, with no matcher, once.
+        assert!(add_hook(&fresh, "botgma hook", Hook::Stop).unwrap().contains("Stop hook: added"));
+        assert!(add_hook(&fresh, "botgma hook", Hook::Stop).unwrap().contains("already"));
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&fresh).unwrap()).unwrap();
+        assert_eq!(v["hooks"]["Stop"], serde_json::json!([{"hooks": [{"type": "command", "command": "botgma hook", "timeout": 10}]}]));
+        assert_eq!(v["hooks"]["PostToolUse"].as_array().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -172,11 +172,57 @@ pub fn after_edit(open: impl FnOnce() -> Store, cwd: &Path, file: &str) -> Optio
 /// context for the agent (or nothing). `open` gives the store, opened only when needed.
 pub fn hook(input: &str, open: impl FnOnce() -> Store) -> Option<String> {
     let v: Value = serde_json::from_str(input).ok()?;
+    if v.get("hook_event_name").and_then(Value::as_str) == Some("Stop") {
+        return on_stop(&v, open);
+    }
     let file = v.pointer("/tool_input/file_path").or_else(|| v.pointer("/tool_input/notebook_path")).and_then(Value::as_str)?;
     let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or(".");
     let event = v.get("hook_event_name").and_then(Value::as_str).unwrap_or("PostToolUse");
     let message = after_edit(open, Path::new(cwd), file)?;
     Some(serde_json::json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}).to_string())
+}
+
+/// The Stop hook (installed only when the user asks): an agent about to stop while the user
+/// wrote new notes or replies on the maquette of its folder goes on to read and fix them. Once
+/// per note: the next stop counts only newer ones, and a stop the hook already made go on
+/// (`stop_hook_active`) is let through, so the agent can always stop.
+fn on_stop(v: &Value, open: impl FnOnce() -> Store) -> Option<String> {
+    if v.get("stop_hook_active").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    let session = v.get("session_id").and_then(Value::as_str).filter(|s| crate::store::safe_name(s).is_some())?;
+    let cwd = v.get("cwd").and_then(Value::as_str)?;
+    let store = open();
+    let project = store.project_at(Path::new(cwd))?;
+    let seen = store.sessions_dir().join(format!("{session}.{project}"));
+    // First stop of the session in this maquette: the notes written since it started (its
+    // transcript's birth). Notes an agent listed (`annotations`) are not new.
+    let said = std::fs::read_to_string(&seen).ok().and_then(|t| t.trim().parse().ok()).or_else(|| {
+        let transcript = v.get("transcript_path").and_then(Value::as_str)?;
+        let born = std::fs::metadata(transcript).and_then(|m| m.created()).ok()?;
+        Some(born.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64)
+    });
+    let read = crate::annotations::read_mark(&store, &project);
+    let since = said.max(read).unwrap_or_else(crate::store::now_ms);
+    let (new, newest) = crate::annotations::from_user_since(&store, &project, since);
+    forget_old_sessions(&store.sessions_dir());
+    let _ = std::fs::create_dir_all(store.sessions_dir());
+    let _ = std::fs::write(&seen, newest.to_string());
+    (new > 0).then(|| {
+        let reason = format!("The user wrote {new} new note(s) or replies on the Botgma maquette {project}: read them (`annotations`) and fix them with the botgma-annotations skill, or answer them.");
+        serde_json::json!({"decision": "block", "reason": reason}).to_string()
+    })
+}
+
+/// Sessions not heard of for 30 days: their files go, one per agent session otherwise.
+fn forget_old_sessions(dir: &Path) {
+    let month = std::time::Duration::from_secs(30 * 24 * 3600);
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let old = entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age > month));
+        if old {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 #[cfg(test)]
@@ -249,6 +295,45 @@ mod tests {
         assert_eq!(hook("not json", || store.clone()), None);
         // A file that cannot be UI code never opens the store.
         assert_eq!(hook(&json!({"cwd": code, "tool_input": {"file_path": "notes.md"}}).to_string(), || unreachable!("store opened for a .md file")), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_agent_stopping_with_new_notes_goes_on_once() {
+        use crate::annotations::{self, Author};
+        let (dir, store, code) = project("stop");
+        let project = store.project_at(&code).unwrap();
+        let transcript = dir.join("session.jsonl");
+        std::fs::write(&transcript, "").unwrap();
+        let stop = |active: bool| hook(&json!({"hook_event_name": "Stop", "session_id": "s-1", "cwd": code, "transcript_path": transcript, "stop_hook_active": active}).to_string(), || store.clone());
+        // A note from before the session is not new to it.
+        assert_eq!(stop(false), None);
+        let note = annotations::add(&store, &project, Author::User, None, None, "Bigger title", (None, None)).unwrap();
+        let out: Value = serde_json::from_str(&stop(false).unwrap()).unwrap();
+        assert_eq!(out["decision"], "block");
+        assert!(out["reason"].as_str().unwrap().contains("1 new note"), "{out}");
+        // Said once; a stop it made go on is let through.
+        assert_eq!(stop(false), None);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        annotations::reply(&store, &project, &note.id, Author::User, "And bolder").unwrap();
+        assert_eq!(stop(true), None);
+        // The reply is news at the next stop; the agent's own notes never are.
+        assert!(stop(false).is_some_and(|out| out.contains("1 new note")));
+        annotations::add(&store, &project, Author::Agent, None, None, "Done?", (None, None)).unwrap();
+        assert_eq!(stop(false), None);
+        // An edited note is news; once an agent listed the notes, it is not.
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        annotations::update(&store, &project, &note.id, "Smaller title").unwrap();
+        annotations::mark_read(&store, &project);
+        assert_eq!(stop(false), None);
+        // A note sent to another agent app's thread is that thread's.
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let sent = annotations::add(&store, &project, Author::User, None, None, "For T3", (None, None)).unwrap();
+        annotations::mark_sent(&store, &project, &[sent], "T3 Code", None).unwrap();
+        assert_eq!(stop(false), None);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        annotations::update(&store, &project, &note.id, "Smallest title").unwrap();
+        assert!(stop(false).is_some_and(|out| out.contains("1 new note")));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

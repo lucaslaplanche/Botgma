@@ -975,6 +975,11 @@ impl Store {
         self.root.join("inbox")
     }
 
+    /// What Botgma keeps about agents' sessions (when each last heard of the user's notes).
+    pub fn sessions_dir(&self) -> PathBuf {
+        self.root.join("sessions")
+    }
+
     /// Maquette ids with their last modification time (ms), most recent first: the project
     /// folders Botgma knows, and the maquettes of the older layout in the workspace folder.
     pub fn ids(&self) -> Vec<(String, u64)> {
