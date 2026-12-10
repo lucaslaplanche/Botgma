@@ -316,6 +316,13 @@ pub(super) fn agent_name() -> String {
     AGENT.get().map_or("Agent", String::as_str).to_string()
 }
 
+/// The T3 Code thread this server's agent works in (T3 Code gives its agents' MCP servers
+/// `T3CODE_THREAD_ID`), if any: the notes it adds or answers keep it, and the user's replies go
+/// there.
+pub(super) fn agent_thread() -> Option<String> {
+    std::env::var("T3CODE_THREAD_ID").ok().filter(|t| !t.trim().is_empty())
+}
+
 /// The agent working now, for the activity button of the app: its name, the tool it calls, what
 /// the call works on ([`focus`]) and how many operations it has run (`calls`, one more for a
 /// `new_call`; code mode's `search` and `execute` count the operations they run, not
@@ -2042,7 +2049,7 @@ mod tests {
         assert!(list.contains("a7 · user · the whole maquette: Darker overall"), "{list}");
         // A note the user handed to an agent app's thread: other sessions leave it to that thread.
         let a7 = botgma_core::annotations::find(&store, "demo", &["a7".into()]).unwrap();
-        botgma_core::annotations::mark_sent(&store, "demo", &a7, "T3 Code", None).unwrap();
+        botgma_core::annotations::mark_sent(&store, "demo", &a7, "T3 Code", None, None).unwrap();
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
         assert!(list.contains("Darker overall\n  (sent to T3 Code: the thread started for it fixes it"), "{list}");
         assert!(!list.contains("More air\n  (sent"), "{list}");

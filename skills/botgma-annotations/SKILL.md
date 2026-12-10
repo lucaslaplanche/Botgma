@@ -18,7 +18,9 @@ too.
   (`↳ user: …`). Write yours in Markdown too.
 - Act on the user's notes and on your notes whose last reply is the user's ("the user
   answered: act on it"). Leave your unanswered notes, and a note "sent to …" another thread
-  fixes (unless you are that thread: its first message lists its notes).
+  fixes (unless you are that thread: its first message lists its notes). In T3 Code, the
+  user's replies to the notes you sent, added or answered also come to your thread as a message:
+  act on them the same way.
 - With alternatives, each note names its version and the list says which one is current.
 - Read `project.md` (`brief` action=files). A note that contradicts a decision is still the
   user's call: do it, and update the decision.

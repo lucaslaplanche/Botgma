@@ -32,6 +32,9 @@ pub struct Reply {
     /// When its text last changed, if it did: a new request to the agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edited: Option<u64>,
+    /// The agent app whose thread got this reply of the user's from the app, until it is edited.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<String>,
 }
 
 /// Where the app sent a note: the agent app that got it, and the thread to open, if the app
@@ -83,6 +86,10 @@ pub struct Annotation {
     /// When its text last changed, if it did: a new request to the agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edited: Option<u64>,
+    /// The T3 Code thread the conversation about this note goes on in: the one the app sent it
+    /// to, or the one of the agent that last added or answered it. The user's replies go there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
 }
 
 /// A note an agent resolved, kept for the user to find again and reopen.
@@ -218,7 +225,7 @@ pub fn add(
     // An index that cannot be read leaves the note on every version rather than refusing it.
     let version = crate::versions::list(store, project).ok().map(|v| v.index.current);
     edit(store, project, |all| {
-        let a = Annotation { id: new_id(all, &load_done(store, project).unwrap_or_default()), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None, edited: None };
+        let a = Annotation { id: new_id(all, &load_done(store, project).unwrap_or_default()), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None, edited: None, thread: None };
         all.push(a.clone());
         Ok(a)
     })
@@ -253,15 +260,19 @@ pub fn find(store: &Store, project: &str, ids: &[String]) -> Result<Vec<Annotati
     Ok(all.into_iter().filter(|a| ids.contains(&a.id)).collect())
 }
 
-/// The notes `sent`, as they were sent, went to the agent app `app` (`link`: its thread). A note
-/// edited meanwhile is left unmarked: its new text did not go. Returns the notes marked.
-pub fn mark_sent(store: &Store, project: &str, sent: &[Annotation], app: &str, link: Option<&str>) -> Result<Vec<Annotation>, String> {
+/// The notes `sent`, as they were sent, went to the agent app `app` (`link`: its thread to open,
+/// `thread`: its T3 Code thread id). A note edited meanwhile is left unmarked: its new text did
+/// not go. Returns the notes marked.
+pub fn mark_sent(store: &Store, project: &str, sent: &[Annotation], app: &str, link: Option<&str>, thread: Option<&str>) -> Result<Vec<Annotation>, String> {
     let mark = Sent { app: app.to_string(), link: link.map(str::to_string) };
     let went = |a: &Annotation| sent.iter().any(|s| s.id == a.id && s.text == a.text);
     edit(store, project, |all| {
         let mut marked = vec![];
         for a in all.iter_mut().filter(|a| went(a)) {
             a.sent = Some(mark.clone());
+            // Sent to an app without threads, it has none any more: replies no longer go to
+            // a thread it was sent to before.
+            a.thread = thread.map(str::to_string);
             marked.push(a.clone());
         }
         Ok(marked)
@@ -275,7 +286,7 @@ pub fn reply(store: &Store, project: &str, id: &str, author: Author, text: &str)
     change(store, project, id, |a| {
         // Later than the last reply, even within the same millisecond: a reply's time is its id.
         let created = now_ms().max(a.replies.last().map_or(0, |r| r.created + 1));
-        a.replies.push(Reply { author, text, created, edited: None });
+        a.replies.push(Reply { author, text, created, edited: None, sent: None });
         if author == Author::Agent {
             a.working = None;
         }
@@ -290,6 +301,23 @@ pub fn update_reply(store: &Store, project: &str, id: &str, created: u64, text: 
     own_reply(store, project, id, created, |replies, at| {
         replies[at].text = text;
         replies[at].edited = Some(now_ms());
+        replies[at].sent = None;
+    })
+}
+
+/// The conversation about note `id` goes on in the T3 Code thread `thread` (an agent in that
+/// thread added or answered it). Returns the note.
+pub fn set_thread(store: &Store, project: &str, id: &str, thread: &str) -> Result<Annotation, String> {
+    change(store, project, id, |a| a.thread = Some(thread.to_string()))
+}
+
+/// The user's reply `reply` to note `id`, as it was sent, went to the thread of the agent app
+/// `app`. A reply edited or deleted meanwhile is left unmarked. Returns the note.
+pub fn mark_reply_sent(store: &Store, project: &str, id: &str, reply: &Reply, app: &str) -> Result<Annotation, String> {
+    change(store, project, id, |a| {
+        if let Some(r) = a.replies.iter_mut().find(|r| r.created == reply.created && r.text == reply.text) {
+            r.sent = Some(app.to_string());
+        }
     })
 }
 
@@ -777,17 +805,47 @@ mod tests {
         let as_sent = find(&store, "demo", &["a1".into(), "a2".into()]).unwrap();
         // a1 is edited while it is being sent: only a2 went as it is now.
         update(&store, "demo", "a1", "Bigger title, bold").unwrap();
-        let sent = mark_sent(&store, "demo", &as_sent, "T3 Code", Some(link)).unwrap();
+        let sent = mark_sent(&store, "demo", &as_sent, "T3 Code", Some(link), Some("t1")).unwrap();
         assert_eq!(sent.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["a2"]);
         let all = list(&store, "demo");
         assert!(all[0].sent.is_none());
         let s = all[1].sent.clone().unwrap();
-        assert_eq!((s.app.as_str(), s.link.as_deref()), ("T3 Code", Some(link)));
-        // A reply keeps it; an edit is a new request, not sent yet.
+        assert_eq!((s.app.as_str(), s.link.as_deref(), all[1].thread.as_deref()), ("T3 Code", Some(link), Some("t1")));
+        // A reply keeps it; an edit is a new request, not sent yet, still in the same thread.
         reply(&store, "demo", "a2", Author::User, "Even more").unwrap();
         assert!(list(&store, "demo")[1].sent.is_some());
         update(&store, "demo", "a2", "Much more air").unwrap();
         assert!(list(&store, "demo")[1].sent.is_none());
+        assert_eq!(list(&store, "demo")[1].thread.as_deref(), Some("t1"));
+        // Sent again, to a terminal app: no thread any more.
+        let a2 = find(&store, "demo", &["a2".into()]).unwrap();
+        mark_sent(&store, "demo", &a2, "Codex", None, None).unwrap();
+        assert_eq!(list(&store, "demo")[1].thread, None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_users_replies_go_to_the_notes_thread_until_edited() {
+        let (dir, store) = demo("thread");
+        let a = add(&store, "demo", Author::Agent, None, None, "Proposal: bolder titles", (None, None)).unwrap();
+        assert_eq!(a.thread, None);
+        // The agent wrote it from a T3 Code thread; an agent in another thread answers it later.
+        assert_eq!(set_thread(&store, "demo", "a1", "mcp:t1").unwrap().thread.as_deref(), Some("mcp:t1"));
+        assert_eq!(set_thread(&store, "demo", "a1", "t2").unwrap().thread.as_deref(), Some("t2"));
+        assert!(set_thread(&store, "demo", "a9", "t2").is_err());
+        let n = reply(&store, "demo", "a1", Author::User, "Yes").unwrap();
+        let yes = n.replies[0].clone();
+        assert_eq!(yes.sent, None);
+        let n = mark_reply_sent(&store, "demo", "a1", &yes, "T3 Code").unwrap();
+        assert_eq!(n.replies[0].sent.as_deref(), Some("T3 Code"));
+        // Saved as the older versions write it, then read back.
+        let raw = std::fs::read_to_string(store.project_dir("demo").join(FILE)).unwrap();
+        assert!(raw.contains(r#""thread": "t2""#) && raw.contains(r#""sent": "T3 Code""#), "{raw}");
+        // An edit is a new request: not sent yet. A reply edited while it was sent stays unmarked.
+        let n = update_reply(&store, "demo", "a1", yes.created, "Yes, and bigger").unwrap();
+        assert_eq!(n.replies[0].sent, None);
+        let n = mark_reply_sent(&store, "demo", "a1", &yes, "T3 Code").unwrap();
+        assert_eq!(n.replies[0].sent, None);
         let _ = std::fs::remove_dir_all(dir);
     }
 

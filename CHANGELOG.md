@@ -7,8 +7,22 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- Your reply to a note, or its edit, goes to the note's T3 Code thread as its next message: the
+  thread it was sent to, or the one the agent wrote or answered it from. The note says *Sent to
+  its T3 Code thread*; when T3 Code does not take it, the reply stays saved and the agent still
+  reads it through MCP. An agent's note written from T3 Code has **Thread** to open it.
+- In annotate mode, a screen's title notes the whole screen: the pointer on it outlines the
+  screen with its name.
+
 ### Changed
 
+- Sections have no title on the device pages any more: it sat over the screens above. ⌘K
+  search still finds them.
+- The canvas moves within the screens and half their size more on each side: zoomed out as far
+  as it goes, that whole zone fits beside the bars and an open Annotations or Export panel, and
+  zoomed in, the view stops at its edges.
 - A version's description is one short sentence of at most 12 words, so it reads whole on
   hover and in the toast: a longer one keeps its first 12 words, never cut inside one, with
   its Markdown styles closed, existing ones included, and agents are asked to rewrite theirs.

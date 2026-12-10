@@ -330,7 +330,7 @@ mod tests {
         // A note sent to another agent app's thread is that thread's.
         std::thread::sleep(std::time::Duration::from_millis(2));
         let sent = annotations::add(&store, &project, Author::User, None, None, "For T3", (None, None)).unwrap();
-        annotations::mark_sent(&store, &project, &[sent], "T3 Code", None).unwrap();
+        annotations::mark_sent(&store, &project, &[sent], "T3 Code", None, None).unwrap();
         assert_eq!(stop(false), None);
         std::thread::sleep(std::time::Duration::from_millis(2));
         annotations::update(&store, &project, &note.id, "Smallest title").unwrap();

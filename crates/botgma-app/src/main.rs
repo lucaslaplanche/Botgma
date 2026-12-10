@@ -348,9 +348,15 @@ impl Shell {
             }
             // Notes: off the main thread, as they wait for an agent's change of the maquette
             // (its lock) to end.
-            "add_annotation" | "reply_annotation" | "update_reply" | "remove_reply" | "restore_reply" | "restore_annotations" | "update_annotation" | "remove_annotations" | "reopen_annotation" => {
+            "add_annotation" | "remove_reply" | "restore_reply" | "restore_annotations" | "update_annotation" | "remove_annotations" | "reopen_annotation" => {
                 let (cmd, args) = (cmd.to_string(), args.clone());
                 return self.later(cx, id, "saving the annotations", move |store| annotation_command(store, &cmd, &args), |_, v, _| Ok(v));
+            }
+            // The user's reply, or its edit: saved, then sent to the note's T3 Code thread.
+            "reply_annotation" | "update_reply" => {
+                let (cmd, args) = (cmd.to_string(), args.clone());
+                let t3 = || agent_apps::find("t3code").map(|(app, bin)| (app.name, bin));
+                return self.later(cx, id, "saving the reply", move |store| reply_command(store, &cmd, &args, t3), |_, v, _| Ok(v));
             }
             // The agent apps installed here (T3 Code, Claude Code, Codex), for the Annotations panel.
             "agent_apps" => {
@@ -377,17 +383,22 @@ impl Shell {
                     let (app, bin) = agent_apps::find(&app.ok_or("send_annotations: missing app")?)?;
                     let notes = botgma_core::annotations::find(store, &project, &ids)?;
                     let folder = store.work_folder(&project);
-                    let link = agent_apps::send(app, &bin, &folder, &project, &notes, thread.as_deref())?;
-                    botgma_core::annotations::mark_sent(store, &project, &notes, app.name, link.as_deref())
+                    let sent = agent_apps::send(app, &bin, &folder, &project, &notes, thread.as_deref())?;
+                    let (link, thread) = sent.as_ref().map(|d| (d.link.as_str(), d.thread.as_str())).unzip();
+                    botgma_core::annotations::mark_sent(store, &project, &notes, app.name, link, thread)
                 }, |_, sent, _| serde_json::to_value(sent).map_err(|e| e.to_string()));
             }
-            // A thread a note was sent to.
+            // A note's thread: by its link, or by its T3 Code thread id (an agent's note).
             "open_thread" => {
-                let link = match need("link") {
-                    Ok(l) => l,
-                    Err(e) => return reply(cx, &id, Err(e)),
-                };
-                return self.later(cx, id, "opening the thread", move |_| agent_apps::open_link(&link), |_, _, _| Ok(Value::Null));
+                let (link, thread) = (arg("link"), arg("thread"));
+                return self.later(cx, id, "opening the thread", move |_| {
+                    let link = match (link, thread) {
+                        (Some(link), _) => link,
+                        (None, Some(thread)) => agent_apps::thread_link(&agent_apps::find("t3code")?.1, &thread)?,
+                        (None, None) => return Err("open_thread: missing link or thread".into()),
+                    };
+                    agent_apps::open_link(&link)
+                }, |_, _, _| Ok(Value::Null));
             }
             "cli_command" => Ok(json!(cli_command())),
             // The maquette the page shows: agents' calls without a `project` go to it, and their
@@ -677,8 +688,40 @@ fn import(store: &Store, path: &Path) -> Result<Value, String> {
     Ok(json!({"project": r.project, "report": figma::report_text(&r)}))
 }
 
-/// The page's commands on notes (`add_annotation`, `reply_annotation`, `update_reply`,
-/// `remove_reply`, `restore_reply`, `restore_annotations`, `update_annotation`, `remove_annotations`,
+/// Saves the user's reply (`reply_annotation`) or its edit (`update_reply`), then sends it to the
+/// note's T3 Code thread, when the note has one, with `t3` (T3 Code's name and command, or why it
+/// is missing). Answers `{note, sent}` (`sent`: the app whose thread got it), or `{note, unsent}`
+/// with why the thread did not get it: the agent still reads it through MCP.
+fn reply_command(store: &Store, cmd: &str, args: &Value, t3: impl FnOnce() -> Result<(&'static str, PathBuf), String>) -> Result<Value, String> {
+    use botgma_core::annotations::{self, Author};
+    let need = |k: &str| args[k].as_str().map(str::to_string).ok_or_else(|| format!("{cmd}: missing {k}"));
+    let (project, id, text) = (need("project")?, need("id")?, need("text")?);
+    // The note as saved, and the time of the reply to send (its id in the note).
+    let (note, created) = match cmd {
+        "update_reply" => {
+            let created = reply_created(args)?;
+            (annotations::update_reply(store, &project, &id, created, &text)?, created)
+        }
+        _ => {
+            let note = annotations::reply(store, &project, &id, Author::User, &text)?;
+            let created = note.replies.last().map_or(0, |r| r.created);
+            (note, created)
+        }
+    };
+    let reply = note.replies.iter().find(|r| r.created == created);
+    let (Some(thread), Some(reply)) = (note.thread.as_deref(), reply) else {
+        return Ok(json!({ "note": note }));
+    };
+    let app = match t3().and_then(|(app, bin)| agent_apps::send_reply(&bin, thread, &project, &note, &reply.text).map(|_| app)) {
+        Ok(app) => app,
+        Err(e) => return Ok(json!({ "note": note, "unsent": e })),
+    };
+    // The thread has it: said so even if the mark cannot be saved (the reply is not sent twice).
+    let marked = annotations::mark_reply_sent(store, &project, &note.id, reply, app).unwrap_or(note);
+    Ok(json!({ "note": marked, "sent": app }))
+}
+
+/// The page's commands on notes (`add_annotation`, `remove_reply`, `restore_reply`, `restore_annotations`, `update_annotation`, `remove_annotations`,
 /// `reopen_annotation`): answers the notes as saved.
 fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, String> {
     use botgma_core::annotations::{self, Author};
@@ -695,10 +738,8 @@ fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, S
             let at = (args["x"].as_f64(), args["y"].as_f64());
             serde_json::to_value(annotations::add(store, &project, Author::User, arg("page").as_deref(), node, &need("text")?, at)?)
         }
-        // The user's answer to a note, read by the agent with the MCP tool `annotations`.
-        "reply_annotation" => serde_json::to_value(annotations::reply(store, &project, &need("id")?, Author::User, &need("text")?)?),
-        // The user's own replies, by the time they were written (their id within the note).
-        "update_reply" => serde_json::to_value(annotations::update_reply(store, &project, &need("id")?, reply_created(args)?, &need("text")?)?),
+        // The user's own replies, by the time they were written (their id within the note); new
+        // ones and edits: `reply_command`.
         "remove_reply" => serde_json::to_value(annotations::remove_reply(store, &project, &need("id")?, reply_created(args)?)?),
         "restore_reply" => {
             let reply: annotations::Reply = serde_json::from_value(args["reply"].clone()).map_err(|e| format!("bad reply: {e}"))?;
@@ -898,16 +939,58 @@ mod tests {
         // The user's replies: edited, then deleted, by rank.
         let note = annotation_command(&store, "add_annotation", &json!({"project": "beta", "text": "Darker"})).unwrap();
         let id = note["id"].clone();
-        annotation_command(&store, "reply_annotation", &json!({"project": "beta", "id": id, "text": "Also bigger"})).unwrap();
-        let replied = annotation_command(&store, "reply_annotation", &json!({"project": "beta", "id": id, "text": "Also bigger"})).unwrap();
+        // A note with no thread: T3 Code is never asked.
+        let no_t3 = || -> Result<(&'static str, PathBuf), String> { panic!("no thread: T3 Code is not needed") };
+        reply_command(&store, "reply_annotation", &json!({"project": "beta", "id": id, "text": "Also bigger"}), no_t3).unwrap();
+        let replied = reply_command(&store, "reply_annotation", &json!({"project": "beta", "id": id, "text": "Also bigger"}), no_t3).unwrap()["note"].clone();
         let created = replied["replies"][1]["created"].clone();
-        let edited = annotation_command(&store, "update_reply", &json!({"project": "beta", "id": id, "created": created, "text": "Also wider"})).unwrap();
+        let edited = reply_command(&store, "update_reply", &json!({"project": "beta", "id": id, "created": created, "text": "Also wider"}), no_t3).unwrap()["note"].clone();
         assert_eq!(edited["replies"][1]["text"], "Also wider");
         let left = annotation_command(&store, "remove_reply", &json!({"project": "beta", "id": id, "created": created})).unwrap();
         assert_eq!(left["replies"].as_array().map(Vec::len), Some(1));
         let back = annotation_command(&store, "restore_reply", &json!({"project": "beta", "id": id, "reply": edited["replies"][1]})).unwrap();
         assert_eq!(back, edited);
         assert_eq!(annotation_command(&store, "remove_reply", &json!({"project": "beta", "id": id})).unwrap_err(), "missing reply created");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_users_reply_goes_to_the_notes_t3_thread() {
+        use botgma_core::annotations::{self, Author};
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("botgma-app-reply-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let project = store.create("Alpha").unwrap().id;
+        // A stand-in `t3` that logs what it is asked, and one that fails.
+        let (t3, log) = (dir.join("t3"), dir.join("calls"));
+        std::fs::write(&t3, format!("#!/bin/sh\necho \"$*\" >> '{}'\ncat > /dev/null\n", log.display())).unwrap();
+        std::fs::set_permissions(&t3, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let here = || Ok(("T3 Code", t3.clone()));
+        let reply = |id: &str, text: &str, t3: &dyn Fn() -> Result<(&'static str, PathBuf), String>| {
+            reply_command(&store, "reply_annotation", &json!({"project": project, "id": id, "text": text}), t3).unwrap()
+        };
+        // A note with no thread: saved only, T3 Code never asked.
+        annotations::add(&store, &project, Author::Agent, None, None, "Proposal", (None, None)).unwrap();
+        let out = reply("a1", "Yes", &|| panic!("no thread: T3 Code is not needed"));
+        assert_eq!((out["note"]["replies"][0]["text"].as_str(), out.get("sent"), out.get("unsent")), (Some("Yes"), None, None));
+        // The agent wrote it from a T3 Code thread: the reply goes there, marked as sent.
+        annotations::set_thread(&store, &project, "a1", "mcp:t-1").unwrap();
+        let out = reply("a1", "Bigger", &here);
+        assert_eq!(out["sent"], "T3 Code");
+        assert_eq!(out["note"]["replies"][1]["sent"], "T3 Code");
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "thread send mcp:t-1 -\n");
+        // Its edit goes too.
+        let created = out["note"]["replies"][1]["created"].clone();
+        let edited = reply_command(&store, "update_reply", &json!({"project": project, "id": "a1", "created": created, "text": "Much bigger"}), here).unwrap();
+        assert_eq!((edited["sent"].as_str(), edited["note"]["replies"][1]["text"].as_str()), (Some("T3 Code"), Some("Much bigger")));
+        // T3 Code missing: the reply is saved, and the page says why it did not go.
+        let out = reply("a1", "Also red", &|| Err("T3 Code is not installed on this computer (no `t3` command)".into()));
+        assert_eq!(out["unsent"], "T3 Code is not installed on this computer (no `t3` command)");
+        assert_eq!(out["note"]["replies"][2]["text"], "Also red");
+        assert!(out["note"]["replies"][2].get("sent").is_none());
+        assert_eq!(annotations::list(&store, &project)[0].replies.len(), 3);
         let _ = std::fs::remove_dir_all(dir);
     }
 
