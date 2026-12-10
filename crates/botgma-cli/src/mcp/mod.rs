@@ -230,9 +230,12 @@ fn within_one_answer(name: &str, args: &Map<String, Value>, contents: Vec<Conten
 /// Its target is read on the agent's arguments, so inside the panic guard too.
 fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult {
     catch_panic(|| {
-        // A maquette named (by id or name) is the session's from now on, whatever the app
-        // opens next.
-        if let Some(p) = s(args, "project").filter(|_| !NO_PROJECT.contains(&name)).and_then(|p| store.load_shared(p).ok()) {
+        // A maquette named (by id, name or folder) is the session's from now on, whatever the
+        // app opens next.
+        if s(args, "project").is_some()
+            && !NO_PROJECT.contains(&name)
+            && let Ok(p) = project_id(store, args).and_then(|id| store.load_shared(&id))
+        {
             store.choose(&p.id);
         }
         set_agent(store, name, args, true);
@@ -464,12 +467,24 @@ fn known_args(a: &Map<String, Value>, known: &[&str]) -> Result<(), String> {
 }
 
 /// The page of a layer, one inside an instance ("n12/n3", as notes name it) included: that
-/// layer must still be in the instance's component.
+/// layer must still be inside a main component.
 fn node_page(p: &Project, id: &str) -> Result<usize, String> {
     let inner = id.rsplit_once('/').map(|(_, inner)| inner);
     render::page_holding(p, id)
-        .filter(|_| inner.is_none_or(|inner| p.find(inner).is_some()))
+        .filter(|_| inner.is_none_or(|inner| in_a_component(p, inner)))
         .ok_or_else(|| format!("node '{id}' not found"))
+}
+
+/// Whether layer `id` is inside a main component, where the layers of instances come from.
+fn in_a_component(p: &Project, id: &str) -> bool {
+    let mut cur = id.to_string();
+    while let Some(parent) = p.parent_of(&cur) {
+        if p.find(&parent).is_some_and(|n| n.get("component").is_some()) {
+            return true;
+        }
+        cur = parent;
+    }
+    false
 }
 
 fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
@@ -480,8 +495,9 @@ fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String
 /// else the maquette of the folder the agent works in, else the last used.
 fn project_id(store: &Store, a: &Map<String, Value>) -> Result<String, String> {
     match s(a, "project") {
-        // A folder (the project's, or its botgma/): the maquette registered for it.
-        Some(p) if p.contains('/') || p.starts_with('~') => {
+        // A folder (the project's, or its botgma/): the maquette registered for it, unless a
+        // maquette has that name.
+        Some(p) if (p.contains('/') || p.starts_with('~')) && store.load_shared(p).is_err() => {
             let folder = botgma_core::store::shellexpand(p);
             store.project_at(&folder).ok_or_else(|| {
                 format!("no maquette for the folder {p}: open it first (projects action=open folder=\"{p}\"), or pass the project's id")
@@ -773,9 +789,11 @@ mod tests {
         let (out, failed) = tool(&store, "get_tree", json!({"project": "kwitzy", "id": path, "format": "json"}));
         let node: Value = serde_json::from_str(&out).unwrap();
         assert!(!failed && node["text"] == "Go" && node["insideInstance"].as_str().unwrap().starts_with(&instance), "{out}");
-        // A layer its component no longer has: not found, never the whole page.
-        for call in ["get_tree", "show"] {
-            let (out, failed) = tool(&store, call, json!({"project": "kwitzy", "id": format!("{instance}/n999"), "format": "json"}));
+        // A layer its component no longer has (gone, or now in a screen): not found, never the
+        // whole page or another layer.
+        let screen = first_named(&all, "Home").unwrap();
+        for (call, inner) in [("get_tree", "n999"), ("show", "n999"), ("get_tree", screen.as_str())] {
+            let (out, failed) = tool(&store, call, json!({"project": "kwitzy", "id": format!("{instance}/{inner}"), "format": "json"}));
             assert!(failed && out.contains("not found"), "{call}: {out}");
         }
         let (out, failed) = tool(&store, "show", json!({"project": "kwitzy", "id": path}));
@@ -788,6 +806,14 @@ mod tests {
         }
         let (out, failed) = tool(&store, "get_tree", json!({"project": dir.join("elsewhere")}));
         assert!(failed && out.contains("open it first"), "{out}");
+        // Named by its folder, it is the session's maquette, as by its id.
+        tool(&store, "projects", json!({"action": "create", "name": "iOS/Android"}));
+        assert_ne!(store.chosen_project().as_deref(), Some("kwitzy"));
+        tool(&store, "get_tree", json!({"project": folder, "page": "Mobile"}));
+        assert_eq!(store.chosen_project().as_deref(), Some("kwitzy"));
+        // A maquette whose name has a slash is still named by it.
+        let (out, failed) = tool(&store, "get_tree", json!({"project": "iOS/Android", "page": "Mobile"}));
+        assert!(!failed && !out.starts_with("project kwitzy"), "{out}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -824,6 +850,13 @@ mod tests {
         assert!(!wt.join("botgma").exists(), "no second maquette");
         assert_eq!(store.project_at(&wt).as_deref(), Some("kwitzy"));
         assert_eq!(store.list().len(), 1);
+        // A folder of the worktree opened as a project of its own (the main checkout had none
+        // then) keeps its maquette, and is not sent to the main's.
+        let own = wt.join("app");
+        tool(&store, "projects", json!({"action": "open", "folder": own}));
+        std::fs::create_dir_all(main.join("app")).unwrap();
+        let (out, _) = tool(&store, "projects", json!({"action": "open", "folder": own}));
+        assert!(out.starts_with("active project: app\n") && !out.contains("a worktree"), "{out}");
         // The edit hook names the worktree's UI files by their path in the project.
         std::fs::create_dir_all(wt.join("src")).unwrap();
         std::fs::write(wt.join("src").join("Home.tsx"), "export const Home = () => <main className=\"p-4\" />;\n").unwrap();

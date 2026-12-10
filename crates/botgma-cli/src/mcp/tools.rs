@@ -524,8 +524,12 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 None => load_project(store, a)?,
             };
             open_in_app(store, &p);
-            // Said, so the agent edits that maquette rather than copying it into the worktree.
-            let main = folder.as_deref().and_then(|f| botgma_core::git::in_main_checkout(&f.canonicalize().ok()?));
+            // Said, so the agent edits that maquette rather than copying it into the worktree; not
+            // for a worktree registered as a project of its own.
+            let main = folder
+                .as_deref()
+                .and_then(|f| botgma_core::git::in_main_checkout(&f.canonicalize().ok()?))
+                .filter(|m| m.starts_with(store.work_folder(&p.id)));
             let worktree = main.map(|m| format!("a worktree: its maquette is the main checkout's, {}\n", m.display())).unwrap_or_default();
             Ok(vec![Content::Text(format!("active project: {}\n{worktree}{}\n{}", p.id, docs_text(store, &p.id), brief_text(&p)))])
         }
