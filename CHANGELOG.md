@@ -10,8 +10,9 @@ the Homebrew tap and in the update manifest.
 ### Fixed
 
 - In a narrow window, button labels no longer spill out of their buttons or the top bars: the
-  mockup's name and its version's description shorten with an ellipsis, and under 600 px wide
-  the bars drop their keys (⌘K, V, N) and the version's description.
+  mockup's name and its version's description shorten with an ellipsis, and under 680 px wide
+  the bars drop their keys (⌘K, V, N) and the version's description, and Search, Notes and
+  Export show their icon only.
 
 ## [0.20.0] - 2026-12-10
 

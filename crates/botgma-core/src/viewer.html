@@ -364,9 +364,13 @@
   #picker-btn { font-weight: 700; max-width: 26vw; }
   #version { display: flex; }
   #version-btn { gap: 4px; }
-  /* In a narrow window, the bars keep their labels and drop the keys (⌘K, V, N: in the
-     shortcuts list, ?) and the version's description (in the Versions menu). */
-  @media (max-width: 600px) { :is(.bar kbd, #version-desc) { display: none; } }
+  /* In a narrow window, the bars drop the keys (⌘K, V, N: in the shortcuts list, ?) and the
+     version's description (in the Versions menu), and Search, Notes and Export show their icon
+     only: their label stays for screen readers, as .sr. */
+  @media (max-width: 680px) {
+    :is(.bar kbd, #version-desc) { display: none; }
+    .bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  }
   #top-views { top: 8px; left: 50%; transform: translateX(-50%); }
   #top-views.below { top: calc(var(--bar-h) + 16px); }
   #views { display: flex; gap: 4px; }
@@ -691,16 +695,16 @@
       <p class="menu-keys"><small>Next version</small><kbd>V</kbd><small>previous</small><kbd>⇧V</kbd></p>
     </div>
   </div>
-  <button id="search-btn" aria-haspopup="dialog" aria-controls="search"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg><span>Search</span><kbd data-key="K"></kbd></button>
+  <button id="search-btn" aria-haspopup="dialog" aria-controls="search"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg><span class="bar-label">Search</span><kbd data-key="K"></kbd></button>
 </nav>
 <nav id="top-views" class="bar" aria-label="View">
   <div id="views" role="group" aria-label="View"></div>
   <button id="theme" aria-pressed="false" aria-label="Dark theme" title="Light / dark (T)" hidden></button>
 </nav>
 <div id="actions" class="bar">
-  <button id="notes-btn" hidden aria-expanded="false" aria-controls="notes-panel" title="Notes (N): every annotation, yours and the agent's. Click again to close."><svg aria-hidden="true" focusable="false"><use href="#icon-messages"/></svg>Notes<span id="notes-count" class="count" hidden></span><span id="notes-for-you" class="count for-you" hidden></span><kbd>N</kbd></button>
+  <button id="notes-btn" hidden aria-expanded="false" aria-controls="notes-panel" title="Notes (N): every annotation, yours and the agent's. Click again to close."><svg aria-hidden="true" focusable="false"><use href="#icon-messages"/></svg><span class="bar-label">Notes</span><span id="notes-count" class="count" hidden></span><span id="notes-for-you" class="count for-you" hidden></span><kbd>N</kbd></button>
   <div id="export">
-    <button id="export-btn" aria-expanded="false" aria-controls="export-menu"><svg aria-hidden="true" focusable="false"><use href="#icon-download"/></svg>Export<svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="export-btn" aria-expanded="false" aria-controls="export-menu"><svg aria-hidden="true" focusable="false"><use href="#icon-download"/></svg><span class="bar-label">Export</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="export-menu" class="menu" role="group" aria-labelledby="export-title">
       <div class="tile-head">
         <h2 id="export-title">Export</h2>
