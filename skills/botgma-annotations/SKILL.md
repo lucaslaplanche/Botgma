@@ -65,7 +65,8 @@ means do what you proposed, "no" means drop it, anything else says what to do in
    or a main component.
    A note is about a pattern, not one layer: fix the same thing everywhere it shows, on every
    screen and every device page (a note on the mobile header fixes the tablet and desktop
-   headers too), unless it says "only here". Do only what it asks: no copy, status bar,
+   headers too), unless it says "only here"; a result that says a screen "is also drawn as …"
+   names the others to change. Do only what it asks: no copy, status bar,
    divider or section it did not ask for (propose those in a note).
 3. Check, once the screen's notes are done: `render` the screen, once (and run the project's
    tests when you changed code). Fix what it shows before you resolve.

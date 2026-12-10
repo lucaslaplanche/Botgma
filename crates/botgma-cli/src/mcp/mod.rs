@@ -983,6 +983,33 @@ mod tests {
     }
 
     #[test]
+    fn a_screen_changed_on_one_device_names_its_other_drawings() {
+        let (dir, store) = store("elsewhere");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let screen = |page: &str, name: &str, w: u32| tool(&store, "add", json!({"project": "demo", "page": page, "nodes": [{"name": name, "w": w, "h": 800, "layout": "column", "children": [{"name": "Title", "text": "Hi"}]}]}));
+        screen("Mobile", "Home", 390);
+        // A new state, or a new screen drawn on another device, changes no screen.
+        let (out, _) = screen("Mobile", "Home · empty", 390);
+        assert!(!out.contains("also drawn"), "{out}");
+        let (out, _) = screen("Desktop", "Home", 1440);
+        assert!(!out.contains("also drawn"), "{out}");
+        let p = store.load("demo").unwrap();
+        let named = |page: &str, name: &str| first_named(&p.page(Some(page)).unwrap().children, name).unwrap();
+        let (mobile, empty, desktop) = (named("Mobile", "Home"), named("Mobile", "Home · empty"), named("Desktop", "Home"));
+        let title = first_named(&[p.find(&mobile).unwrap().clone()], "Title").unwrap();
+        let (out, _) = tool(&store, "update", json!({"project": "demo", "updates": [{"id": title, "text": "Hello"}]}));
+        assert!(out.contains(&format!("'Home' ({mobile}, page Mobile) is also drawn as 'Home · empty' ({empty}, page Mobile), 'Home' ({desktop}, page Desktop)")), "{out}");
+        // Changed on each of them in one batch: nothing to say.
+        let titles: Vec<Value> = [&mobile, &empty, &desktop].iter().map(|s| json!({"id": first_named(&[p.find(s).unwrap().clone()], "Title").unwrap(), "text": "Hello"})).collect();
+        let (out, _) = tool(&store, "update", json!({"project": "demo", "updates": titles}));
+        assert!(!out.contains("also drawn"), "{out}");
+        // Layers added inside one of them do say it.
+        let (out, _) = tool(&store, "add", json!({"project": "demo", "parent": desktop, "nodes": [{"name": "Footer", "text": "©"}]}));
+        assert!(out.contains("is also drawn as"), "{out}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn find_names_layers_with_their_screen_and_page() {
         let (dir, store) = store("find");
         tool(&store, "projects", json!({"action": "create", "name": "Demo"}));

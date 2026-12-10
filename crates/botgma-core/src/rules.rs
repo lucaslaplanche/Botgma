@@ -123,6 +123,35 @@ pub fn state_place(p: &Project, parent: &str, node: &Value) -> Option<(String, u
         .or_else(|| after(&page.children).map(|i| (page.id.clone(), i)))
 }
 
+/// The screens holding layers `ids` that are drawn elsewhere too: on another device page (the
+/// same name), or as their states ("Screen · state"). One line each, naming the others that
+/// `ids` leave as they were, so a change asked "everywhere" is not made on one screen only.
+pub fn drawn_elsewhere(p: &Project, ids: &[String]) -> Vec<String> {
+    let screens: Vec<(&str, &Value)> = p.pages.iter().filter(|pg| pg.is_device()).flat_map(|pg| page_screens(pg).into_iter().map(move |s| (pg.name.as_str(), s))).collect();
+    let id_of = |s: &Value| s.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+    let holds = |s: &Value, id: &str| crate::store::find_in(std::slice::from_ref(s), id.split('/').next().unwrap_or(id)).is_some();
+    let touched: Vec<&(&str, &Value)> = screens.iter().filter(|(_, s)| ids.iter().any(|id| holds(s, id))).collect();
+    let mut out = vec![];
+    let mut said = HashSet::new();
+    for (page, screen) in &touched {
+        let base = base_name(name_of(screen));
+        let others: Vec<String> = screens
+            .iter()
+            .filter(|(_, s)| base_name(name_of(s)) == base && !touched.iter().any(|(_, t)| id_of(t) == id_of(s)))
+            .map(|(pg, s)| format!("'{}' ({}, page {pg})", name_of(s), id_of(s)))
+            .collect();
+        if !others.is_empty() && said.insert(base) {
+            out.push(format!(
+                "'{}' ({}, page {page}) is also drawn as {}: make the same change there, unless it is meant for this one only",
+                name_of(screen),
+                id_of(screen),
+                others.join(", ")
+            ));
+        }
+    }
+    out
+}
+
 /// How the device pages are organized, against the rule: one titled section per flow,
 /// numbered 1, 2, 3… in the order of the journey, each state named "Screen · state" right
 /// after its screen, no catch-all section of states.

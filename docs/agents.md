@@ -167,7 +167,9 @@ list); the rest is paid only when used:
   trees to find them;
 - `add` (and `update` with new children) outlines the new layers two levels deep; code mode's
   `layers` names every id;
-- `add` / `update` report only the warnings about the layers they touched; an `update` of more
+- `add` / `update` report only the warnings about the layers they touched, and name the other
+  drawings of a screen they changed (the same name on another device page, its states) that
+  the batch left as they were; an `update` of more
   than 3 layers answers in one line (`outline: true` lists them);
 - `history` refuses a call without `action` rather than undo a step;
 - `brief` action=files gives project.md and the names of the other documents; action=write
