@@ -1299,15 +1299,21 @@ pub fn layout_page<'a>(root: &'a N, ctx: &Ctx) -> Laid<'a> {
     l
 }
 
-/// Union of the children boxes of a page (can start at negative coordinates).
+/// Union of what a page draws (can start at negative coordinates): its children's boxes, and
+/// what overflows a layer that does not clip (screens past the width a section was given).
 pub fn page_bounds(l: &Laid) -> (f32, f32, f32, f32) {
-    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for c in l.children.iter() {
-        x0 = x0.min(c.x);
-        y0 = y0.min(c.y);
-        x1 = x1.max(c.x + c.w);
-        y1 = y1.max(c.y + c.h);
+    fn grow(l: &Laid, ox: f32, oy: f32, b: &mut (f32, f32, f32, f32)) {
+        for c in l.children.iter() {
+            let (x, y) = (ox + c.x, oy + c.y);
+            *b = (b.0.min(x), b.1.min(y), b.2.max(x + c.w), b.3.max(y + c.h));
+            if !crate::svg::clips(c) {
+                grow(c, x, y, b);
+            }
+        }
     }
+    let mut b = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    grow(l, 0.0, 0.0, &mut b);
+    let (x0, y0, x1, y1) = b;
     if x0 > x1 {
         (0.0, 0.0, 0.0, 0.0)
     } else {

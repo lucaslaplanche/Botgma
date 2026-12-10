@@ -7,6 +7,11 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Fixed
+
+- Screens that reach past the width of their section can be scrolled to and fit with `0`, and
+  a render of the page shows them: the canvas no longer stops at the section's edge.
+
 ## [0.21.0] - 2026-12-10
 
 ### Added
