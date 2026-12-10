@@ -91,14 +91,17 @@ release `botgma-vX.Y.Z` with the installers, the update archive and the CHANGELO
 notes, and push `Casks/botgma.rb` (made by `cargo xtask cask`) and `botgma/latest.json`.
 The same `.dmg` and `.deb` go on the release `vX.Y.Z` of the Botgma repository, where the
 README's download links point. Installed apps show the update; `brew upgrade --cask botgma`
-gets it too.
+gets it too. Last, `scripts/publish-site.sh` writes the version and the number of releases into
+`src/data/releases.json` of the portfolio site (`lucaslaplanche/lucaslaplanche`) and pushes it to
+the site's `main`; when it fails, the release stays published and the workflow warns.
 
 Secrets of this repository, for the workflow (once):
 
 - `TAURI_SIGNING_PRIVATE_KEY`: the [release key](#release-key).
   `gh secret set TAURI_SIGNING_PRIVATE_KEY -R lucaslaplanche/Botgma < ~/.tauri/botgma-updater.key`
-- `TAP_TOKEN`: a fine-grained token limited to `lucaslaplanche/homebrew-tap` with
-  **Contents: read and write**, to publish there. `gh secret set TAP_TOKEN -R lucaslaplanche/Botgma`
+- `TAP_TOKEN`: a fine-grained token limited to `lucaslaplanche/homebrew-tap` and
+  `lucaslaplanche/lucaslaplanche` with **Contents: read and write**, to publish there.
+  `gh secret set TAP_TOKEN -R lucaslaplanche/Botgma`
 - `BOTGMA_CODESIGN_P12` and `BOTGMA_CODESIGN_PASSWORD`: the
   [code signing identity](#code-signing-identity). Without them the workflow warns and signs ad
   hoc.
