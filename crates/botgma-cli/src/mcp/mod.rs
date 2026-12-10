@@ -1282,18 +1282,18 @@ mod tests {
             assert!(!tool(&store, "export", json!({"id": home})).1);
             assert!(!tool(&store, "export_tokens", json!({"format": "css"})).1);
         }
-        // Several files go in a folder, never in one named like a file.
-        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": dir.join("tokens.js").to_string_lossy()}));
-        assert!(failed && out.contains("folder"), "{out}");
-        assert!(!dir.join("tokens.js").exists());
+        // A folder gets the file under the format's name; written there once, the next time
+        // needs `overwrite`.
         let out_dir = dir.join("theme");
-        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": out_dir.to_string_lossy()}));
-        assert!(!failed && out_dir.join("tailwind.config.js").exists() && out_dir.join("tokens.css").exists(), "{out}");
-        // Written there once: the next time needs `overwrite`, and nothing is half written.
-        std::fs::remove_file(out_dir.join("tailwind.config.js")).unwrap();
-        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": out_dir.to_string_lossy()}));
-        assert!(failed && out.contains("tokens.css") && !out_dir.join("tailwind.config.js").exists(), "{out}");
-        assert!(!tool(&store, "export_tokens", json!({"format": "tailwind-v3", "path": out_dir.to_string_lossy(), "overwrite": true})).1);
+        std::fs::create_dir_all(&out_dir).unwrap();
+        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind", "path": out_dir.to_string_lossy()}));
+        assert!(!failed && out_dir.join("theme.css").exists(), "{out}");
+        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind", "path": out_dir.to_string_lossy()}));
+        assert!(failed && out.contains("overwrite"), "{out}");
+        assert!(!tool(&store, "export_tokens", json!({"format": "tailwind", "path": out_dir.to_string_lossy(), "overwrite": true})).1);
+        // Tailwind v3 is no longer exported: the error names the format to use.
+        let (out, failed) = tool(&store, "export_tokens", json!({"format": "tailwind-v3"}));
+        assert!(failed && out.contains("use 'tailwind'"), "{out}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1557,17 +1557,17 @@ mod tests {
         assert!(init["result"]["capabilities"]["prompts"].is_object());
         let text = init["result"]["instructions"].as_str().unwrap();
         assert!(text.contains("read its workflow once with `skills` action=read `name`:\n- design or change screens"), "{text}");
-        assert!(text.ends_with("- tidy a maquette's pages and components: `botgma-reorganize`"), "{text}");
+        assert!(text.ends_with("- code a screen or component, Tailwind: `botgma-handoff`"), "{text}");
         let code = handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}), true).unwrap();
         let code = code["result"]["instructions"].as_str().unwrap();
         assert!(code.contains("once with `await botgma.skills({action: \"read\", name})`:\n- design or change screens"), "{code}");
 
         // The tool: list, read (by name or prompt name), errors that say what exists.
         let (list, _) = tool(&store, "skills", json!({}));
-        assert!(list.contains("- botgma-figma: Bring a Figma design into Botgma"), "{list}");
-        let (body, failed) = tool(&store, "skills", json!({"action": "read", "name": "botgma-reorganize"}));
-        assert!(!failed && body.starts_with("# Reorganizing a maquette") && !body.contains("description:"), "{body}");
-        assert_eq!(tool(&store, "skills", json!({"action": "read", "name": "reorganize"})).0, body);
+        assert!(list.contains("- botgma-figma: Use when the user wants a Figma design in Botgma"), "{list}");
+        let (body, failed) = tool(&store, "skills", json!({"action": "read", "name": "botgma-handoff"}));
+        assert!(!failed && body.starts_with("# From Botgma to code") && !body.contains("description:"), "{body}");
+        assert_eq!(tool(&store, "skills", json!({"action": "read", "name": "handoff"})).0, body);
         let (missing, failed) = tool(&store, "skills", json!({"action": "read", "name": "nope"}));
         assert!(failed && missing.contains("botgma-handoff"), "{missing}");
         assert!(tool(&store, "skills", json!({"action": "read"})).1);
@@ -1575,7 +1575,7 @@ mod tests {
         // The prompts: one per skill, short names; get returns the workflow as a user message.
         let prompts = rpc("prompts/list", json!({}));
         let names: Vec<&str> = prompts["result"]["prompts"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["design", "annotations", "design-system", "directions", "figma", "from-code", "handoff", "polish", "reorganize"]);
+        assert_eq!(names, ["design", "annotations", "design-system", "directions", "figma", "from-code", "handoff"]);
         let got = rpc("prompts/get", json!({"name": "annotations"}));
         let text = got["result"]["messages"][0]["content"]["text"].as_str().unwrap();
         assert_eq!(got["result"]["messages"][0]["role"], "user");

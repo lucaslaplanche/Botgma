@@ -34,9 +34,9 @@ fn main() {
         .title("Botgma")
         .size(1280., 820.)
         // No title bar: the page fills the window, the traffic lights sit in its first bar
-        // (40 points high, 8 from the top), and the empty parts of the
+        // (36 points high, 8 from the top, padding 4), and the empty parts of the
         // top edge move the window (`drag_regions`). Linux keeps its standard frame.
-        .window_chrome(prism::WindowChrome::Custom { traffic_lights: Some(prism::Point::new(16., 21.)) })
+        .window_chrome(prism::WindowChrome::Custom { traffic_lights: Some(prism::Point::new(16., 19.)) })
         .web_scheme("app", move |req| serve(&scheme_store, req))
         .run(move |cx| {
             let store = store.clone();
@@ -507,8 +507,8 @@ impl Shell {
                 let (project, format) = (arg("project"), arg("format"));
                 return self.export(cx, id, move |store| {
                     let p = store.load_shared(&project.ok_or("save_tokens: missing project")?)?;
-                    let files = viewer::token_files(&p, &format.ok_or("save_tokens: missing format")?)?;
-                    Ok(files.into_iter().map(|(name, body)| (name, body.into_bytes())).collect())
+                    let (name, body) = viewer::token_file(&p, &format.ok_or("save_tokens: missing format")?)?;
+                    Ok(vec![(name, body.into_bytes())])
                 });
             }
             "save_export" => {

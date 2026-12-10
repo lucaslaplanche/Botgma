@@ -18,15 +18,16 @@ there zooms it. Linux keeps its standard title bar.
 Every button has an icon, its keyboard shortcut when it has one (⌘ on a Mac, Ctrl elsewhere),
 and a color for what it does: lime creates or confirms, lavender sends to the agent, blue shows
 something on the canvas, orange opens it outside Botgma, pink replies, red deletes; the others
-are gray. A control focused from the keyboard has a darker contour of its own color; the canvas
-has none. Dialogs open in the middle without dimming the window; a click outside one cancels it.
+are gray. A control focused from the keyboard has a darker contour of its own color, inside its
+edge; the canvas has none. Dialogs open in the middle without dimming the window, as wide as
+their content; a click outside one cancels it.
 
 ## First launch
 
 Each project is a folder of its own: an app you are starting (empty at first, its code comes
 later) or an existing project (its code, its README…). Botgma keeps the project's mockups
 and its `project.md` in its `botgma/` folder, next to the code, and never changes the project's other
-files. A welcome panel in tiles, filling the window between the top bars and the bottom ones, says what Botgma is (your agent draws, you annotate,
+files. A welcome panel in tiles, centered in the window and as tall as its text, says what Botgma is (your agent draws, you annotate,
 you compare and export), then the three steps to start: open a folder, give your agent the MCP
 command (with a copy button; "✓ Connected" and its name once an agent has used Botgma), and
 what to ask it first (in Claude Code, also the Botgma hook); the main shortcuts close it. It stays while there is no mockup, and until an
@@ -36,10 +37,11 @@ agent makes opens on the page it edited.
 
 ## Mockups
 
-- **Mockups** (`M`, or the mockup name in the bar) fills the window under the bars with your
-  projects, three per row, most recently edited first (the open one in yellow), with their first
-  screen, when they were edited, their folder and its git branch (after GitHub's mark when the
-  repository is on GitHub, a branch icon for another one); from 6 on, a field filters them by
+- **Mockups** (`M`, or the mockup name in the bar) opens a panel under the bars, as tall as its
+  cards (it scrolls past the bottom bars), with your projects (their count next to the title),
+  three per row, most recently edited first (the open one in yellow), with their first screen
+  shown whole, when they were edited, their folder and its git branch (after GitHub's mark when
+  the repository is on GitHub, a branch icon for another one); from 6 on, a field filters them by
   name (↩ opens the first one). **×** (`Esc` or `M`) at the top right goes back to the canvas.
 - **New or existing folder…** (the last card), **Open a folder…** (top right) or
   **File › Open Folder…** (⇧⌘O): pick a project's folder, or make a new one in the panel. A
@@ -90,7 +92,8 @@ agent's for you (a proposal, a question), which you answer.
   ("Note on Title"): type it, then **Add** (⌘↩) or **Cancel** (Esc). Once text is typed, a
   click elsewhere keeps it open. ⇧ click notes a spot without taking the layer under it; the
   **Note on the whole mockup** button, at the top of the panel, writes a note on the mockup as a
-  whole at the top of the list, without a pin, whatever page is open.
+  whole at the top of the list, without a pin, whatever page is open: **Cancel** and **Add** sit
+  inside its field. With no note yet, the panel holds only that button.
 - The panel is as high as its notes, never past the bottom of the window: past that, only the
   list scrolls, under the panel's buttons. It lists every note, numbered like its pin. Each one says who wrote it: **You**, with
   a yellow number, or the AI agent (named after it, e.g. **Claude**), with a lavender one like
@@ -104,9 +107,9 @@ agent's for you (a proposal, a question), which you answer.
     and acts on it. The replies show under each note as full-width message bubbles in their
     writer's pin color (the agent's lavender, yours yellow), each with who wrote it (**You**, or
     the agent's name after a robot), and *Sent to …* once yours is the last.
-  - Your replies have **Edit**, which turns the bubble into its field (**Save**, ⌘↩, or
-    **Cancel**, Esc), and **Delete**, with **Undo** for 10 seconds. The agent's replies stay as
-    they are.
+  - Your replies have, under their text, **Edit**, which turns the bubble into its field
+    (**Save**, ⌘↩, or **Cancel**, Esc), and **Delete**, with **Undo** for 10 seconds. The
+    agent's replies stay as they are.
   - **Edit** on a note turns its text into its field the same way, in the panel or by its pin.
 - Notes and replies are Markdown (**bold**, *italic*, `code`, links, `- ` items), shown rendered,
   and their fields render them as you type: a marker turns into its style once closed and
@@ -131,8 +134,8 @@ agent's for you (a proposal, a question), which you answer.
   (`codex`); the list shows only the ones found, and the choice is remembered. For T3 Code, the
   list next to it picks the thread: **New thread**, or one of the project's ten newest threads
   not settled, which gets the notes as its next message (a busy thread is not interrupted).
-  **Send N notes** sends every note not sent yet to that thread, **Send** on a note sends it
-  alone, and **Add and send to …** beside **Add** adds the note and sends it at once. T3
+  **Send to T3 Code** (named after the app chosen) sends every note not sent yet to that
+  thread, **Send** on a note sends it alone, and **Add and send to …** beside **Add** adds the note and sends it at once. T3
   Code starts a thread in the project (added to T3 Code if it is not one of its projects yet),
   or messages the chosen one, and opens it in the T3 Code app; Claude Code and Codex start in a new terminal window, in the project folder
   (Terminal on macOS, or your app for `.command` files). The thread gets the notes and fixes them
@@ -186,8 +189,8 @@ gives) with a spinner, then what it does, down to the screen its last call targe
 Expenses in Mobile", "Checking Profile in Mobile", "Fixing note 2 on Expenses", "Writing
 project.md", "Working"), the mockup it works on (always, even the one open: an agent can edit
 another) and for how long. It hides 10 seconds after the agent's last call. Click it to open
-the activity list: at the top, the agent's run (how many calls it made, counted by its MCP
-server, since when, on which mockup and version), then what agents edited or suggested, newest
+the activity list: at the top, the agent's run (its name with how many calls it made, counted
+by its MCP server, since when, on which mockup and version), then what agents edited or suggested, newest
 first, with **Show** to go there.
 
 ## Versions

@@ -386,10 +386,10 @@ fn drawn_parts(drawn: Drawn, draw: impl FnOnce() -> render::PageParts) -> std::s
     parts
 }
 
-/// File names and contents of a tokens export (`tokens_export::files`), named after the maquette.
-pub fn token_files(p: &crate::store::Project, format: &str) -> Result<Vec<(String, String)>, String> {
-    let files = crate::tokens_export::files(p, format)?;
-    Ok(files.into_iter().map(|(name, body)| (format!("{}-{name}", p.id), body)).collect())
+/// File name and content of a tokens export (`tokens_export::file`), named after the maquette.
+pub fn token_file(p: &crate::store::Project, format: &str) -> Result<(String, String), String> {
+    let (name, body) = crate::tokens_export::file(p, format)?;
+    Ok((format!("{}-{name}", p.id), body))
 }
 
 /// A layer the viewer titles: a frame or a section (the type the renderer infers), shown.
@@ -509,11 +509,11 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
             .map(|(_, m)| m)
             .ok_or("not found")?;
         let page = page.unwrap_or_default();
-        // A folder per maquette, as for resized images ("-s": thumbnails of the first screen;
-        // older ones, of whole pages, are made again).
+        // A folder per maquette, as for resized images ("-f": the whole first screen; older
+        // ones, of whole pages or of a screen's top, are made again).
         let dir = store.root.join("thumbs").join(&id);
         let prefix = format!("{}-", safe_name(&page).unwrap_or(""));
-        let cache = dir.join(format!("{prefix}{stamp}-s.png"));
+        let cache = dir.join(format!("{prefix}{stamp}-f.png"));
         if let Ok(bytes) = std::fs::read(&cache) {
             return Ok(bytes);
         }
@@ -526,12 +526,11 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
             None
         };
         let png = match screen {
-            // A screen fills the card's width; the card shows its top.
+            // The whole screen, within 480 × 360 (the card's picture at 2×), which shows it whole.
             Some(screen) => {
-                // The card shows 16:10: no need for the rest of a tall screen.
                 let r = render::node(store, &p, &screen, Mode::Raster, None)?;
-                let scale = (480.0 / r.bounds.2.max(1.0)).min(1.0);
-                render::png_top(&r.svg, scale, (r.bounds.2 * scale * 0.625).ceil() as u32)?
+                let scale = (480.0 / r.bounds.2.max(1.0)).min(360.0 / r.bounds.3.max(1.0)).min(1.0);
+                render::png(&r.svg, scale)?
             }
             None => {
                 let idx = p.page_index(if page.is_empty() {
@@ -1295,13 +1294,13 @@ mod tests {
         assert_eq!(get(&store, "/api/search", "").0, 400);
         assert_eq!(get(&store, "/api/search", "project=nope").0, 404);
 
-        // The picker's thumbnail: the top of the first screen at its own width (390, under 480),
-        // as tall as the card shows (16:10), not the whole page of screens shrunk.
+        // The picker's thumbnail: the whole first screen (390 × 844) within 480 × 360, its
+        // proportions kept (360 high, 390 × 360 / 844 ≈ 166 wide), not the page of screens.
         crate::text::init(&store.font_dirs());
         let thumb = handle(&store, &Request { method: "GET", path: "/api/thumb", query: "project=demo" });
         assert_eq!(thumb.status, 200);
         let size = imagesize::blob_size(&thumb.body).unwrap();
-        assert_eq!((size.width, size.height), (390, 244));
+        assert!((166..=167).contains(&size.width) && (360..=361).contains(&size.height), "{size:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

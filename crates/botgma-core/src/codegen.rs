@@ -1224,7 +1224,7 @@ impl Gen<'_> {
             }
         }
         // The other props the utility carries; their groups are named like their variables.
-        for (key, group, _) in &TEXT_PROPS[1..] {
+        for (key, group) in &TEXT_PROPS[1..] {
             let Some(v) = eff(key) else { continue };
             match chosen.filter(|_| !explicit && Some(v) == carried(key)) {
                 // Set by the style's utility: written only where a larger breakpoint must

@@ -29,6 +29,41 @@ the Homebrew tap and in the update manifest.
   it showed a moment ago again at once.
 - Agents can name a project by its folder (`project: "~/code/kwitzy"`), and a git worktree of a
   project works on the main checkout's mockup instead of making a second one.
+- The welcome is centered in the window, as tall as its tiles.
+- Dialogs are as wide as their content, and a focused control's contour sits inside its edge.
+- Even spacing in the mockup's bar and the Versions menu; mockup cards have the same corners
+  as the other controls.
+- A note on the whole mockup has **Cancel** and **Add** inside its field; an empty Annotations
+  panel shows only its button.
+- Menus, rows and the Annotations panel's send bar are as wide as their content, so nothing is
+  cut; spacing and corners follow one rule everywhere.
+- One spacing rule across the app: 4 px inside a bar, menu, panel or dialog and between its
+  parts, 8 px between a title and its content, every part lined up on the same sides; the same
+  corners for every container and for every control in them; buttons at the right or across the
+  whole width. The bars are 36 px high.
+- Text that sits right in a panel, menu or dialog (titles, paragraphs, a field's name, the
+  notes and keyboard shortcuts) is 8 px from its edge, 4 px further in than the controls.
+- The Mockups view is a centered panel as tall as its cards, no longer the whole window.
+- A mockup's card shows its whole first screen, not only its top.
+- **Edit** and **Delete** on your replies sit under the reply's text.
+- Every window title (panels, menus, dialogs, Mockups, the welcome) has the same style, in
+  capitals; the number of mockups and of an agent's calls show as a count next to the title.
+- The Annotations panel's send button names the app it sends to (**Send to T3 Code**).
+- Agents get shorter, better split skills: one rule for containers and elements, with spacing,
+  radius and shadow in role variables (`space.container`, `radius.element`…) so a change reaches
+  every screen; components only for what several screens show; every screen a change reaches
+  checked again.
+- `audit` lists structures repeated on several screens only (not a list or an illustration
+  on one screen), and components used once.
+
+### Removed
+
+- The `botgma-polish` and `botgma-reorganize` skills and their `polish` and `reorganize`
+  prompts: their workflows are in `botgma-design-system` and `botgma`; installing the skills
+  again removes their old pointers.
+- Tailwind v3 tokens: the **Tailwind 3** button of Export, and the `tailwind-v3` format of
+  `export_tokens` and `botgma tokens`, which now answer with an error that points to
+  `tailwind` (v4).
 
 ### Fixed
 
@@ -44,6 +79,8 @@ the Homebrew tap and in the update manifest.
 - Importing a large `.fig` file no longer pauses the live updates of the open mockup, and
   opening a folder no longer freezes the window while its mockup loads.
 - Installing the Claude Code hook never replaces a `settings.json` it cannot read.
+- A frame as wide as its content with a `maxW` lays its content out again at that width: its
+  text wraps and the frame grows to hold it, instead of running past its edge.
 
 ## [0.19.0] - 2026-12-09
 

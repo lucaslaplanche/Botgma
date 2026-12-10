@@ -167,10 +167,10 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "export_tokens",
-            "description": "Write variables and text styles for code: tailwind (v4 @theme, default), tailwind-v3 (two files: config and CSS variables), css, json (W3C). Returns the file paths.",
+            "description": "Write variables and text styles for code: tailwind (v4 @theme, default), css, json (W3C). Returns the file path.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
-                "format": {"type": "string", "enum": ["tailwind", "tailwind-v3", "css", "json"]},
+                "format": {"type": "string", "enum": ["tailwind", "css", "json"]},
                 "path": {"type": "string", "description": "A folder (default: <maquette>/exports/), or a file for a one-file format"},
                 "overwrite": overwrite
             }}
@@ -253,7 +253,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "audit",
-            "description": "Check a maquette: screens without instances, repeated structures, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, components set to a width around their text, texts that do not fit, rows of controls of different heights, components drawn alike under different names, unused variables, missing component states, containers placed by x/y instead of an auto-layout, spacing off the scale or instead of $space.* variables, components nothing uses, screens out of order (outside a section, sections numbered with a gap, a catch-all section, a state away from its screen).",
+            "description": "Check a maquette: screens without instances, structures repeated on several screens, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, components set to a width around their text, texts that do not fit, rows of controls of different heights, components drawn alike under different names, unused variables, missing component states, containers placed by x/y instead of an auto-layout, spacing off the scale or instead of $space.* variables, components nothing uses or used once, screens out of order (outside a section, sections numbered with a gap, a catch-all section, a state away from its screen).",
             "inputSchema": {"type": "object", "properties": {"project": project}}
         },
         {

@@ -42,7 +42,7 @@ Environment: `BOTGMA_WORKSPACE` (folder for new projects), `BOTGMA_DATA` (machin
 
 ## Window
 
-The macOS window has no title bar (`WindowChrome::Custom`, traffic lights at 16, 21). The page
+The macOS window has no title bar (`WindowChrome::Custom`, traffic lights at 16, 19). The page
 asks the room they take (`window_chrome`) to place its bars, and reports the empty parts of its
 top edge (`drag_regions`): the app lays transparent `.window_drag()` views over the web view
 there, which move and zoom the window.

@@ -1,5 +1,5 @@
-//! Export variables and text styles as Tailwind CSS v4 (@theme), Tailwind v3
-//! (tailwind.config.js + CSS variables), plain CSS variables, or W3C design tokens JSON.
+//! Export variables and text styles as Tailwind CSS v4 (@theme), plain CSS variables, or W3C
+//! design tokens JSON.
 //! Tailwind namespaces: https://tailwindcss.com/docs/theme#theme-variable-namespaces
 //! Theme modes (light / dark) become selectors; device modes (mobile / tablet / desktop) and the
 //! text styles' device overrides become `@media (width >= …)` blocks, mobile first.
@@ -42,22 +42,6 @@ impl Cat {
             Cat::Blur => "blur",
             Cat::Breakpoint => "breakpoint",
             Cat::Container => "container",
-        }
-    }
-    fn v3_key(self) -> &'static str {
-        match self {
-            Cat::Color => "colors",
-            Cat::Spacing => "spacing",
-            Cat::Radius => "borderRadius",
-            Cat::Text => "fontSize",
-            Cat::Font => "fontFamily",
-            Cat::Weight => "fontWeight",
-            Cat::Tracking => "letterSpacing",
-            Cat::Leading => "lineHeight",
-            Cat::Shadow => "boxShadow",
-            Cat::Blur => "blur",
-            Cat::Breakpoint => "screens",
-            Cat::Container => "maxWidth",
         }
     }
     fn px(self) -> bool {
@@ -120,7 +104,7 @@ struct Token {
     /// The CSS value of each mode, in the order of `resolved` and `alias` (None: a value CSS
     /// cannot hold).
     values: Vec<(String, Option<String>)>,
-    /// Same values with aliases resolved (for JSON / v3 literal values).
+    /// Same values with aliases resolved (for JSON literal values).
     resolved: Vec<(String, Value)>,
     alias: Vec<Option<String>>,
 }
@@ -388,13 +372,13 @@ impl Prop {
 /// Props of a text style keyed by their CSS variable suffix (see TEXT_PROPS).
 type Props = BTreeMap<&'static str, Prop>;
 
-/// The text style props the `text-<style>` utility carries: (style key, CSS variable suffix,
-/// Tailwind v3 `fontSize` key). The size is the utility's own value.
-pub const TEXT_PROPS: [(&str, &str, &str); 4] = [
-    ("size", "size", "fontSize"),
-    ("lineHeight", "line-height", "lineHeight"),
-    ("letterSpacing", "letter-spacing", "letterSpacing"),
-    ("weight", "font-weight", "fontWeight"),
+/// The text style props the `text-<style>` utility carries: (style key, CSS variable suffix).
+/// The size is the utility's own value.
+pub const TEXT_PROPS: [(&str, &str); 4] = [
+    ("size", "size"),
+    ("lineHeight", "line-height"),
+    ("letterSpacing", "letter-spacing"),
+    ("weight", "font-weight"),
 ];
 
 /// Variables whose value changes with the mode, with their CSS variable: a text style that
@@ -426,17 +410,13 @@ impl TextStyle {
             _ => format!("--text-{}--{sub}", self.key),
         }
     }
-    /// The prop changes with the screen size or the mode (so it is a CSS variable in v3).
-    fn dynamic(&self, sub: &str) -> bool {
-        matches!(self.props.get(sub), Some(Prop::Var(_))) || self.overridden(sub)
-    }
     fn overridden(&self, sub: &str) -> bool {
         self.devices.iter().any(|(_, d)| d.contains_key(sub))
     }
     /// The device overrides, in their media queries.
     fn add_devices(&self, media: &mut Media, v4: bool) {
         for (query, props) in &self.devices {
-            for (_, sub, _) in TEXT_PROPS {
+            for (_, sub) in TEXT_PROPS {
                 let Some(prop) = props.get(sub) else { continue };
                 let name = self.var(sub);
                 // `--text-title: var(--text-title)` would be a cycle: the variable it names
@@ -453,7 +433,7 @@ impl TextStyle {
 /// A whole-value reference to a variable that changes with the mode stays a reference.
 fn style_props(style: &Map<String, Value>, vars: &Vars, multi: &Multi) -> Props {
     let mut props = Props::new();
-    for (k, sub, _) in TEXT_PROPS {
+    for (k, sub) in TEXT_PROPS {
         let Some(raw) = style.get(k) else { continue };
         if let Some(name) = multi_ref(raw, multi) {
             props.insert(sub, Prop::Var(multi[name].clone()));
@@ -527,21 +507,15 @@ pub(crate) fn comment_text(s: &str) -> String {
     out
 }
 
-/// File names and contents of a tokens export, main file first: `tailwind` (v4, also
-/// `tailwind-v4`, `tw`), `tailwind-v3` (`tw3`: the config, plus the CSS variables it points
-/// to), `css` or `json` (W3C design tokens, also `dtcg`).
-pub fn files(p: &Project, format: &str) -> Result<Vec<(&'static str, String)>, String> {
+/// File name and content of a tokens export: `tailwind` (v4, also `tailwind-v4`, `tw`), `css`
+/// or `json` (W3C design tokens, also `dtcg`).
+pub fn file(p: &Project, format: &str) -> Result<(&'static str, String), String> {
     Ok(match format {
-        "tailwind" | "tailwind-v4" | "tw" => vec![("theme.css", tailwind_v4(p))],
-        "tailwind-v3" | "tw3" => {
-            vec![
-                ("tailwind.config.js", tailwind_v3(p)),
-                ("tokens.css", css(p)),
-            ]
-        }
-        "css" => vec![("tokens.css", css(p))],
-        "json" | "dtcg" => vec![("tokens.json", dtcg_json(p))],
-        other => return Err(format!("unknown format '{other}' (tailwind, tailwind-v3, css, json)")),
+        "tailwind" | "tailwind-v4" | "tw" => ("theme.css", tailwind_v4(p)),
+        "css" => ("tokens.css", css(p)),
+        "json" | "dtcg" => ("tokens.json", dtcg_json(p)),
+        "tailwind-v3" | "tw3" => return Err(format!("format '{format}' (Tailwind v3) is no longer exported: use 'tailwind' (Tailwind v4, @theme)")),
+        other => return Err(format!("unknown format '{other}' (tailwind, css, json)")),
     })
 }
 
@@ -573,7 +547,7 @@ fn tailwind_v4(p: &Project) -> String {
     // reads the variable itself), unless a device override changes them on :root.
     let mut inline: Vec<String> = vec![];
     for st in &styles {
-        for (_, sub, _) in TEXT_PROPS {
+        for (_, sub) in TEXT_PROPS {
             let Some(prop) = st.props.get(sub) else { continue };
             let line = format!("  {}: {};", st.var(sub), prop.css(true));
             match prop {
@@ -707,85 +681,6 @@ fn css(p: &Project) -> String {
         s += "}\n";
     }
     s += &media.css();
-    s
-}
-
-fn tailwind_v3(p: &Project) -> String {
-    let vars = Vars::new(&p.variables);
-    let tokens = collect(p, &vars);
-    let styles = text_styles(p, &vars, &tokens);
-    let mut groups: BTreeMap<&'static str, Map<String, Value>> = BTreeMap::new();
-    for t in tokens.iter().filter(|t| t.cat.is_some()) {
-        let cat = t.cat.unwrap();
-        // Mode-dependent values point to the CSS variables of tokens.css.
-        let v = if t.multi() || t.alias[0].is_some() {
-            format!("var({})", t.css_var())
-        } else {
-            // One value for every mode, and a token has at least one.
-            let Some(v) = t.values[0].1.clone() else { continue };
-            v
-        };
-        let v = if cat == Cat::Font {
-            Value::Array(
-                v.split(", ")
-                    .map(|x| Value::String(x.trim_matches('"').to_string()))
-                    .collect(),
-            )
-        } else {
-            Value::String(v)
-        };
-        groups
-            .entry(cat.v3_key())
-            .or_default()
-            .insert(t.key.clone(), v);
-    }
-    // Props that change with the screen size or the mode point to the CSS variables of
-    // tokens.css, which holds the media queries.
-    let v3_prop = |st: &TextStyle, sub: &str| -> Option<Value> {
-        if st.dynamic(sub) {
-            return Some(Value::String(format!("var({})", st.var(sub))));
-        }
-        st.props.get(sub).map(|p| Value::String(p.css(false)))
-    };
-    for st in &styles {
-        if let Some(size) = v3_prop(st, "size") {
-            let mut extra = Map::new();
-            for (_, sub, js) in &TEXT_PROPS[1..] {
-                if let Some(v) = v3_prop(st, sub) {
-                    extra.insert((*js).into(), v);
-                }
-            }
-            groups
-                .entry("fontSize")
-                .or_default()
-                .insert(st.key.clone(), json!([size, extra]));
-        }
-        if let Some(f) = &st.family {
-            groups
-                .entry("fontFamily")
-                .or_default()
-                .entry(slug(f))
-                .or_insert(json!([f, "sans-serif"]));
-        }
-    }
-    let extend = serde_json::to_string_pretty(&groups).unwrap_or_default();
-    let has_modes = tokens.iter().any(|t| t.multi())
-        || styles.iter().any(|st| TEXT_PROPS.iter().any(|(_, sub, _)| st.dynamic(sub)));
-    let mut s = String::from("/** Tailwind CSS v3 config — generated by Botgma");
-    let _ = write!(s, " from project \"{}\".", comment_text(&p.name));
-    if has_modes {
-        s += " Tokens that change with the mode or the screen size use CSS variables: import tokens.css (export format \"css\") in your global stylesheet.";
-    }
-    s += " */\n/** @type {import('tailwindcss').Config} */\nmodule.exports = {\n";
-    if p.variables
-        .iter()
-        .any(|c| c.modes.iter().any(|m| m.eq_ignore_ascii_case("dark")))
-    {
-        s += "  darkMode: 'class',\n";
-    }
-    s += "  theme: {\n    extend: ";
-    s += &extend.replace('\n', "\n    ");
-    s += ",\n  },\n};\n";
     s
 }
 
@@ -962,11 +857,8 @@ mod tests {
     }
 
     #[test]
-    fn v3_and_json() {
+    fn json() {
         let p = project();
-        let v3 = tailwind_v3(&p);
-        assert!(v3.contains("\"bg\": \"var(--color-bg)\""), "{v3}");
-        assert!(v3.contains("darkMode: 'class'"));
         let j: Value = serde_json::from_str(&dtcg_json(&p)).unwrap();
         assert_eq!(j["color"]["bg"]["$value"], "{gray.50}");
         assert_eq!(
@@ -981,8 +873,6 @@ mod tests {
         // Light's value cannot be written in CSS (it would end the declaration); dark's can.
         let mut p = project();
         p.variables[1].vars.insert("color.accent".into(), json!({"type": "color", "values": {"light": "red;}", "dark": "#00ff00"}}));
-        let v3 = tailwind_v3(&p);
-        assert!(v3.contains("\"accent\": \"var(--color-accent)\""), "a value per mode, not dark's everywhere: {v3}");
         let css = css(&p);
         let root = css.split(":root {").nth(1).unwrap().split('}').next().unwrap();
         assert!(!root.contains("--color-accent"), "light has no value: {css}");
@@ -998,28 +888,28 @@ mod tests {
         p.variables[0].vars.insert("radius.card".into(), json!("1px;} body{background:red} :root{--a:1"));
         p.variables[0].vars.insert("shadow.evil".into(), json!("0 1 2 red /* x */"));
         p.styles.text.insert("evil".into(), json!({"size": 16, "lineHeight": "1;} body{background:red} :root{--x:1", "letterSpacing": "0;}body{background:red}em"}));
-        for format in ["tailwind", "tailwind-v3", "css"] {
-            for (_, text) in files(&p, format).unwrap() {
-                // The project name stays inside the first comment (closed once, at the end of its
-                // line), and no value opens a rule.
-                let first = text.lines().next().unwrap_or("");
-                assert!(first.ends_with("*/") && first.matches("*/").count() == 1, "{text}");
-                assert!(!text.contains("background:red") && !text.contains("/* x */"), "{text}");
-            }
+        for format in ["tailwind", "css"] {
+            let (_, text) = file(&p, format).unwrap();
+            // The project name stays inside the first comment (closed once, at the end of its
+            // line), and no value opens a rule.
+            let first = text.lines().next().unwrap_or("");
+            assert!(first.ends_with("*/") && first.matches("*/").count() == 1, "{text}");
+            assert!(!text.contains("background:red") && !text.contains("/* x */"), "{text}");
         }
     }
 
     #[test]
     fn export_by_format() {
         let p = project();
-        for (format, file) in [("tailwind", "theme.css"), ("tailwind-v3", "tailwind.config.js"), ("css", "tokens.css"), ("json", "tokens.json")] {
-            assert_eq!(files(&p, format).unwrap()[0].0, file);
+        for (format, name) in [("tailwind", "theme.css"), ("css", "tokens.css"), ("json", "tokens.json")] {
+            assert_eq!(file(&p, format).unwrap().0, name);
         }
-        assert_eq!(files(&p, "css").unwrap()[0].1, css(&p));
-        let v3: Vec<&str> = files(&p, "tailwind-v3").unwrap().into_iter().map(|f| f.0).collect();
-        assert_eq!(v3, ["tailwind.config.js", "tokens.css"]);
-        assert_eq!(files(&p, "json").unwrap().len(), 1);
-        assert!(files(&p, "scss").unwrap_err().contains("unknown format 'scss'"));
+        assert_eq!(file(&p, "css").unwrap().1, css(&p));
+        // Tailwind v3 is gone: an agent that still asks for it is sent to Tailwind v4.
+        for format in ["tailwind-v3", "tw3"] {
+            assert!(file(&p, format).unwrap_err().contains("use 'tailwind'"));
+        }
+        assert!(file(&p, "scss").unwrap_err().contains("unknown format 'scss'"));
     }
 
     /// A type scale and a section spacing that change with the screen size: a device-mode
@@ -1114,17 +1004,6 @@ mod tests {
         .to_string()
             + &MEDIA.replace("VAR-title", "--text-title").replace("VAR-section", "--spacing-section");
         assert_eq!(body, expected);
-    }
-
-    #[test]
-    fn v3_responsive_values_point_to_tokens_css() {
-        let s = tailwind_v3(&responsive(["mobile", "tablet", "desktop"]));
-        assert!(s.contains("import tokens.css"), "{s}");
-        let extend = s.split_once("extend: ").unwrap().1.rsplit_once(",\n  },").unwrap().0;
-        let extend: Value = serde_json::from_str(extend).unwrap();
-        assert_eq!(extend["spacing"]["section"], "var(--spacing-section)");
-        assert_eq!(extend["fontSize"]["title"], json!(["var(--text-title)", {"lineHeight": "1.2", "fontWeight": "700"}]));
-        assert_eq!(extend["fontSize"]["lead"], json!(["var(--text-lead)", {"lineHeight": "var(--text-lead--line-height)"}]));
     }
 
     #[test]

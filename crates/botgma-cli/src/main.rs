@@ -19,7 +19,7 @@ Usage:
   botgma import <file.fig>   Import a Figma .fig file (Figma > File > Save local copy) or a Figma JSON
   botgma figma-token         Save a Figma personal access token (read from stdin)
   botgma import-figma <url> [--name <project name>] [--page <page name>]... [--refresh] [--detach] [--from-file <figma.json>]
-  botgma tokens <project> [--format tailwind|tailwind-v3|css|json]
+  botgma tokens <project> [--format tailwind|css|json]
   botgma hook                Claude Code hook (reads its JSON on stdin). PostToolUse: after an
                              edit of UI code, tells the agent which layers of the project's
                              maquette to update. Stop: an agent about to stop while the user
@@ -175,19 +175,13 @@ fn main() {
         Some("tokens") => {
             let Some(project) = args.get(1) else {
                 eprintln!(
-                    "usage: botgma tokens <project> [--format tailwind|tailwind-v3|css|json]"
+                    "usage: botgma tokens <project> [--format tailwind|css|json]"
                 );
                 std::process::exit(1);
             };
             let format = opt(&args, "--format").map_or("tailwind", String::as_str);
-            // The main file (for Tailwind v3, the config); the others are named on stderr.
-            match store.load(project).and_then(|p| tokens_export::files(&p, format)) {
-                Ok(files) => {
-                    println!("{}", files[0].1);
-                    for (name, _) in &files[1..] {
-                        eprintln!("note: {} also needs {name}: run `botgma tokens {project} --format css`", files[0].0);
-                    }
-                }
+            match store.load(project).and_then(|p| tokens_export::file(&p, format)) {
+                Ok((_, body)) => println!("{body}"),
                 Err(e) => {
                     eprintln!("error: {e}");
                     std::process::exit(1);
