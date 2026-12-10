@@ -308,6 +308,8 @@ mod tests {
         let stop = |active: bool| hook(&json!({"hook_event_name": "Stop", "session_id": "s-1", "cwd": code, "transcript_path": transcript, "stop_hook_active": active}).to_string(), || store.clone());
         // A note from before the session is not new to it.
         assert_eq!(stop(false), None);
+        // Times are in ms: a user writes a note later than that.
+        std::thread::sleep(std::time::Duration::from_millis(2));
         let note = annotations::add(&store, &project, Author::User, None, None, "Bigger title", (None, None)).unwrap();
         let out: Value = serde_json::from_str(&stop(false).unwrap()).unwrap();
         assert_eq!(out["decision"], "block");
