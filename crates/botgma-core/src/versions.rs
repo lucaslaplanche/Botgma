@@ -19,13 +19,70 @@ pub const DEFAULT: u32 = 0;
 pub const DESCRIPTION_WORDS: usize = 12;
 
 /// `text` as a description: one line of at most [`DESCRIPTION_WORDS`] words, never cut inside
-/// one; a longer text keeps its first words and ends with "…".
+/// one; a longer text keeps its first words, closes the Markdown styles they leave open and
+/// ends with "…".
 pub fn short_description(text: &str) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     if words.len() <= DESCRIPTION_WORDS {
         return words.join(" ");
     }
-    format!("{}…", words[..DESCRIPTION_WORDS].join(" ").trim_end_matches([',', ';', ':', '.']))
+    let kept = words[..DESCRIPTION_WORDS].join(" ");
+    let kept = kept.trim_end_matches([',', ';', ':', '.']);
+    format!("{kept}{}…", closing_marks(kept, &words[DESCRIPTION_WORDS..].join(" ")))
+}
+
+/// The Markdown styles the app renders in a description (the page's `MD_INLINE`).
+#[derive(PartialEq, Clone, Copy)]
+enum Style {
+    Code,
+    Bold,
+    Italic,
+    Link,
+}
+
+/// The marks that close the styles `kept` leaves open, innermost first; a link takes its
+/// `](url)` from `rest`, the words cut off (without one, its `[` shows as typed).
+fn closing_marks(kept: &str, rest: &str) -> String {
+    let chars: Vec<char> = kept.chars().collect();
+    let mut open: Vec<Style> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let (c, next) = (chars[i], chars.get(i + 1).copied());
+        let mut width = 1;
+        match c {
+            '`' if open.last() == Some(&Style::Code) => {
+                open.pop();
+            }
+            _ if open.last() == Some(&Style::Code) => {}
+            '`' => open.push(Style::Code),
+            '*' => {
+                let style = if next == Some('*') { Style::Bold } else { Style::Italic };
+                width = if style == Style::Bold { 2 } else { 1 };
+                if open.last() == Some(&style) {
+                    open.pop();
+                } else if chars.get(i + width).is_some_and(|c| !c.is_whitespace()) {
+                    // As the page reads it: a style starts on a letter, not before a space.
+                    open.push(style);
+                }
+            }
+            '[' => open.push(Style::Link),
+            ']' if open.last() == Some(&Style::Link) => {
+                open.pop();
+                // Its `(url)`: no space inside, so the words kept hold all of it.
+                if next == Some('(') {
+                    width = chars[i..].iter().position(|&c| c == ')').map_or(chars.len() - i, |at| at + 1);
+                }
+            }
+            _ => {}
+        }
+        i += width;
+    }
+    open.iter().rev().map(|style| match style {
+        Style::Code => "`".to_string(),
+        Style::Bold => "**".to_string(),
+        Style::Italic => "*".to_string(),
+        Style::Link => rest.find("](").and_then(|at| rest[at..].find(')').map(|end| rest[at..=at + end].to_string())).unwrap_or_default(),
+    }).collect()
 }
 
 /// A description read from disk, cut as [`short_description`] (one written before the limit).
@@ -454,6 +511,19 @@ mod tests {
         let long = "The app under small bars: the canvas fills the window;\nthe mockup, the views and the actions in three bars at the top.";
         let cut = "The app under small bars: the canvas fills the window; the mockup…";
         assert_eq!(create(&store, "demo", DEFAULT, long).unwrap().description, cut);
+        // The Markdown styles the cut leaves open are closed, a link with its own address.
+        let cuts = [
+            ("Soft cards: **rounder cards and lighter borders on every screen of the flow**", "Soft cards: **rounder cards and lighter borders on every screen of the**…"),
+            ("See [the new header with a bigger logo and a softer shadow on top](https://x.dev/h) now", "See [the new header with a bigger logo and a softer shadow](https://x.dev/h)…"),
+            ("*one two three four five six seven eight nine ten eleven twelve thirteen*", "*one two three four five six seven eight nine ten eleven twelve*…"),
+            ("`a b c d e f g h i j k l m`", "`a b c d e f g h i j k l`…"),
+            // Closed styles, and a lone star, stay as they are.
+            ("**Bold** [link](https://x.dev) a b c d e f g h i j k", "**Bold** [link](https://x.dev) a b c d e f g h i j…"),
+            ("a * b c d e f g h i j k l m", "a * b c d e f g h i j k…"),
+        ];
+        for (text, cut) in cuts {
+            assert_eq!(short_description(text), cut);
+        }
         // Twelve words stay whole, however long.
         let twelve = "Supercalifragilisticexpialidocious ".repeat(12);
         assert_eq!(describe(&store, "demo", DEFAULT, &twelve).unwrap().description, twelve.trim());
