@@ -364,11 +364,12 @@
   #picker-btn { font-weight: 700; max-width: 26vw; }
   #version { display: flex; }
   #version-btn { gap: 4px; }
-  /* In a narrow window, the bars drop the keys (⌘K, V, N: in the shortcuts list, ?) and the
-     version's description (in the Versions menu), and Search, Notes and Export show their icon
-     only: their label stays for screen readers, as .sr. */
+  /* In a narrow window, the bars' buttons drop their keys (⌘K, V, T, N: in the shortcuts list,
+     ?) and the version's description (in the Versions menu), and Search, Notes and Export show
+     their icon only: their label stays for screen readers, as .sr does. The menus opened from
+     the bars keep their keys. */
   @media (max-width: 680px) {
-    :is(.bar kbd, #version-desc) { display: none; }
+    :is(.bar kbd:not(.menu kbd), #version-desc) { display: none; }
     .bar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   }
   #top-views { top: 8px; left: 50%; transform: translateX(-50%); }
