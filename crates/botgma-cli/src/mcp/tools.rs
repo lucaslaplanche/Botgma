@@ -174,7 +174,7 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         "resolve" => {
             let ids = id_list(a)?;
-            let n = botgma_core::annotations::remove(store, &p.id, &ids)?.len();
+            let n = botgma_core::annotations::resolve(store, &p.id, &ids, Some(&super::agent_name()))?.len();
             Ok(vec![Content::Text(format!("resolved {n} annotation(s)"))])
         }
         "update" => {

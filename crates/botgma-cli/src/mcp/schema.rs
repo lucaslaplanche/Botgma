@@ -258,7 +258,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "annotations",
-            "description": "Notes on the maquette: the user's, pinned in the app, and yours, which the user answers there (how to work through them: the `botgma-annotations` skill). list shows both with their replies; start `ids` when you begin fixing one (the app shows you on its pin); resolve `ids` as soon as each one is fixed (the user sees its pin go); add a note (a proposal or a question: `text` on layer `id`, at `x`,`y` of `page`, or with neither on the whole maquette); reply `text` to note `ids[0]`; update the `text` of note `ids[0]`. A note belongs to the version current when it was written: list names it when there are alternatives.",
+            "description": "Notes on the maquette: the user's, pinned in the app, and yours, which the user answers there (how to work through them: the `botgma-annotations` skill). list shows both with their replies; start `ids` when you begin fixing one (the app shows you on its pin); resolve `ids` as soon as each one is fixed (the user sees its pin go; the app keeps it under Done, where the user can reopen it as a new request); add a note (a proposal or a question: `text` on layer `id`, at `x`,`y` of `page`, or with neither on the whole maquette); reply `text` to note `ids[0]`; update the `text` of note `ids[0]`. A note belongs to the version current when it was written: list names it when there are alternatives.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "action": {"type": "string", "enum": ["list", "start", "resolve", "add", "update", "reply"]},

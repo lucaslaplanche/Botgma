@@ -9,6 +9,12 @@ the Homebrew tap and in the update manifest.
 
 ### Added
 
+- **Done** in the Annotations panel keeps the notes your agent resolved: **Show** goes to
+  where each was, **Reopen** puts it back as a new request.
+- **Notes** shows, in lavender, how many of the agent's notes wait for your answer.
+- `V` and ⇧`V` go to the next and previous version; the version button shows its description.
+- A page that cannot be read says why, with **Retry**; an update that fails says why, with
+  **Retry**.
 - Agents hear of the notes and replies you write while they work: each of their calls on the
   mockup ends with how many are new. In Claude Code, the Botgma `Stop` hook (added only when you
   ask the agent for it) makes an agent about to stop go on to fix your new notes.
@@ -22,6 +28,16 @@ the Homebrew tap and in the update manifest.
 
 ### Changed
 
+- **Notes** (`N`) opens the Annotations panel to read without annotating; **Add on the
+  canvas** (`A`) in the panel turns on annotate mode.
+- With no agent app to send notes to, the panel says so (**Look again**) instead of hiding
+  Send without a word.
+- Every version action has its word (**Describe**, **Delete**), and deleting a mockup from its
+  card is a red **Delete**, not a ×.
+- The keyboard shortcuts list has them all (⇧⌘O, ⌘O, `A`, `V`, the clicks with a key), and
+  the one-key shortcuts work right after a click on a button.
+- A focused pastel button has a dark contour that stands out, and keys on buttons read better
+  in dark mode.
 - Adding a screen answers with its first two levels of layers instead of the whole tree, and
   rendering the same image twice in a session sends it once (`force: true` sends it again):
   fewer tokens per session.

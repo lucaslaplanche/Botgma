@@ -10,7 +10,8 @@
 The app's own maquette is in `botgma/` (open this repository's folder in Botgma): its screens
 and components follow `viewer.html`, and its `project.md` says what the app is for, how it is
 made, what must keep working and what was decided. A change to the app's interface updates
-them in the same pull request.
+them in the same pull request. A test checks that the colors (light and dark), corners and bar
+height of `viewer.html`'s `:root` are the maquette's Theme variables.
 
 ## Run and test
 

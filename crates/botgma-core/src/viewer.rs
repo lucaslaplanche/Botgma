@@ -399,28 +399,29 @@ fn is_frame(v: &Value) -> bool {
     })
 }
 
-/// The maquette's notes, each with the name of the screen it is on (`screen`), so the app says
-/// where a note is without opening its page.
+/// The maquette's notes, open (`annotations`) and resolved (`done`, newest first), each with the
+/// name of the screen it is on (`screen`), so the app says where a note is without opening its
+/// page.
 fn annotations(store: &Store, project: &str) -> Response {
     let notes = crate::annotations::list(store, project);
+    let done = crate::annotations::done(store, project);
     let Ok(p) = store.load_shared(project) else {
-        return Response::json(&json!({"annotations": notes}));
+        return Response::json(&json!({"annotations": notes, "done": done}));
     };
     // A note about another version is on that version's layers, not on the ones loaded.
-    let current = notes.iter().any(|n| n.version.is_some()).then(|| crate::versions::list(store, project).ok().map(|v| v.index.current)).flatten();
+    let versioned = notes.iter().chain(done.iter().map(|d| &d.note)).any(|n| n.version.is_some());
+    let current = versioned.then(|| crate::versions::list(store, project).ok().map(|v| v.index.current)).flatten();
     let mut screens = NoteScreens::default();
-    let notes: Vec<Value> = notes
-        .iter()
-        .map(|n| {
-            let mut v = json!(n);
-            let here = n.version.is_none() || n.version == current;
-            if let Some(name) = here.then(|| screens.of(store, &p, n)).flatten() {
-                v["screen"] = json!(name);
-            }
-            v
-        })
-        .collect();
-    Response::json(&json!({"annotations": notes}))
+    let mut with_screen = |n: &crate::annotations::Annotation, mut v: Value| {
+        let here = n.version.is_none() || n.version == current;
+        if let Some(name) = here.then(|| screens.of(store, &p, n)).flatten() {
+            v["screen"] = json!(name);
+        }
+        v
+    };
+    let notes: Vec<Value> = notes.iter().map(|n| with_screen(n, json!(n))).collect();
+    let done: Vec<Value> = done.iter().map(|d| with_screen(&d.note, json!(d))).collect();
+    Response::json(&json!({"annotations": notes, "done": done}))
 }
 
 /// The screens of the notes of one request: each page with a note at a spot laid out once.
@@ -917,6 +918,55 @@ pub(crate) fn percent_decode(s: &str) -> String {
 mod tests {
     use super::*;
 
+    /// The `--name: value;` pairs of the CSS block that starts at `start` in the viewer page.
+    fn css_vars(start: &str) -> std::collections::HashMap<String, String> {
+        let at = VIEWER_HTML.find(start).unwrap_or_else(|| panic!("no `{start}` in viewer.html")) + start.len();
+        let block = &VIEWER_HTML[at..at + VIEWER_HTML[at..].find('}').unwrap()];
+        block
+            .split(';')
+            .filter_map(|decl| {
+                // A comment before a declaration is not part of it.
+                let decl = decl.rsplit("*/").next()?.trim();
+                let (name, value) = decl.strip_prefix("--")?.split_once(':')?;
+                Some((name.trim().to_string(), value.trim().to_string()))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_viewer_page_draws_the_maquettes_colors_and_corners() {
+        // The app's own maquette (botgma/, Theme) says what the page looks like: its variables
+        // and the page's CSS variables must not drift apart.
+        let maquette: Value = serde_json::from_str(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../botgma/maquette.json")).unwrap()).unwrap();
+        let theme = maquette["variables"].as_array().unwrap().iter().find(|c| c["name"] == "Theme").unwrap()["vars"].clone();
+        let (light, dark) = (css_vars(":root {"), css_vars("@media (prefers-color-scheme: dark) {\n    :root {"));
+        // `var(--x)` is the value of --x in that mode; #fff is #ffffff.
+        fn resolve(name: &str, mode: &std::collections::HashMap<String, String>, light: &std::collections::HashMap<String, String>) -> String {
+            let v = mode.get(name).or_else(|| light.get(name)).unwrap_or_else(|| panic!("no --{name} in viewer.html"));
+            match v.strip_prefix("var(--").and_then(|r| r.strip_suffix(')')) {
+                Some(other) => resolve(other, mode, light),
+                None if v.len() == 4 && v.starts_with('#') => v.chars().flat_map(|c| if c == '#' { vec![c] } else { vec![c, c] }).collect(),
+                None => v.to_lowercase(),
+            }
+        }
+        let in_maquette = |var: &str, mode: &str| -> Value {
+            let v = &theme[var];
+            if v.is_object() { v[mode].clone() } else { v.clone() }
+        };
+        let colors = ["ui", "ink", "muted", "line", "subtle", "button", "button-hover", "fixed-ink", "on-bad", "orange", "lavender", "lime", "lime-hover", "blue", "pink", "handle", "void", "label", "focus", "ok", "bad"];
+        for (mode, css) in [("light", &light), ("dark", &dark)] {
+            for c in colors {
+                assert_eq!(Value::String(resolve(c, css, &light)), in_maquette(&format!("color.{c}"), mode), "--{c} ({mode}) and the maquette's color.{c}");
+            }
+        }
+        for (var, css) in [("radius.container", "r-tile"), ("radius.element", "r-control"), ("radius.small", "r-small")] {
+            assert_eq!(light[css], format!("{}px", theme[var]), "--{css} and the maquette's {var}");
+        }
+        // A bar: its controls (size.bar) and the container's padding on both sides.
+        let bar = theme["size.bar"].as_u64().unwrap() + 2 * theme["space.container"].as_u64().unwrap();
+        assert_eq!(light["bar-h"], format!("{bar}px"), "--bar-h and the maquette's size.bar + 2 × space.container");
+    }
+
     #[test]
     fn query_and_paths() {
         assert_eq!(
@@ -1222,6 +1272,12 @@ mod tests {
         let (_, notes) = get(&store, "/api/annotations", "project=demo");
         let screens: Vec<Option<&str>> = notes["annotations"].as_array().unwrap().iter().map(|n| n["screen"].as_str()).collect();
         assert_eq!(screens, [Some("Home"), None, Some("Settings"), Some("Settings"), None]);
+        // A resolved note leaves the open ones for `done`, newest first, its screen still named.
+        crate::annotations::resolve(&store, "demo", &["a1".into()], Some("Claude Code")).unwrap();
+        let (_, notes) = get(&store, "/api/annotations", "project=demo");
+        assert_eq!(notes["annotations"].as_array().unwrap().len(), 4);
+        let done = &notes["done"][0];
+        assert_eq!((done["id"].as_str(), done["by"].as_str(), done["screen"].as_str()), (Some("a1"), Some("Claude Code"), Some("Home")));
         assert_eq!((agent["replies"][0]["author"].as_str(), agent["replies"][0]["text"].as_str()), (Some("user"), Some("Go")));
         // Each project with its folder.
         let (_, list) = get(&store, "/api/projects", "");

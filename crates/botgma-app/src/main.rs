@@ -348,7 +348,7 @@ impl Shell {
             }
             // Notes: off the main thread, as they wait for an agent's change of the maquette
             // (its lock) to end.
-            "add_annotation" | "reply_annotation" | "update_reply" | "remove_reply" | "restore_reply" | "restore_annotations" | "update_annotation" | "remove_annotations" => {
+            "add_annotation" | "reply_annotation" | "update_reply" | "remove_reply" | "restore_reply" | "restore_annotations" | "update_annotation" | "remove_annotations" | "reopen_annotation" => {
                 let (cmd, args) = (cmd.to_string(), args.clone());
                 return self.later(cx, id, "saving the annotations", move |store| annotation_command(store, &cmd, &args), |_, v, _| Ok(v));
             }
@@ -678,7 +678,8 @@ fn import(store: &Store, path: &Path) -> Result<Value, String> {
 }
 
 /// The page's commands on notes (`add_annotation`, `reply_annotation`, `update_reply`,
-/// `remove_reply`, `restore_reply`, `restore_annotations`, `update_annotation`, `remove_annotations`): answers the notes as saved.
+/// `remove_reply`, `restore_reply`, `restore_annotations`, `update_annotation`, `remove_annotations`,
+/// `reopen_annotation`): answers the notes as saved.
 fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, String> {
     use botgma_core::annotations::{self, Author};
     let arg = |k: &str| args[k].as_str().map(str::to_string);
@@ -709,6 +710,8 @@ fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, S
             serde_json::to_value(annotations::restore(store, &project, &notes)?)
         }
         "update_annotation" => serde_json::to_value(annotations::update(store, &project, &need("id")?, &need("text")?)?),
+        // A note an agent resolved, open again for it.
+        "reopen_annotation" => serde_json::to_value(annotations::reopen(store, &project, &need("id")?)?),
         "remove_annotations" => {
             let ids: Vec<String> = serde_json::from_value(args["ids"].clone()).map_err(|e| e.to_string())?;
             // The notes removed, as saved: the page's Undo puts them back.
@@ -883,6 +886,14 @@ mod tests {
         let added = annotation_command(&store, "add_annotation", &json!({"project": "beta", "text": "Bigger"})).unwrap();
         let gone = annotation_command(&store, "remove_annotations", &json!({"project": "beta", "ids": [added["id"]]})).unwrap();
         assert_eq!(gone[0]["text"], "Bigger");
+        // A note an agent resolved, reopened from the page.
+        let fixed = annotation_command(&store, "add_annotation", &json!({"project": "beta", "text": "Rounder"})).unwrap();
+        let fixed_id = fixed["id"].as_str().unwrap().to_string();
+        botgma_core::annotations::resolve(&store, "beta", std::slice::from_ref(&fixed_id), None).unwrap();
+        let back = annotation_command(&store, "reopen_annotation", &json!({"project": "beta", "id": fixed_id})).unwrap();
+        assert_eq!(back["text"], "Rounder");
+        assert!(annotation_command(&store, "reopen_annotation", &json!({"project": "beta", "id": fixed_id})).unwrap_err().contains("not found"));
+        annotation_command(&store, "remove_annotations", &json!({"project": "beta", "ids": [fixed_id]})).unwrap();
         assert!(annotation_command(&store, "add_annotation", &json!({"text": "x"})).unwrap_err().contains("missing project"));
         // The user's replies: edited, then deleted, by rank.
         let note = annotation_command(&store, "add_annotation", &json!({"project": "beta", "text": "Darker"})).unwrap();

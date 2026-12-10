@@ -126,7 +126,8 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
   change, and resolve it (`annotations` action=resolve) as soon as it is done, not all at the
-  end: its pin goes away, so the user sees the progress live. The agent leaves its own
+  end: its pin goes away, so the user sees the progress live. The app keeps it under **Done**,
+  where the user can reopen it: it comes back among the notes, as edited (a new request). The agent leaves its own
   proposals and questions as notes (`annotations` action=add, on a layer, a spot or the whole
   maquette); the app lists them in a tab of their own, where the user answers them. The
   answers show under each note in `annotations` list: the agent acts on them (or answers with
