@@ -341,7 +341,7 @@ fn find_with_parent<'a, 'b>(
 
 /// Absolute bounds of a node.
 pub fn bounds(store: &Store, p: &Project, node_id: &str) -> Option<(f32, f32, f32, f32)> {
-    let page_idx = p.page_of(node_id)?;
+    let page_idx = page_holding(p, node_id)?;
     let ctx = ctx(store, p);
     let (root, _) = root_for(p, page_idx, &ctx, node_id);
     let laid = layout::layout_page(&root, &ctx);
@@ -440,7 +440,7 @@ fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value
 
 /// Page showing a node: its own page, the page of the instance it belongs to ("n12/n3" is a
 /// layer inside instance n12), or a generated page (Design system, Icons).
-fn page_holding(p: &Project, node_id: &str) -> Option<usize> {
+pub fn page_holding(p: &Project, node_id: &str) -> Option<usize> {
     let root_id = node_id.split('/').next().unwrap_or(node_id);
     p.page_of(node_id).or_else(|| p.page_of(root_id)).or_else(|| {
         (0..p.pages.len()).find(|&i| layout::generated_nodes_holding(p, i, root_id).is_some())

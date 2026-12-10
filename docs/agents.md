@@ -114,7 +114,10 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   documents and returns the references.
 - **Which maquette**: a session keeps the project it works on (the last `project` it named, at
   first the maquette of its folder), even when the user opens another one in the app; a result
-  then says which one the app shows.
+  then says which one the app shows. `project` takes the project's id or its folder; a layer
+  inside an instance, as a note names it (`n12/n3`), works as an id in `get_tree` and `show`. A git
+  worktree of a project (`git worktree add`) has no maquette of its own: opening it, or an agent
+  started in it, works on the main checkout's.
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
   change, and resolve it (`annotations` action=resolve) as soon as it is done, not all at the

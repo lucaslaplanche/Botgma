@@ -994,14 +994,22 @@ impl Store {
     }
 
     /// The project whose folder holds `dir` (the deepest one): an agent started in a project's
-    /// folder works on its maquette.
+    /// folder, or in a worktree of its repository, works on its maquette.
     pub fn project_at(&self, dir: &Path) -> Option<String> {
         let dir = dir.canonicalize().ok()?;
-        self.registry()
-            .into_iter()
-            .filter(|(id, folder)| dir.starts_with(folder) && self.exists(id))
-            .max_by_key(|(_, folder)| folder.components().count())
-            .map(|(id, _)| id)
+        let holding = |dir: &Path| {
+            self.registry()
+                .into_iter()
+                .filter(|(id, folder)| dir.starts_with(folder) && self.exists(id))
+                .max_by_key(|(_, folder)| folder.components().count())
+                .map(|(id, _)| id)
+        };
+        // A worktree's folder, there or not in the main checkout (made on its branch), is in the
+        // main checkout's project.
+        holding(&dir).or_else(|| {
+            let (root, main) = crate::git::worktree(&dir)?;
+            holding(&main.join(dir.strip_prefix(root).ok()?))
+        })
     }
 
     /// A free id for a new maquette: its name as a slug, numbered when taken.
@@ -1018,11 +1026,19 @@ impl Store {
     }
 
     /// Opens a project folder, new or existing (a code repository, an empty folder): its
-    /// maquette is `<folder>/botgma/`, made with the brief templates when missing. The folder's
-    /// own files are never changed. Returns the project.
+    /// maquette is `<folder>/botgma/`, made with the brief templates when missing; a worktree of a
+    /// repository opens the main checkout's. The folder's own files are never changed. Returns
+    /// the project.
     pub fn open_folder(&self, folder: &Path) -> Result<Project, String> {
         fs::create_dir_all(folder).map_err(|e| format!("cannot create {}: {e}", folder.display()))?;
         let mut folder = folder.canonicalize().map_err(|e| format!("{}: {e}", folder.display()))?;
+        // A worktree of a repository shares the main checkout's maquette: one per project (a
+        // worktree opened as a project of its own before keeps it).
+        if !self.registry().values().any(|f| *f == folder)
+            && let Some(main) = crate::git::in_main_checkout(&folder)
+        {
+            folder = main;
+        }
         // A project's botgma/ folder stands for the project.
         if folder.file_name().is_some_and(|n| n == MAQUETTE_DIR)
             && folder.join(META_FILE).exists()

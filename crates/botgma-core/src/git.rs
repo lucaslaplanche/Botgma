@@ -3,7 +3,7 @@
 //! push them themselves).
 
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
@@ -19,6 +19,29 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// For a path in a linked worktree (`git worktree add`): the worktree's folder and the
+/// repository's main checkout, which holds the project's one maquette. None in a main checkout,
+/// a submodule or outside a repository. Read from the worktree's `.git` file, without running git.
+pub fn worktree(path: &Path) -> Option<(PathBuf, PathBuf)> {
+    let root = path.ancestors().find(|d| d.join(".git").exists())?;
+    // A main checkout's .git is a folder: reading it fails.
+    let pointer = std::fs::read_to_string(root.join(".git")).ok()?;
+    let gitdir = root.join(pointer.strip_prefix("gitdir:")?.trim());
+    // Only a worktree's git folder names the common one (a submodule's does not).
+    let common = std::fs::read_to_string(gitdir.join("commondir")).ok()?;
+    let common = gitdir.join(common.trim()).canonicalize().ok()?;
+    let main = common.parent().filter(|_| common.file_name().is_some_and(|n| n == ".git"))?;
+    Some((root.to_path_buf(), main.to_path_buf()))
+}
+
+/// The same path in the main checkout of the worktree holding it (`worktree`), when it is there
+/// too: a folder made on a branch only has none.
+pub fn in_main_checkout(path: &Path) -> Option<PathBuf> {
+    let (root, main) = worktree(path)?;
+    let same = main.join(path.strip_prefix(root).ok()?);
+    same.exists().then_some(same)
 }
 
 /// `{"branch": "main", "github": true}` when `dir` is in a git repository: its branch (null when

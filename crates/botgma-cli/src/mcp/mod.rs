@@ -463,6 +463,15 @@ fn known_args(a: &Map<String, Value>, known: &[&str]) -> Result<(), String> {
     Err(format!("unknown argument {} (this action reads: {}): nothing done", unknown.join(", "), known.join(", ")))
 }
 
+/// The page of a layer, one inside an instance ("n12/n3", as notes name it) included: that
+/// layer must still be in the instance's component.
+fn node_page(p: &Project, id: &str) -> Result<usize, String> {
+    let inner = id.rsplit_once('/').map(|(_, inner)| inner);
+    render::page_holding(p, id)
+        .filter(|_| inner.is_none_or(|inner| p.find(inner).is_some()))
+        .ok_or_else(|| format!("node '{id}' not found"))
+}
+
 fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
     store.load(&project_id(store, a)?)
 }
@@ -471,6 +480,13 @@ fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String
 /// else the maquette of the folder the agent works in, else the last used.
 fn project_id(store: &Store, a: &Map<String, Value>) -> Result<String, String> {
     match s(a, "project") {
+        // A folder (the project's, or its botgma/): the maquette registered for it.
+        Some(p) if p.contains('/') || p.starts_with('~') => {
+            let folder = botgma_core::store::shellexpand(p);
+            store.project_at(&folder).ok_or_else(|| {
+                format!("no maquette for the folder {p}: open it first (projects action=open folder=\"{p}\"), or pass the project's id")
+            })
+        }
         Some(p) => Ok(p.to_string()),
         None => store
             .chosen_project()
@@ -536,16 +552,26 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
             let p = load_project(store, a)?;
             let id = s(a, "id");
             let idx = match id {
-                Some(id) => p
-                    .page_of(id)
-                    .ok_or_else(|| format!("node '{id}' not found"))?,
+                Some(id) => node_page(&p, id)?,
                 None => page_idx(store, &p, a)?,
             };
             // The authored nodes, whole, for code to filter (code mode): never cut, which would
             // leave JSON that does not parse. One tool per operation: no more than one answer
-            // holds.
+            // holds. A layer inside an instance ("n12/n3") is its main component's, said in
+            // `insideInstance`: changing it changes every instance.
             if s(a, "format") == Some("json") {
-                let text = match id.and_then(|id| p.find(id)) {
+                let inside = id.and_then(|id| id.rsplit_once('/'));
+                let node = match inside {
+                    Some((instance, inner)) => p.find(inner).map(|n| {
+                        let mut n = n.clone();
+                        if let Some(o) = n.as_object_mut() {
+                            o.insert("insideInstance".into(), json!(format!("{instance}: this is its component's layer, the same in every instance; override it on {instance} to change this one")));
+                        }
+                        n
+                    }),
+                    None => id.and_then(|id| p.find(id)).cloned(),
+                };
+                let text = match node {
                     Some(node) => node.to_string(),
                     // Drawn from the brief, variables and icons: no layers of its own to filter.
                     None if p.pages[idx].generated() => {
@@ -632,9 +658,7 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
             let id = s(a, "id");
             let removed = s(a, "page").filter(|pg| p.page_index(Some(pg)).is_err()).and_then(|pg| removed_view(&p, pg));
             let idx = match id {
-                Some(id) => p
-                    .page_of(id)
-                    .ok_or_else(|| format!("node '{id}' not found"))?,
+                Some(id) => node_page(&p, id)?,
                 None => match removed {
                     Some(i) => i,
                     None => page_idx(store, &p, a)?,
@@ -719,6 +743,93 @@ mod tests {
         let list = handle(&store, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}), code_mode(&[])).unwrap();
         let names: Vec<&str> = list["result"]["tools"].as_array().into_iter().flatten().filter_map(|t| t["name"].as_str()).collect();
         assert_eq!(names, ["search", "execute"]);
+    }
+
+    /// The id of the first layer named `name`.
+    fn first_named(nodes: &[Value], name: &str) -> Option<String> {
+        nodes.iter().find_map(|n| {
+            if n["name"] == name {
+                return n["id"].as_str().map(str::to_string);
+            }
+            first_named(n["children"].as_array().map_or(&[][..], Vec::as_slice), name)
+        })
+    }
+
+    #[test]
+    fn layers_and_maquettes_named_as_notes_and_folders_name_them() {
+        let (dir, store) = store("paths");
+        let folder = dir.join("code").join("kwitzy");
+        let (out, failed) = tool(&store, "projects", json!({"action": "open", "folder": folder}));
+        assert!(!failed && out.starts_with("active project: kwitzy"), "{out}");
+        tool(&store, "add", json!({"project": "kwitzy", "page": "Components", "nodes": [{"name": "Button", "component": "Button", "layout": "row", "padding": 8, "children": [{"name": "Label", "text": "Go"}]}]}));
+        tool(&store, "add", json!({"project": "kwitzy", "page": "Mobile", "nodes": [{"name": "Home", "w": 390, "h": 844, "layout": "column", "children": [{"name": "Cta", "of": "Button"}]}]}));
+        let p = store.load("kwitzy").unwrap();
+        let all: Vec<Value> = p.pages.iter().flat_map(|pg| pg.children.clone()).collect();
+        // A layer inside an instance, as a note on it names it.
+        let instance = first_named(&all, "Cta").unwrap();
+        let path = format!("{instance}/{}", first_named(&all, "Label").unwrap());
+        let (out, failed) = tool(&store, "get_tree", json!({"project": "kwitzy", "id": path}));
+        assert!(!failed && out.contains("\"Go\"") && !out.contains("Cta"), "{out}");
+        let (out, failed) = tool(&store, "get_tree", json!({"project": "kwitzy", "id": path, "format": "json"}));
+        let node: Value = serde_json::from_str(&out).unwrap();
+        assert!(!failed && node["text"] == "Go" && node["insideInstance"].as_str().unwrap().starts_with(&instance), "{out}");
+        // A layer its component no longer has: not found, never the whole page.
+        for call in ["get_tree", "show"] {
+            let (out, failed) = tool(&store, call, json!({"project": "kwitzy", "id": format!("{instance}/n999"), "format": "json"}));
+            assert!(failed && out.contains("not found"), "{call}: {out}");
+        }
+        let (out, failed) = tool(&store, "show", json!({"project": "kwitzy", "id": path}));
+        assert!(!failed, "{out}");
+        assert!(store.state()["show"]["bounds"].is_array(), "the app goes to it");
+        // The project named by its folder, or its botgma/ folder.
+        for named in [folder.clone(), folder.join("botgma")] {
+            let (out, failed) = tool(&store, "get_tree", json!({"project": named, "page": "Mobile"}));
+            assert!(!failed && out.starts_with("project kwitzy"), "{out}");
+        }
+        let (out, failed) = tool(&store, "get_tree", json!({"project": dir.join("elsewhere")}));
+        assert!(failed && out.contains("open it first"), "{out}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn adding_a_hidden_layer_still_names_its_id() {
+        let (dir, store) = store("hidden-add");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        tool(&store, "add", json!({"page": "Mobile", "nodes": [{"name": "Home", "w": 390, "h": 844, "layout": "column"}]}));
+        let home = first_named(&store.load("demo").unwrap().pages.iter().flat_map(|pg| pg.children.clone()).collect::<Vec<_>>(), "Home").unwrap();
+        // Hidden (shown later, or by a prop of its component): not drawn, still named.
+        let (out, failed) = tool(&store, "add", json!({"parent": home, "nodes": [{"name": "Sent line", "visible": false, "layout": "column"}]}));
+        let added = first_named(&store.load("demo").unwrap().pages.iter().flat_map(|pg| pg.children.clone()).collect::<Vec<_>>(), "Sent line").unwrap();
+        assert!(!failed && out.starts_with(&added), "{out}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_worktree_works_on_its_main_checkouts_maquette() {
+        let (dir, store) = store("worktree");
+        let main = dir.join("code").join("kwitzy");
+        std::fs::create_dir_all(&main).unwrap();
+        let git = |args: &[&str]| {
+            let ok = std::process::Command::new("git").arg("-C").arg(&main).args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]).args(args).output().unwrap().status.success();
+            assert!(ok, "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "start"]);
+        let wt = dir.join("worktrees").join("feature");
+        git(&["worktree", "add", "-q", wt.to_str().unwrap()]);
+        tool(&store, "projects", json!({"action": "open", "folder": main}));
+        // Opened from the worktree, or an agent started in it: the main checkout's maquette.
+        let (out, failed) = tool(&store, "projects", json!({"action": "open", "folder": wt}));
+        assert!(!failed && out.starts_with("active project: kwitzy\na worktree"), "{out}");
+        assert!(!wt.join("botgma").exists(), "no second maquette");
+        assert_eq!(store.project_at(&wt).as_deref(), Some("kwitzy"));
+        assert_eq!(store.list().len(), 1);
+        // The edit hook names the worktree's UI files by their path in the project.
+        std::fs::create_dir_all(wt.join("src")).unwrap();
+        std::fs::write(wt.join("src").join("Home.tsx"), "export const Home = () => <main className=\"p-4\" />;\n").unwrap();
+        let said = botgma_core::sync::after_edit(|| store.clone(), &wt, "src/Home.tsx");
+        assert!(said.as_deref().is_some_and(|s| s.contains("src/Home.tsx")), "{said:?}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Calls a tool like an agent does; returns its text and whether it failed.

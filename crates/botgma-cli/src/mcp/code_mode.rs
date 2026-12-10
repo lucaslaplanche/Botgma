@@ -93,7 +93,8 @@ pub(super) fn execute(store: &Store, a: &Map<String, Value>) -> ToolResult {
         let botgma: Js = promised.call((raw,))?;
         ctx.globals().set("botgma", botgma.clone())?;
         Ok(vec![botgma])
-    })?;
+    })
+    .map_err(|e| name_unknown_operations(code, e))?;
     let mut out = vec![Content::Text(text)];
     out.extend(images.take().into_iter().map(Content::Image));
     Ok(out)
@@ -105,6 +106,75 @@ pub(super) fn execute(store: &Store, a: &Map<String, Value>) -> ToolResult {
 const PROMISED: &str = "(raw) => Object.freeze(Object.fromEntries(Object.keys(raw).map((name) => [name, (args) => {
     try { return Promise.resolve(raw[name](args)); } catch (e) { return Promise.reject(e); }
 }])))";
+
+/// Operations agents call by another name.
+const ALIASES: &[(&str, &str)] = &[
+    ("remove", "delete"),
+    ("tree", "get_tree"),
+    ("get", "get_tree"),
+    ("read", "get_tree"),
+    ("screenshot", "render"),
+    ("image", "render"),
+    ("create", "add"),
+    ("insert", "add"),
+    ("edit", "update"),
+    ("set", "update"),
+    ("search", "get_tree (by name), or the search tool outside execute"),
+];
+
+/// JavaScript says only "not a function" for `botgma.remove(…)`: the error names each operation
+/// the code calls that Botgma does not have, the one meant and every operation.
+fn name_unknown_operations(code: &str, error: String) -> String {
+    if !error.contains("not a function") {
+        return error;
+    }
+    let known: Vec<String> = schema::tools().as_array().into_iter().flatten().filter_map(|t| t["name"].as_str().map(str::to_string)).collect();
+    // Calls only (`botgma.name(`), and not part of a longer name (`mybotgma.x`).
+    let mut unknown: Vec<&str> = code
+        .match_indices("botgma.")
+        .filter(|(at, _)| !code[..*at].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.'))
+        .filter_map(|(at, _)| {
+            let rest = &code[at + "botgma.".len()..];
+            let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
+            rest[end..].trim_start().starts_with('(').then(|| &rest[..end])
+        })
+        .filter(|name| !name.is_empty() && !known.iter().any(|k| k == name))
+        .collect();
+    unknown.sort_unstable();
+    unknown.dedup();
+    if unknown.is_empty() {
+        return error;
+    }
+    let meant = |name: &str| {
+        ALIASES.iter().find(|(alias, _)| *alias == name).map(|(_, op)| op.to_string()).or_else(|| {
+            known.iter().map(|k| (distance(name, k), k)).filter(|(d, _)| *d <= 2).min().map(|(_, k)| k.clone())
+        })
+    };
+    let lines: Vec<String> = unknown
+        .iter()
+        .map(|name| match meant(name) {
+            Some(op) => format!("botgma.{name} is no operation: did you mean {op}?"),
+            None => format!("botgma.{name} is no operation"),
+        })
+        .collect();
+    format!("{}\n{error}\nOperations: {}", lines.join("\n"), known.join(", "))
+}
+
+/// Edits between two names (Levenshtein).
+fn distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let next = (prev + usize::from(ca != *cb)).min(row[j] + 1).min(row[j + 1] + 1);
+            prev = row[j + 1];
+            row[j + 1] = next;
+        }
+    }
+    row[b.len()]
+}
 
 /// Compiles `source` in strict mode; `filename` names it in stack traces.
 fn eval<'js, T: rquickjs::FromJs<'js>>(ctx: &Ctx<'js>, source: String, filename: &str) -> rquickjs::Result<T> {
@@ -613,6 +683,20 @@ mod tests {
         assert_eq!(run(r#"async () => botgma.projects({action: "list"}) instanceof Promise"#), ("true".into(), false));
         // A bad argument rejects the promise too, rather than throwing before it.
         assert_eq!(run(r#"async () => botgma.get_tree("Home").catch(e => e.name)"#), ("TypeError".into(), false));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_operation_botgma_does_not_have_is_named() {
+        let (dir, store) = store("unknown-op");
+        let (out, failed) = text(&store, "execute", r#"async () => { await botgma.remove({ids: ["n1"]}); await botgma.get_tre({}); }"#);
+        assert!(failed, "{out}");
+        assert!(out.contains("botgma.remove is no operation: did you mean delete?"), "{out}");
+        assert!(out.contains("botgma.get_tre is no operation: did you mean get_tree?"), "{out}");
+        assert!(out.contains("Operations: ") && out.contains("annotations"), "{out}");
+        // A known operation that fails keeps its own error.
+        let (out, failed) = text(&store, "execute", r#"async () => botgma.get_tree({project: "nope"})"#);
+        assert!(failed && !out.contains("is no operation"), "{out}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

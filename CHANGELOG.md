@@ -7,6 +7,19 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- Agents can name a project by its folder (`project: "~/code/kwitzy"`), and a git worktree of a
+  project works on the main checkout's mockup instead of making a second one.
+
+### Fixed
+
+- A layer inside a component instance, as notes name it (`n12/n3`), is found by `get_tree` and
+  `show`.
+- In code mode, calling an operation Botgma does not have (`botgma.remove`) names the one meant
+  (`delete`) and lists them all, instead of a bare "not a function".
+- Adding a hidden layer answers with its id instead of nothing.
+
 ## [0.19.0] - 2026-12-09
 
 ### Added

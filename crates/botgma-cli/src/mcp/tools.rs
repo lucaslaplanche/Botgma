@@ -518,12 +518,16 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         "open" => {
             // A project folder (an existing code project gets its botgma/ maquette), or a maquette.
-            let p = match s(a, "folder") {
-                Some(folder) => store.open_folder(&botgma_core::store::shellexpand(folder))?,
+            let folder = s(a, "folder").map(botgma_core::store::shellexpand);
+            let p = match &folder {
+                Some(folder) => store.open_folder(folder)?,
                 None => load_project(store, a)?,
             };
             open_in_app(store, &p);
-            Ok(vec![Content::Text(format!("active project: {}\n{}\n{}", p.id, docs_text(store, &p.id), brief_text(&p)))])
+            // Said, so the agent edits that maquette rather than copying it into the worktree.
+            let main = folder.as_deref().and_then(|f| botgma_core::git::in_main_checkout(&f.canonicalize().ok()?));
+            let worktree = main.map(|m| format!("a worktree: its maquette is the main checkout's, {}\n", m.display())).unwrap_or_default();
+            Ok(vec![Content::Text(format!("active project: {}\n{worktree}{}\n{}", p.id, docs_text(store, &p.id), brief_text(&p)))])
         }
         "duplicate" => {
             let p = load_project(store, a)?;
@@ -822,8 +826,14 @@ pub(super) fn report(
     let mut images = vec![];
     for id in listed {
         if let Some(idx) = p.page_of(id) {
-            text +=
-                &render::outline(store, p, idx, Some(id), outline_depth, false).unwrap_or_default();
+            // A layer the outline cannot show (hidden by a prop of its component…) still names
+            // its id first, which scripts read.
+            let name = p.find(id).and_then(|n| n["name"].as_str()).unwrap_or("");
+            match render::outline(store, p, idx, Some(id), outline_depth, false) {
+                Ok(outline) if !outline.trim().is_empty() => text += &outline,
+                Ok(_) => text += &format!("{id} {name:?} (hidden now)\n"),
+                Err(e) => text += &format!("{id} {name:?} (no outline: {e})\n"),
+            }
         }
     }
     // Rendering the edited top-level layers surfaces warnings (unknown icons, bad colors,

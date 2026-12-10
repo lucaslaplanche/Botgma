@@ -134,7 +134,12 @@ pub fn after_edit(open: impl FnOnce() -> Store, cwd: &Path, file: &str) -> Optio
     let store = open();
     let project = store.project_at(path.parent()?)?;
     let folder = store.project_folder(&project)?.canonicalize().ok()?;
-    let rel = path.strip_prefix(&folder).ok()?;
+    // A file of a worktree stands for the same file of the main checkout, whose maquette it is.
+    let in_main = crate::git::worktree(&path)
+        .and_then(|(root, main)| Some(main.join(path.strip_prefix(root).ok()?)))
+        .filter(|p| p.starts_with(&folder))
+        .unwrap_or_else(|| path.clone());
+    let rel = in_main.strip_prefix(&folder).ok()?;
     // The maquette's own files, and what the project does not ship.
     let first = rel.components().next()?.as_os_str().to_string_lossy();
     if first.starts_with('.') || crate::project_docs::SKIPPED.contains(&first.as_ref()) || (ui == Ui::Maybe && !holds_markup(&path)) {
