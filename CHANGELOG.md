@@ -37,6 +37,13 @@ the Homebrew tap and in the update manifest.
 - In code mode, calling an operation Botgma does not have (`botgma.remove`) names the one meant
   (`delete`) and lists them all, instead of a bare "not a function".
 - Adding a hidden layer answers with its id instead of nothing.
+- A damaged `config.json` (in `~/.botgma`) is no longer replaced when you open a folder, which
+  emptied your list of mockups: Botgma says it needs fixing, and the list comes back once it is.
+- The app and agents working at the same time no longer lose each other's changes to the list of
+  mockups, the selection or what an agent shows.
+- Importing a large `.fig` file no longer pauses the live updates of the open mockup, and
+  opening a folder no longer freezes the window while its mockup loads.
+- Installing the Claude Code hook never replaces a `settings.json` it cannot read.
 
 ## [0.19.0] - 2026-12-09
 

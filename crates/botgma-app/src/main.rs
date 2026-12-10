@@ -162,8 +162,8 @@ struct Shell {
 }
 
 /// Ticks of the live updates (250 ms) between two looks for changes while the page is hidden
-/// (minimized, another Space): every 2 s rather than four times a second. The inbox is
-/// imported every 8 ticks either way, and a page shown again is noticed at the next tick.
+/// (minimized, another Space): every 2 s rather than four times a second. A page shown again is
+/// noticed at the next tick.
 const HIDDEN_EVERY: u32 = 8;
 
 /// Whether tick `tick` looks for changes.
@@ -245,6 +245,23 @@ impl Shell {
     /// Live updates (maquette changes, `show` requests from the agent) and the inbox import.
     fn watch(cx: &mut Context<Self>, store: Store, visible: Arc<AtomicBool>) {
         let changes = Arc::new(Mutex::new(viewer::Changes::new(&store)));
+        // The inbox has a loop of its own: a long .fig import never holds back the live updates.
+        let inbox = store.clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.sleep(Duration::from_secs(2)).await;
+                let store = inbox.clone();
+                let _ = cx
+                    .background(guarded("the inbox import", move || {
+                        viewer::import_inbox(&store);
+                        Ok(())
+                    }))
+                    .await;
+                if cx.update_entity(&this, |_, _| ()).is_none() {
+                    return;
+                }
+            }
+        });
         cx.spawn(async move |this, cx| {
             let mut tick = 0u32;
             loop {
@@ -254,15 +271,9 @@ impl Shell {
                     continue;
                 }
                 let (changes, store) = (changes.clone(), store.clone());
-                let inbox = tick.is_multiple_of(8);
                 // A panic must not stop the live updates for good: that tick is skipped.
                 let events = cx
-                    .background(guarded("live updates", move || {
-                        if inbox {
-                            viewer::import_inbox(&store);
-                        }
-                        Ok(poll(&changes, &store))
-                    }))
+                    .background(guarded("live updates", move || Ok(poll(&changes, &store))))
                     .await
                     .unwrap_or_default();
                 let alive = cx.update_entity(&this, |_, cx| {
@@ -734,9 +745,17 @@ async fn choose_folder(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, St
     let Some(path) = picked.and_then(|f| f.path) else {
         return Ok(None);
     };
-    let p = store.open_folder(Path::new(&path)).map_err(|e| format!("This folder cannot be opened: {e}"))?;
-    store.set_active(&p.id, None);
-    Ok(Some(json!({"project": p.id})))
+    // Off the main thread: opening a folder may read a large maquette or make a new one.
+    let store = store.clone();
+    let id = cx
+        .background(guarded("opening the folder", move || {
+            let p = store.open_folder(Path::new(&path))?;
+            store.set_active(&p.id, None);
+            Ok(p.id)
+        }))
+        .await
+        .map_err(|e| format!("This folder cannot be opened: {e}"))?;
+    Ok(Some(json!({"project": id})))
 }
 
 /// Opens a file with the system's app for its type, and says when the system has none.
@@ -822,8 +841,6 @@ mod tests {
     fn a_hidden_page_is_polled_less_often() {
         let ticks = |visible: bool| (1..=32).filter(|&t| polls_at(t, visible)).count();
         assert_eq!((ticks(true), ticks(false)), (32, 4));
-        // The inbox ticks are polled hidden or not.
-        assert!((1..=32u32).filter(|t| t.is_multiple_of(8)).all(|t| polls_at(t, false)));
     }
 
     #[test]

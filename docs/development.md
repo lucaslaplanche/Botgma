@@ -116,9 +116,13 @@ folder it was started in (`Store::project_at`), else the one the app shows (the 
 with `show_project`); without `page`, the page of that maquette the session worked on last. An
 agent's `add`, `pages create` and `show` never change the maquette the app shows. Machine state
 lives in `~/.botgma` too: undo history, Figma cache, thumbnails, app state, the fonts every
-project shares (`fonts/`), the `.fig` inbox (`inbox/`) and one lock file per maquette
-(`locks/<id>.lock`): the app and the agents' MCP servers are separate processes, so each change
-of a maquette, its notes or its versions (read, change, save) holds that lock.
+project shares (`fonts/`), the `.fig` inbox (`inbox/`, imported in a loop of its own so a long
+import never holds back the live updates) and one lock file per maquette (`locks/<id>.lock`):
+the app and the agents' MCP servers are separate processes, so each change of a maquette, its
+notes or its versions (read, change, save) holds that lock. `config.json` (the project list)
+and `state.json` (what the app shows, the selection, the agent's last call) have one each
+(`locks/.config.json.lock`, `locks/.state.json.lock`), and a `config.json` that is not a JSON
+object is never written over.
 
 ## Dependencies
 
