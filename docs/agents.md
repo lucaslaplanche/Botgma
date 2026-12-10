@@ -21,9 +21,10 @@ Claude Code: `claude mcp add --scope user botgma -- botgma mcp`. The server runs
 That is all: the workflows (skills) come through the server, nothing else to install
 ([Skills](#skills)).
 
-The server instructions are short and the same in both modes: how to call the tools in that
-mode, then the workflow and rules of
-[`instructions.md`](../crates/botgma-cli/src/instructions.md), then the task → skill list built
+The server instructions are short: the workflow and rules of
+[`instructions.md`](../crates/botgma-cli/src/instructions.md) (both modes), then in code mode
+how its scripts call the tools (`INSTRUCTIONS` in
+[`code_mode.rs`](../crates/botgma-cli/src/mcp/code_mode.rs)), then the task → skill list built
 from `skills::ALL`. The prop syntax comes from the `reference` tool by topic (node, layout, variables, text, style, media, components, brief,
 code, export, figma, or all): [`reference.md`](../crates/botgma-cli/src/reference.md).
 
@@ -90,7 +91,7 @@ act as with `--tools` (`export` still writes its file).
 | Select a layer | `selection` reads what the user selected |
 | Annotations (yours, and the agent's notes you answer) | `annotations` list / start (the note being fixed: its pin rings) / resolve / add / update / reply; the `botgma-annotations` skill does them all |
 | A note's version (its tag) | `annotations` list says the version of each note (the one current when it was written, for good); the agent switches to it (`versions`) before fixing it |
-| Export design tokens | `export_tokens` (Tailwind v4 / v3, CSS, JSON) |
+| Export design tokens | `export_tokens` (Tailwind v4, CSS, JSON; a Tailwind v3 project takes the CSS variables) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Describe the project (the card of a new project), `project.md` | `brief` files / write (`project.md`, and documents in `docs/`) |
 | Versions: the default one and alternatives to compare | `versions` list / create (from a version, with a description) / switch / describe any version (no titles: Default, then numbers; the agent writes the descriptions, never empty, the user edits them); **Set default** stays the user's; the agent edits the current version, and its `history` starts over at each switch |
@@ -148,7 +149,7 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
 
 ## Few tokens
 
-Every session pays for the server instructions and the tool list (about 22 k characters in
+Every session pays for the server instructions and the tool list (about 25 k characters in
 all with `--tools`; far less in [code mode](#code-mode), whose two tools replace the tool
 list); the rest is paid only when used:
 

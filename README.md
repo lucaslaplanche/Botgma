@@ -31,7 +31,7 @@ JSON files you can version with git.
   version, try other takes (yours or the agent's proposals), described by the agent, and switch
   between them without losing any. Versions are for comparing options, not releases: the default version
   stays as it was. Each annotation says the version it is about.
-- **Export design tokens** to Tailwind v4 / v3, CSS variables or W3C JSON.
+- **Export design tokens** to Tailwind v4, CSS variables or W3C JSON.
 - **Import Figma**: drop a `.fig` file (Figma › Save local copy) or give a Figma URL.
 
 ![The Library view: the design system as tiles (colors in light and dark, text styles, radius, shadows, icons) beside the components](docs/images/library.jpg)

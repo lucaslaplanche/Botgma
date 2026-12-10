@@ -135,8 +135,7 @@ pub fn after_edit(open: impl FnOnce() -> Store, cwd: &Path, file: &str) -> Optio
     let project = store.project_at(path.parent()?)?;
     let folder = store.project_folder(&project)?.canonicalize().ok()?;
     // A file of a worktree stands for the same file of the main checkout, whose maquette it is.
-    let in_main = crate::git::worktree(&path)
-        .and_then(|(root, main)| Some(main.join(path.strip_prefix(root).ok()?)))
+    let in_main = crate::git::main_checkout_path(&path)
         .filter(|p| p.starts_with(&folder))
         .unwrap_or_else(|| path.clone());
     let rel = in_main.strip_prefix(&folder).ok()?;
@@ -207,7 +206,7 @@ fn on_stop(v: &Value, open: impl FnOnce() -> Store) -> Option<String> {
     let (new, newest) = crate::annotations::from_user_since(&store, &project, since);
     forget_old_sessions(&store.sessions_dir());
     let _ = std::fs::create_dir_all(store.sessions_dir());
-    let _ = std::fs::write(&seen, newest.to_string());
+    let _ = crate::store::write_atomic(&seen, newest.to_string().as_bytes());
     (new > 0).then(|| {
         let reason = format!("The user wrote {new} new note(s) or replies on the Botgma maquette {project}: read them (`annotations`) and fix them with the botgma-annotations skill, or answer them.");
         serde_json::json!({"decision": "block", "reason": reason}).to_string()

@@ -150,7 +150,7 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 None => (a.get("x").and_then(Value::as_f64), a.get("y").and_then(Value::as_f64)),
             };
             let idx = match node.as_ref() {
-                Some((id, _)) => Some(p.page_of(id.split('/').next().unwrap_or(id)).ok_or_else(|| format!("node '{id}' not found"))?),
+                Some((id, _)) => Some(node_page(&p, id)?),
                 None if at.0.is_some() || at.1.is_some() => Some(page_idx(store, &p, a)?),
                 None => None,
             };
@@ -556,8 +556,9 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
             Ok(vec![Content::Text(format!("renamed {id} to \"{name}\""))])
         }
         "delete" => {
-            let id = s(a, "project").ok_or("'project' is required to delete")?;
-            let p = store.load(id)?;
+            // Named, never the session's by default: it is moved to the trash.
+            s(a, "project").ok_or("'project' is required to delete")?;
+            let p = load_project(store, a)?;
             let dest = store.trash(&p.id)?;
             Ok(vec![Content::Text(format!(
                 "moved project {} to {}",
@@ -1181,6 +1182,8 @@ pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut new_ids = vec![];
     let mut notes = vec![];
     let target = s(a, "parent").map(|par| parent_id(&p, par));
+    // Each page's right edge, laid out once: copies line up past it, each 80 px after the last.
+    let mut right_edges: std::collections::HashMap<usize, f32> = std::collections::HashMap::new();
     for id in &ids {
         let mut copy = p
             .find(id)
@@ -1194,16 +1197,18 @@ pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
             .and_then(Value::as_f64)
             .map(|v| v as f32)
             .unwrap_or_else(|| {
-                if top_level && s(a, "parent").is_none() {
-                    let idx = p.page_of(id).unwrap_or(0);
-                    let page_right = render::page(store, &p, idx, Mode::Web, 0.0, false).bounds;
-                    let right_edge = page_right.0 + page_right.2;
-                    render::bounds(store, &p, id)
-                        .map(|b| right_edge + 80.0 - b.0)
-                        .unwrap_or(40.0)
-                } else {
-                    0.0
+                if !top_level || s(a, "parent").is_some() {
+                    return 0.0;
                 }
+                let idx = p.page_of(id).unwrap_or(0);
+                let right_edge = right_edges.entry(idx).or_insert_with(|| {
+                    let b = render::page(store, &p, idx, Mode::Web, 0.0, false).bounds;
+                    b.0 + b.2
+                });
+                let Some(b) = render::bounds(store, &p, id) else { return 40.0 };
+                let dx = *right_edge + 80.0 - b.0;
+                *right_edge += 80.0 + b.2;
+                dx
             });
         let dy = a.get("dy").and_then(Value::as_f64).unwrap_or(0.0) as f32;
         p.assign_ids(&mut copy, false);
@@ -1247,6 +1252,8 @@ pub(super) fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let mut target = s(a, "id").map(str::to_string);
     let r = match s(a, "id") {
         Some(id) => {
+            // A layer that is not there is not found, not taken for a hidden one.
+            node_page(&p, id)?;
             let mut r = render::node(store, &p, id, Mode::Raster, s(a, "background"))?;
             let root = id.split('/').next().unwrap_or(id).to_string();
             r.warnings = warnings_for(r.warnings, &subtree_ids(&p, &[root]));

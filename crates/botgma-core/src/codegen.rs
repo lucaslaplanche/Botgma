@@ -18,7 +18,7 @@
 
 use crate::components::{self, Library};
 use crate::layout::{self, Align, Ctx, Justify};
-use crate::model::{Dim, Ty, as_num, box_sides, node_type, parse_dim, parse_weight, split_top};
+use crate::model::{Dim, Ty, as_num, box_sides, node_type, parse_color, parse_dim, parse_weight, split_top};
 use crate::render;
 use crate::store::{Project, Store, media_label};
 use crate::svg::{Mode, esc};
@@ -59,6 +59,8 @@ pub fn generate(store: &Store, p: &Project, id: &str, format: Format, responsive
     let node = p.find(id).ok_or_else(|| format!("node '{id}' not found"))?;
     let lib = p.components();
     let vars = Vars::new(&p.variables);
+    let trees = render::Trees::new(p);
+    let layouts = render::Layouts::new(&trees);
     let mut g = Gen {
         store,
         p,
@@ -76,6 +78,7 @@ pub fn generate(store: &Store, p: &Project, id: &str, format: Format, responsive
         devices: vec![],
         device: p.pages[page].kind.clone(),
         render_ctx: None,
+        layouts: &layouts,
         nesting: components::Nesting::default(),
     };
     let screen = screen_info(p, page, id);
@@ -169,6 +172,8 @@ struct Gen<'a> {
     device: Option<String>,
     /// Context of the vector renders, made at the first one.
     render_ctx: Option<Ctx>,
+    /// The vectors' screens, each laid out once.
+    layouts: &'a render::Layouts<'a>,
     /// Components being written out around the current layer (HTML): an instance that
     /// `expand_all` left as it is (it holds itself) is not expanded again.
     nesting: components::Nesting,
@@ -631,7 +636,7 @@ impl Gen<'_> {
     }
 
     /// A color as a utility suffix: `$color.text` → `text`, `$color.primary/50` → `primary/50`,
-    /// `#ff0000` → `[#ff0000]`.
+    /// `#ff0000`, `red` → `[#ff0000]`, `#000/10` → `[#0000001a]`.
     fn color(&mut self, v: &Value) -> Option<String> {
         let s = v.as_str()?.trim();
         if let Some(name) = s.strip_prefix('$') {
@@ -642,15 +647,18 @@ impl Gen<'_> {
             };
             return Some(alpha.map_or(key.clone(), |a| format!("{key}/{a}")));
         }
-        match s.to_ascii_lowercase().as_str() {
-            "#fff" | "#ffffff" => return Some("white".into()),
-            "#000" | "#000000" => return Some("black".into()),
-            _ => {}
+        if s == "currentColor" {
+            return Some("current".into());
         }
-        match s {
-            "white" | "black" | "transparent" | "currentColor" => Some(if s == "currentColor" { "current".into() } else { s.into() }),
-            _ if s.starts_with('#') || s.starts_with("rgb") || s.starts_with("hsl") => Some(format!("[{}]", s.replace(' ', "_"))),
-            _ => {
+        if s.eq_ignore_ascii_case("transparent") {
+            return Some("transparent".into());
+        }
+        // Not "none": a paint of nothing gets no class.
+        match parse_color(s).ok().filter(|_| !s.eq_ignore_ascii_case("none")).map(|c| c.css()) {
+            Some(css) if css == "#ffffff" => Some("white".into()),
+            Some(css) if css == "#000000" => Some("black".into()),
+            Some(css) => Some(format!("[{css}]")),
+            None => {
                 self.notes.insert(format!("paint '{s}' has no utility: see `render`"));
                 None
             }
@@ -670,9 +678,15 @@ impl Gen<'_> {
         }
     }
 
-    /// A color inside an arbitrary value (`shadow-[…]`): `$color.x` → `var(--color-x)`.
+    /// A color inside an arbitrary value (`shadow-[…]`): `$color.x` → `var(--color-x)`, `#000/10`
+    /// → `#0000001a`; another word (`inset`, `none`) as it is.
     fn css_color(&self, s: &str) -> String {
-        let Some(name) = s.strip_prefix('$') else { return s.to_string() };
+        let Some(name) = s.strip_prefix('$') else {
+            return match parse_color(s) {
+                Ok(c) if !s.eq_ignore_ascii_case("none") => c.css(),
+                _ => s.to_string(),
+            };
+        };
         let (name, alpha) = name.split_once('/').map_or((name, None), |(n, a)| (n, Some(a)));
         let var = self.css_var(name);
         match alpha {
@@ -688,7 +702,7 @@ impl Gen<'_> {
                 _ => format!("rounded-[var(--{})]", slug(name)),
             });
         }
-        if v.as_str() == Some("full") {
+        if crate::model::is_pill_radius(v) {
             return Some("rounded-full".into());
         }
         if let Some(list) = v.as_array() {
@@ -775,17 +789,15 @@ impl Gen<'_> {
         let mut numbers = 0;
         s.split_whitespace()
             .map(|x| {
-                if x.starts_with('$') {
-                    return self.css_color(x);
-                }
                 if x.parse::<f64>().is_ok() && numbers < 4 {
                     numbers += 1;
                     return if x == "0" { x.to_string() } else { format!("{x}px") };
                 }
                 if num(&Value::String(x.to_string())).is_some() {
                     numbers += 1;
+                    return x.to_string();
                 }
-                x.to_string()
+                self.css_color(x)
             })
             .collect::<Vec<_>>()
             .join("_")
@@ -1475,7 +1487,7 @@ impl Gen<'_> {
         // Vectors: inline SVG of the node as rendered.
         if matches!(ty.as_str(), "svg" | "path" | "polygon" | "star" | "boolean" | "line") {
             let ctx = self.render_ctx.get_or_insert_with(|| render::ctx(self.store, self.p));
-            let lines = match render::node_in(ctx, self.p, &id, Mode::Web, None) {
+            let lines = match self.layouts.node(ctx, &id, Mode::Web, None) {
                 Ok(r) => {
                     let aria = if name.is_empty() { String::new() } else { format!(" aria-label=\"{}\" role=\"img\"", esc(name)) };
                     r.svg.replacen("<svg", &format!("<svg{aria}"), 1).lines().map(str::to_string).collect()
@@ -2421,6 +2433,31 @@ mod tests {
         assert!(jsx.contains("<p className=\"h-10 leading-[1.4] text-[#ef4444] content-center\">Centered</p>"), "{jsx}");
         assert!(jsx.contains("<p className=\"flex flex-col gap-3\"><span>One</span><span>Two</span></p>"), "{jsx}");
         assert!(jsx.contains("<p><span className=\"font-bold\">Bold </span><span className=\"text-primary underline\">link</span></p>"), "{jsx}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn pills_and_colors_are_exported_as_drawn() {
+        let (dir, store, mut p) = maquette("pills-colors");
+        let screen = json!({"id": "k1", "name": "Pills", "layout": "column", "children": [
+            {"id": "k2", "layout": "row", "radius": "pill"},
+            {"id": "k3", "layout": "row", "radius": "50%"},
+            {"id": "k4", "layout": "row", "radius": "round", "fill": "#000/10"},
+            {"id": "k5", "text": "Navy", "color": "navy"},
+            {"id": "k6", "layout": "row", "shadow": "0 2 4 0 #000/10", "stroke": "1 red"}]});
+        let m = p.page_index(Some("Mobile")).unwrap();
+        p.pages[m].children.push(screen);
+        store.save(&p).unwrap();
+        let jsx = generate(&store, &p, "k1", Format::Jsx, false).unwrap();
+        // Drawn as pills (svg::radii): Tailwind's `rounded-full`.
+        assert_eq!(jsx.matches("rounded-full").count(), 3, "{jsx}");
+        // CSS colors: 10% of 255 is 25.5, rounded to 26 (1a); navy is #000080 and red #ff0000
+        // (CSS Color Module, named colors).
+        assert!(jsx.contains("bg-[#0000001a]"), "{jsx}");
+        assert!(jsx.contains("text-[#000080]"), "{jsx}");
+        assert!(jsx.contains("shadow-[0_2px_4px_0_#0000001a]"), "{jsx}");
+        assert!(jsx.contains("border-[#ff0000]"), "{jsx}");
+        assert!(!jsx.contains("#000/10") && !jsx.contains("has no utility"), "{jsx}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

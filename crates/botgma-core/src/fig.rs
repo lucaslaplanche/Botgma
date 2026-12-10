@@ -160,6 +160,35 @@ struct Def {
     name: String,
     kind: Kind,
     fields: Vec<Field>,
+    /// An enum's values or a message's fields by tag (`by_tag[tag]` is the field's rank), when
+    /// the tags are small: each value read names its tag.
+    by_tag: Vec<Option<usize>>,
+}
+
+/// Largest tag a table of fields covers; past it, the fields are searched one by one.
+const MAX_TAG_TABLE: u32 = 1 << 12;
+
+impl Def {
+    fn new(name: String, kind: Kind, fields: Vec<Field>) -> Def {
+        let max = fields.iter().map(|f| f.value).max().unwrap_or(0);
+        let mut by_tag = vec![];
+        if kind != Kind::Struct && max <= MAX_TAG_TABLE {
+            by_tag = vec![None; max as usize + 1];
+            // The first field of a tag wins, as a search would find it.
+            for (i, f) in fields.iter().enumerate().rev() {
+                by_tag[f.value as usize] = Some(i);
+            }
+        }
+        Def { name, kind, fields, by_tag }
+    }
+
+    /// The value of an enum, or the field of a message, with tag `tag`.
+    fn field(&self, tag: u32) -> Option<&Field> {
+        if self.by_tag.is_empty() {
+            return self.fields.iter().find(|f| f.value == tag);
+        }
+        self.by_tag.get(tag as usize).copied().flatten().map(|i| &self.fields[i])
+    }
 }
 
 pub struct Schema {
@@ -212,7 +241,7 @@ impl Schema {
                     value,
                 });
             }
-            defs.push(Def { name, kind, fields });
+            defs.push(Def::new(name, kind, fields));
         }
         for d in &defs {
             for f in &d.fields {
@@ -315,11 +344,7 @@ impl Schema {
         match d.kind {
             Kind::Enum => {
                 let v = bb.var_uint()?;
-                Ok(d.fields
-                    .iter()
-                    .find(|f| f.value == v)
-                    .map(|f| Value::String(f.name.clone()))
-                    .unwrap_or(Value::from(v)))
+                Ok(d.field(v).map(|f| Value::String(f.name.clone())).unwrap_or(Value::from(v)))
             }
             Kind::Struct => {
                 let mut o = Map::new();
@@ -336,10 +361,7 @@ impl Schema {
                     if tag == 0 {
                         return Ok(Value::Object(o));
                     }
-                    let f =
-                        d.fields.iter().find(|f| f.value == tag).ok_or_else(|| {
-                            format!("unknown field {tag} in kiwi message {}", d.name)
-                        })?;
+                    let f = d.field(tag).ok_or_else(|| format!("unknown field {tag} in kiwi message {}", d.name))?;
                     let v = self.decode_field(bb, f)?;
                     o.insert(f.name.clone(), v);
                 }

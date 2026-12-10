@@ -20,6 +20,7 @@ Usage:
   botgma figma-token         Save a Figma personal access token (read from stdin)
   botgma import-figma <url> [--name <project name>] [--page <page name>]... [--refresh] [--detach] [--from-file <figma.json>]
   botgma tokens <project> [--format tailwind|css|json]
+  botgma fig-dump <file.fig> [--schema]  Debug: a .fig file's decoded message as JSON (--schema: its schema)
   botgma hook                Claude Code hook (reads its JSON on stdin). PostToolUse: after an
                              edit of UI code, tells the agent which layers of the project's
                              maquette to update. Stop: an agent about to stop while the user

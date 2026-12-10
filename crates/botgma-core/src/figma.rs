@@ -211,20 +211,11 @@ fn r2(x: f64) -> Value {
     json!((x * 100.0).round() / 100.0)
 }
 
+/// A Figma color (`{r, g, b, a}`, from 0 to 1) at `opacity`, in CSS ([`Color::css`]).
 pub(crate) fn hex(c: &Value, opacity: f64) -> String {
     let ch = |k: &str| (num(c, k).unwrap_or(0.0).clamp(0.0, 1.0) * 255.0).round() as u8;
-    let a = (num(c, "a").unwrap_or(1.0) * opacity).clamp(0.0, 1.0);
-    if a >= 0.999 {
-        format!("#{:02x}{:02x}{:02x}", ch("r"), ch("g"), ch("b"))
-    } else {
-        format!(
-            "#{:02x}{:02x}{:02x}{:02x}",
-            ch("r"),
-            ch("g"),
-            ch("b"),
-            (a * 255.0).round() as u8
-        )
-    }
+    let a = (num(c, "a").unwrap_or(1.0) * opacity).clamp(0.0, 1.0) as f32;
+    crate::model::Color { r: ch("r"), g: ch("g"), b: ch("b"), a }.css()
 }
 
 fn visible(v: &Value) -> bool {
@@ -1730,21 +1721,13 @@ fn prepass(conv: &mut Conv, f: &Fetched) {
             conv.next_id += 1;
             conv.ids
                 .insert(id.to_string(), format!("n{}", conv.next_id));
+            // Without their layers: copying them would copy each nested component again.
+            let shallow = || n.as_object().map_or(Value::Null, |o| Value::Object(crate::components::without_children(o)));
             match n.get("type").and_then(Value::as_str) {
                 Some("COMPONENT_SET") => {
-                    let mut shallow = n.clone();
-                    if let Some(o) = shallow.as_object_mut() {
-                        o.remove("children");
-                    }
-                    set_nodes.insert(id.to_string(), shallow);
+                    set_nodes.insert(id.to_string(), shallow());
                 }
-                Some("COMPONENT") => {
-                    let mut shallow = n.clone();
-                    if let Some(o) = shallow.as_object_mut() {
-                        o.remove("children");
-                    }
-                    comp_nodes.push(shallow);
-                }
+                Some("COMPONENT") => comp_nodes.push(shallow()),
                 _ => {}
             }
         }
@@ -1959,18 +1942,77 @@ fn diff_into(
     true
 }
 
+/// Where each layer of a maquette is, by id: its page and its rank at each level. The import's
+/// second pass reaches each instance through it rather than searching every page; a layer no
+/// longer at its place (inside an instance already built) is searched for.
+struct Places(HashMap<String, (usize, Vec<usize>)>);
+
+impl Places {
+    fn of(project: &Project) -> Places {
+        fn walk(list: &[Value], page: usize, path: &mut Vec<usize>, out: &mut HashMap<String, (usize, Vec<usize>)>) {
+            for (i, v) in list.iter().enumerate() {
+                path.push(i);
+                // The first layer of an id, as a search finds it.
+                if let Some(id) = v.get("id").and_then(Value::as_str) {
+                    out.entry(id.to_string()).or_insert_with(|| (page, path.clone()));
+                }
+                if let Some(kids) = v.get("children").and_then(Value::as_array) {
+                    walk(kids, page, path, out);
+                }
+                path.pop();
+            }
+        }
+        let mut out = HashMap::new();
+        for (page, pg) in project.pages.iter().enumerate() {
+            walk(&pg.children, page, &mut vec![], &mut out);
+        }
+        Places(out)
+    }
+
+    /// The layer at the place of `id`, if it still has that id.
+    fn at<'a>(&self, project: &'a Project, id: &str) -> Option<&'a Value> {
+        let (page, path) = self.0.get(id)?;
+        let (last, above) = path.split_last()?;
+        let mut list = &project.pages.get(*page)?.children;
+        for i in above {
+            list = list.get(*i)?.get("children")?.as_array()?;
+        }
+        list.get(*last).filter(|v| v.get("id").and_then(Value::as_str) == Some(id))
+    }
+
+    /// Layer `id`, as `project.find` gives it.
+    fn find<'a>(&self, project: &'a Project, id: &str) -> Option<&'a Value> {
+        self.at(project, id).or_else(|| project.find(id))
+    }
+
+    /// Layer `id`, as `project.find_mut` gives it.
+    fn find_mut<'a>(&self, project: &'a mut Project, id: &str) -> Option<&'a mut Value> {
+        if self.at(project, id).is_none() {
+            return project.find_mut(id);
+        }
+        let (page, path) = self.0.get(id)?;
+        let (last, above) = path.split_last()?;
+        let mut list = &mut project.pages.get_mut(*page)?.children;
+        for i in above {
+            list = list.get_mut(*i)?.get_mut("children")?.as_array_mut()?;
+        }
+        list.get_mut(*last)
+    }
+}
+
 /// Second pass: turn detached instances into linked ones ({"of", "variant", "props",
 /// "overrides"}) when the result renders exactly the same; inner instances first.
 fn link_instances(project: &mut Project, conv: &mut Conv) -> (usize, usize) {
     let (mut linked, mut detached) = (0, 0);
     let mut lib = project.components();
+    let places = Places::of(project);
     let sites = std::mem::take(&mut conv.sites);
     for site in &sites {
         let Some(meta) = conv.comps.get(&site.comp).cloned() else {
             detached += 1; // main component not in the imported pages (library or other page)
             continue;
         };
-        let Some(node) = project.find(&site.id).cloned() else {
+        let Some(node) = places.find(project, &site.id).cloned() else {
             continue;
         };
         let Some(dobj) = node.as_object() else {
@@ -2055,7 +2097,7 @@ fn link_instances(project: &mut Project, conv: &mut Conv) -> (usize, usize) {
         if let Some(prop) = &site.swap_prop {
             inst.insert("of".into(), format!("{{{prop}}}").into());
         }
-        if let Some(slot) = project.find_mut(&site.id) {
+        if let Some(slot) = places.find_mut(project, &site.id) {
             *slot = Value::Object(inst);
             linked += 1;
             if site.in_main {
@@ -2203,9 +2245,10 @@ fn build_fig_instances(project: &mut Project, conv: &mut Conv) -> (usize, usize)
     let Some(doc) = conv.fig else { return (0, 0) };
     let (mut built, mut missing) = (0, 0);
     let lib = project.components();
+    let places = Places::of(project);
     let sites = std::mem::take(&mut conv.sites);
     for site in &sites {
-        let Some(node) = project.find(&site.id).cloned() else {
+        let Some(node) = places.find(project, &site.id) else {
             continue;
         };
         let Some(meta) = conv.comps.get(&site.comp).cloned() else {
@@ -2284,7 +2327,7 @@ fn build_fig_instances(project: &mut Project, conv: &mut Conv) -> (usize, usize)
         if let Some(prop) = &site.swap_prop {
             inst.insert("of".into(), format!("{{{prop}}}").into());
         }
-        if let Some(slot) = project.find_mut(&site.id) {
+        if let Some(slot) = places.find_mut(project, &site.id) {
             *slot = Value::Object(inst);
             built += 1;
         }

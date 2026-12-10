@@ -56,12 +56,19 @@ pub fn node_matrix(l: &Laid) -> M {
     mul(m, translate(-cx, -cy))
 }
 
-fn f(v: f32) -> String {
-    let r = (v * 100.0).round() / 100.0;
-    if r == r.trunc() {
-        format!("{}", r as i64)
-    } else {
-        format!("{r}")
+/// A coordinate as the SVG writes it: two decimals at most, none for a whole number. Written
+/// straight into the markup (`{}`), without a string of its own per number.
+fn f(v: f32) -> Num {
+    Num(v)
+}
+
+#[derive(Clone, Copy)]
+struct Num(f32);
+
+impl std::fmt::Display for Num {
+    fn fmt(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let r = (self.0 * 100.0).round() / 100.0;
+        if r == r.trunc() { write!(out, "{}", r as i64) } else { write!(out, "{r}") }
     }
 }
 
@@ -288,8 +295,7 @@ pub const FULL: f32 = 1e6;
 
 pub fn radii(n: &N) -> [f32; 4] {
     match n.p.get("radius") {
-        Some(Value::String(s)) if s == "full" || s == "pill" || s == "round" => [FULL; 4],
-        Some(Value::String(s)) if s.ends_with('%') => [FULL; 4],
+        Some(v) if crate::model::is_pill_radius(v) => [FULL; 4],
         v => parse_box(v),
     }
 }
@@ -1086,7 +1092,7 @@ impl<'c> Emitter<'c> {
             esc(&st.join)
         );
         if !st.dash.is_empty() {
-            let d: Vec<String> = st.dash.iter().map(|v| f(*v)).collect();
+            let d: Vec<String> = st.dash.iter().map(|v| f(*v).to_string()).collect();
             let _ = write!(a, " stroke-dasharray=\"{}\"", d.join(" "));
         }
         if let Some(arrow) = l.n.str("arrow").filter(|_| !s.closed) {
@@ -1458,8 +1464,10 @@ impl<'c> Emitter<'c> {
     fn icon(&mut self, l: &Laid) {
         let name = l.n.str("icon").unwrap_or("");
         let Some(inner) = icons::get(name) else {
-            let sugg = icons::search(name.replace('-', " ").as_str(), 5).join(", ");
-            self.warn(l, format!("unknown icon '{name}' (try: {sugg})"));
+            self.ctx.warn_with(|| {
+                let sugg = icons::search(name.replace('-', " ").as_str(), 5).join(", ");
+                format!("{}: unknown icon '{name}' (try: {sugg})", l.n.id)
+            });
             self.placeholder(l.w, l.h, None);
             return;
         };

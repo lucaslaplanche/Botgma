@@ -7,12 +7,38 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- Exporting the code of a screen with many vectors is much faster, and so are pages already
+  shown, `.fig` imports, agents naming the project by its folder and `duplicate` of several
+  screens.
+- Panning, zooming and resizing the window move the titles, the selection and the pins once
+  per frame.
+- `projects action=delete` takes the project's folder, as the other tools do.
+- The shortcuts list says "Previous / next frame" and that ⌥ click also selects the deepest
+  layer, in the same order as the docs.
+
 ### Fixed
 
 - In a narrow window, button labels no longer spill out of their buttons or the top bars: the
   mockup's name and its version's description shorten with an ellipsis, and under 680 px wide
-  the bars' buttons drop their keys (⌘K, V, T, N) and the version's description, and Search, Notes and
-  Export show their icon only.
+  the bars' buttons drop their keys (⌘K or Ctrl K, V, T, N) and the version's description,
+  and Search, Notes and Export show their icon only.
+- A new note never takes the id of a resolved one, so an agent's `resolve` or `reply` on an
+  old id no longer reaches a newer note.
+- A page file changed in place (an editor, a script) is seen by the app and the agents; an
+  agent's save no longer writes over it.
+- An undo no longer comes between another process's change and its save, and a top-level
+  layer without an id comes back on undo.
+- The code export draws `radius` `pill`, `round` or a percentage as `rounded-full`, and writes
+  colors with opacity (`#000/10`) and named colors (`navy`) as valid CSS.
+- When the list of mockups cannot be read at launch, the app says why with **Retry** instead
+  of a blank canvas; a refresh that fails says so with **Retry** and loses none of the agent's
+  changes.
+- The welcome's MCP command says when it cannot be read; **Copy** waits for it.
+- The agent's activity list closes on a click outside it, as the menus do.
+- `annotations action=add` and `render` refuse a layer missing from an instance (`n12/n999`)
+  with "not found".
 
 ## [0.20.0] - 2026-12-10
 

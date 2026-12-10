@@ -24,7 +24,7 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
 /// For a path in a linked worktree (`git worktree add`): the worktree's folder and the
 /// repository's main checkout, which holds the project's one maquette. None in a main checkout,
 /// a submodule or outside a repository. Read from the worktree's `.git` file, without running git.
-pub fn worktree(path: &Path) -> Option<(PathBuf, PathBuf)> {
+fn worktree(path: &Path) -> Option<(PathBuf, PathBuf)> {
     let root = path.ancestors().find(|d| d.join(".git").exists())?;
     // A main checkout's .git is a folder: reading it fails.
     let pointer = std::fs::read_to_string(root.join(".git")).ok()?;
@@ -36,12 +36,16 @@ pub fn worktree(path: &Path) -> Option<(PathBuf, PathBuf)> {
     Some((root.to_path_buf(), main.to_path_buf()))
 }
 
-/// The same path in the main checkout of the worktree holding it (`worktree`), when it is there
-/// too: a folder made on a branch only has none.
-pub fn in_main_checkout(path: &Path) -> Option<PathBuf> {
+/// The same path in the main checkout of the worktree holding it (`worktree`), whether it is
+/// there or not (a file made on the worktree's branch only); None outside a linked worktree.
+pub fn main_checkout_path(path: &Path) -> Option<PathBuf> {
     let (root, main) = worktree(path)?;
-    let same = main.join(path.strip_prefix(root).ok()?);
-    same.exists().then_some(same)
+    Some(main.join(path.strip_prefix(root).ok()?))
+}
+
+/// [`main_checkout_path`] when it is there too: a folder made on a branch only has none.
+pub fn in_main_checkout(path: &Path) -> Option<PathBuf> {
+    main_checkout_path(path).filter(|same| same.exists())
 }
 
 /// `{"branch": "main", "github": true}` when `dir` is in a git repository: its branch (null when
@@ -67,6 +71,37 @@ fn on_github(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_in_a_worktree_stands_for_the_same_path_in_the_main_checkout() {
+        let dir = std::env::temp_dir().join(format!("botgma-git-worktree-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let main = dir.join("app");
+        std::fs::create_dir_all(main.join("src")).unwrap();
+        let main = main.canonicalize().unwrap();
+        git(&main, &["init", "-q", "-b", "main"]).unwrap();
+        std::fs::write(main.join("src/a.txt"), "a").unwrap();
+        git(&main, &["add", "."]).unwrap();
+        git(&main, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "a"]).unwrap();
+        let tree = dir.join("app-feature");
+        git(&main, &["worktree", "add", "-q", "-b", "feature", tree.to_str().unwrap()]).unwrap();
+        let tree = tree.canonicalize().unwrap();
+        std::fs::create_dir_all(tree.join("new")).unwrap();
+
+        assert_eq!(main_checkout_path(&tree.join("src/a.txt")), Some(main.join("src/a.txt")));
+        assert_eq!(in_main_checkout(&tree.join("src")), Some(main.join("src")));
+        // Made on the branch only: the same path, not there in the main checkout.
+        assert_eq!(main_checkout_path(&tree.join("new")), Some(main.join("new")));
+        assert_eq!(in_main_checkout(&tree.join("new")), None);
+        // A path of the main checkout itself.
+        assert_eq!(main_checkout_path(&main.join("src")), None);
+        // An agent started anywhere in the worktree works on the main checkout's maquette.
+        let store = crate::store::Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let id = store.open_folder(&main).unwrap().id;
+        assert_eq!(store.project_at(&tree.join("new")), Some(id.clone()));
+        assert_eq!(store.open_folder(&tree).unwrap().id, id);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn repository_and_github() {

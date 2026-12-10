@@ -196,14 +196,7 @@ fn css_value(v: &Value, cat: Option<Cat>) -> Option<String> {
             }
         }
         Value::String(s) => match cat {
-            Some(Cat::Color) => {
-                let c = parse_color(s).ok()?;
-                if c.a < 1.0 {
-                    format!("{}{:02x}", c.hex(), (c.a * 255.0).round() as u8)
-                } else {
-                    c.hex()
-                }
-            }
+            Some(Cat::Color) => parse_color(s).ok()?.css(),
             Some(Cat::Shadow) => css_lengths(s),
             Some(Cat::Tracking) if s.ends_with('%') => {
                 let pct = s.trim_end_matches('%').parse::<f64>().ok()?;

@@ -201,10 +201,10 @@ pub fn folder_name(name: &str) -> Result<String, String> {
     })
 }
 
-/// Last change of `project.md` (0 when there is none): the app checks its start card again when
-/// the agent, or the user in their editor, changes it.
-pub fn stamp(store: &Store, project: &str) -> u128 {
-    crate::store::mtime(&store.project_dir(project).join(FILE))
+/// Last change of `project.md` in the maquette folder `dir` (0 when there is none): the app
+/// checks its start card again when the agent, or the user in their editor, changes it.
+pub(crate) fn stamp(dir: &std::path::Path) -> u128 {
+    crate::store::mtime(&dir.join(FILE))
 }
 
 /// Writes the template of a new maquette's `project.md` (an existing one is kept).

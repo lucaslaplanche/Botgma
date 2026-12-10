@@ -132,9 +132,6 @@
     position: absolute;
     font-size: 11px;
     color: var(--label);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     transform: translateY(-100%);
     padding-bottom: 4px;
     pointer-events: auto;
@@ -201,7 +198,7 @@
   /* Text-like buttons: the logo, a mockup's name, list rows, close buttons. */
   .ghost, .ghost:disabled:hover { background: transparent; }
   .ghost:hover { background: var(--subtle); }
-  select, button, .card, #stage { outline: none; }
+  select, button, .card { outline: none; }
   /* Focus: a ring of the control's own color, darker (lighter in dark, where darker would not
      show), drawn inside the element so it never covers its neighbors; pastel fills take the
      logo's ink (3:1 or more against every pastel), red fills set theirs below. */
@@ -314,13 +311,13 @@
   #notes-done-list .done-by { display: flex; align-items: center; gap: 4px; padding-inline: 4px; color: var(--muted); }
   #notes-done-list .done-by b { flex: none; width: 20px; height: 20px; border-radius: 10px 10px 10px var(--r-small); display: inline-flex; align-items: center; justify-content: center; background: var(--subtle); }
   #notes-done-list .done-by svg { width: 12px; height: 12px; }
-  #notes-done-list .done-text { margin: 0; padding-inline: 4px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #notes-done-list .done-text { margin: 0; padding-inline: 4px; color: var(--muted); }
   /* Who wrote the note: its pin's number in the pin's shape and color (yellow for you, lavender
      for the agent), and a name, so the color is not the only cue. */
   .note-by { display: flex; align-items: center; gap: 4px; min-width: 0; }
   .note-by b { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px 10px 10px var(--r-small); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--handle); color: var(--fixed-ink); }
   .note-by.agent b { background: var(--lavender); }
-  .note-by strong { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note-by strong { flex: 1; min-width: 0; font-weight: 700; }
   .note-by .version-tag { margin-left: auto; }
   #notes-list .sent { font-weight: 600; }
   .on-it { display: flex; align-items: center; gap: 4px; }
@@ -352,7 +349,6 @@
   #copy-format { min-height: 28px; padding: 0 28px 0 8px; }
   .export-what { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; }
   .export-what small:empty { display: none; }
-  .export-what strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #export-menu [role="group"] { display: flex; flex-direction: column; gap: 4px; }
   .formats { display: flex; flex-wrap: wrap; gap: 4px; }
   .formats button { flex: 1 1 auto; }
@@ -384,7 +380,7 @@
   #activity.idle { background: var(--ui); color: var(--ink); }
   #activity .agent { display: inline-flex; align-items: center; gap: 4px; height: var(--control-h); padding: 0 8px; border-radius: var(--r-control); background: var(--fixed-ink); color: var(--lime); font-weight: 700; flex: none; }
   #activity .agent svg { width: 14px; height: 14px; flex: none; }
-  #activity .info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #activity .info { min-width: 0; }
   #activity-text { font-weight: 700; }
   /* The list of what agents did, above the agent bar. */
   #activity-panel { position: fixed; left: 8px; bottom: calc(var(--bar-h) + 16px); width: min(440px, calc(100vw - 16px)); max-height: 60vh; overflow: auto; }
@@ -393,7 +389,7 @@
   .log-row { display: flex; align-items: center; gap: 4px; padding: 8px; border-radius: var(--r-control); background: var(--subtle); }
   .log-row.latest { background: var(--lime); color: var(--on-pastel); }
   .log-row time { flex: none; width: 48px; color: inherit; opacity: 0.8; }
-  .log-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-row span { flex: 1; }
   .log-empty { color: var(--muted); }
 
   /* Menus and panels under their bar. */
@@ -419,7 +415,7 @@
   /* The mockup's first screen, whole, on the canvas color. */
   .card img { width: 100%; height: 180px; object-fit: contain; background: var(--void); display: block; }
   .card .meta { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
-  .card .name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .name { font-weight: 700; }
   .card :is(.when, .folder) { color: var(--muted); font-size: 11px; }
   .card[aria-current="true"] .meta { background: var(--handle); color: var(--fixed-ink); }
   .card[aria-current="true"] :is(.when, .folder) { color: var(--fixed-ink); }
@@ -438,7 +434,7 @@
   .card.new { align-items: center; justify-content: center; gap: 4px; min-height: 244px; color: var(--muted); }
   .card.new svg { width: 24px; height: 24px; flex: none; }
   /* One line at any card width, as the project cards' names. */
-  .card.new span { max-width: 100%; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card.new span { max-width: 100%; padding: 0 8px; }
 
   /* Selection: a thin ink frame, with its name and size above; no corner handles, since a
      layer cannot be resized here. In annotate mode, the layer under the pointer gets a dashed
@@ -450,7 +446,7 @@
   body.annotating #hover.on { display: block; }
   #selection .tag, #hover .tag {
     position: absolute; bottom: calc(100% + 6px); left: -2px; padding: 1px 6px; border-radius: var(--r-small);
-    background: var(--fixed-ink); color: var(--handle); font-size: 11px; font-weight: 700; white-space: nowrap; max-width: 60vw; overflow: hidden; text-overflow: ellipsis;
+    background: var(--fixed-ink); color: var(--handle); font-size: 11px; font-weight: 700; max-width: 60vw;
   }
   #hover .tag { background: var(--handle); color: var(--fixed-ink); }
 
@@ -546,10 +542,9 @@
   #search-input { min-height: 36px; }
   #search-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
   #search-list:empty { display: none; }
-  #search-list li { padding: 6px 8px; border-radius: var(--r-control); cursor: pointer; display: flex; justify-content: space-between; gap: 4px; }
+  #search-list li { padding: 6px 8px; border-radius: var(--r-control); cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
   #search-list li[aria-selected="true"], #search-list li:hover { background: var(--view); color: var(--on-pastel); }
   #search-list small { color: inherit; opacity: 0.75; }
-  #search-list li { align-items: center; }
   #search-none { margin: 0; color: var(--muted); }
   /* The keyboard shortcuts (?). */
   #keys-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding-bottom: 4px; }
@@ -603,12 +598,13 @@
   /* Open a folder… takes the whole width, its hint on the line under it. */
   #welcome-folder { flex: 1; }
   #welcome .hint { flex-basis: 100%; color: var(--muted); }
-  #welcome #welcome-command { flex: 1; min-width: 0; padding: 6px 8px; border-radius: var(--r-control); background: var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; -webkit-user-select: text; }
+  #welcome #welcome-command { flex: 1; min-width: 0; padding: 6px 8px; border-radius: var(--r-control); background: var(--ui); user-select: text; -webkit-user-select: text; }
   #welcome-agent { color: var(--muted); }
   #welcome-keys-list { grid-column: 3; grid-row: 2; }
-  #welcome #welcome-keys-list { gap: 4px; }
   #welcome-keys-list li { display: flex; align-items: center; gap: 4px; color: var(--muted); }
   #welcome-keys-list kbd { order: -1; }
+  /* Text on one line, cut with an ellipsis when it runs out of room. */
+  .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
@@ -673,12 +669,12 @@
     <path fill="#f472b6" d="M39 55 H57 A24.5 24.5 0 0 1 57 104 H39 A5 5 0 0 1 34 99 V60 A5 5 0 0 1 39 55 Z"/>
   </symbol>
 </svg>
-<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ click for a layer inside a component); arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers (past the last one, or with Escape to clear the selection, Tab leaves the canvas)">
+<div id="stage" tabindex="0" aria-roledescription="canvas" aria-label="Mockup canvas: click a layer to select it (⌘ or ⌥ click for a layer inside a component); arrow keys pan, + and − zoom, 0 fits everything, [ and ] go from one frame to the next; with a layer selected, Enter goes inside it, Shift+Enter to the layer holding it, Tab and Shift+Tab to the next and previous layers (past the last one, or with Escape to clear the selection, Tab leaves the canvas)">
   <div id="layer"></div>
   <div id="labels" aria-hidden="true"></div>
   <div id="pins"></div>
-  <div id="selection" aria-hidden="true"><span class="tag" id="selection-name"></span></div>
-  <div id="hover" aria-hidden="true"><span class="tag" id="hover-name"></span></div>
+  <div id="selection" aria-hidden="true"><span class="tag ellipsis" id="selection-name"></span></div>
+  <div id="hover" aria-hidden="true"><span class="tag ellipsis" id="hover-name"></span></div>
   <div id="empty"></div>
 </div>
 <span class="sr" id="selection-status" role="status" aria-live="polite"></span>
@@ -696,7 +692,7 @@
       <p class="menu-keys"><small>Next version</small><kbd>V</kbd><small>previous</small><kbd>⇧V</kbd></p>
     </div>
   </div>
-  <button id="search-btn" aria-haspopup="dialog" aria-controls="search"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg><span class="bar-label">Search</span><kbd data-key="K"></kbd></button>
+  <button id="search-btn" aria-haspopup="dialog" aria-controls="search" title="Search: layers, pages, mockups and commands"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg><span class="bar-label">Search</span><kbd data-key="K"></kbd></button>
 </nav>
 <nav id="top-views" class="bar" aria-label="View">
   <div id="views" role="group" aria-label="View"></div>
@@ -705,7 +701,7 @@
 <div id="actions" class="bar">
   <button id="notes-btn" hidden aria-expanded="false" aria-controls="notes-panel" title="Notes (N): every annotation, yours and the agent's. Click again to close."><svg aria-hidden="true" focusable="false"><use href="#icon-messages"/></svg><span class="bar-label">Notes</span><span id="notes-count" class="count" hidden></span><span id="notes-for-you" class="count for-you" hidden></span><kbd>N</kbd></button>
   <div id="export">
-    <button id="export-btn" aria-expanded="false" aria-controls="export-menu"><svg aria-hidden="true" focusable="false"><use href="#icon-download"/></svg><span class="bar-label">Export</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="export-btn" aria-expanded="false" aria-controls="export-menu" title="Export the selection or the tokens"><svg aria-hidden="true" focusable="false"><use href="#icon-download"/></svg><span class="bar-label">Export</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="export-menu" class="menu" role="group" aria-labelledby="export-title">
       <div class="tile-head">
         <h2 id="export-title">Export</h2>
@@ -715,7 +711,7 @@
           </select></span>
       </div>
       <div id="export-selection" role="group" aria-labelledby="export-name">
-        <div class="export-what"><small>Selection</small><strong id="export-name">Nothing selected</strong><small id="export-detail"></small></div>
+        <div class="export-what"><small>Selection</small><strong id="export-name" class="ellipsis">Nothing selected</strong><small id="export-detail"></small></div>
         <div class="formats">
           <button data-node-format="png" title="PNG image at 3×"><svg aria-hidden="true" focusable="false"><use href="#icon-image"/></svg>PNG</button>
           <button data-node-format="webp" title="WebP image at 3×, lossless and smaller"><svg aria-hidden="true" focusable="false"><use href="#icon-image"/></svg>WebP</button>
@@ -724,7 +720,7 @@
         </div>
       </div>
       <div role="group" aria-labelledby="export-tokens">
-        <div class="export-what"><small>Tokens</small><strong id="export-tokens">Variables and text styles</strong><small id="export-tokens-detail"></small></div>
+        <div class="export-what"><small>Tokens</small><strong id="export-tokens" class="ellipsis">Variables and text styles</strong><small id="export-tokens-detail"></small></div>
         <div class="formats">
           <button data-format="json" title="JSON (W3C design tokens)"><svg aria-hidden="true" focusable="false"><use href="#icon-braces"/></svg>JSON</button>
           <button data-format="tailwind" title="Tailwind v4 (theme.css)"><svg aria-hidden="true" focusable="false"><use href="#icon-wind"/></svg>Tailwind</button>
@@ -735,7 +731,7 @@
   </div>
 </div>
 <div id="activity-wrap" hidden>
-  <button id="activity" class="bar" aria-expanded="false" aria-controls="activity-panel"><span class="agent"><svg aria-hidden="true" focusable="false"><use href="#icon-bot"/></svg><span id="activity-name"></span><svg class="state" aria-hidden="true" focusable="false"><use id="activity-state" href="#icon-loader"/></svg></span><span class="info"><span id="activity-text"></span> <span id="activity-where"></span></span><span id="activity-count" class="count" hidden></span></button>
+  <button id="activity" class="bar" aria-expanded="false" aria-controls="activity-panel"><span class="agent"><svg aria-hidden="true" focusable="false"><use href="#icon-bot"/></svg><span id="activity-name"></span><svg class="state" aria-hidden="true" focusable="false"><use id="activity-state" href="#icon-loader"/></svg></span><span class="info ellipsis"><span id="activity-text"></span> <span id="activity-where"></span></span><span id="activity-count" class="count" hidden></span></button>
 </div>
 
 <!-- Annotations: open from Notes (N); Add on the canvas (A) is the annotate mode. -->
@@ -830,7 +826,7 @@
   <div class="welcome-steps">
   <ol aria-label="Start in three steps">
     <li><h3>Open a project folder</h3><p>An app you start (an empty folder) or an existing one (its code, its README).</p><div class="row"><button id="welcome-folder" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-folder-open"/></svg>Open a folder…<kbd data-key="⇧O"></kbd></button><span class="hint">or drop a .fig file on the window</span></div></li>
-    <li><h3>Connect your agent, once</h3><p>Add Botgma's MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:</p><div class="row"><code id="welcome-command"></code><button id="welcome-copy"><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy</button></div><span id="welcome-agent" hidden></span></li>
+    <li><h3>Connect your agent, once</h3><p>Add Botgma's MCP server (stdio) to Claude Code, Codex, Cursor or any MCP client:</p><div class="row"><code id="welcome-command" class="ellipsis"></code><button id="welcome-copy" disabled><svg aria-hidden="true" focusable="false"><use href="#icon-copy"/></svg>Copy</button></div><span id="welcome-agent" hidden></span></li>
     <li><h3>Ask it for a screen</h3><p>“Design a sign-in screen”: it shows up here. In Claude Code, ask it once to “add the Botgma hook”: your code changes then update the mockups too.</p></li>
   </ol>
   <ul id="welcome-keys-list" aria-label="Shortcuts"></ul>
@@ -871,10 +867,10 @@
     ["Pan", ["←", "↑", "↓", "→"]],
     ["Zoom in / out", ["+", "-"]],
     ["Fit / 100%", ["0", "1"]],
-    ["Previous / next screen", ["[", "]"]],
+    ["Previous / next frame", ["[", "]"]],
     ["In / out of the selection", ["↩", "⇧↩"]],
     ["Next / previous layer", ["Tab", "⇧Tab"]],
-    ["Select the deepest layer", ["mod", "click"]],
+    ["Select the deepest layer (⌥ click too)", ["mod", "click"]],
     ["Note on the parent layer", ["⌥ click"]],
     ["Note on a spot", ["⇧ click"]],
     ["Zoom at the pointer", ["mod", "scroll"]],
@@ -907,7 +903,7 @@
     const top = $("top"), views = $("top-views"), gap = 8;
     const actions = $("actions").getBoundingClientRect();
     // Written only when it changes: #top's own ResizeObserver calls this function again.
-    const maxWidth = `${Math.round((actions.width ? actions.left : window.innerWidth) - gap - top.getBoundingClientRect().left)}px`;
+    const maxWidth = `${Math.max(0, Math.round((actions.width ? actions.left : window.innerWidth) - gap - top.getBoundingClientRect().left))}px`;
     if (top.style.maxWidth !== maxWidth) top.style.maxWidth = maxWidth;
     const from = top.getBoundingClientRect().right, to = actions.left;
     const below = views.offsetWidth > 0 && views.offsetWidth + 2 * gap > to - from;
@@ -955,7 +951,8 @@
     return sizes || (sizes = { w: $("stage").clientWidth, h: $("stage").clientHeight, bar: $("top").getBoundingClientRect().bottom });
   }
   const resized = () => { sizes = null; placeTopBars(); };
-  for (const id of ["stage", "top", "top-views", "actions"]) new ResizeObserver(resized).observe($(id));
+  const resizes = new ResizeObserver(resized);
+  for (const id of ["stage", "top", "top-views", "actions"]) resizes.observe($(id));
   window.addEventListener("resize", () => { resized(); placeForChrome(6); });
 
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
@@ -1102,7 +1099,9 @@
     cam.y = clamp(cam.y + half.y, b[1], b[1] + b[3]) - half.y;
   }
 
-  // Fast path while interacting: CSS transform relative to the committed viewBox.
+  // Fast path while interacting: CSS transform relative to the committed viewBox. The titles,
+  // the selection and the pins move once per frame, however many pointer or wheel events it got.
+  let placeFrame = 0;
   function apply() {
     if (!svgEl) return;
     clampCam();
@@ -1113,7 +1112,7 @@
     // The annotate outline follows the pointer, not the camera: hidden while the view pans or
     // zooms, drawn again where the pointer is on its next move (its key holds the camera).
     $("hover").classList.remove("on");
-    placeLabels();
+    placeFrame ||= requestAnimationFrame(() => { placeFrame = 0; placeLabels(); });
     clearTimeout(commitTimer);
     commitTimer = setTimeout(commit, 120);
   }
@@ -1127,6 +1126,8 @@
   // the drawing is already crisp and a new viewBox lays every layer and text out again (about
   // 100 ms on a big page).
   function commit() {
+    // Done now: the debounced one (apply) would only do it again.
+    clearTimeout(commitTimer);
     if (!svgEl) return;
     const { w, h } = viewSize();
     const dx = (committed.x - cam.x) * cam.z, dy = (committed.y - cam.y) * cam.z;
@@ -1211,7 +1212,11 @@
     const [x0, y0, x1, y1] = drawnArea(w, h);
     if (cull.data !== data) {
       cull.data = data;
-      cull.els = new Map();
+      // Elements found on an earlier drawing stay (a redrawn one is found again below); only
+      // frames gone from the page are dropped.
+      cull.els ??= new Map();
+      const ids = new Set(data.frames.map((f) => f.id));
+      for (const id of cull.els.keys()) if (!ids.has(id)) cull.els.delete(id);
       // Frames whose place went with a redrawn part or page: drawn again, or gone.
       for (const [el, mark] of awayMarks) if (!mark.isConnected) awayMarks.delete(el);
       // Where each frame draws: a section also covers the frames it holds, which may lie past
@@ -1241,9 +1246,14 @@
     }
   }
 
+  // What sits over the drawing at canvas positions: the selection, the titles, then the pins
+  // (the open note measures itself: last, once everything else has moved).
   function placeLabels() {
     placeSelection();
+    placeTitles();
     placePins();
+  }
+  function placeTitles() {
     if (!data) return;
     const items = labelsEl.children;
     // Only the titles in the area drawn are placed.
@@ -1278,21 +1288,28 @@
     zoomAt(factor, w / 2, h / 2);
   }
   function zoomAt(factor, sx, sy) {
+    zoomCam(factor, sx, sy);
+    apply();
+  }
+  // The camera zoomed by `factor` around screen point (sx, sy), not applied yet.
+  function zoomCam(factor, sx, sy) {
     const z = clamp(cam.z * factor, minZoom(), 64);
     const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
     cam = { z, x: wx - sx / z, y: wy - sy / z };
-    apply();
   }
 
   // A route of the viewer (viewer.rs), its empty parameters left out.
   const api = (path, params = {}) => fetch(`/api/${path}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v))}`);
 
+  // Throws when the list cannot be read: its callers say so (listFailed, or their own message).
   async function loadProjects() {
     const r = await api("projects");
+    if (!r.ok) throw new Error((await r.text()) || "The app did not answer.");
     const j = await r.json();
     projects = j.projects || [];
     return j.state || {};
   }
+  const listFailed = (err) => fail(`Could not read the mockups: ${err.message || err}`);
 
   function updateHash() {
     const parts = [current.project, current.page];
@@ -1354,21 +1371,19 @@
     if (!current.project) { showLoadError(""); clearCanvas(); fillNav(); return; }
     const mode = currentMode();
     const same = !full && shown && shown.project === current.project && shown.page === current.page && shown.mode === mode;
-    let r;
-    try {
-      r = await api("page", { project: current.project, page: current.page, mode, have: same && shownHashes().join(",") });
-    } catch (err) {
-      r = { ok: false, text: async () => `${err.message || err}` };
-    }
-    if (seq !== loadSeq) return;
     // Never a blank canvas without a word: why it failed, and Retry.
-    const error = r.ok ? "" : (await r.text()) || "The app did not answer.";
+    let next = null, error = "";
+    try {
+      const r = await api("page", { project: current.project, page: current.page, mode, have: same && shownHashes().join(",") });
+      if (r.ok) next = await r.json();
+      else error = (await r.text()) || "The app did not answer.";
+    } catch (err) {
+      error = `${err.message || err}` || "The app did not answer.";
+    }
+    // A slower, older answer must not replace a newer page.
     if (seq !== loadSeq) return;
     showLoadError(error);
     if (error) return;
-    const next = await r.json();
-    // A slower, older answer must not replace a newer page.
-    if (seq !== loadSeq) return;
     if (!same && svgEl) { svgEl.remove(); svgEl = null; }
     if (!drawParts(next.parts)) return loadPage({ keepCamera, full: true });
     shown = { project: next.project, page: next.page, mode };
@@ -1385,9 +1400,8 @@
     labelsEl.innerHTML = "";
     for (const f of data.frames) {
       const el = document.createElement("div");
-      el.className = "label " + (f.kind || "frame");
+      el.className = "label ellipsis " + (f.kind || "frame");
       el.textContent = f.name || f.id;
-      el.addEventListener("click", () => fit([f.x, f.y, f.w, f.h]));
       labelsEl.appendChild(el);
     }
     if (data.empty) {
@@ -1418,11 +1432,18 @@
     }
   }
 
+  // A title goes to its frame (the titles follow data.frames' order).
+  labelsEl.addEventListener("click", (e) => {
+    const f = data && data.frames[[...labelsEl.children].indexOf(e.target.closest(".label"))];
+    if (f) fit([f.x, f.y, f.w, f.h]);
+  });
+
   function showLoadError(error) {
     $("load-error").hidden = !error;
     $("load-error-text").textContent = error;
   }
-  $("load-retry").onclick = () => loadPage({ keepCamera: true, full: true });
+  // No mockup open: the list of mockups could not be read at start, Retry starts again.
+  $("load-retry").onclick = () => (current.project ? loadPage({ keepCamera: true, full: true }) : start());
   $("load-copy").onclick = () => app.invoke("copy_text", { text: $("load-error-text").textContent }).then(() => toast("Error copied.", 2500), (err) => fail(`Copy failed: ${err}`));
   // No drawing (no maquette).
   function clearCanvas() {
@@ -1461,7 +1482,7 @@
       const [c, d] = [...pointers.values()];
       const after = Math.hypot(c.x - d.x, c.y - d.y);
       const mx = (c.x + d.x) / 2, my = (c.y + d.y) / 2;
-      if (before > 0) zoomAt(after / before, mx, my);
+      if (before > 0) zoomCam(after / before, mx, my);
       cam.x -= (e.clientX - prev.x) / 2 / cam.z;
       cam.y -= (e.clientY - prev.y) / 2 / cam.z;
       apply();
@@ -1680,8 +1701,8 @@
       case "ArrowUp": cam.y -= step; apply(); break;
       case "ArrowDown": cam.y += step; apply(); break;
       case "]": case "[": nextFrame(e.key === "]" ? 1 : -1); break;
-      // With a layer selected (else Tab moves the focus as usual).
-      // Only from the canvas, and only when there is a layer to go to (else Tab moves the focus).
+      // From the canvas, with a layer selected and a layer to go to (else Tab moves the focus as
+      // usual).
       case "Enter": if (e.target !== stage || !selected || !stepLayer(e.shiftKey ? "out" : "in")) return; break;
       case "Tab": if (e.target !== stage || !selected || !stepLayer(e.shiftKey ? "previous" : "next")) return; break;
       default: return;
@@ -1702,8 +1723,9 @@
       return real(up && up.closest("[data-id]"));
     };
     const inside = (p) => [...p.querySelectorAll("[data-id]")].map(real).filter((x) => holder(x) === p);
-    // Top-level layers of the view.
-    const tops = () => [...svgEl.querySelectorAll("[data-id]")].map(real).filter((x) => !holder(x));
+    // Top-level layers of the view: each part's first layer (a part away from the view
+    // included), without going through every layer of the page.
+    const tops = () => [...svgEl.children].map(real).map((g) => (g.matches("[data-id]") ? g : g.querySelector(":scope > :not(defs)[data-id], :scope > :not(defs) [data-id]"))).filter(Boolean);
     let next = null;
     if (dir === "in") next = inside(el)[0];
     else if (dir === "out") next = holder(el);
@@ -1772,7 +1794,7 @@
       img.loading = "lazy";
       img.src = `/api/thumb?project=${encodeURIComponent(p.id)}&v=${p.updated}`;
       const name = document.createElement("span");
-      name.className = "name";
+      name.className = "name ellipsis";
       name.textContent = p.name;
       const when = document.createElement("span");
       when.className = "when";
@@ -1805,7 +1827,7 @@
     // Last, a card to open a project folder.
     const add = document.createElement("button");
     add.className = "card new";
-    add.innerHTML = `${iconSvg("#icon-plus")}<span>New or existing folder…</span>`;
+    add.innerHTML = `${iconSvg("#icon-plus")}<span class="ellipsis">New or existing folder…</span>`;
     add.title = $("open-folder").title;
     add.onclick = openFolder;
     cards.appendChild(add);
@@ -1892,7 +1914,7 @@
       placePicker();
       // The list may have changed since the last refresh: drawn again only then.
       const seen = JSON.stringify(projects);
-      loadProjects().then(() => { if (el.classList.contains("open") && JSON.stringify(projects) !== seen) renderCards(); });
+      loadProjects().then(() => { if (el.classList.contains("open") && JSON.stringify(projects) !== seen) renderCards(); }, listFailed);
       const first = el.querySelector(".card[aria-current=true]") || el.querySelector(".card:not(.new)") || el.querySelector("button:not([hidden])");
       if (first) first.focus();
     } else if (pickerReturn && pickerReturn.focus) {
@@ -1965,6 +1987,7 @@
     if (!e.target.closest("#picker, #picker-btn, .dialog, #scrim")) openPicker(false);
     if (!e.target.closest("#pin-pop") && !holdsText()) closePin();
     for (const name of MENUS) if (!e.target.closest(`#${name}`)) openMenu(name, false);
+    if ($("activity-panel").classList.contains("open") && !e.target.closest("#activity-panel, #activity-wrap")) openActivity(false);
   });
 
   // --- theme (light / dark modes of the maquette's variables) ------------------------------
@@ -2342,13 +2365,20 @@
     placePins();
     renderNotes();
   }
+  // Where note `n`'s pin is centered in the window (#pins covers it from its top left corner);
+  // null when its page is not shown.
+  function pinSpot(n) {
+    const off = n && offsetOf(n.page);
+    return off && [(n.x + off[0] - cam.x) * cam.z, (n.y + off[1] - cam.y) * cam.z];
+  }
+  // Half a pin (.pin: 26 px, centered on its spot).
+  const PIN_RADIUS = 13;
   function placePins() {
     for (const b of $("pins").children) {
-      const n = notes.find((x) => x.id === b.dataset.id);
-      const off = n && offsetOf(n.page);
-      if (!off) continue;
-      b.style.left = (n.x + off[0] - cam.x) * cam.z + "px";
-      b.style.top = (n.y + off[1] - cam.y) * cam.z + "px";
+      const at = pinSpot(notes.find((x) => x.id === b.dataset.id));
+      if (!at) continue;
+      b.style.left = at[0] + "px";
+      b.style.top = at[1] + "px";
     }
     // The open note follows its pin (or its spot, while it is written), and closes with it.
     if (pinNote) placePinPop();
@@ -2369,6 +2399,7 @@
     by.className = `note-by${byAgent(n) ? " agent" : ""}`;
     by.append(document.createElement("b"), document.createElement("strong"));
     by.children[0].textContent = i + 1;
+    by.children[1].className = "ellipsis";
     by.children[1].textContent = byAgent(n) ? agent.name || "AI agent" : "You";
     if (hasAlternatives()) by.appendChild(noteVersion(n));
     return by;
@@ -2431,20 +2462,21 @@
     by.className = "note-by";
     by.append(document.createElement("b"), document.createElement("strong"));
     by.children[0].textContent = notes.length + 1;
+    by.children[1].className = "ellipsis";
     by.children[1].textContent = at.name ? `Note on ${at.name}` : "Note";
     return by;
   }
   // Beside its pin, or its spot while it is written; inside the window.
   function placePinPop() {
     if (!pinOpen()) return closePin();
+    // Computed like the pins, not measured: no layout of the page on each camera move.
     let r;
     if (pinNote.at) {
-      const o = $("pins").getBoundingClientRect();
-      r = { right: o.left + (pinNote.at.x - cam.x) * cam.z, top: o.top + (pinNote.at.y - cam.y) * cam.z };
+      r = { right: (pinNote.at.x - cam.x) * cam.z, top: (pinNote.at.y - cam.y) * cam.z };
     } else {
-      const pin = pinButton();
-      if (!pin) return closePin();
-      r = pin.getBoundingClientRect();
+      const at = pinButton() && pinSpot(notes.find((x) => x.id === pinNote.id));
+      if (!at) return closePin();
+      r = { right: at[0] + PIN_RADIUS, top: at[1] - PIN_RADIUS };
     }
     const pop = $("pin-pop");
     pop.style.left = Math.max(8, Math.min(r.right + 8, window.innerWidth - pop.offsetWidth - 8)) + "px";
@@ -2830,7 +2862,7 @@
       by.append(mark, `Resolved${n.by ? ` by ${n.by}` : ""} · ${ago(n.resolved)}`);
       // Its first line, plain: the whole text on hover.
       const text = document.createElement("p");
-      text.className = "done-text";
+      text.className = "done-text ellipsis";
       text.textContent = mdPlain(n.text).split("\n")[0];
       text.title = mdPlain(n.text);
       const row = document.createElement("div");
@@ -3051,7 +3083,8 @@
       return fail(`Could not change ${versionWord(v.id)}: ${err.message || err}`);
     }
     if (project !== current.project) return;
-    await loadProjects();
+    // Its pages may differ: the list read again, the page drawn even if it cannot be.
+    await loadProjects().catch(listFailed);
     await select(project, current.page, { keepCamera: true });
   }
   // V and ⇧V: the next or previous version, in the menu's order, round.
@@ -3231,11 +3264,19 @@
       li.onclick = () => pick(i);
       list.appendChild(li);
     });
-    $("search-input").setAttribute("aria-activedescendant", results.length ? `result-${active}` : "");
     // The list shows only while it has results.
     $("search-input").setAttribute("aria-expanded", String(results.length > 0));
-    // The arrow keys move the active row: it stays in view.
-    if (list.children[active]) list.children[active].scrollIntoView({ block: "nearest" });
+    setActive(active);
+  }
+  // The arrow keys move the active row (the list stays as it is): it stays in view.
+  function setActive(i) {
+    const rows = $("search-list").children;
+    if (rows[active]) rows[active].setAttribute("aria-selected", "false");
+    active = i;
+    $("search-input").setAttribute("aria-activedescendant", results.length ? `result-${active}` : "");
+    if (!rows[active]) return;
+    rows[active].setAttribute("aria-selected", "true");
+    rows[active].scrollIntoView({ block: "nearest" });
   }
   async function pick(i) {
     const r = results[i];
@@ -3255,8 +3296,8 @@
   }
   $("search-input").addEventListener("input", runSearch);
   $("search-input").addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown") { active = Math.min(active + 1, results.length - 1); renderResults(); e.preventDefault(); }
-    else if (e.key === "ArrowUp") { active = Math.max(active - 1, 0); renderResults(); e.preventDefault(); }
+    if (e.key === "ArrowDown") { setActive(Math.min(active + 1, results.length - 1)); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { setActive(Math.max(active - 1, 0)); e.preventDefault(); }
     else if (e.key === "Enter") { pick(active); e.preventDefault(); }
     else if (e.key === "Escape") { openSearch(false); e.preventDefault(); }
   });
@@ -3277,9 +3318,16 @@
     if (agentSeen && $("welcome-agent").hidden) say(`Connected: ${agentName()}`);
     $("welcome-agent").hidden = !agentSeen;
     $("welcome-agent").textContent = agentSeen ? `✓ Connected: ${agentName()}` : "";
+    // Asked once; again on the next showing if it failed. Copy waits for it.
     if (!commandShown) {
       commandShown = true;
-      app.invoke("cli_command").then((c) => { $("welcome-command").textContent = c; });
+      app.invoke("cli_command").then((c) => {
+        $("welcome-command").textContent = c;
+        $("welcome-copy").disabled = false;
+      }, (err) => {
+        commandShown = false;
+        fail(`Could not get the MCP command: ${err.message || err}`);
+      });
     }
   }
   function agentConnected() {
@@ -3296,7 +3344,7 @@
   $("welcome-copy").onclick = () => copyText($("welcome-command").textContent);
   $("welcome-folder").onclick = () => openFolder();
 
-  // --- drop a .fig to import it ------------------------------------------------------------
+  // --- messages ---------------------------------------------------------------------------
   // A message at the bottom; `ms` 0 keeps it. An error stays until closed (× or Esc), its text
   // can be selected; an action (Undo) adds a button for `ms`.
   // Says `msg` to screen readers (an error at once, `urgent`).
@@ -3313,7 +3361,6 @@
     t.classList.toggle("act", !!opts.action);
     // Its badge: ! for an error, a spinner while it lasts (no end time), else a check.
     const busy = !ms && !opts.error;
-    t.classList.toggle("busy", busy);
     $("toast-badge").innerHTML = opts.error ? "!" : iconSvg(busy ? "#icon-loader" : "#icon-check");
     action.hidden = !opts.action;
     if (opts.action) {
@@ -3337,10 +3384,12 @@
     clearTimeout(toast.timer);
     // Text selected in it would keep ⌘C copying text (see the ⌘C shortcut).
     if ($("toast").contains(window.getSelection().anchorNode)) window.getSelection().removeAllRanges();
-    $("toast").classList.remove("on", "error", "act", "busy");
+    $("toast").classList.remove("on", "error", "act");
   }
   const fail = (msg, action) => toast(msg, 0, { error: true, action });
   $("toast-close").onclick = () => { hideToast(); stage.focus(); };
+
+  // --- files dropped: a .fig to import, images for the references --------------------------
   // A project an import made: opened, and said.
   async function showImported(project, name) {
     await loadProjects();
@@ -3385,7 +3434,8 @@
     const unused = paths.filter((p) => !used.includes(p));
     if (unused.length) app.invoke("forget_drops", { paths: unused }).catch((err) => console.warn(`Dropped files kept until the next launch: ${err}`));
   });
-  window.addEventListener("resize", () => { apply(); commit(); closeMenus(); if ($("picker").classList.contains("open")) placePicker(); });
+  // apply() commits the drawing at the new size once the resize calms down.
+  window.addEventListener("resize", () => { apply(); closeMenus(); if ($("picker").classList.contains("open")) placePicker(); });
 
   // --- agent activity ----------------------------------------------------------------------
   // The open view refreshes in place and never jumps to what an agent edits. The button at
@@ -3447,7 +3497,6 @@
   // panel is open.
   function renderAgentBar(working, open) {
     $("activity-wrap").hidden = !working && !open;
-    $("activity").classList.toggle("working", working);
     $("activity").classList.toggle("idle", !working);
     $("activity-name").textContent = agentName();
     $("activity-state").setAttribute("href", working ? "#icon-loader" : "#icon-circle-check");
@@ -3499,6 +3548,7 @@
       const row = document.createElement("div"), when = document.createElement("time"), text = document.createElement("span");
       row.className = `log-row${i === 0 ? " latest" : ""}`;
       when.textContent = ago(entry.at).replace(" ago", "");
+      text.className = "ellipsis";
       text.textContent = entry.text;
       text.title = entry.text;
       row.append(when, text);
@@ -3632,15 +3682,15 @@
     app.on("check-update", () => askUpdate(false));
     // File › Import .fig File…
     app.on("importing", (d) => toast(`Importing ${d.name}…`, 0));
-    app.on("imported", (d) => showImported(d.project, d.name));
+    app.on("imported", (d) => showImported(d.project, d.name).catch((err) => fail(`Could not open ${d.name}: ${err.message || err}`)));
     app.on("import-failed", (d) => fail(`Import failed: ${d.error}`));
     // File › Open Folder…
-    app.on("opened", (d) => showOpened(d.project));
+    app.on("opened", (d) => showOpened(d.project).catch((err) => fail(`Could not open the folder: ${err.message || err}`)));
   }
 
-  // Claude's edits come in bursts: refresh once they calm down (longer when Botgma is not the
+  // An agent's edits come in bursts: refresh once they calm down (longer when Botgma is not the
   // active app), one refresh at a time, and not at all while the window is hidden (it catches
-  // up when shown again). The app stays usable while Claude works.
+  // up when shown again). The app stays usable while the agent works.
   let refreshTimer = null, refreshing = false, refreshWanted = false;
   const pendingChanges = [];
   function onChange(d) {
@@ -3662,16 +3712,21 @@
     const changes = pendingChanges.splice(0);
     try {
       await applyChanges(changes);
-    } finally {
+    } catch (err) {
+      // Kept for the next refresh (Retry, or the next change): none is lost. Not retried on each
+      // focus of the window: the error would come back every time.
+      pendingChanges.unshift(...changes);
       refreshing = false;
+      return fail(`Could not refresh the mockups: ${err.message || err}`, { label: "Retry", icon: "#icon-refresh", run: runRefresh });
     }
+    refreshing = false;
     if (refreshWanted) scheduleRefresh();
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && refreshWanted) scheduleRefresh(); });
   window.addEventListener("focus", () => { if (refreshWanted) scheduleRefresh(); });
 
   // Refresh the view for the changes received: what is open is redrawn in place; changes
-  // elsewhere only show the "Claude edited …" chip.
+  // elsewhere only add a line to the agent's activity ("Claude Code edited …", with Show).
   async function applyChanges(changes) {
     if (!changes.length) return;
     const d = changes[changes.length - 1];
@@ -3696,11 +3751,18 @@
     }
   }
 
-  (async () => {
-    // First: the menus (Check for Updates, Open Folder, Connect an Agent) and live updates work
-    // even if the first page fails to show.
-    connect();
-    const state = await loadProjects();
+  // First: the menus (Check for Updates, Open Folder, Connect an Agent) and live updates work
+  // even if the first page fails to show.
+  connect();
+  start();
+  // The list of mockups, then the one to open: the one in the address, else the app's last one.
+  async function start() {
+    let state;
+    try {
+      state = await loadProjects();
+    } catch (err) {
+      return showLoadError(`Could not read the mockups: ${err.message || err}`);
+    }
     // The last agent that used Botgma on this Mac (shown idle at the bottom left).
     if (state.agent) { agent = state.agent; agentSeen = true; renderActivity(); }
     const decode = (part) => { try { return decodeURIComponent(part); } catch { return ""; } };
@@ -3714,7 +3776,7 @@
     };
     await loadPage();
     stage.focus();
-  })();
+  }
 })();
 </script>
 </body>

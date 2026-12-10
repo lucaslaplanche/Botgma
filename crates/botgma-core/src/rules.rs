@@ -1379,9 +1379,10 @@ impl Tally {
             }
         }
         // A component set's frame is Botgma's own, not the designer's. Only what draws something
-        // counts: "full" or "50%" is a shape and 0 no radius, an empty list no shadow.
+        // counts: a pill ("full", "50%") is a shape and 0 no radius, an empty list no shadow.
         if !o.contains_key("set") {
-            if let Some(r) = o.get("radius").filter(|r| is_raw(r) && parse_box(Some(r)).iter().any(|v| *v > 0.0)) {
+            let draws_radius = |r: &Value| !crate::model::is_pill_radius(r) && parse_box(Some(r)).iter().any(|v| *v > 0.0);
+            if let Some(r) = o.get("radius").filter(|r| is_raw(r) && draws_radius(r)) {
                 *self.radii.entry(written(r)).or_default() += 1;
             }
             let draws = |s: &Value| s.as_str() != Some("none") && parse_shadows(s).is_ok_and(|v| !v.is_empty());
