@@ -376,11 +376,16 @@ pub fn reopen(store: &Store, project: &str, id: &str) -> Result<Annotation, Stri
     }
     n.edited = Some(now_ms());
     all.push(n.clone());
-    all.sort_by_key(|a| a.created);
+    oldest_first(&mut all);
     // Open again before it leaves the resolved ones: never in neither list.
     save(store, project, &all)?;
     save_done(store, project, &done)?;
     Ok(n)
+}
+
+/// Oldest first, as `add` writes them; notes written in the same millisecond by their number.
+fn oldest_first(notes: &mut [Annotation]) {
+    notes.sort_by_key(|a| (a.created, a.id.strip_prefix('a').and_then(|n| n.parse::<u64>().ok())));
 }
 
 /// Remove notes (dismissed by the user). Returns the notes removed, as they were
@@ -417,7 +422,7 @@ pub fn restore(store: &Store, project: &str, notes: &[Annotation]) -> Result<Vec
             all.push(n.clone());
             back.push(n);
         }
-        all.sort_by_key(|a| a.created);
+        oldest_first(all);
         Ok(back)
     })
 }
@@ -512,8 +517,13 @@ mod tests {
     #[test]
     fn a_resolved_note_is_kept_and_can_be_reopened() {
         let (dir, store) = demo("done");
-        add(&store, "demo", Author::User, None, None, "Bigger title", (None, None)).unwrap();
-        add(&store, "demo", Author::User, None, None, "Calmer colors", (None, None)).unwrap();
+        // Written in the same millisecond, as on a fast machine: their order is their number.
+        std::fs::write(
+            dir.join("workspace/demo/annotations.json"),
+            r#"[{"id":"a1","author":"user","text":"Bigger title","x":0,"y":0,"general":true,"created":1},
+                {"id":"a2","author":"user","text":"Calmer colors","x":0,"y":0,"general":true,"created":1}]"#,
+        )
+        .unwrap();
         start(&store, "demo", &["a1".into()], "Claude Code").unwrap();
         let gone = resolve(&store, "demo", &["a1".into(), "a9".into()], Some("Claude Code")).unwrap();
         assert_eq!(gone.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["a1"]);
