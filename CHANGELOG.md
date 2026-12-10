@@ -7,6 +7,8 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-10
+
 ### Added
 
 - Your reply to a note, or its edit, goes to the note's T3 Code thread as its next message: the
@@ -1021,7 +1023,8 @@ First release.
   signed with the release key.
 - `botgma --version`.
 
-[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/lucaslaplanche/Botgma/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.18.0...v0.19.0
