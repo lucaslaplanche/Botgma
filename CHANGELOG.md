@@ -7,6 +7,8 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-10
+
 ### Fixed
 
 - Screens that reach past the width of their section can be scrolled to and fit with `0`, and
@@ -1028,7 +1030,8 @@ First release.
   signed with the release key.
 - `botgma --version`.
 
-[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/lucaslaplanche/Botgma/compare/v0.21.1...HEAD
+[0.21.1]: https://github.com/lucaslaplanche/Botgma/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/lucaslaplanche/Botgma/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/lucaslaplanche/Botgma/compare/v0.19.0...v0.20.0
