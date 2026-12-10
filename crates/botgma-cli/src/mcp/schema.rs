@@ -67,8 +67,22 @@ pub(super) fn tools() -> Value {
             }}
         },
         {
+            "name": "find",
+            "description": "Find layers by name, text (a text layer's, or a prop an instance gives), component (`of`), type or `source` file: each field given must match, ignoring case, as part of the value. Every page drawn on unless `page` or `within` (a layer id) narrows it. One line per layer: id, type, name, component, text, screen, page; code mode reads `ids`, `hits` (each line's fields) and `total` too. Cheaper than reading trees to locate layers.",
+            "inputSchema": {"type": "object", "properties": {
+                "project": project, "page": page,
+                "within": {"type": "string", "description": "Only this layer and the layers inside it"},
+                "name": {"type": "string"},
+                "text": {"type": "string"},
+                "of": {"type": "string", "description": "Instances of this component (its name)"},
+                "type": {"type": "string", "description": "frame, text, instance, icon, image…; component for main components"},
+                "source": {"type": "string", "description": "Layers drawn by this project file (part of its path)"},
+                "limit": {"type": "integer", "description": "Most layers listed (default 50)"}
+            }}
+        },
+        {
             "name": "add",
-            "description": "Add nodes with nested children to a page or a `parent`. Build a whole screen in one call. Returns the ids. Props: `reference`.",
+            "description": "Add nodes with nested children to a page or a `parent`. Build a whole screen in one call. Returns the outline of the new layers and their children, with ids (deeper ones: `find`, `get_tree`); in code mode the result also has `id` (the first node), `ids` and `layers` (id by path of names: `layers[\"Home/Header/Title\"]`). Props: `reference`.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "parent": {"type": "string"},
@@ -79,7 +93,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "update",
-            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces every layer inside with new ones (new ids; `children: null` is refused: `delete` removes layers). Returns the outline of up to 3 patched layers; a larger batch gets one line, unless it gives new children (then each layer is outlined whole, with their ids).",
+            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces every layer inside with new ones (new ids; `children: null` is refused: `delete` removes layers). Returns the outline of up to 3 patched layers; a larger batch gets one line, unless it gives new children (then each layer is outlined with them, two levels, as `add` does). In code mode the result also has `ids`, and `layers` (id by path of names) with new children.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
                 "updates": {"type": "array", "items": {"type": "object"}},
@@ -111,13 +125,14 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "render",
-            "description": "PNG of a node (`id`, at 1×) or of a page, to check the design. A page too large to read lists its screens instead.",
+            "description": "PNG of a node (`id`, at 1×) or of a page, to check the design. A page too large to read lists its screens instead. The same image as your last render of it is not sent again (the text says unchanged) unless `force`.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "id": {"type": "string"},
                 "scale": {"type": "number", "description": "Pixel ratio, e.g. 2 to read small details"},
                 "background": {"type": "string", "description": "With `id`: the color behind the node (a page renders on its own background)"},
-                "mode": mode
+                "mode": mode,
+                "force": {"type": "boolean", "description": "Send the image even when it is the same as your last render of it"}
             }}
         },
         {
@@ -152,10 +167,10 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "export_tokens",
-            "description": "Write variables and text styles for code: tailwind (v4 @theme, default), tailwind-v3 (two files: config and CSS variables), css, json (W3C). Returns the file paths.",
+            "description": "Write variables and text styles for code: tailwind (v4 @theme, default), css, json (W3C). Returns the file path.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
-                "format": {"type": "string", "enum": ["tailwind", "tailwind-v3", "css", "json"]},
+                "format": {"type": "string", "enum": ["tailwind", "css", "json"]},
                 "path": {"type": "string", "description": "A folder (default: <maquette>/exports/), or a file for a one-file format"},
                 "overwrite": overwrite
             }}
@@ -238,12 +253,12 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "audit",
-            "description": "Check a maquette: screens without instances, repeated structures, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, components set to a width around their text, texts that do not fit, rows of controls of different heights, components drawn alike under different names, unused variables, missing component states, containers placed by x/y instead of an auto-layout, spacing off the scale or instead of $space.* variables, components nothing uses, screens out of order (outside a section, sections numbered with a gap, a catch-all section, a state away from its screen).",
+            "description": "Check a maquette: screens without instances, structures repeated on several screens, instances restyled instead of using a variant, raw colors, radii and shadows, unstyled texts, symbols written as text, layers and shadows cut by a container, nested corners as round as the outer one, components set to a width around their text, texts that do not fit, rows of controls of different heights, components drawn alike under different names, unused variables, missing component states, containers placed by x/y instead of an auto-layout, spacing off the scale or instead of $space.* variables, components nothing uses or used once, screens out of order (outside a section, sections numbered with a gap, a catch-all section, a state away from its screen).",
             "inputSchema": {"type": "object", "properties": {"project": project}}
         },
         {
             "name": "annotations",
-            "description": "Notes on the maquette: the user's, pinned in the app, and yours, which the user answers there (how to work through them: the `botgma-annotations` skill). list shows both with their replies; start `ids` when you begin fixing one (the app shows you on its pin); resolve `ids` as soon as each one is fixed (the user sees its pin go); add a note (a proposal or a question: `text` on layer `id`, at `x`,`y` of `page`, or with neither on the whole maquette); reply `text` to note `ids[0]`; update the `text` of note `ids[0]`. A note belongs to the version current when it was written: list names it when there are alternatives.",
+            "description": "Notes on the maquette: the user's, pinned in the app, and yours, which the user answers there (how to work through them: the `botgma-annotations` skill). list shows both with their replies; start `ids` when you begin fixing one (the app shows you on its pin); resolve `ids` as soon as each one is fixed (the user sees its pin go; the app keeps it under Done, where the user can reopen it as a new request); add a note (a proposal or a question: `text` on layer `id`, at `x`,`y` of `page`, or with neither on the whole maquette); reply `text` to note `ids[0]`; update the `text` of note `ids[0]`. A note belongs to the version current when it was written: list names it when there are alternatives.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "action": {"type": "string", "enum": ["list", "start", "resolve", "add", "update", "reply"]},
@@ -260,9 +275,9 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "skills",
-            "description": "Botgma's workflows (skills): list them, or read one (`name`) before its task, as the server instructions say. install copies them into ~/.claude/skills (or `path`) only when the user asks, for Claude Code to load them by itself, with the hook; hook adds only the Claude Code hook that, after each edit of UI code, says which layers of the maquette to update.",
+            "description": "Botgma's workflows (skills): list them, or read one (`name`) before its task, as the server instructions say. install copies them into ~/.claude/skills (or `path`) only when the user asks, for Claude Code to load them by itself, with the hook; hook adds only the Claude Code hook that, after each edit of UI code, says which layers of the maquette to update; stop_hook, only when the user asks, the one that makes the agent go on when it stops while the user wrote new notes.",
             "inputSchema": {"type": "object", "properties": {
-                "action": {"type": "string", "enum": ["list", "read", "install", "hook"]},
+                "action": {"type": "string", "enum": ["list", "read", "install", "hook", "stop_hook"]},
                 "name": {"type": "string", "description": "read: the skill, e.g. botgma-annotations"},
                 "path": {"type": "string"}
             }}

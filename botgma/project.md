@@ -31,8 +31,8 @@ thread T3 Code), la fenêtre de Botgma à côté du terminal ou de l'éditeur.
    d'activité en bas à gauche (maquette, nom de l'agent, ce qu'il fait jusqu'au calque),
    seulement quand il travaille. Écrans : Screens, Agent activity (et done), Library, Library ·
    empty.
-3. Annoter (N) ; l'agent corrige et résout la note, ou je l'envoie à une app d'agent (Send to).
-   Écrans : Annotate, Annotate · new note, Annotate · note.
+3. Lire les notes (N), annoter (A) ; l'agent corrige et résout la note, ou je l'envoie à une app d'agent (Send to).
+   Écrans : Annotations, Annotations · done, Annotate, Annotate · new note, Annotate · note.
 4. Comparer des looks : l'agent crée une alternative de la maquette ; j'en crée depuis
    n'importe quelle version, je la décris, je bascule et j'en garde une. Inspiration garde les
    images de référence. Écrans : Versions, Versions · new alternative.
@@ -76,12 +76,21 @@ segments sous un seul contour encre, arrondi dehors et carré dedans ; le segmen
 une couleur du logo (rose, orange, lavande, citron vert, bleu) ; les épingles reprennent la
 poignée vectorielle jaune ; la sélection est un simple contour encre, sans poignées. Police
 JetBrains Mono partout (Body, Strong, Small, Title, Overline, Editor), 11 px. Boutons
-compacts (barres de 32 px, `size.bar`) et bordures fines (1 px, plus claires que le texte) :
+compacts (28 px, `size.bar`, dans des barres de 36 px) et bordures fines (1 px, plus claires que le texte) :
 le seul aspect de l'app. Le sélecteur d'appareil est en haut, au centre, entre les deux
 barres. À éviter : les ombres, les dégradés, les cartes dans des cartes.
 Auto-layout partout, comme du flex (plus aucun conteneur placé en x/y) ; espacements sur
-l'échelle (1 px ou multiples de 2) ; contrôles rayon 8, barres et toasts marge 4 rayon 12,
-menus, panneaux et dialogues marge 8 rayon 16, leur texte à 20. Le mode sombre (T) ne change
+l'échelle (1 px ou multiples de 2) ; une seule règle : un conteneur (barre, toast, menu,
+panneau, dialogue) a une marge de 4 et 4 entre ses éléments, alignés sur ses côtés ; 8 entre
+un titre et son contenu (4 sous le titre + l'écart) ; un élément (bouton, champ, ligne, carte,
+bulle, tuile) tient son texte à 8 de ses côtés ; un texte posé directement dans un conteneur
+(titre, paragraphe, libellé) est 4 plus loin, à 8 du bord. Ces valeurs sont des variables de rôle : `space.container`,
+`space.gap`, `space.title`, `space.inset`, `space.text`, `radius.container` (12), `radius.element` (8),
+`radius.small` (4) ; changer la règle, c'est changer ces variables. Tous les titres de
+fenêtre prennent le style `Heading` (11 px, gras, en capitales), un compteur va à côté du
+titre en pastille. Les boutons sont à droite ou sur toute la
+largeur ; un conteneur épouse son contenu. L'aperçu d'une maquette (carte de Mockups) montre
+son premier écran en entier. Le mode sombre (T) ne change
 que les écrans de la maquette et son canevas.
 
 Couleurs : `color.ui`, `color.ink`, `color.muted`, `color.line`, `color.subtle`, `color.void`,
@@ -116,7 +125,10 @@ rien perdre ni migration à la main.**
 
 ## Decisions
 
-- 2026-12-09 (réponses aux notes, zoom, performance) · Une nouvelle note s'écrit dans une bulle collée au calque ou au point cliqué (numéro, « Note on … »), plus de dialogue au centre ; un clic sur un repère rouvre la note au même endroit. Répondre, modifier une note et modifier une réponse se font en place, dans la note (champ, Cancel Esc, Save ou Send ⌘↩). Vos réponses ont Edit et Delete (avec Undo) dans leur bulle ; une réponse se retrouve par son heure d'écriture, unique dans sa note. Bulles à la couleur du repère de leur auteur : agent `color.lavender`, vous `color.handle`, texte `color.fixed-ink`. Viewer : une section est cachée hors champ seulement quand tous ses écrans le sont (la section 2 de cette maquette fait 7 520 px pour des écrans jusqu'à 12 080, d'où des écrans disparus au zoom) ; un déplacement sans zoom garde sa translation CSS au lieu de tout redessiner. Codé dans `viewer.html`.
+- 2026-12-10 (propositions validées, plan) · Notes (N) ouvre le panneau Annotations pour lire : un clic sur le canevas sélectionne. Add on the canvas (A, rose quand actif) est le mode annoter ; Esc l'arrête, puis ferme le panneau. Pastille lavande : les notes dont le dernier mot est celui de l'agent. Une note résolue passe dans `annotations-done.json` (les anciennes versions l'ignorent) : section Done repliée, Show et Reopen (rouverte, l'agent la voit comme une nouvelle demande). Sans app d'agent, une ligne le dit (Look again). Versions : la description à côté du numéro, V / ⇧V, Set default · Describe · Delete en mots. Cartes : Delete en rouge avec la corbeille. Page illisible : la raison, Retry, Copy the error ; mise à jour ratée : la raison et Retry dans le toast. Raccourcis : liste complète sur deux colonnes ; ceux d'une touche marchent aussi après un clic sur un bouton. Anneau de focus des pastels à l'encre du logo ; en sombre, les touches à la couleur du texte. Mode sombre de Theme repris du code ; un test vérifie que les couleurs et rayons de `viewer.html` égalent ceux de la maquette. Codé dans `viewer.html`.
+- 2026-12-09 (texte +4, Mockups plus petit) · Texte posé directement dans un conteneur à 8 du bord (`space.text` = 4, en plus de la marge) ; la vue Mockups devient un panneau centré de 960 de large, aussi haut que ses cartes ; liste des raccourcis en `List row` State=Static (texte à 4, rien à choisir).
+- 2026-12-09 (notes a1–a4, plan des skills) · Titres de fenêtre identiques et en capitales (style `Heading`, `h2` dans le code), le compte (maquettes, appels de l'agent) en pastille à côté du titre ; le bouton d'envoi dit « Send to <app> ». Espacements et rayons liés aux variables de rôle (`radius.tile` → `radius.container`, `radius.control` → `radius.element`). Skills : `botgma-polish` fusionné dans `botgma-design-system`, `botgma-reorganize` dans `botgma` ; l'audit ne demande un composant que pour une structure répétée sur plusieurs écrans et signale les composants utilisés une fois.
+- 2026-12-09 (demande : 4/8 au lieu de 8/12) · Conteneurs : marge 4, écart 4, rayon 12 ; titre → contenu 8 ; éléments rayon 8, texte à 8 de leurs bords ; barres de 36 px (marge 4, boutons 28) ; boutons à droite ou sur toute la largeur (Open a folder… de l'accueil, formats d'Export). Remplace la règle 8/12 ci-dessous.
 
 Décisions plus anciennes (et celles remplacées) : `docs/decisions.md`.
 

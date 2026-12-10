@@ -301,20 +301,19 @@ pub fn themed(p: std::sync::Arc<crate::store::Project>, mode: Option<&str>) -> s
 fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, have: &str) -> Response {
     let res = (|| -> Result<Value, String> {
         let _render = render_lock();
-        refresh_fonts(store);
-        let shared = themed(store.load_shared(project)?, mode);
-        let p = shared;
+        let fonts = refresh_fonts(store);
+        let loaded = store.load_shared(project)?;
+        let p = themed(loaded.clone(), mode);
         let mut idx = p.page_index(page)?;
         // The Design system and Components pages are one view, the Library: either of them
         // opens it, under the Components page (else the first of them).
         let library = p.pages[idx].kind.as_deref().is_some_and(|k| render::LIBRARY.contains(&k));
-        let view = if library {
+        if library {
             let of_kind = |kind: &str| p.pages.iter().position(|pg| pg.kind.as_deref() == Some(kind));
             idx = of_kind("components").or_else(|| render::LIBRARY.iter().find_map(|k| of_kind(k))).unwrap_or(idx);
-            render::library_parts(store, &p)
-        } else {
-            render::page_parts(store, &p, idx)
-        };
+        }
+        let drawn = Drawn { maquette: loaded, page: idx, mode: mode.unwrap_or_default().to_string(), fonts, assets: assets_stamp(store, &p.id) };
+        let view = drawn_parts(drawn, || if library { render::library_parts(store, &p) } else { render::page_parts(store, &p, idx) });
         let (x, y, w, h) = view.bounds;
         let offsets: serde_json::Map<String, Value> = view.offsets.iter().map(|(id, (dx, dy))| (id.clone(), json!([dx, dy]))).collect();
         let empty = if library {
@@ -339,10 +338,58 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
     }
 }
 
-/// File names and contents of a tokens export (`tokens_export::files`), named after the maquette.
-pub fn token_files(p: &crate::store::Project, format: &str) -> Result<Vec<(String, String)>, String> {
-    let files = crate::tokens_export::files(p, format)?;
-    Ok(files.into_iter().map(|(name, body)| (format!("{}-{name}", p.id), body)).collect())
+/// What a page's parts are drawn from: the maquette as loaded (the store keeps that copy until
+/// its files change), the page, the variable mode, the fonts and the images.
+struct Drawn {
+    maquette: std::sync::Arc<Project>,
+    page: usize,
+    mode: String,
+    fonts: u128,
+    assets: u128,
+}
+
+impl PartialEq for Drawn {
+    fn eq(&self, other: &Drawn) -> bool {
+        std::sync::Arc::ptr_eq(&self.maquette, &other.maquette)
+            && (self.page, &self.mode, self.fonts, self.assets) == (other.page, &other.mode, other.fonts, other.assets)
+    }
+}
+
+/// When the maquette's images last changed: an image replaced under the same name changes no
+/// maquette file.
+fn assets_stamp(store: &Store, project: &str) -> u128 {
+    let dir = store.project_assets(project);
+    let files = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| crate::store::mtime(&e.path()));
+    files.chain(std::iter::once(crate::store::mtime(&dir))).max().unwrap_or(0)
+}
+
+/// The parts of `drawn`, drawn by `draw` unless one of the last pages asked was the same: going
+/// back to a page, or to a mode, draws nothing again.
+fn drawn_parts(drawn: Drawn, draw: impl FnOnce() -> render::PageParts) -> std::sync::Arc<render::PageParts> {
+    use std::sync::{Arc, Mutex};
+    /// Pages kept: each holds its maquette's copy too.
+    const KEPT: usize = 8;
+    static LAST: Mutex<Vec<(Drawn, Arc<render::PageParts>)>> = Mutex::new(Vec::new());
+    // A poisoned lock still holds whole entries.
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(at) = last.iter().position(|(d, _)| *d == drawn) {
+        let hit = last.remove(at);
+        let parts = hit.1.clone();
+        last.push(hit);
+        return parts;
+    }
+    let parts = Arc::new(draw());
+    if last.len() >= KEPT {
+        last.remove(0);
+    }
+    last.push((drawn, parts.clone()));
+    parts
+}
+
+/// File name and content of a tokens export (`tokens_export::file`), named after the maquette.
+pub fn token_file(p: &crate::store::Project, format: &str) -> Result<(String, String), String> {
+    let (name, body) = crate::tokens_export::file(p, format)?;
+    Ok((format!("{}-{name}", p.id), body))
 }
 
 /// A layer the viewer titles: a frame or a section (the type the renderer infers), shown.
@@ -352,28 +399,29 @@ fn is_frame(v: &Value) -> bool {
     })
 }
 
-/// The maquette's notes, each with the name of the screen it is on (`screen`), so the app says
-/// where a note is without opening its page.
+/// The maquette's notes, open (`annotations`) and resolved (`done`, newest first), each with the
+/// name of the screen it is on (`screen`), so the app says where a note is without opening its
+/// page.
 fn annotations(store: &Store, project: &str) -> Response {
     let notes = crate::annotations::list(store, project);
+    let done = crate::annotations::done(store, project);
     let Ok(p) = store.load_shared(project) else {
-        return Response::json(&json!({"annotations": notes}));
+        return Response::json(&json!({"annotations": notes, "done": done}));
     };
     // A note about another version is on that version's layers, not on the ones loaded.
-    let current = notes.iter().any(|n| n.version.is_some()).then(|| crate::versions::list(store, project).ok().map(|v| v.index.current)).flatten();
+    let versioned = notes.iter().chain(done.iter().map(|d| &d.note)).any(|n| n.version.is_some());
+    let current = versioned.then(|| crate::versions::list(store, project).ok().map(|v| v.index.current)).flatten();
     let mut screens = NoteScreens::default();
-    let notes: Vec<Value> = notes
-        .iter()
-        .map(|n| {
-            let mut v = json!(n);
-            let here = n.version.is_none() || n.version == current;
-            if let Some(name) = here.then(|| screens.of(store, &p, n)).flatten() {
-                v["screen"] = json!(name);
-            }
-            v
-        })
-        .collect();
-    Response::json(&json!({"annotations": notes}))
+    let mut with_screen = |n: &crate::annotations::Annotation, mut v: Value| {
+        let here = n.version.is_none() || n.version == current;
+        if let Some(name) = here.then(|| screens.of(store, &p, n)).flatten() {
+            v["screen"] = json!(name);
+        }
+        v
+    };
+    let notes: Vec<Value> = notes.iter().map(|n| with_screen(n, json!(n))).collect();
+    let done: Vec<Value> = done.iter().map(|d| with_screen(&d.note, json!(d))).collect();
+    Response::json(&json!({"annotations": notes, "done": done}))
 }
 
 /// The screens of the notes of one request: each page with a note at a spot laid out once.
@@ -462,11 +510,11 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
             .map(|(_, m)| m)
             .ok_or("not found")?;
         let page = page.unwrap_or_default();
-        // A folder per maquette, as for resized images ("-s": thumbnails of the first screen;
-        // older ones, of whole pages, are made again).
+        // A folder per maquette, as for resized images ("-f": the whole first screen; older
+        // ones, of whole pages or of a screen's top, are made again).
         let dir = store.root.join("thumbs").join(&id);
         let prefix = format!("{}-", safe_name(&page).unwrap_or(""));
-        let cache = dir.join(format!("{prefix}{stamp}-s.png"));
+        let cache = dir.join(format!("{prefix}{stamp}-f.png"));
         if let Ok(bytes) = std::fs::read(&cache) {
             return Ok(bytes);
         }
@@ -479,12 +527,11 @@ fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
             None
         };
         let png = match screen {
-            // A screen fills the card's width; the card shows its top.
+            // The whole screen, within 480 × 360 (the card's picture at 2×), which shows it whole.
             Some(screen) => {
-                // The card shows 16:10: no need for the rest of a tall screen.
                 let r = render::node(store, &p, &screen, Mode::Raster, None)?;
-                let scale = (480.0 / r.bounds.2.max(1.0)).min(1.0);
-                render::png_top(&r.svg, scale, (r.bounds.2 * scale * 0.625).ceil() as u32)?
+                let scale = (480.0 / r.bounds.2.max(1.0)).min(360.0 / r.bounds.3.max(1.0)).min(1.0);
+                render::png(&r.svg, scale)?
             }
             None => {
                 let idx = p.page_index(if page.is_empty() {
@@ -714,8 +761,9 @@ fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Respo
     Response::new(200, "image/png", png).header("cache-control", "max-age=31536000")
 }
 
-/// Reload the font database when fonts were installed by another process.
-fn refresh_fonts(store: &Store) {
+/// Reloads the font database when another process installed fonts; returns when the fonts
+/// folder last changed.
+fn refresh_fonts(store: &Store) -> u128 {
     use std::sync::Mutex;
     static LAST: Mutex<u128> = Mutex::new(0);
     let m = crate::store::mtime(&store.fonts_dir());
@@ -725,6 +773,7 @@ fn refresh_fonts(store: &Store) {
         text::reload();
     }
     *last = m;
+    m
 }
 
 /// A live update for the viewer: `change` (a maquette was modified, added or removed, with the
@@ -868,6 +917,55 @@ pub(crate) fn percent_decode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `--name: value;` pairs of the CSS block that starts at `start` in the viewer page.
+    fn css_vars(start: &str) -> std::collections::HashMap<String, String> {
+        let at = VIEWER_HTML.find(start).unwrap_or_else(|| panic!("no `{start}` in viewer.html")) + start.len();
+        let block = &VIEWER_HTML[at..at + VIEWER_HTML[at..].find('}').unwrap()];
+        block
+            .split(';')
+            .filter_map(|decl| {
+                // A comment before a declaration is not part of it.
+                let decl = decl.rsplit("*/").next()?.trim();
+                let (name, value) = decl.strip_prefix("--")?.split_once(':')?;
+                Some((name.trim().to_string(), value.trim().to_string()))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_viewer_page_draws_the_maquettes_colors_and_corners() {
+        // The app's own maquette (botgma/, Theme) says what the page looks like: its variables
+        // and the page's CSS variables must not drift apart.
+        let maquette: Value = serde_json::from_str(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../botgma/maquette.json")).unwrap()).unwrap();
+        let theme = maquette["variables"].as_array().unwrap().iter().find(|c| c["name"] == "Theme").unwrap()["vars"].clone();
+        let (light, dark) = (css_vars(":root {"), css_vars("@media (prefers-color-scheme: dark) {\n    :root {"));
+        // `var(--x)` is the value of --x in that mode; #fff is #ffffff.
+        fn resolve(name: &str, mode: &std::collections::HashMap<String, String>, light: &std::collections::HashMap<String, String>) -> String {
+            let v = mode.get(name).or_else(|| light.get(name)).unwrap_or_else(|| panic!("no --{name} in viewer.html"));
+            match v.strip_prefix("var(--").and_then(|r| r.strip_suffix(')')) {
+                Some(other) => resolve(other, mode, light),
+                None if v.len() == 4 && v.starts_with('#') => v.chars().flat_map(|c| if c == '#' { vec![c] } else { vec![c, c] }).collect(),
+                None => v.to_lowercase(),
+            }
+        }
+        let in_maquette = |var: &str, mode: &str| -> Value {
+            let v = &theme[var];
+            if v.is_object() { v[mode].clone() } else { v.clone() }
+        };
+        let colors = ["ui", "ink", "muted", "line", "subtle", "button", "button-hover", "fixed-ink", "on-bad", "orange", "lavender", "lime", "lime-hover", "blue", "pink", "handle", "void", "label", "focus", "ok", "bad"];
+        for (mode, css) in [("light", &light), ("dark", &dark)] {
+            for c in colors {
+                assert_eq!(Value::String(resolve(c, css, &light)), in_maquette(&format!("color.{c}"), mode), "--{c} ({mode}) and the maquette's color.{c}");
+            }
+        }
+        for (var, css) in [("radius.container", "r-tile"), ("radius.element", "r-control"), ("radius.small", "r-small")] {
+            assert_eq!(light[css], format!("{}px", theme[var]), "--{css} and the maquette's {var}");
+        }
+        // A bar: its controls (size.bar) and the container's padding on both sides.
+        let bar = theme["size.bar"].as_u64().unwrap() + 2 * theme["space.container"].as_u64().unwrap();
+        assert_eq!(light["bar-h"], format!("{bar}px"), "--bar-h and the maquette's size.bar + 2 × space.container");
+    }
 
     #[test]
     fn query_and_paths() {
@@ -1174,6 +1272,12 @@ mod tests {
         let (_, notes) = get(&store, "/api/annotations", "project=demo");
         let screens: Vec<Option<&str>> = notes["annotations"].as_array().unwrap().iter().map(|n| n["screen"].as_str()).collect();
         assert_eq!(screens, [Some("Home"), None, Some("Settings"), Some("Settings"), None]);
+        // A resolved note leaves the open ones for `done`, newest first, its screen still named.
+        crate::annotations::resolve(&store, "demo", &["a1".into()], Some("Claude Code")).unwrap();
+        let (_, notes) = get(&store, "/api/annotations", "project=demo");
+        assert_eq!(notes["annotations"].as_array().unwrap().len(), 4);
+        let done = &notes["done"][0];
+        assert_eq!((done["id"].as_str(), done["by"].as_str(), done["screen"].as_str()), (Some("a1"), Some("Claude Code"), Some("Home")));
         assert_eq!((agent["replies"][0]["author"].as_str(), agent["replies"][0]["text"].as_str()), (Some("user"), Some("Go")));
         // Each project with its folder.
         let (_, list) = get(&store, "/api/projects", "");
@@ -1246,13 +1350,50 @@ mod tests {
         assert_eq!(get(&store, "/api/search", "").0, 400);
         assert_eq!(get(&store, "/api/search", "project=nope").0, 404);
 
-        // The picker's thumbnail: the top of the first screen at its own width (390, under 480),
-        // as tall as the card shows (16:10), not the whole page of screens shrunk.
+        // The picker's thumbnail: the whole first screen (390 × 844) within 480 × 360, its
+        // proportions kept (360 high, 390 × 360 / 844 ≈ 166 wide), not the page of screens.
         crate::text::init(&store.font_dirs());
         let thumb = handle(&store, &Request { method: "GET", path: "/api/thumb", query: "project=demo" });
         assert_eq!(thumb.status, 200);
         let size = imagesize::blob_size(&thumb.body).unwrap();
-        assert_eq!((size.width, size.height), (390, 244));
+        assert!((166..=167).contains(&size.width) && (360..=361).contains(&size.height), "{size:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_page_asked_again_is_not_drawn_again() {
+        let (dir, store, _) = demo("viewer-drawn");
+        let loaded = store.load_shared("demo").unwrap();
+        let draws = std::cell::Cell::new(0);
+        let ask = |maquette: &std::sync::Arc<Project>, mode: &str| {
+            let drawn = Drawn { maquette: maquette.clone(), page: 0, mode: mode.into(), fonts: 1, assets: 1 };
+            drawn_parts(drawn, || {
+                draws.set(draws.get() + 1);
+                render::page_parts(&store, maquette, 0)
+            })
+        };
+        // Asked right after: other tests' pages cannot push it out of the cache meanwhile.
+        ask(&loaded, "");
+        ask(&loaded, "");
+        assert_eq!(draws.get(), 1);
+        ask(&loaded, "dark");
+        ask(&loaded, "dark");
+        assert_eq!(draws.get(), 2, "each mode drawn once");
+        // Changed on disk, the maquette is another copy: drawn again.
+        let mut p = store.load("demo").unwrap();
+        p.name = "Demo 2".into();
+        store.save(&p).unwrap();
+        let reloaded = store.load_shared("demo").unwrap();
+        assert!(!std::sync::Arc::ptr_eq(&loaded, &reloaded));
+        ask(&reloaded, "");
+        assert_eq!(draws.get(), 3);
+        // An image replaced under the same name: its folder's stamp changes.
+        let assets = store.project_assets("demo");
+        std::fs::create_dir_all(&assets).unwrap();
+        let before = assets_stamp(&store, "demo");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::fs::write(assets.join("hero.png"), b"new").unwrap();
+        assert!(assets_stamp(&store, "demo") > before);
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -8,6 +8,7 @@ pub mod project_docs;
 pub mod components;
 pub mod docs;
 pub mod fig;
+pub mod find;
 pub mod figma;
 pub mod git;
 pub mod history;

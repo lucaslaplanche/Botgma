@@ -341,7 +341,7 @@ fn find_with_parent<'a, 'b>(
 
 /// Absolute bounds of a node.
 pub fn bounds(store: &Store, p: &Project, node_id: &str) -> Option<(f32, f32, f32, f32)> {
-    let page_idx = p.page_of(node_id)?;
+    let page_idx = page_holding(p, node_id)?;
     let ctx = ctx(store, p);
     let (root, _) = root_for(p, page_idx, &ctx, node_id);
     let laid = layout::layout_page(&root, &ctx);
@@ -440,7 +440,7 @@ fn frames_of(laid: &Laid, raw: &[Value], page: &crate::store::Page) -> Vec<Value
 
 /// Page showing a node: its own page, the page of the instance it belongs to ("n12/n3" is a
 /// layer inside instance n12), or a generated page (Design system, Icons).
-fn page_holding(p: &Project, node_id: &str) -> Option<usize> {
+pub fn page_holding(p: &Project, node_id: &str) -> Option<usize> {
     let root_id = node_id.split('/').next().unwrap_or(node_id);
     p.page_of(node_id).or_else(|| p.page_of(root_id)).or_else(|| {
         (0..p.pages.len()).find(|&i| layout::generated_nodes_holding(p, i, root_id).is_some())
@@ -549,12 +549,7 @@ fn load_image(href: &str, scale: Option<f32>, opts: &resvg::usvg::Options) -> Op
 }
 
 pub fn png(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
-    pixmap(svg, scale, None)?.encode_png().map_err(|e| e.to_string())
-}
-
-/// Like [`png`], keeping only the top `max_height` pixels (the thumbnail of a tall screen).
-pub fn png_top(svg: &str, scale: f32, max_height: u32) -> Result<Vec<u8>, String> {
-    pixmap(svg, scale, Some(max_height))?.encode_png().map_err(|e| e.to_string())
+    pixmap(svg, scale)?.encode_png().map_err(|e| e.to_string())
 }
 
 /// The scale of the app's raster exports: sharp on any screen, and on a zoomed-in look.
@@ -590,7 +585,7 @@ pub fn encode(svg: &str, format: &str, scale: f32) -> Result<Vec<u8>, String> {
     match format {
         "svg" => Ok(parse(svg, None)?.to_string(&resvg::usvg::WriteOptions::default()).into_bytes()),
         "pdf" => pdf(svg),
-        "webp" => webp(&pixmap(svg, scale, None)?),
+        "webp" => webp(&pixmap(svg, scale)?),
         "png" => png(svg, scale),
         other => Err(unknown_format(other)),
     }
@@ -664,7 +659,7 @@ pub(crate) fn parse_with(svg: &str, style_sheet: Option<String>, scale: Option<f
 /// Most pixels of an image drawn (120 Mpx, 480 MB of RGBA).
 const MAX_PIXELS: f32 = 120_000_000.0;
 
-fn pixmap(svg: &str, scale: f32, max_height: Option<u32>) -> Result<resvg::tiny_skia::Pixmap, String> {
+fn pixmap(svg: &str, scale: f32) -> Result<resvg::tiny_skia::Pixmap, String> {
     let tree = parse(svg, Some(scale))?;
     let size = tree.size();
     // A large page at a high scale takes the largest scale that fits in MAX_PIXELS, rather
@@ -672,7 +667,6 @@ fn pixmap(svg: &str, scale: f32, max_height: Option<u32>) -> Result<resvg::tiny_
     let scale = scale.min((MAX_PIXELS / (size.width() * size.height()).max(1.0)).sqrt());
     let w = (size.width() * scale).ceil().max(1.0) as u32;
     let h = (size.height() * scale).ceil().max(1.0) as u32;
-    let h = max_height.map_or(h, |m| h.min(m.max(1)));
     let mut pix = resvg::tiny_skia::Pixmap::new(w, h).ok_or("cannot allocate image")?;
     resvg::render(
         &tree,
@@ -684,7 +678,8 @@ fn pixmap(svg: &str, scale: f32, max_height: Option<u32>) -> Result<resvg::tiny_
 
 // --- outline ---------------------------------------------------------------------------------
 
-fn short(v: &Value, max: usize) -> String {
+/// `v` on one line, cut at `max` characters.
+pub fn short(v: &Value, max: usize) -> String {
     let s = match v {
         Value::String(s) => s.clone(),
         other => other.to_string(),

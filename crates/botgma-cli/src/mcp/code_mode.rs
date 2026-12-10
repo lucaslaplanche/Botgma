@@ -35,7 +35,7 @@ pub(super) const INSTRUCTIONS: &str = r#"Code mode: two tools take `code`, a Jav
 1. `search` reads the API: `reference` is the props guide, one `## ` section per topic; `api` lists the operations {name, description, inputSchema}.
    async () => reference.split("\n## ").slice(0, 3).join("\n## ")
    async () => api.filter(t => /variable|style/.test(t.name)).map(t => ({name: t.name, params: t.inputSchema.properties}))
-2. `execute` calls them: `botgma.<name>({...args})` returns a promise of the tool's text, rejected on error (`await` throws, `.catch` gets it); images (render, render:true) are attached. Await every call (a rejection nothing handles fails the run), chain them, return only what you need.
+2. `execute` calls them: `botgma.<name>({...args})` returns a promise of the tool's text, rejected on error (`await` throws, `.catch` gets it); add, update, duplicate, find and projects give a String object with fields too (`added.id`, `.ids`, `.layers["Home/Title"]`, `found.hits`, `opened.project`; `${r}` is the text); images (render, render:true) are attached. Await every call (a rejection nothing handles fails the run), chain them, return only what you need.
    async () => { await botgma.projects({action: "create", name: "Demo"}); return await botgma.add({page: "Mobile", nodes: [{name: "Home", w: 390, h: 844, layout: "column", children: [{text: "Hello"}]}], render: true}); }
    Many layers: get_tree({id, format: "json"}) gives the authored nodes; filter them, one update, return a count.
 Above, a tool with its arguments (`brief` action=files) is `await botgma.brief({action: "files"})` inside `execute`, and `reference` topic=layout is the `## layout` section of `reference` in `search`."#;
@@ -51,7 +51,7 @@ pub(super) fn tools() -> Value {
         {
             "name": "execute",
             "description": format!(
-                "Run JavaScript against the Botgma API in one round trip. `botgma.<name>(args)` calls an operation found with `search` and returns a promise of its text result (a string), rejected on failure: `await` it (a rejection nothing handles fails the run). Images (render, render:true) are attached to the result and read \"[image N]\" in the text. Return only what you need; console.log output is returned too. Sandbox: the JavaScript has no files, network or environment of its own (the operations do what they always do); {} s of JavaScript (tool time not counted), {} MB, {} kB of output, {MAX_CALLS} operation calls, {MAX_IMAGES} images.",
+                "Run JavaScript against the Botgma API in one round trip. `botgma.<name>(args)` calls an operation found with `search` and returns a promise of its text result, rejected on failure (add, update, duplicate, find and projects give a String object with fields too: `.id`, `.ids`, `.layers`, `.hits`, `.project`): `await` it (a rejection nothing handles fails the run). Images (render, render:true) are attached to the result and read \"[image N]\" in the text. Return only what you need; console.log output is returned too. Sandbox: the JavaScript has no files, network or environment of its own (the operations do what they always do); {} s of JavaScript (tool time not counted), {} MB, {} kB of output, {MAX_CALLS} operation calls, {MAX_IMAGES} images.",
                 TIME_LIMIT.as_secs(),
                 MEMORY_LIMIT >> 20,
                 MAX_OUTPUT / 1000
@@ -93,7 +93,8 @@ pub(super) fn execute(store: &Store, a: &Map<String, Value>) -> ToolResult {
         let botgma: Js = promised.call((raw,))?;
         ctx.globals().set("botgma", botgma.clone())?;
         Ok(vec![botgma])
-    })?;
+    })
+    .map_err(|e| name_unknown_operations(code, e))?;
     let mut out = vec![Content::Text(text)];
     out.extend(images.take().into_iter().map(Content::Image));
     Ok(out)
@@ -101,10 +102,87 @@ pub(super) fn execute(store: &Store, a: &Map<String, Value>) -> ToolResult {
 
 /// Each operation as an async function: the tool runs when called, and its text (or its
 /// error, a bad argument included) settles the promise returned, so `await`, `then` and
-/// `catch` all work.
-const PROMISED: &str = "(raw) => Object.freeze(Object.fromEntries(Object.keys(raw).map((name) => [name, (args) => {
-    try { return Promise.resolve(raw[name](args)); } catch (e) { return Promise.reject(e); }
-}])))";
+/// `catch` all work. An answer with data is its text as a String object carrying the data's
+/// fields: scripts that read the text (`.match`, `.includes`) and those that read the fields
+/// (`.id`) both work.
+const PROMISED: &str = "(raw) => {
+    const Text = String, assign = Object.assign;
+    const answer = (r) => typeof r === 'string' ? r : assign(new Text(r.text), r.data);
+    return Object.freeze(Object.fromEntries(Object.keys(raw).map((name) => [name, (args) => {
+        try { return Promise.resolve(answer(raw[name](args))); } catch (e) { return Promise.reject(e); }
+    }])));
+}";
+
+/// Operations agents call by another name.
+const ALIASES: &[(&str, &str)] = &[
+    ("remove", "delete"),
+    ("tree", "get_tree"),
+    ("get", "get_tree"),
+    ("read", "get_tree"),
+    ("screenshot", "render"),
+    ("image", "render"),
+    ("create", "add"),
+    ("insert", "add"),
+    ("edit", "update"),
+    ("set", "update"),
+    ("search", "find, or the search tool outside execute"),
+    ("query", "find"),
+    ("locate", "find"),
+];
+
+/// JavaScript says only "not a function" for `botgma.remove(…)`: the error names each operation
+/// the code calls that Botgma does not have, the one meant and every operation.
+fn name_unknown_operations(code: &str, error: String) -> String {
+    if !error.contains("not a function") {
+        return error;
+    }
+    let known: Vec<String> = schema::tools().as_array().into_iter().flatten().filter_map(|t| t["name"].as_str().map(str::to_string)).collect();
+    // Calls only (`botgma.name(`), and not part of a longer name (`mybotgma.x`).
+    let mut unknown: Vec<&str> = code
+        .match_indices("botgma.")
+        .filter(|(at, _)| !code[..*at].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.'))
+        .filter_map(|(at, _)| {
+            let rest = &code[at + "botgma.".len()..];
+            let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(rest.len());
+            rest[end..].trim_start().starts_with('(').then(|| &rest[..end])
+        })
+        .filter(|name| !name.is_empty() && !known.iter().any(|k| k == name))
+        .collect();
+    unknown.sort_unstable();
+    unknown.dedup();
+    if unknown.is_empty() {
+        return error;
+    }
+    let meant = |name: &str| {
+        ALIASES.iter().find(|(alias, _)| *alias == name).map(|(_, op)| op.to_string()).or_else(|| {
+            known.iter().map(|k| (distance(name, k), k)).filter(|(d, _)| *d <= 2).min().map(|(_, k)| k.clone())
+        })
+    };
+    let lines: Vec<String> = unknown
+        .iter()
+        .map(|name| match meant(name) {
+            Some(op) => format!("botgma.{name} is no operation: did you mean {op}?"),
+            None => format!("botgma.{name} is no operation"),
+        })
+        .collect();
+    format!("{}\n{error}\nOperations: {}", lines.join("\n"), known.join(", "))
+}
+
+/// Edits between two names (Levenshtein).
+fn distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let next = (prev + usize::from(ca != *cb)).min(row[j] + 1).min(row[j + 1] + 1);
+            prev = row[j + 1];
+            row[j + 1] = next;
+        }
+    }
+    row[b.len()]
+}
 
 /// Compiles `source` in strict mode; `filename` names it in stack traces.
 fn eval<'js, T: rquickjs::FromJs<'js>>(ctx: &Ctx<'js>, source: String, filename: &str) -> rquickjs::Result<T> {
@@ -120,7 +198,8 @@ fn code_arg(a: &Map<String, Value>) -> Result<&str, String> {
         .ok_or_else(|| "`code` is required: an async arrow function, e.g. async () => { … }".into())
 }
 
-/// `botgma.<name>(args)`: calls the tool like `tools/call` does and returns its text.
+/// `botgma.<name>(args)`: calls the tool like `tools/call` does and returns its text, or
+/// `{text, data}` when the tool gives data ([`PROMISED`] makes it one value).
 fn tool_function<'js>(
     ctx: &Ctx<'js>,
     store: &Store,
@@ -166,20 +245,33 @@ fn tool_function<'js>(
         clock.pause(started.elapsed());
         let contents = res.map_err(|e| Exception::throw_message(&ctx, &e))?;
         let mut images = images.borrow_mut();
+        let mut data = Map::new();
         let parts: Vec<String> = contents
             .into_iter()
-            .map(|c| match c {
-                Content::Text(t) => t,
+            .filter_map(|c| match c {
+                Content::Text(t) => Some(t),
                 Content::Image(_) if images.len() >= MAX_IMAGES => {
-                    format!("[image not attached: {MAX_IMAGES} at most per execute]")
+                    // Not received: sent again by the next render.
+                    if name == "render" {
+                        super::render_left_out();
+                    }
+                    Some(format!("[image not attached: {MAX_IMAGES} at most per execute]"))
                 }
                 Content::Image(png) => {
                     images.push(png);
-                    format!("[image {}]", images.len())
+                    Some(format!("[image {}]", images.len()))
+                }
+                Content::Data(d) => {
+                    data.extend(d);
+                    None
                 }
             })
             .collect();
-        Ok::<_, rquickjs::Error>(parts.join("\n"))
+        let text = parts.join("\n");
+        if data.is_empty() {
+            return Ok(rquickjs::String::from_str(ctx.clone(), &text)?.into_value());
+        }
+        ctx.json_parse(json!({"text": text, "data": data}).to_string())
     })
 }
 
@@ -353,7 +445,12 @@ fn describe<'js>(ctx: &Ctx<'js>, v: &Js<'js>, result: bool) -> Result<String, St
         return Ok(error_line(e));
     }
     match ctx.json_stringify(v.clone()) {
-        Ok(Some(s)) => Ok(s.to_string().unwrap_or_default()),
+        // A String object (an answer with data) reads as its text, unquoted.
+        Ok(Some(s)) => {
+            let s = s.to_string().unwrap_or_default();
+            let string_object = ctx.globals().get::<_, Js>("String").is_ok_and(|class| v.as_object().is_some_and(|o| o.is_instance_of(&class)));
+            Ok(if string_object { serde_json::from_str(&s).unwrap_or(s) } else { s })
+        }
         // A function or a symbol: its text.
         Ok(None) => Ok(v
             .get::<rquickjs::Coerced<String>>()
@@ -617,6 +714,84 @@ mod tests {
     }
 
     #[test]
+    fn answers_carry_their_ids_as_fields_and_stay_text() {
+        let (dir, store) = store("fields");
+        let code = r##"async () => {
+            const created = await botgma.projects({action: "create", name: "Demo"});
+            const project = created.project;
+            const added = await botgma.add({project, page: "Mobile", nodes: [{name: "Home", w: 390, h: 844, layout: "column", children: [
+                {name: "Header", layout: "row", children: [{name: "Title", text: "Hi"}]}]}]});
+            const title = added.layers["Home/Header/Title"];
+            const found = await botgma.find({project, text: "hi"});
+            const updated = await botgma.update({project, updates: [{id: title, text: "Hello"}]});
+            // Scripts that read the text keep working.
+            const kept = added.match(/n\d+/)[0] === added.id && added.includes("Home") && added.split("\n").length > 1;
+            return {project, home: added.id, ids: added.ids, title, found: found.ids, total: found.total, updated: updated.ids, kept, type: typeof added};
+        }"##;
+        let (out, failed) = text(&store, "execute", code);
+        assert!(!failed, "{out}");
+        let p = store.load("demo").unwrap();
+        let id = |name: &str| super::super::tests::first_named(&p.page(Some("Mobile")).unwrap().children, name).unwrap();
+        let (home, title) = (id("Home"), id("Title"));
+        let got: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(
+            got,
+            json!({"project": "demo", "home": home, "ids": [home], "title": title, "found": [title], "total": 1, "updated": [title], "kept": true, "type": "object"})
+        );
+        // Returned or logged, an answer is its text, not a quoted string.
+        let (out, failed) = text(&store, "execute", r#"async () => { const r = await botgma.projects({action: "open", project: "demo"}); console.log(r.project); return r; }"#);
+        // Other objects whose JSON is a string keep their quotes.
+        assert_eq!(text(&store, "execute", "async () => new Date(0)"), ("\"1970-01-01T00:00:00.000Z\"".into(), false));
+        assert!(!failed && out.starts_with("console:\ndemo\n") && out.contains("returned:\nactive project: demo"), "{out}");
+        // Answers with no data stay strings.
+        assert_eq!(text(&store, "execute", r#"async () => typeof await botgma.projects({action: "list"})"#), ("string".into(), false));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_render_lost_with_its_failed_run_is_sent_again() {
+        let (dir, store) = store("render-lost");
+        let setup = r##"async () => { await botgma.projects({action: "create", name: "Demo"}); await botgma.add({page: "Mobile", nodes: [{name: "Card", w: 120, h: 80, fill: "#3366ff"}]}); }"##;
+        assert!(!text(&store, "execute", setup).1);
+        let render = r#"const card = (await botgma.find({project: "demo", name: "Card"})).ids[0]; const out = await botgma.render({project: "demo", id: card});"#;
+        let (out, failed) = text(&store, "execute", &format!("async () => {{ {render} throw new Error(\"lost\"); }}"));
+        assert!(failed && out.contains("lost"), "{out}");
+        let (content, failed) = call(&store, "execute", &format!("async () => {{ {render} return out; }}"));
+        assert!(!failed && content.iter().any(|c| c["type"] == "image"), "{content:?}");
+        // Received this time: not sent again.
+        let (out, _) = text(&store, "execute", &format!("async () => {{ {render} return out; }}"));
+        assert!(out.contains("unchanged"), "{out}");
+        // Past the images one run attaches, only the one left out is sent again.
+        let many = r##"async () => {
+            const added = await botgma.add({project: "demo", page: "Mobile", nodes: Array.from({length: 9}, (_, i) => ({name: `Tile ${i}`, w: 40 + i, h: 40, fill: "#33aa66"}))});
+            const outs = [];
+            for (const id of added.ids) outs.push(await botgma.render({project: "demo", id}));
+            return added.ids;
+        }"##;
+        let (ids, failed) = text(&store, "execute", many);
+        assert!(!failed, "{ids}");
+        let ids: Vec<String> = serde_json::from_str(&ids).unwrap();
+        let again = |id: &str| text(&store, "execute", &format!("async () => botgma.render({{project: \"demo\", id: \"{id}\"}})")).0;
+        assert!(again(&ids[0]).contains("unchanged"));
+        assert!(!again(&ids[8]).contains("unchanged"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_operation_botgma_does_not_have_is_named() {
+        let (dir, store) = store("unknown-op");
+        let (out, failed) = text(&store, "execute", r#"async () => { await botgma.remove({ids: ["n1"]}); await botgma.get_tre({}); }"#);
+        assert!(failed, "{out}");
+        assert!(out.contains("botgma.remove is no operation: did you mean delete?"), "{out}");
+        assert!(out.contains("botgma.get_tre is no operation: did you mean get_tree?"), "{out}");
+        assert!(out.contains("Operations: ") && out.contains("annotations"), "{out}");
+        // A known operation that fails keeps its own error.
+        let (out, failed) = text(&store, "execute", r#"async () => botgma.get_tree({project: "nope"})"#);
+        assert!(failed && !out.contains("is no operation"), "{out}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn nothing_fails_in_silence() {
         let (dir, store) = store("silence");
         let run = |code: &str| text(&store, "execute", code);
@@ -638,7 +813,7 @@ mod tests {
     /// A `botgma` that runs nothing: each call checks its arguments against the tool's input
     /// schema (names, types, enum values, required ones; `update` never replaces `children`)
     /// and returns a placeholder holding an id ("[]" for JSON; `projects` names the maquette it
-    /// opens, as the tool does).
+    /// opens, as the tool does), with the fields the tool gives (`id`, `project`…).
     const STUB: &str = r#"(api) => {
         const kind = (v) => Array.isArray(v) ? "array" : v === null ? "null" : typeof v;
         const fits = (s, v) => !s.type || (s.type === "integer" ? Number.isInteger(v) : s.type === kind(v));
@@ -658,7 +833,12 @@ mod tests {
             }
             // `projects` opens or creates one: its answer starts with the maquette's id.
             const opened = t.name === "projects" ? "active project: demo\n" : "";
-            return args.format === "json" ? "[]" : `${opened}(${t.name} result: n1)`;
+            if (args.format === "json") return "[]";
+            const text = `${opened}(${t.name} result: n1)`;
+            // The fields the server gives with the text.
+            const data = {add: {id: "n1", ids: ["n1"], layers: {}}, update: {ids: ["n1"]}, duplicate: {ids: ["n1"]}, find: {ids: ["n1"], hits: [], total: 1},
+                projects: ["create", "open", "duplicate"].includes(args.action) ? {project: "demo"} : null}[t.name];
+            return data ? Object.assign(new String(text), data) : text;
         }]));
     }"#;
 

@@ -10,7 +10,8 @@
 The app's own maquette is in `botgma/` (open this repository's folder in Botgma): its screens
 and components follow `viewer.html`, and its `project.md` says what the app is for, how it is
 made, what must keep working and what was decided. A change to the app's interface updates
-them in the same pull request.
+them in the same pull request. A test checks that the colors (light and dark), corners and bar
+height of `viewer.html`'s `:root` are the maquette's Theme variables.
 
 ## Run and test
 
@@ -42,14 +43,15 @@ Environment: `BOTGMA_WORKSPACE` (folder for new projects), `BOTGMA_DATA` (machin
 
 ## Window
 
-The macOS window has no title bar (`WindowChrome::Custom`, traffic lights at 16, 21). The page
+The macOS window has no title bar (`WindowChrome::Custom`, traffic lights at 16, 19). The page
 asks the room they take (`window_chrome`) to place its bars, and reports the empty parts of its
 top edge (`drag_regions`): the app lays transparent `.window_drag()` views over the web view
 there, which move and zoom the window.
 
 ## How the app stays live
 
-- The app polls the projects' maquettes every 250 ms (`viewer::Changes`): file stamps of each
+- The app polls the projects' maquettes every 250 ms, every 2 s while the page is hidden (it
+  says so with `page_visible`; a page shown again is polled at once) (`viewer::Changes`): file stamps of each
   maquette, its annotations, its `project.md` and `state.json` (`show`, and `agent`: the MCP
   server writes it on each tool call with what the call works on, its maquette and version,
   page, screen, note or document, and `calls`: the agent's operations so far). It emits
@@ -82,6 +84,9 @@ there, which move and zoom the window.
   take the same copies: a raster image's href carries the size of its box, and
   `render::load_image` reads the smallest copy that covers it at the render's scale.
 - The `/api/projects` list reads each project's git state in a thread of its own.
+- `/api/page` keeps the parts of the last 8 pages drawn, by maquette copy (the store's, the
+  same until a file changes), page, mode and fonts: going back to a page or a mode draws
+  nothing again.
 - Changes are found by polling, not by a file watcher: a few `stat` calls per maquette, no
   extra dependency, the same behavior on every file system.
 
@@ -112,9 +117,13 @@ folder it was started in (`Store::project_at`), else the one the app shows (the 
 with `show_project`); without `page`, the page of that maquette the session worked on last. An
 agent's `add`, `pages create` and `show` never change the maquette the app shows. Machine state
 lives in `~/.botgma` too: undo history, Figma cache, thumbnails, app state, the fonts every
-project shares (`fonts/`), the `.fig` inbox (`inbox/`) and one lock file per maquette
-(`locks/<id>.lock`): the app and the agents' MCP servers are separate processes, so each change
-of a maquette, its notes or its versions (read, change, save) holds that lock.
+project shares (`fonts/`), the `.fig` inbox (`inbox/`, imported in a loop of its own so a long
+import never holds back the live updates) and one lock file per maquette (`locks/<id>.lock`):
+the app and the agents' MCP servers are separate processes, so each change of a maquette, its
+notes or its versions (read, change, save) holds that lock. `config.json` (the project list)
+and `state.json` (what the app shows, the selection, the agent's last call) have one each
+(`locks/.config.json.lock`, `locks/.state.json.lock`), and a `config.json` that is not a JSON
+object is never written over.
 
 ## Dependencies
 

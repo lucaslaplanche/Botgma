@@ -1,149 +1,167 @@
 ---
 name: botgma-design-system
-description: Build or extend a design system in Botgma the Figma way — variables with light/dark modes, text styles, and components with variants and properties — then export the tokens to Tailwind. Use when the user asks for a design system, a UI kit, a component library, design tokens, a theme, dark mode, or Tailwind tokens for a maquette.
+description: Use when building or changing a Botgma design system or its look: variables, light/dark modes, text styles, components and their states, the spacing, radius and shadow rules, harmonizing containers and elements, polishing or auditing the look, or Tailwind tokens.
 ---
 
 # Design system in Botgma
 
-Same model as Figma: **variables** (in collections, with modes) → **text styles** →
-**components** (variants + props) → screens made of instances. Changing a variable or a main
-component updates every screen.
-
-Start from the graphic direction the user kept (named in `project.md`'s Decisions): its
-colors, fonts, shapes and density become the variables, text styles and components.
-`project.md` gives the brand, the platforms and the constraints, and its key flows the
-components to make; write a choice the user makes (a palette, a type scale) in its Decisions.
-Syntax: `botgma.reference({topic: "variables, text, components"})`. The values below only
-illustrate the syntax: take every color, font, radius and shadow from the chosen direction.
+Same model as Figma: **variables** (collections with modes) → **text styles** →
+**components** (variants and props) → screens of instances. Each look is decided once, in a
+variable or a main component, and everything points to it: change it and every screen
+follows. Take the colors, fonts, shapes and density from the direction the user kept
+(`project.md`, Decisions), and write a choice they make there. Syntax:
+`botgma.reference({topic: "variables, text, components"})`; the values below only show the
+syntax.
 
 ## 1. Variables
 
-Spacing, radius, type sizes, weights, line heights, letter spacing, shadows, blur and
-breakpoints come from Tailwind's defaults (`$space.4`, `$radius.lg`, `$font-size.xl`,
-`$shadow.md`…) without defining them; define one only to change its value. Then two
-collections: primitives, and semantic tokens that alias them. One `execute` per layer of the
-system, then a check:
+Tailwind's defaults (`$space.4`, `$radius.lg`, `$font-size.xl`, `$shadow.md`…) exist without
+being defined. Two collections: Primitives (the raw values), and Theme, semantic tokens that
+alias them, in light and dark. One `execute` per layer of the system, then a check:
 
 ```js
 async () => {
   const project = "kwitzy";
   await botgma.variables({project, action: "set", collection: "Primitives", vars: {
-    "gray.50": "#f9fafb", "gray.500": "#6b7280", "gray.900": "#111827", "gray.950": "#0b0b0f",
-    "brand.600": "#4f46e5", "red.600": "#dc2626", "font.sans": "Inter", "shadow.card": "0 8 24 0 #0000001f"}});
+    "gray.50": "#f9fafb", "gray.900": "#111827", "gray.950": "#0b0b0f", "brand.600": "#4f46e5",
+    "font.sans": "Inter", "shadow.card": "0 8 24 0 #0000001f"}});
   await botgma.variables({project, action: "set", collection: "Theme", modes: ["light", "dark"], vars: {
-    "color.bg": {light: "$gray.50", dark: "$gray.950"}, "color.surface": {light: "#ffffff", dark: "#1f2937"},
-    "color.text": {light: "$gray.900", dark: "$gray.50"}, "color.muted": {light: "$gray.500", dark: "#9ca3af"},
-    "color.border": {light: "#e5e7eb", dark: "#374151"},
-    "color.primary": "$brand.600", "color.on-primary": "#ffffff", "color.danger": "$red.600", "color.on-danger": "#ffffff",
-    "radius.tile": "$radius.3xl", "radius.card": "$radius.2xl", "radius.inner": "$radius.lg",
-    "radius.control": "$radius.lg", "radius.small": "$radius.sm",
+    "color.bg": {light: "$gray.50", dark: "$gray.950"}, "color.text": {light: "$gray.900", dark: "$gray.50"},
+    "color.primary": "$brand.600", "color.on-primary": "#ffffff",
+    "space.container": 16, "space.gap": 12, "space.title": 8, "space.inset": 12, "space.text": 4,
+    "radius.container": 24, "radius.element": 8, "radius.small": 4,
     "shadow.raised": "$shadow.card", "shadow.overlay": "$shadow.xl"}});
   await botgma.styles({project, text: {default: {font: "$font.sans", color: "$color.text"},
-    h1: {size: "$font-size.3xl", weight: 700, lineHeight: 1.2}, body: {size: 15, lineHeight: 1.5},
-    label: {size: 14, weight: 600}}});
+    h1: {size: "$font-size.3xl", weight: 700, lineHeight: 1.2}, body: {size: 15, lineHeight: 1.5}}});
   return await botgma.components({project, action: "states"});
 }
 ```
 
-- With several device pages, what changes with the screen size (titles, section spacing)
-  goes in a third collection whose modes are the devices (`Responsive`: `mobile`, `tablet`,
-  `desktop`); the export turns it into media queries.
-- Name by category prefix (`color.`, `radius.`, `font.`…): the Tailwind export maps them.
-- Install the font first if needed: `botgma.fonts({action: "add", family: "Inter"})`.
-- Rename later with `botgma.variables({action: "rename", name, to})` (updates every
-  reference).
+- Name by category prefix (`color.`, `space.`, `radius.`, `shadow.`, `font.`): the Tailwind
+  export maps them. Rename with `variables` action=rename (it updates every reference).
+- What changes with the screen size (titles, section spacing) goes in a collection whose
+  modes are the devices (`Responsive`: `mobile`, `tablet`, `desktop`).
+- Install a font first: `botgma.fonts({action: "add", family: "Inter"})`.
 
-## 2. Text styles
+## 2. Containers and elements: one rule
 
-A few roles (`display`, `h1`, `h2`, `body`, `small`, `label`) and a `default` with the font
-and color. A style can change on larger screens by itself (mobile first: Desktop also gets
-the tablet values): `"h2": {"size": 20, "lineHeight": 1.3, "tablet": {"size": 24},
-"desktop": {"size": 28, "lineHeight": 1.2}}`.
+Every layer that draws a box is a **container** (bar, panel, card that groups, menu, dialog,
+sheet, toast) or an **element** (button, field, row, chip, bubble, tile). The rule lives in
+the role variables, and every container and element uses them, never a raw number:
 
-## 3. Components
+| Role | Variable | Example |
+| --- | --- | --- |
+| A container's padding, and the gap between its elements | `space.container`, `space.gap` | 4, 4 |
+| A title to its content (padding under the title + the gap) | `space.title` | 8 |
+| Text inside an element, from its sides | `space.inset` | 8 |
+| Text straight in a container (title, paragraph, label), past its padding | `space.text` | 4 |
+| Corners | `radius.container`, `radius.element` (= container − padding), `radius.small` (chips, badges) | 12, 8, 4 |
+| Depth | `shadow.raised`, `shadow.overlay` (menus, dialogs, sheets) | |
 
-Add mains to the **Components** page (`botgma.add({page: "Components", nodes})`; a component
-for one media only goes in that media's section of the page): Botgma arranges them into
-Figma-like sets, one column per value of the last variant property. One main per variant,
-sharing the component name; props declared on the main and used as `{placeholders}`:
+- Elements line up on their container's sides: none gets its own extra inset. Text with no box
+  of its own (a title, a paragraph, a field's label) goes `space.text` further in. The same gap
+  between every element of a container; more space between groups than inside them.
+- Buttons sit at the right of their row, or take the whole width; never alone on the left.
+- A container hugs its content (padding around it, `maxW` when it must stop); only a screen
+  or a fill sets its size.
+- Every window title (panel, menu, dialog) takes one text style; a count goes next to its
+  title as a chip, never in a line of text under it.
+- Changing the rule is setting these variables. A maquette with raw values: bind them first,
+  one `update` over every component and screen, then `render` and `audit`:
+
+```js
+async () => {
+  const project = "kwitzy", role = {16: "$space.container", 12: "$space.gap"}, updates = [];
+  for (const page of ["Components", "Mobile"]) {
+    const walk = (n) => {
+      if (n.type !== "instance" && role[n.padding]) updates.push({id: n.id, padding: role[n.padding]});
+      (n.children || []).forEach(walk);
+    };
+    JSON.parse(await botgma.get_tree({project, page, format: "json"})).forEach(walk);
+  }
+  await botgma.update({project, updates});
+  return `${updates.length} layers bound\n` + await botgma.audit({project});
+}
+```
+
+## 3. Text styles
+
+A few roles (`display`, `h1`, `h2`, `body`, `small`, `label`) and a `default` with the font and
+color. A style can change by device, mobile first: `"h2": {"size": 20, "tablet": {"size":
+24}, "desktop": {"size": 28}}`.
+
+## 4. Components
+
+Mains go on the **Components** page (`add` with `page: "Components"`; one for a single device
+in that device's section); Botgma arranges them in sets. One main per variant, sharing the
+name; props are `{placeholders}`. `reference` topic=components gives the rest (states per
+kind of control, a component that follows its text, one look per component, one height per
+size, props and nested instances):
 
 ```
 {"name": "Button/primary/md", "component": "Button", "variant": {"kind": "primary", "size": "md", "state": "default"},
  "props": {"label": "Button", "icon": "arrow-right", "showIcon": true},
- "layout": "row", "gap": "$space.2", "padding": ["$space.3", "$space.4"], "radius": "$radius.control",
+ "layout": "row", "gap": "$space.gap", "padding": ["$space.2", "$space.inset"], "radius": "$radius.element",
  "fill": "$color.primary", "align": "center", "justify": "center",
  "children": [{"name": "Label", "text": "{label}", "textStyle": "label", "color": "$color.on-primary"},
               {"name": "Icon", "icon": "{icon}", "size": 16, "color": "$color.on-primary", "visible": "{showIcon}"}]}
 ```
 
-- **Every state** of an interactive component, as the last variant property `state`: the
-  list per kind of component is in `botgma.reference({topic: "components"})`. Other axes
-  (kind, size): only the combinations the screens use. `botgma.components({action:
-  "states"})` lists missing states, and every missing combination: draw only those a screen
-  needs and ignore the rest.
-- **Reuse before you create**: `botgma.components({action: "list"})` first. A new look or
-  state of a control is a variant (`kind`, `size`, `state`) or a boolean prop of the one that
-  exists, never a copy under another name (`audit` lists components drawn alike and
-  components nothing uses).
-- **Say what each component is for**: `botgma.components({action: "create", id, name,
-  description})` turns a node into a main, its description saying what it is and when to use
-  it rather than a similar one ("A short status next to a title; use Badge for counts").
-- **A component follows its text**: the main hugs its content with padding (`minW` for a
-  minimum), never a set `w` or `h` around a label; only an instance fills; a long text gets
-  `"w": "fill"` and `maxLines`, a row of actions `wrap: true`. Draw the main with its longest
-  real label (French and German run long).
-- **One look per component**: an instance changes its content (props, text, icon, image,
-  variant, size), never its look (fill, stroke, radius, shadow, text color): another look is
-  a variant of the main (`kind: "danger"`).
-- **One height per size**: controls side by side (a field and its button, a toolbar) take the
-  same `size` variant, so they line up.
-- **Props instead of components**: a boolean switches two layers (`"visible": "{showIcon}"` on
-  one, `"visible": "{!showIcon}"` on the other), and a prop drives the instances inside
-  (`"variant": {"size": "{size}"}`, `"props": {"label": "{action}"}`).
-- Compose bigger components from instances; set nested instances with paths:
-  `"overrides": {"Action": {"props": {"label": "Delete"}, "variant": {"kind": "danger"}}}`.
-- Render the Components page and check every variant. The **Design system** and **Icons**
-  pages are generated: never add nodes there.
+- Fewer, better components: one for what two screens or more show, or for a control with
+  states (the `botgma` skill, Components). Another look or state is a variant (`kind`,
+  `size`, `state`) or a boolean prop of the one that exists, never a copy under another name.
+- Every state of a control, as the last variant property `state`; other axes only in the
+  combinations the screens use (`components` action=states lists what is missing).
+- Say what each one is for: `components` action=create with a `description` ("A short status
+  next to a title; use Badge for counts").
+- Render the Components page and check every variant. Design system and Icons pages are
+  generated: never add nodes there.
 
-## 4. Consistency
+## 5. Consistency
 
-Each look is decided once, in a variable or a main component, and everything else points to
-it: change `color.danger` and every delete button, error text and error border follows.
-
-- **Colors by role**: components and screens use the semantic tokens, never a primitive or a
-  hex (raw values live only in Primitives). The roles: `bg`, `surface`, `text`, `muted`,
-  `border`, `primary` / `on-primary`, `accent`, `danger` / `on-danger`, `ring` (focus), and
-  success and warning when states need them; 60 % neutral, 30 % surface, 10 % accent.
-- **Buttons by action**: one `kind` per type of action, each with its pair of tokens (fill,
-  and text on it), all with the same shape and sizes: `primary` (the main action, one per
-  screen: `color.primary`), `secondary` (other actions: the surface with a border), `ghost`
-  (light actions in toolbars, lists and cards: the text only), `danger` (what destroys or
-  cannot be undone: `color.danger`, set apart from the primary). Another kind only when
-  `project.md` needs it. Links, focus rings, selected tabs and checked controls reuse
-  `color.primary`, errors `color.danger`.
-- **Radius by role**: `radius.tile` (sheets, dialogs, large tiles), `radius.card`,
-  `radius.inner` (corners inside a card), `radius.control` (buttons, fields, chips),
-  `radius.small` (badges, checkboxes), each an alias of the scale; every layer takes one of
-  them. A pill (`full`) only when the direction asks for it, then on every control of that
-  kind.
-- **Nested corners**: inner = outer − the padding between them (a card of 16 with 8 of
-  padding holds corners of 8: `radius.inner`).
-- **Depth**: one way to lift layers in the whole maquette, from the direction: borders only,
-  soft shadows, layered shadows or tinted surfaces, never mixed. With shadows, two or three by
-  role (`shadow.raised`, `shadow.overlay` for menus, sheets and dialogs), with the same light
-  direction; room for them and for carousels: `botgma.reference({topic: "style"})` and
-  `"layout"`.
+- **Colors by role**: screens and components use semantic tokens, never a primitive or a
+  hex: `bg`, `surface`, `text`, `muted`, `border`, `primary` / `on-primary`, `accent`,
+  `danger` / `on-danger`, `ring` (focus), success and warning when states need them.
+- **Buttons by action**, one shape and set of sizes: `primary` (the main action, one per
+  screen), `secondary`, `ghost` (toolbars, lists, cards), `danger` (what destroys or cannot be
+  undone). Links, focus rings, selected tabs and checked controls reuse `primary`.
+- **Depth**: one way to lift layers in the whole maquette (borders, soft shadows, layered
+  shadows or tinted surfaces), never mixed; room for shadows: `reference` topic=style.
 - **Dark mode** is composed, not inverted: surfaces lighter as they rise, accents a little
-  less saturated, borders or lighter surfaces instead of shadows, secondary text tinted
-  toward the surface rather than plain grey; check contrast in both modes.
+  less saturated, borders instead of shadows; check contrast in both modes.
 
-`botgma.audit()` lists what breaks these rules.
+## 6. Check the look
 
-## 5. Modes and export
+Before screens are handed over, and when the user asks to polish, audit or improve the look
+(a new look altogether: `botgma-directions`). The look only; a new screen or copy goes in the
+open questions.
 
-- Dark on a screen: `botgma.duplicate({ids: [id]})`, then
-  `botgma.update({updates: [{id: copy, modes: {Theme: "dark"}}]})` on the copy (or
-  `botgma.pages({action: "set_modes"})` for a page); `render` with `mode: "dark"` checks a
-  mode.
-- `botgma.export_tokens({format: "tailwind"})` (or `tailwind-v3`, `css`, `json`) writes to
-  `<maquette>/exports/` (the code side: the `botgma-handoff` skill).
+1. Two to four best-in-class products of the same domain as references (`brief` action=add).
+2. `render` each screen in each mode (`mode: "dark"`) and device, at most 8 per `execute`.
+3. Go through the checks below; each failure gets a located fix (screen, layer, value → new
+   value). Where a reference does better, copy the principle, not the product.
+4. Fix at the source (a variable, a style, a main; a variant for another look), one `update`,
+   `render` the layers changed, then each screen once. Loop until every check passes; after
+   three rounds without fewer failures, tell the user what blocks.
+5. Report each change numbered and measured (1. body 15 → 16 px, 2. card radius 6 → 12).
+
+- **Type**: 2–3 sizes per screen; body 15–17 px on mobile, line height 1.4–1.6, titles
+  1.1–1.25 (never under 1.05) with slightly negative tracking; lines of 45–75 characters.
+- **Spacing**: the rule of section 2 everywhere; the same side margins on every screen of a
+  device (16–24 on mobile); on tablet and desktop, content in a centered column (`maxW`).
+- **Hierarchy**: the one thing the user came for is the largest or heaviest; weight and
+  color before size.
+- **Contrast**: text ≥ 4.5:1 (≥ 3:1 from 24 px, or 19 px bold); icons, field borders and focus
+  rings ≥ 3:1, in both modes; compute it from `variables` action=get.
+- **Usability**: every flow has its empty, loading, error (with a way out), success and long
+  content states, and no dead end; one primary action per screen, five tab bar entries at
+  most; targets ≥ 44 × 44 on mobile and 24 on desktop, 8 apart; a visible label on every
+  field and its error next to it; a destructive action asks or can be undone; status never by
+  color alone; visible focus on everything interactive.
+
+## 7. Modes and export
+
+Dark on a screen: `duplicate` it, then `update` the copy with `modes: {Theme: "dark"}` (or
+`pages` action=set_modes); `render` with `mode: "dark"` checks a mode.
+`botgma.export_tokens({format: "tailwind"})` (or `css`, `json`) writes to `exports/`; the
+code side is the `botgma-handoff` skill.

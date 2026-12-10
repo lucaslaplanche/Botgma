@@ -29,15 +29,13 @@ macro_rules! skills {
 
 /// Every skill of `skills/` (a test checks that none is missing).
 pub const ALL: &[Skill] = skills!(
-    ("botgma", "design", "design or change screens"),
+    ("botgma", "design", "design or change screens, tidy a maquette"),
     ("botgma-annotations", "annotations", "fix the user's annotations"),
-    ("botgma-design-system", "design-system", "variables, text styles, components, dark mode, tokens"),
+    ("botgma-design-system", "design-system", "variables, components, spacing and radius rules, dark mode, polish the look, tokens"),
     ("botgma-directions", "directions", "graphic directions, a style or a look"),
     ("botgma-figma", "figma", "import a Figma link or .fig file into Botgma"),
     ("botgma-from-code", "from-code", "mockups of an existing app from its code"),
     ("botgma-handoff", "handoff", "code a screen or component, Tailwind"),
-    ("botgma-polish", "polish", "polish the current look against reference products"),
-    ("botgma-reorganize", "reorganize", "tidy a maquette's pages and components"),
 );
 
 impl Skill {
@@ -86,7 +84,8 @@ fn claude_dir() -> Result<PathBuf, String> {
 /// Adds every skill to `target` (default ~/.claude/skills) as a pointer: its front matter, for
 /// Claude Code to pick it by itself, and a line that reads the workflow from the server, so an
 /// installed skill never lags behind the app. A skill linked there by a source install
-/// (`scripts/install.sh`) is left as is. Returns one line per skill.
+/// (`scripts/install.sh`) is left as is. The pointer of a skill Botgma no longer has is
+/// removed. Returns one line per skill.
 pub fn install(target: Option<PathBuf>) -> Result<Vec<String>, String> {
     let target = match target {
         Some(t) => t,
@@ -109,13 +108,28 @@ pub fn install(target: Option<PathBuf>) -> Result<Vec<String>, String> {
         botgma_core::store::write_atomic(&dest.join("SKILL.md"), pointer(skill).as_bytes())?;
         lines.push(format!("{}: installed in {}", skill.name, dest.display()));
     }
+    for entry in std::fs::read_dir(&target).map_err(|e| format!("{}: {e}", target.display()))?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = entry.path();
+        let stale = name.starts_with("botgma")
+            && find(&name).is_none()
+            && !path.is_symlink()
+            && std::fs::read_to_string(path.join("SKILL.md")).is_ok_and(|t| t.contains(POINTER));
+        if stale {
+            std::fs::remove_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            lines.push(format!("{name}: removed (no longer a Botgma skill)"));
+        }
+    }
     Ok(lines)
 }
+
+/// The sentence every installed pointer holds: how a stale one is told from the user's own skill.
+const POINTER: &str = "This workflow comes from the Botgma MCP server";
 
 /// The SKILL.md `install` writes.
 fn pointer(skill: &Skill) -> String {
     format!(
-        "---\nname: {name}\ndescription: {}\n---\n\nThis workflow comes from the Botgma MCP server, in the version of the installed app: \
+        "---\nname: {name}\ndescription: {}\n---\n\n{POINTER}, in the version of the installed app: \
          read it with its `execute` tool, `async () => await botgma.skills({{\"action\": \"read\", \"name\": \"{name}\"}})` \
          (with `botgma mcp --tools`: its `skills` tool with those arguments), and follow what it returns.\n",
         skill.description(),
@@ -140,32 +154,61 @@ fn hook_command() -> Result<String, String> {
     Ok(format!("'{}' hook", path.display().to_string().replace('\'', r"'\''")))
 }
 
-/// Adds the PostToolUse hook that runs `botgma hook` after the agent's Edit and Write calls
-/// to Claude Code's user settings (`settings`, default ~/.claude/settings.json), keeping
-/// everything else in the file. Does nothing when a `botgma hook` entry is already there.
-pub fn install_hook(settings: Option<PathBuf>) -> Result<String, String> {
+/// A Claude Code hook that runs `botgma hook`.
+#[derive(Clone, Copy)]
+pub enum Hook {
+    /// After the agent's Edit and Write calls: the layers of the maquette to update.
+    Edits,
+    /// When the agent stops: the user's new notes, which it goes on to fix (only on request).
+    Stop,
+}
+
+impl Hook {
+    fn event(self) -> &'static str {
+        match self {
+            Hook::Edits => "PostToolUse",
+            Hook::Stop => "Stop",
+        }
+    }
+
+    fn what(self) -> &'static str {
+        match self {
+            Hook::Edits => "after each edit of UI code, the agent updates the maquette",
+            Hook::Stop => "an agent about to stop while you wrote new notes on the maquette of its folder goes on to fix them",
+        }
+    }
+}
+
+/// Adds `hook` to Claude Code's user settings (`settings`, default ~/.claude/settings.json),
+/// keeping everything else in the file. Does nothing when its `botgma hook` entry is already
+/// there.
+pub fn install_hook(hook: Hook, settings: Option<PathBuf>) -> Result<String, String> {
     let path = match settings {
         Some(p) => p,
         None => claude_dir()?.join("settings.json"),
     };
-    add_hook(&path, &hook_command()?)
+    add_hook(&path, &hook_command()?, hook)
 }
 
-fn add_hook(path: &Path, command: &str) -> Result<String, String> {
+fn add_hook(path: &Path, command: &str, hook: Hook) -> Result<String, String> {
+    // Only a missing or empty file starts empty: one that cannot be read is never replaced.
     let mut settings: serde_json::Value = match std::fs::read_to_string(path) {
         Ok(text) if !text.trim().is_empty() => serde_json::from_str(&text)
             .map_err(|e| format!("{} is not valid JSON ({e}): left as is", path.display()))?,
-        _ => serde_json::json!({}),
+        Ok(_) => serde_json::json!({}),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
+        Err(e) => return Err(format!("cannot read {} ({e}): left as is", path.display())),
     };
     let Some(root) = settings.as_object_mut() else {
         return Err(format!("{} is not a JSON object: left as is", path.display()));
     };
     let hooks = root.entry("hooks").or_insert_with(|| serde_json::json!({}));
-    let Some(post) = hooks.as_object_mut().map(|h| h.entry("PostToolUse").or_insert_with(|| serde_json::json!([]))) else {
+    let event = hook.event();
+    let Some(entries) = hooks.as_object_mut().map(|h| h.entry(event).or_insert_with(|| serde_json::json!([]))) else {
         return Err(format!("`hooks` in {} is not an object: left as is", path.display()));
     };
-    let Some(list) = post.as_array_mut() else {
-        return Err(format!("`hooks.PostToolUse` in {} is not a list: left as is", path.display()));
+    let Some(list) = entries.as_array_mut() else {
+        return Err(format!("`hooks.{event}` in {} is not a list: left as is", path.display()));
     };
     // An entry from an earlier install is updated in place (the binary may have moved).
     let ours = |c: &str| c.contains("botgma") && c.trim_end().ends_with(" hook");
@@ -182,10 +225,14 @@ fn add_hook(path: &Path, command: &str) -> Result<String, String> {
         }
     }
     if found && !changed {
-        return Ok(format!("Claude Code hook: already in {}", path.display()));
+        return Ok(format!("Claude Code {event} hook: already in {}", path.display()));
     }
     if !found {
-        list.push(serde_json::json!({"matcher": "Edit|MultiEdit|Write", "hooks": [{"type": "command", "command": command, "timeout": 10}]}));
+        let run = serde_json::json!([{"type": "command", "command": command, "timeout": 10}]);
+        list.push(match hook {
+            Hook::Edits => serde_json::json!({"matcher": "Edit|MultiEdit|Write", "hooks": run}),
+            Hook::Stop => serde_json::json!({"hooks": run}),
+        });
     }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -195,9 +242,10 @@ fn add_hook(path: &Path, command: &str) -> Result<String, String> {
     // Written whole then renamed: Claude Code never reads half a file.
     botgma_core::store::write_atomic(path, text.as_bytes())?;
     Ok(format!(
-        "Claude Code hook: {} {} (after each edit of UI code, the agent updates the maquette)",
+        "Claude Code {event} hook: {} {} ({})",
         if found { "updated in" } else { "added to" },
-        path.display()
+        path.display(),
+        hook.what()
     ))
 }
 
@@ -229,7 +277,7 @@ mod tests {
     #[test]
     fn skills_split_into_description_and_body() {
         let k = find("botgma-annotations").unwrap();
-        assert!(k.description().starts_with("Work through every open Botgma annotation"), "{}", k.description());
+        assert!(k.description().starts_with("Use when the user asks to do, fix or process the annotations"), "{}", k.description());
         assert!(k.body().starts_with("# Fix the annotations"), "{}", k.body());
         for k in ALL {
             assert!(!k.description().is_empty(), "{} has no description", k.name);
@@ -254,8 +302,15 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(&linked, dir.join("botgma-figma")).unwrap();
+        // The pointer of a skill Botgma no longer has goes; a skill of the user's own stays.
+        for (name, text) in [("botgma-old", pointer(&ALL[0]).replace("name: botgma\n", "name: botgma-old\n")), ("botgma-mine", "---\nname: botgma-mine\n---\n\nMine.\n".to_string())] {
+            std::fs::create_dir_all(dir.join(name)).unwrap();
+            std::fs::write(dir.join(name).join("SKILL.md"), text).unwrap();
+        }
         let lines = install(Some(dir.clone())).unwrap();
-        assert_eq!(lines.len(), ALL.len());
+        assert_eq!(lines.len(), ALL.len() + 1);
+        assert!(lines.contains(&"botgma-old: removed (no longer a Botgma skill)".to_string()), "{lines:?}");
+        assert!(!dir.join("botgma-old").exists() && dir.join("botgma-mine/SKILL.md").exists());
         // Claude Code picks it by the source's front matter, then reads the text from the server.
         let installed = std::fs::read_to_string(dir.join("botgma-handoff/SKILL.md")).unwrap();
         let source = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/botgma-handoff/SKILL.md")).unwrap();
@@ -279,30 +334,41 @@ mod tests {
         // A file without hooks keeps its other settings.
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&path, r#"{"model": "opus", "hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "lint"}]}]}}"#).unwrap();
-        assert!(add_hook(&path, "botgma hook").unwrap().contains("added"));
+        assert!(add_hook(&path, "botgma hook", Hook::Edits).unwrap().contains("added"));
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["model"], "opus");
         assert_eq!(v["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "lint");
         assert_eq!(v["hooks"]["PostToolUse"][1]["matcher"], "Edit|MultiEdit|Write");
         assert_eq!(v["hooks"]["PostToolUse"][1]["hooks"][0]["command"], "botgma hook");
         // Twice: once.
-        assert!(add_hook(&path, "botgma hook").unwrap().contains("already"));
+        assert!(add_hook(&path, "botgma hook", Hook::Edits).unwrap().contains("already"));
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["hooks"]["PostToolUse"].as_array().unwrap().len(), 2);
         // The binary moved: the entry follows it.
-        assert!(add_hook(&path, "'/opt/homebrew/bin/botgma' hook").unwrap().contains("updated"));
+        assert!(add_hook(&path, "'/opt/homebrew/bin/botgma' hook", Hook::Edits).unwrap().contains("updated"));
         let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["hooks"]["PostToolUse"].as_array().unwrap().len(), 2);
         assert_eq!(v["hooks"]["PostToolUse"][1]["hooks"][0]["command"], "'/opt/homebrew/bin/botgma' hook");
         assert_eq!(v["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "lint");
         // A file that is not JSON is never overwritten.
         std::fs::write(&path, "{ oops").unwrap();
-        assert!(add_hook(&path, "botgma hook").is_err());
+        assert!(add_hook(&path, "botgma hook", Hook::Edits).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ oops");
+        // Nor one that cannot be read (here a folder where the file should be).
+        let unreadable = dir.join("unreadable");
+        std::fs::create_dir_all(unreadable.join("keep")).unwrap();
+        assert!(add_hook(&unreadable, "botgma hook", Hook::Edits).unwrap_err().contains("cannot read"));
+        assert!(unreadable.join("keep").is_dir());
         // No file yet.
         let fresh = dir.join("new/settings.json");
-        add_hook(&fresh, "botgma hook").unwrap();
+        add_hook(&fresh, "botgma hook", Hook::Edits).unwrap();
         assert!(std::fs::read_to_string(&fresh).unwrap().contains("botgma hook"));
+        // The Stop hook, asked for: its own entry, with no matcher, once.
+        assert!(add_hook(&fresh, "botgma hook", Hook::Stop).unwrap().contains("Stop hook: added"));
+        assert!(add_hook(&fresh, "botgma hook", Hook::Stop).unwrap().contains("already"));
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&fresh).unwrap()).unwrap();
+        assert_eq!(v["hooks"]["Stop"], serde_json::json!([{"hooks": [{"type": "command", "command": "botgma hook", "timeout": 10}]}]));
+        assert_eq!(v["hooks"]["PostToolUse"].as_array().unwrap().len(), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

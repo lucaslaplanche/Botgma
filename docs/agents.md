@@ -38,7 +38,12 @@ arrow function:
 - `execute` gets `botgma`, one method per tool, each returning a Promise:
   `await botgma.add({page: "Mobile", nodes: […]})` gives the tool's text, and a failed call
   rejects, so `try`/`catch` a step that may fail (`.then` / `.catch` work too); a rejection
-  nothing handles fails the run, so await every call. The result must be plain JSON (a string,
+  nothing handles fails the run, so await every call. `add`, `update`, `duplicate`, `find` and
+  `projects` (open, create, duplicate) also give fields on their text: `added.id` (the first
+  node), `.ids`, `.layers` (`add`: the id of each named layer by its path of names,
+  `added.layers["Home/Header/Title"]`), `opened.project`, and `find`'s `hits`). Those answers are String objects: the text
+  still reads (`.match`, `.includes`, returned as it is), but `typeof` says `"object"` and
+  `===` compares objects; `${r}` or `String(r)` is the text. The result must be plain JSON (a string,
   a number, an object of them). Each call is one step of `history`. Images (`render`, `render:true`) are attached after the text and
   read `[image N]` in it; `console.log` output is returned too.
 
@@ -114,11 +119,15 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   documents and returns the references.
 - **Which maquette**: a session keeps the project it works on (the last `project` it named, at
   first the maquette of its folder), even when the user opens another one in the app; a result
-  then says which one the app shows.
+  then says which one the app shows. `project` takes the project's id or its folder; a layer
+  inside an instance, as a note names it (`n12/n3`), works as an id in `get_tree` and `show`. A git
+  worktree of a project (`git worktree add`) has no maquette of its own: opening it, or an agent
+  started in it, works on the main checkout's.
 - **Selection**: "change this" means the layer returned by `selection`.
 - **Annotations**: the user pins notes in the app. List them with `annotations`, make each
   change, and resolve it (`annotations` action=resolve) as soon as it is done, not all at the
-  end: its pin goes away, so the user sees the progress live. The agent leaves its own
+  end: its pin goes away, so the user sees the progress live. The app keeps it under **Done**,
+  where the user can reopen it: it comes back among the notes, as edited (a new request). The agent leaves its own
   proposals and questions as notes (`annotations` action=add, on a layer, a spot or the whole
   maquette); the app lists them in a tab of their own, where the user answers them. The
   answers show under each note in `annotations` list: the agent acts on them (or answers with
@@ -126,7 +135,9 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   on their computer (T3 Code, Claude Code, Codex: [Annotations](app.md#annotations)): a new
   thread gets them in its first message, and the list marks them "sent to …" so that other
   sessions leave them to it. Notes, replies and version descriptions are Markdown, rendered
-  in the app ([Annotations](app.md#annotations)).
+  in the app ([Annotations](app.md#annotations)). Every call on a maquette ends with "(the
+  user wrote N new note(s) or replies …)" while the user wrote some since the agent last
+  listed them, so it hears of them without being told to look.
 - **Show, don't move**: `show` offers the user a shortcut ("<agent> suggests …"); the app never
   moves the view by itself.
 - **Undo**: only through `history`.
@@ -150,8 +161,16 @@ list); the rest is paid only when used:
   JSON too) is cut at 24 k characters with a hint; an `execute` result at 100 kB
   ([code mode](#code-mode));
 - `render` returns PNGs at 1× (about w × h / 750 tokens for the model), and a page too large to
-  read lists its screens instead of returning a blur;
-- `add` / `update` report only the warnings about the layers they touched; an `update` of more
+  read lists its screens instead of returning a blur; the same image as the session's last
+  render of that layer or page is not sent again (`force: true` sends it);
+- `find` locates layers by name, text (an instance's props included), component (`of`), type
+  or `source` file on every page, one line each with its screen and page, rather than reading
+  trees to find them;
+- `add` (and `update` with new children) outlines the new layers two levels deep; code mode's
+  `layers` names every id;
+- `add` / `update` report only the warnings about the layers they touched, and name the other
+  drawings of a screen whose layers they changed (the same name on another device page, and
+  its states for a screen) that the batch left as they were; an `update` of more
   than 3 layers answers in one line (`outline: true` lists them);
 - `history` refuses a call without `action` rather than undo a step;
 - `brief` action=files gives project.md and the names of the other documents; action=write
@@ -167,20 +186,18 @@ list); the rest is paid only when used:
 
 ## Skills
 
-Nine workflows, written in [`skills/`](../skills) and built into the `botgma` binary, so they
+Seven workflows, written in [`skills/`](../skills) and built into the `botgma` binary, so they
 always match its tools:
 
 | Skill | Prompt | For |
 | --- | --- | --- |
-| `botgma` | `design` | designing and changing screens |
+| `botgma` | `design` | designing and changing screens, components only where they save work, fixing every screen a change reaches, tidying a messy maquette |
 | `botgma-annotations` | `annotations` | fixing every open annotation, resolving each one when done |
-| `botgma-design-system` | `design-system` | variables with modes, text styles, components, tokens, and the rules that keep them consistent (button colors by action, radii and shadows by role, one look per component) |
+| `botgma-design-system` | `design-system` | variables with modes, text styles, components, tokens; one rule for containers and elements (spacing, radius and shadow in role variables), and checking the look against reference products |
 | `botgma-directions` | `directions` | proposing graphic directions from the styles most used in web and service apps (minimal, flat, soft cards, bento, dark dense, editorial, bold blocks), each an alternative with its key screen |
 | `botgma-figma` | `figma` | importing a `.fig` file or a Figma link |
 | `botgma-from-code` | `from-code` | the maquette and project.md of an existing app |
 | `botgma-handoff` | `handoff` | turning screens into code with Tailwind |
-| `botgma-polish` | `polish` | polishing the look against reference products, check by check |
-| `botgma-reorganize` | `reorganize` | putting a maquette's pages and components in order |
 
 Every MCP client gets them, with nothing to install:
 
@@ -211,3 +228,9 @@ hook to `~/.claude/settings.json`: after each `Edit` or `Write` of UI code (comp
 templates, styles) in a project that has a maquette, `botgma hook` tells the agent
 which layers draw that file, or that the maquette does not show it yet, so the maquette is
 updated in the same turn. It says nothing for other files and never blocks an edit.
+
+Only when the user asks for it, `botgma.skills({action: "stop_hook"})` (or `botgma hook
+install --stop`) adds a `Stop` hook running the same `botgma hook`: when the agent is about to
+stop and the user wrote new notes or replies on the maquette of its folder since the session
+started (or since the hook last said so), it goes on to read and fix them. Each note is said
+once, and a stop the hook already made go on is let through, so the agent can always stop.

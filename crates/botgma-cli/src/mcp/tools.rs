@@ -80,6 +80,7 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
     };
     match s(a, "action").unwrap_or("list") {
         "list" => {
+            notes_read(store, &p.id);
             let notes = botgma_core::annotations::list(store, &p.id);
             if notes.is_empty() {
                 return Ok(vec![Content::Text(format!("no annotation on {}", p.id))]);
@@ -173,7 +174,7 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         "resolve" => {
             let ids = id_list(a)?;
-            let n = botgma_core::annotations::remove(store, &p.id, &ids)?.len();
+            let n = botgma_core::annotations::resolve(store, &p.id, &ids, Some(&super::agent_name()))?.len();
             Ok(vec![Content::Text(format!("resolved {n} annotation(s)"))])
         }
         "update" => {
@@ -434,15 +435,16 @@ pub(super) fn skills(a: &Map<String, Value>) -> ToolResult {
             let claude_code = target.is_none();
             let mut lines = skills::install(target)?;
             if claude_code {
-                lines.push(skills::install_hook(None).unwrap_or_else(|e| format!("Claude Code hook: not added, {e}")));
+                lines.push(skills::install_hook(skills::Hook::Edits, None).unwrap_or_else(|e| format!("Claude Code hook: not added, {e}")));
             }
             format!(
                 "{}\nThey take effect in the next Claude Code session.",
                 lines.join("\n")
             )
         }
-        "hook" => skills::install_hook(None)?,
-        other => return Err(format!("unknown action '{other}' (list, read, install, hook)")),
+        "hook" => skills::install_hook(skills::Hook::Edits, None)?,
+        "stop_hook" => skills::install_hook(skills::Hook::Stop, None)?,
+        other => return Err(format!("unknown action '{other}' (list, read, install, hook, stop_hook)")),
     };
     Ok(vec![Content::Text(text)])
 }
@@ -509,21 +511,31 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     None => format!("{} \"{}\"", pg.id, pg.name),
                 })
                 .collect();
-            Ok(vec![Content::Text(format!(
+            let project = json!({"project": p.id});
+            with_data(Ok(vec![Content::Text(format!(
                 "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then design the key screens; another look to compare is an alternative (`versions` action=create). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated; the app's Library shows the Design system and the Components.",
                 p.id,
                 store.project_dir(&p.id).display(),
                 pages.join(", ")
-            ))])
+            ))]), project)
         }
         "open" => {
             // A project folder (an existing code project gets its botgma/ maquette), or a maquette.
-            let p = match s(a, "folder") {
-                Some(folder) => store.open_folder(&botgma_core::store::shellexpand(folder))?,
+            let folder = s(a, "folder").map(botgma_core::store::shellexpand);
+            let p = match &folder {
+                Some(folder) => store.open_folder(folder)?,
                 None => load_project(store, a)?,
             };
             open_in_app(store, &p);
-            Ok(vec![Content::Text(format!("active project: {}\n{}\n{}", p.id, docs_text(store, &p.id), brief_text(&p)))])
+            // Said, so the agent edits that maquette rather than copying it into the worktree; not
+            // for a worktree registered as a project of its own.
+            let main = folder
+                .as_deref()
+                .and_then(|f| botgma_core::git::in_main_checkout(&f.canonicalize().ok()?))
+                .filter(|m| m.starts_with(store.work_folder(&p.id)));
+            let worktree = main.map(|m| format!("a worktree: its maquette is the main checkout's, {}\n", m.display())).unwrap_or_default();
+            let text = format!("active project: {}\n{worktree}{}\n{}", p.id, docs_text(store, &p.id), brief_text(&p));
+            with_data(Ok(vec![Content::Text(text)]), json!({"project": p.id}))
         }
         "duplicate" => {
             let p = load_project(store, a)?;
@@ -532,12 +544,8 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .unwrap_or_else(|| format!("{} copy", p.name));
             let copy = store.duplicate(&p.id, &name)?;
             open_in_app(store, &copy);
-            Ok(vec![Content::Text(format!(
-                "duplicated {} as {} ({})",
-                p.id,
-                copy.id,
-                store.project_dir(&copy.id).display()
-            ))])
+            let text = format!("duplicated {} as {} ({})", p.id, copy.id, store.project_dir(&copy.id).display());
+            with_data(Ok(vec![Content::Text(text)]), json!({"project": copy.id}))
         }
         "rename" => {
             let name = s(a, "name").ok_or("'name' is required")?.to_string();
@@ -822,8 +830,14 @@ pub(super) fn report(
     let mut images = vec![];
     for id in listed {
         if let Some(idx) = p.page_of(id) {
-            text +=
-                &render::outline(store, p, idx, Some(id), outline_depth, false).unwrap_or_default();
+            // A layer the outline cannot show (hidden by a prop of its component…) still names
+            // its id first, which scripts read.
+            let name = p.find(id).and_then(|n| n["name"].as_str()).unwrap_or("");
+            match render::outline(store, p, idx, Some(id), outline_depth, false) {
+                Ok(outline) if !outline.trim().is_empty() => text += &outline,
+                Ok(_) => text += &format!("{id} {name:?} (hidden now)\n"),
+                Err(e) => text += &format!("{id} {name:?} (no outline: {e})\n"),
+            }
         }
     }
     // Rendering the edited top-level layers surfaces warnings (unknown icons, bad colors,
@@ -969,15 +983,58 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if let Some(idx) = ids.first().and_then(|id| p.page_of(id)) {
         store.work_on(&p.id, &p.pages[idx].id);
     }
-    report(
-        store,
-        &p,
-        &ids,
-        false,
-        warnings,
-        a.get("render").and_then(Value::as_bool).unwrap_or(false),
-        50,
-    )
+    warnings.extend(botgma_core::rules::drawn_elsewhere(&p, &ids));
+    let data = json!({"id": ids.first(), "ids": ids, "layers": layer_paths(&p, &ids)});
+    let render = a.get("render").and_then(Value::as_bool).unwrap_or(false);
+    with_data(new_layers_report(store, &p, &ids, warnings, render), data)
+}
+
+/// Levels of new layers an answer outlines: a whole screen would cost the agent thousands of
+/// characters it rarely reads.
+const NEW_LAYERS_DEPTH: usize = 2;
+
+/// [`report`] of new layers, saying where the ids of deeper ones are.
+fn new_layers_report(store: &Store, p: &Project, ids: &[String], warnings: Vec<String>, render: bool) -> ToolResult {
+    let mut out = report(store, p, ids, false, warnings, render, NEW_LAYERS_DEPTH)?;
+    let kids = |v: &Value| v.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
+    let deeper = ids.iter().filter_map(|id| p.find(id)).any(|n| kids(n).iter().any(|k| !kids(k).is_empty()));
+    if deeper && let Some(Content::Text(text)) = out.first_mut() {
+        text.push_str("deeper layers: their ids in the result's `layers` (code mode), or `find` / `get_tree` with an id\n");
+    }
+    Ok(out)
+}
+
+/// The answer's fields for a code mode script (`added.id`), after its text.
+pub(super) fn with_data(res: ToolResult, data: Value) -> ToolResult {
+    let Value::Object(data) = data else { return res };
+    res.map(|mut out| {
+        out.push(Content::Data(data));
+        out
+    })
+}
+
+/// The id of each named layer in `ids` and inside them, by its path of names ("Home/Header/
+/// Title"); a name met twice keeps its first layer.
+fn layer_paths(p: &Project, ids: &[String]) -> Map<String, Value> {
+    fn walk(v: &Value, path: &str, out: &mut Map<String, Value>) {
+        let name = v.get("name").and_then(Value::as_str).filter(|n| !n.is_empty());
+        let path = match name {
+            Some(name) if path.is_empty() => name.to_string(),
+            Some(name) => format!("{path}/{name}"),
+            None => path.to_string(),
+        };
+        if let (Some(_), Some(id)) = (name, v.get("id")) {
+            out.entry(path.clone()).or_insert_with(|| id.clone());
+        }
+        for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
+            walk(k, &path, out);
+        }
+    }
+    let mut out = Map::new();
+    for v in ids.iter().filter_map(|id| p.find(id)) {
+        walk(v, "", &mut out);
+    }
+    out
 }
 
 /// Device size if the node is a screen of a device page (top-level or in a scenario section).
@@ -1067,18 +1124,17 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
     }
     save_edit(store, &mut p, &mut warnings)?;
+    warnings.extend(botgma_core::rules::drawn_elsewhere(&p, &ids));
     // A batch is answered in one line: the agent knows what it patched. Up to OUTLINED layers,
     // with `outline` or with new children, each gets its outline.
     let one_line = ids.len() > OUTLINED && !new_children && !a.get("outline").and_then(Value::as_bool).unwrap_or(false);
-    report(
-        store,
-        &p,
-        &ids,
-        one_line,
-        warnings,
-        a.get("render").and_then(Value::as_bool).unwrap_or(false),
-        if new_children { 50 } else { 1 },
-    )
+    let render = a.get("render").and_then(Value::as_bool).unwrap_or(false);
+    // New children: outlined and named by path, as `add` gives them.
+    if new_children {
+        let data = json!({"ids": ids, "layers": layer_paths(&p, &ids)});
+        return with_data(new_layers_report(store, &p, &ids, warnings, render), data);
+    }
+    with_data(report(store, &p, &ids, one_line, warnings, render, 1), json!({"ids": ids}))
 }
 
 pub(super) fn move_nodes(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -1176,7 +1232,8 @@ pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
         new_ids.push(new_id);
     }
     save_edit(store, &mut p, &mut notes)?;
-    report(store, &p, &new_ids, false, notes, false, 1)
+    let data = json!({"ids": new_ids});
+    with_data(report(store, &p, &new_ids, false, notes, false, 1), data)
 }
 
 /// The maquette in the variable mode asked (`mode`: light, dark…), like the app's theme switch.
@@ -1187,6 +1244,7 @@ fn in_mode(p: Project, a: &Map<String, Value>) -> std::sync::Arc<Project> {
 pub(super) fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = in_mode(load_project(store, a)?, a);
     let asked = a.get("scale").and_then(Value::as_f64).map(|v| v as f32);
+    let mut target = s(a, "id").map(str::to_string);
     let r = match s(a, "id") {
         Some(id) => {
             let mut r = render::node(store, &p, id, Mode::Raster, s(a, "background"))?;
@@ -1196,6 +1254,7 @@ pub(super) fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         None => {
             let idx = page_idx(store, &p, a)?;
+            target = Some(p.pages[idx].id.clone());
             let r = render::page(store, &p, idx, Mode::Raster, 40.0, true);
             let fit = auto_scale(r.bounds.2, r.bounds.3);
             if asked.is_none() && fit < MIN_PAGE_SCALE {
@@ -1221,8 +1280,55 @@ pub(super) fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
         r.bounds.3.round(),
         (scale * 100.0).round() / 100.0
     );
+    let force = a.get("force").and_then(Value::as_bool).unwrap_or(false);
+    let what = format!("{}|{target:?}|{scale}|{:?}|{:?}", store.project_dir(&p.id).display(), s(a, "background"), s(a, "mode"));
+    if !render_is_new(what, &png) && !force {
+        text = format!("{text}, unchanged since you last rendered it in this session: no image sent (`force: true` sends it)");
+        append_warnings(&mut text, &r.warnings);
+        return Ok(vec![Content::Text(text)]);
+    }
     append_warnings(&mut text, &r.warnings);
     Ok(vec![Content::Image(png), Content::Text(text)])
+}
+
+/// The last image of each render (a maquette, layer or page, scale…) the agent received: the
+/// same one is not sent again, as each costs it about w × h / 750 tokens.
+static SENT_RENDERS: std::sync::Mutex<Option<std::collections::HashMap<String, u64>>> = std::sync::Mutex::new(None);
+
+thread_local! {
+    /// Renders of the call being answered, sent once the answer reaches the agent
+    /// ([`renders_delivered`]).
+    static PENDING_RENDERS: std::cell::RefCell<Vec<(String, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Whether `png` is not the image of `what` the agent last received; if so, it is pending.
+fn render_is_new(what: String, png: &[u8]) -> bool {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    png.hash(&mut hasher);
+    let hash = hasher.finish();
+    let sent = SENT_RENDERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if sent.as_ref().and_then(|s| s.get(&what)) == Some(&hash) {
+        return false;
+    }
+    PENDING_RENDERS.with_borrow_mut(|p| p.push((what, hash)));
+    true
+}
+
+/// The image of the last render was left out of the answer (past the images an `execute`
+/// attaches): the next render of it sends it again.
+pub(super) fn render_left_out() {
+    PENDING_RENDERS.with_borrow_mut(|p| p.pop());
+}
+
+/// The answer with this thread's pending renders reached the agent (`true`), or not (a failed
+/// call): the next render of each sends it again.
+pub(super) fn renders_delivered(delivered: bool) {
+    let pending = PENDING_RENDERS.take();
+    if delivered {
+        let mut sent = SENT_RENDERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        sent.get_or_insert_default().extend(pending);
+    }
 }
 
 pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -1244,7 +1350,7 @@ pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
             .exports_dir(&p.id)
             .join(format!("{}.{format}", id.unwrap_or("page").replace('/', "_"))),
     };
-    may_write(store, &p.id, std::slice::from_ref(&path), a)?;
+    may_write(store, &p.id, &path, a)?;
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -1255,23 +1361,19 @@ pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {
 /// Refuses to replace a file outside the maquette's exports/ unless the agent says
 /// `overwrite`: an agent's `path` could name any file of the user's. Checks every path before
 /// one is written, so nothing is half done.
-fn may_write(store: &Store, project: &str, paths: &[std::path::PathBuf], a: &Map<String, Value>) -> Result<(), String> {
+fn may_write(store: &Store, project: &str, path: &std::path::Path, a: &Map<String, Value>) -> Result<(), String> {
     if a.get("overwrite").and_then(Value::as_bool).unwrap_or(false) {
         return Ok(());
     }
     // Resolved, so that neither `..` nor a link leads out of exports/.
     let exports = store.exports_dir(project).canonicalize().ok();
-    let taken: Vec<String> = paths
-        .iter()
-        // A link to nowhere counts: writing it would create its target.
-        .filter(|path| std::fs::symlink_metadata(path).is_ok())
-        .filter(|path| !exports.as_ref().zip(path.canonicalize().ok()).is_some_and(|(d, f)| f.starts_with(d)))
-        .map(|path| path.display().to_string())
-        .collect();
-    if taken.is_empty() {
+    // A link to nowhere counts: writing it would create its target.
+    let taken = std::fs::symlink_metadata(path).is_ok()
+        && !exports.as_ref().zip(path.canonicalize().ok()).is_some_and(|(d, f)| f.starts_with(d));
+    if !taken {
         return Ok(());
     }
-    Err(format!("{} already exists: nothing written; pass `overwrite: true` to replace it, or another `path`", taken.join(", ")))
+    Err(format!("{} already exists: nothing written; pass `overwrite: true` to replace it, or another `path`", path.display()))
 }
 
 pub(super) fn variables_summary(p: &Project) -> String {
@@ -1565,33 +1667,20 @@ pub(super) fn code(store: &Store, a: &Map<String, Value>) -> ToolResult {
 pub(super) fn export_tokens(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = load_project(store, a)?;
     let format = s(a, "format").unwrap_or("tailwind");
-    let files = botgma_core::tokens_export::files(&p, format)?;
-    let target = s(a, "path").map(botgma_core::store::shellexpand);
-    // A file name for several files would become a folder of that name.
-    let file_like = target.as_ref().is_some_and(|t| t.extension().is_some() && !t.is_dir());
-    if file_like && files.len() > 1 {
-        let names: Vec<&str> = files.iter().map(|(name, _)| *name).collect();
-        return Err(format!("format {format} writes {} files ({}): give `path` a folder, not a file", files.len(), names.join(", ")));
+    let (name, content) = botgma_core::tokens_export::file(&p, format)?;
+    // `path`: the file, or a folder to write it in (named after the format).
+    let path = match s(a, "path").map(botgma_core::store::shellexpand) {
+        Some(t) if t.extension().is_some() && !t.is_dir() => t,
+        Some(t) => t.join(name),
+        None => store.exports_dir(&p.id).join(name),
+    };
+    may_write(store, &p.id, &path, a)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let paths: Vec<std::path::PathBuf> = files
-        .iter()
-        .map(|(name, _)| match &target {
-            Some(t) if file_like => t.clone(),
-            Some(t) => t.join(name),
-            None => store.exports_dir(&p.id).join(name),
-        })
-        .collect();
-    may_write(store, &p.id, &paths, a)?;
-    let mut text = String::new();
-    for ((_, content), path) in files.iter().zip(&paths) {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-        std::fs::write(path, content).map_err(|e| e.to_string())?;
-        // The file is on disk: its content is not repeated here (read or copy the file).
-        text += &format!("wrote {} ({} lines)\n", path.display(), content.lines().count());
-    }
-    Ok(vec![Content::Text(text)])
+    std::fs::write(&path, &content).map_err(|e| e.to_string())?;
+    // The file is on disk: its content is not repeated here (read or copy the file).
+    Ok(vec![Content::Text(format!("wrote {} ({} lines)\n", path.display(), content.lines().count()))])
 }
 
 /// How many instances of each component the maquette holds, on every page.
@@ -1779,4 +1868,51 @@ pub(super) fn fonts(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         other => Err(format!("unknown action '{other}'")),
     }
+}
+
+/// Layers found by name, text, component, type or source file, each with its screen and page.
+pub(super) fn find(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    let p = load_project(store, a)?;
+    let given = |k: &str| s(a, k).map(str::to_string);
+    let q = botgma_core::find::Query { name: given("name"), text: given("text"), of: given("of"), ty: given("type"), source: given("source") };
+    if q.is_empty() {
+        return Err("say what to find: name, text, of (a component), type or source".into());
+    }
+    let within = s(a, "within");
+    // Every page the agent draws on, unless told where.
+    let pages: Vec<usize> = match (within, s(a, "page")) {
+        (Some(id), _) => vec![p.page_of(id).ok_or_else(|| format!("layer '{id}' not found"))?],
+        (None, Some(page)) => vec![p.page_index(Some(page))?],
+        (None, None) => (0..p.pages.len()).filter(|&i| !p.pages[i].generated()).collect(),
+    };
+    let hits = botgma_core::find::find(&p, &pages, within, &q);
+    let limit = a.get("limit").and_then(Value::as_u64).map_or(50, |n| n.max(1) as usize);
+    let shown = &hits[..hits.len().min(limit)];
+    let mut text = String::new();
+    for h in shown {
+        text += &format!("{} {} {:?}", h.id, h.ty, h.name);
+        if let Some(of) = &h.of {
+            text += &format!(" of {of:?}");
+        }
+        if let Some(t) = &h.text {
+            text += &format!(" · \"{}\"", render::short(&json!(t), 60));
+        }
+        match &h.screen {
+            Some((id, _)) if *id == h.id => text += " · screen",
+            Some((id, name)) => text += &format!(" · in {id} {name:?}"),
+            None => {}
+        }
+        text += &format!(" · {}\n", h.page);
+    }
+    if hits.is_empty() {
+        text = "no layer matches (each field given must match, ignoring case; instances are searched by their props, not their component's layers)".into();
+    } else if hits.len() > shown.len() {
+        text += &format!("… {} more: narrow it (page, within, another field) or raise `limit`\n", hits.len() - shown.len());
+    }
+    let found: Vec<Value> = shown
+        .iter()
+        .map(|h| json!({"id": h.id, "name": h.name, "type": h.ty, "text": h.text, "of": h.of, "screen": h.screen.as_ref().map(|s| &s.0), "page": h.page}))
+        .collect();
+    let ids: Vec<&str> = shown.iter().map(|h| h.id.as_str()).collect();
+    with_data(Ok(vec![Content::Text(text)]), json!({"ids": ids, "hits": found, "total": hits.len()}))
 }

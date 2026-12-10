@@ -7,6 +7,97 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- **Done** in the Annotations panel keeps the notes your agent resolved: **Show** goes to
+  where each was, **Reopen** puts it back as a new request.
+- **Notes** shows, in lavender, how many of the agent's notes wait for your answer.
+- `V` and ⇧`V` go to the next and previous version; the version button shows its description.
+- A page that cannot be read says why, with **Retry**; an update that fails says why, with
+  **Retry**.
+- Agents hear of the notes and replies you write while they work: each of their calls on the
+  mockup ends with how many are new. In Claude Code, the Botgma `Stop` hook (added only when you
+  ask the agent for it) makes an agent about to stop go on to fix your new notes.
+- Adding or changing layers of a screen tells the agent where else that screen is drawn (other
+  devices, its states), so a fix asked everywhere is not made on Mobile only.
+- Agents find layers by name, text, component, type or source file in one call (`find`), with
+  the screen and page of each, instead of reading whole trees.
+- In code mode, adding layers gives their ids as fields (`added.id`, `added.layers["Home/Title"]`),
+  and opening a project its id (`opened.project`), so scripts no longer pick them out of the
+  text.
+
+### Changed
+
+- **Notes** (`N`) opens the Annotations panel to read without annotating; **Add on the
+  canvas** (`A`) in the panel turns on annotate mode.
+- With no agent app to send notes to, the panel says so (**Look again**) instead of hiding
+  Send without a word.
+- Every version action has its word (**Describe**, **Delete**), and deleting a mockup from its
+  card is a red **Delete**, not a ×.
+- The keyboard shortcuts list has them all (⇧⌘O, ⌘O, `A`, `V`, the clicks with a key), and
+  the one-key shortcuts work right after a click on a button.
+- A focused pastel button has a dark contour that stands out, and keys on buttons read better
+  in dark mode.
+- Adding a screen answers with its first two levels of layers instead of the whole tree, and
+  rendering the same image twice in a session sends it once (`force: true` sends it again):
+  fewer tokens per session.
+- The app looks for an agent's changes less often while its window is hidden, and draws a page
+  it showed a moment ago again at once.
+- Agents can name a project by its folder (`project: "~/code/kwitzy"`), and a git worktree of a
+  project works on the main checkout's mockup instead of making a second one.
+- The welcome is centered in the window, as tall as its tiles.
+- Dialogs are as wide as their content, and a focused control's contour sits inside its edge.
+- Even spacing in the mockup's bar and the Versions menu; mockup cards have the same corners
+  as the other controls.
+- A note on the whole mockup has **Cancel** and **Add** inside its field; an empty Annotations
+  panel shows only its button.
+- Menus, rows and the Annotations panel's send bar are as wide as their content, so nothing is
+  cut; spacing and corners follow one rule everywhere.
+- One spacing rule across the app: 4 px inside a bar, menu, panel or dialog and between its
+  parts, 8 px between a title and its content, every part lined up on the same sides; the same
+  corners for every container and for every control in them; buttons at the right or across the
+  whole width. The bars are 36 px high.
+- Text that sits right in a panel, menu or dialog (titles, paragraphs, a field's name, the
+  notes and keyboard shortcuts) is 8 px from its edge, 4 px further in than the controls.
+- The Mockups view is a centered panel as tall as its cards, no longer the whole window.
+- A mockup's card shows its whole first screen, not only its top.
+- **Edit** and **Delete** on your replies sit under the reply's text.
+- Every window title (panels, menus, dialogs, Mockups, the welcome) has the same style, in
+  capitals; the number of mockups and of an agent's calls show as a count next to the title.
+- The Annotations panel's send button names the app it sends to (**Send to T3 Code**).
+- Agents get shorter, better split skills: one rule for containers and elements, with spacing,
+  radius and shadow in role variables (`space.container`, `radius.element`…) so a change reaches
+  every screen; components only for what several screens show; every screen a change reaches
+  checked again.
+- `audit` lists structures repeated on several screens only (not a list or an illustration
+  on one screen), and components used once.
+
+### Removed
+
+- The `botgma-polish` and `botgma-reorganize` skills and their `polish` and `reorganize`
+  prompts: their workflows are in `botgma-design-system` and `botgma`; installing the skills
+  again removes their old pointers.
+- Tailwind v3 tokens: the **Tailwind 3** button of Export, and the `tailwind-v3` format of
+  `export_tokens` and `botgma tokens`, which now answer with an error that points to
+  `tailwind` (v4).
+
+### Fixed
+
+- A layer inside a component instance, as notes name it (`n12/n3`), is found by `get_tree` and
+  `show`.
+- In code mode, calling an operation Botgma does not have (`botgma.remove`) names the one meant
+  (`delete`) and lists them all, instead of a bare "not a function".
+- Adding a hidden layer answers with its id instead of nothing.
+- A damaged `config.json` (in `~/.botgma`) is no longer replaced when you open a folder, which
+  emptied your list of mockups: Botgma says it needs fixing, and the list comes back once it is.
+- The app and agents working at the same time no longer lose each other's changes to the list of
+  mockups, the selection or what an agent shows.
+- Importing a large `.fig` file no longer pauses the live updates of the open mockup, and
+  opening a folder no longer freezes the window while its mockup loads.
+- Installing the Claude Code hook never replaces a `settings.json` it cannot read.
+- A frame as wide as its content with a `maxW` lays its content out again at that width: its
+  text wraps and the frame grows to hold it, instead of running past its edge.
+
 ## [0.19.0] - 2026-12-09
 
 ### Added

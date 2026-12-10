@@ -1,7 +1,9 @@
 //! Annotations: notes on a maquette, written by the user in the app for the agent to act on, or
 //! by the agent (MCP `annotations` add) for the user, who answers them in the app. They live in
 //! `<maquette>/annotations.json`; the agent reads them, replies included, with the `annotations`
-//! MCP tool and removes each one once it is done. The app can also hand the user's notes to an
+//! MCP tool and resolves each one once it is done: a resolved note moves to
+//! `<maquette>/annotations-done.json`, where the app lists it and the user can reopen it (older
+//! versions never read that file: to them a resolved note is gone, as it always was). The app can also hand the user's notes to an
 //! agent app (a T3 Code thread, a Claude Code or Codex session): each note sent keeps where it
 //! went (`sent`). Every version of the maquette shares them; each note says which version it is
 //! about (`version`).
@@ -27,6 +29,9 @@ pub struct Reply {
     pub author: Author,
     pub text: String,
     pub created: u64,
+    /// When its text last changed, if it did: a new request to the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited: Option<u64>,
 }
 
 /// Where the app sent a note: the agent app that got it, and the thread to open, if the app
@@ -75,7 +80,25 @@ pub struct Annotation {
     /// The agent app the user sent this note to from the app, until they edit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent: Option<Sent>,
+    /// When its text last changed, if it did: a new request to the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited: Option<u64>,
 }
+
+/// A note an agent resolved, kept for the user to find again and reopen.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Resolved {
+    #[serde(flatten)]
+    pub note: Annotation,
+    /// When it was resolved (ms).
+    pub resolved: u64,
+    /// The agent that resolved it, when it said its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+}
+
+/// Resolved notes kept: past that, the oldest go.
+const DONE_KEPT: usize = 100;
 
 fn page_or_empty<S: serde::Serializer>(page: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str(page.as_deref().unwrap_or_default())
@@ -87,6 +110,10 @@ fn empty_is_none<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String
 
 fn path(store: &Store, project: &str) -> PathBuf {
     store.project_dir(project).join("annotations.json")
+}
+
+fn done_path(store: &Store, project: &str) -> PathBuf {
+    store.project_dir(project).join("annotations-done.json")
 }
 
 /// Annotations of a maquette, oldest first.
@@ -102,6 +129,30 @@ pub(crate) fn load(store: &Store, project: &str) -> Result<Vec<Annotation>, Stri
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
         Err(e) => Err(format!("cannot read annotations.json ({e}): nothing changed")),
     }
+}
+
+/// The resolved notes of a maquette, newest first.
+pub fn done(store: &Store, project: &str) -> Vec<Resolved> {
+    let mut done = load_done(store, project).unwrap_or_default();
+    done.reverse();
+    done
+}
+
+fn load_done(store: &Store, project: &str) -> Result<Vec<Resolved>, String> {
+    match std::fs::read(done_path(store, project)) {
+        Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("cannot read annotations-done.json ({e}): update Botgma; nothing changed")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(format!("cannot read annotations-done.json ({e}): nothing changed")),
+    }
+}
+
+fn save_done(store: &Store, project: &str, done: &[Resolved]) -> Result<(), String> {
+    let file = done_path(store, project);
+    if done.is_empty() {
+        let _ = std::fs::remove_file(&file);
+        return Ok(());
+    }
+    crate::store::write_atomic(&file, &crate::store::pretty(done)?)
 }
 
 /// Change the notes as one step: under the maquette's lock (the app and agents' MCP servers
@@ -164,7 +215,7 @@ pub fn add(
     // An index that cannot be read leaves the note on every version rather than refusing it.
     let version = crate::versions::list(store, project).ok().map(|v| v.index.current);
     edit(store, project, |all| {
-        let a = Annotation { id: next_id('a', all.iter().map(|a| a.id.as_str())), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None };
+        let a = Annotation { id: next_id('a', all.iter().map(|a| a.id.as_str())), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None, edited: None };
         all.push(a.clone());
         Ok(a)
     })
@@ -185,6 +236,7 @@ pub fn update(store: &Store, project: &str, id: &str, text: &str) -> Result<Anno
     change(store, project, id, |a| {
         a.text = text;
         a.sent = None;
+        a.edited = Some(now_ms());
     })
 }
 
@@ -220,7 +272,7 @@ pub fn reply(store: &Store, project: &str, id: &str, author: Author, text: &str)
     change(store, project, id, |a| {
         // Later than the last reply, even within the same millisecond: a reply's time is its id.
         let created = now_ms().max(a.replies.last().map_or(0, |r| r.created + 1));
-        a.replies.push(Reply { author, text, created });
+        a.replies.push(Reply { author, text, created, edited: None });
         if author == Author::Agent {
             a.working = None;
         }
@@ -232,7 +284,10 @@ pub fn reply(store: &Store, project: &str, id: &str, author: Author, text: &str)
 /// its replies.
 pub fn update_reply(store: &Store, project: &str, id: &str, created: u64, text: &str) -> Result<Annotation, String> {
     let text = trimmed(text, "a reply")?;
-    own_reply(store, project, id, created, |replies, at| replies[at].text = text)
+    own_reply(store, project, id, created, |replies, at| {
+        replies[at].text = text;
+        replies[at].edited = Some(now_ms());
+    })
 }
 
 /// Delete the user's reply to the note `id` written at `created`. Returns the note with the
@@ -287,7 +342,48 @@ pub fn start(store: &Store, project: &str, ids: &[String], agent: &str) -> Resul
     })
 }
 
-/// Remove notes (once fixed, or dismissed by the user). Returns the notes removed, as they were
+/// An agent fixed the notes `ids`: they leave the open notes for the resolved ones, with when
+/// and by whom (`by`). Ids not found are left out. Returns the notes resolved.
+pub fn resolve(store: &Store, project: &str, ids: &[String], by: Option<&str>) -> Result<Vec<Annotation>, String> {
+    let _lock = store.lock(project)?;
+    let all = load(store, project)?;
+    let mut done = load_done(store, project)?;
+    let (gone, kept): (Vec<Annotation>, Vec<Annotation>) = all.into_iter().partition(|a| ids.contains(&a.id));
+    if gone.is_empty() {
+        return Ok(gone);
+    }
+    let at = now_ms();
+    done.extend(gone.iter().map(|n| Resolved { note: Annotation { working: None, ..n.clone() }, resolved: at, by: by.map(str::to_string) }));
+    let past = done.len().saturating_sub(DONE_KEPT);
+    done.drain(..past);
+    // Kept as resolved before it leaves the open notes: a failure between the two leaves it in
+    // both lists, never in none.
+    save_done(store, project, &done)?;
+    save(store, project, &kept)?;
+    Ok(gone)
+}
+
+/// The user reopens resolved note `id`: back among the open notes, as an edit the agents hear
+/// of. Returns it (with a new id if another note took its own).
+pub fn reopen(store: &Store, project: &str, id: &str) -> Result<Annotation, String> {
+    let _lock = store.lock(project)?;
+    let mut done = load_done(store, project)?;
+    let at = done.iter().position(|d| d.note.id == id).ok_or_else(|| format!("resolved annotation '{id}' not found"))?;
+    let mut all = load(store, project)?;
+    let mut n = done.remove(at).note;
+    if all.iter().any(|a| a.id == n.id) {
+        n.id = next_id('a', all.iter().map(|a| a.id.as_str()));
+    }
+    n.edited = Some(now_ms());
+    all.push(n.clone());
+    all.sort_by_key(|a| a.created);
+    // Open again before it leaves the resolved ones: never in neither list.
+    save(store, project, &all)?;
+    save_done(store, project, &done)?;
+    Ok(n)
+}
+
+/// Remove notes (dismissed by the user). Returns the notes removed, as they were
 /// (for the app's Undo).
 pub fn remove(store: &Store, project: &str, ids: &[String]) -> Result<Vec<Annotation>, String> {
     edit(store, project, |all| {
@@ -330,18 +426,57 @@ pub fn restore(store: &Store, project: &str, notes: &[Annotation]) -> Result<Vec
 /// which `load`s them before it changes anything).
 pub(crate) fn swap_versions(store: &Store, project: &str, mut all: Vec<Annotation>, a: u32, b: u32) -> Result<(), String> {
     // Untouched notes keep their file, so the viewer does not reload them.
+    let swap = |v: Option<u32>| v.map(|v| if v == a { b } else if v == b { a } else { v });
+    let mut done = load_done(store, project)?;
+    if done.iter().any(|d| d.note.version == Some(a) || d.note.version == Some(b)) {
+        for d in &mut done {
+            d.note.version = swap(d.note.version);
+        }
+        save_done(store, project, &done)?;
+    }
     if !all.iter().any(|n| n.version == Some(a) || n.version == Some(b)) {
         return Ok(());
     }
     for n in &mut all {
-        n.version = n.version.map(|v| if v == a { b } else if v == b { a } else { v });
+        n.version = swap(n.version);
     }
     save(store, project, &all)
 }
 
+/// Notes and replies the user wrote or edited after `since` (the time, in ms, of the last one an
+/// agent read): how many, and the time of the newest, to count from next. Notes sent to an
+/// agent app's thread are that thread's: not counted.
+pub fn from_user_since(store: &Store, project: &str, since: u64) -> (usize, u64) {
+    let notes = list(store, project);
+    let at = |created: u64, edited: Option<u64>| edited.map_or(created, |e| e.max(created));
+    let times = notes.iter().filter(|n| n.sent.is_none()).flat_map(|n| {
+        std::iter::once((n.author, at(n.created, n.edited))).chain(n.replies.iter().map(|r| (r.author, at(r.created, r.edited))))
+    });
+    let new: Vec<u64> = times.filter(|&(author, created)| author == Author::User && created > since).map(|(_, created)| created).collect();
+    (new.len(), new.iter().copied().max().unwrap_or(since))
+}
+
+/// An agent listed the notes of `project`: the time of the user's newest, kept for the Stop
+/// hook ([`read_mark`]) and returned.
+pub fn mark_read(store: &Store, project: &str) -> u64 {
+    let (_, newest) = from_user_since(store, project, 0);
+    let _ = std::fs::create_dir_all(store.sessions_dir());
+    let _ = std::fs::write(read_mark_path(store, project), newest.to_string());
+    newest
+}
+
+/// The time of the user's newest note when an agent last listed the notes of `project`.
+pub fn read_mark(store: &Store, project: &str) -> Option<u64> {
+    std::fs::read_to_string(read_mark_path(store, project)).ok()?.trim().parse().ok()
+}
+
+fn read_mark_path(store: &Store, project: &str) -> PathBuf {
+    store.sessions_dir().join(format!("read-{project}"))
+}
+
 /// Last change of a maquette's annotations (0 when it has none), to refresh the viewer.
 pub fn stamp(store: &Store, project: &str) -> u128 {
-    crate::store::mtime(&path(store, project))
+    crate::store::mtime(&path(store, project)).max(crate::store::mtime(&done_path(store, project)))
 }
 
 #[cfg(test)]
@@ -371,6 +506,41 @@ mod tests {
         std::fs::write(&file, r#"[{"id":"a1","author":"user","text":"Older","x":0,"y":0,"general":true,"created":1}]"#).unwrap();
         assert_eq!(update(&store, "demo", "a1", "Older, edited").unwrap().version, None);
         assert!(!std::fs::read_to_string(&file).unwrap().contains("\"version\""));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_resolved_note_is_kept_and_can_be_reopened() {
+        let (dir, store) = demo("done");
+        add(&store, "demo", Author::User, None, None, "Bigger title", (None, None)).unwrap();
+        add(&store, "demo", Author::User, None, None, "Calmer colors", (None, None)).unwrap();
+        start(&store, "demo", &["a1".into()], "Claude Code").unwrap();
+        let gone = resolve(&store, "demo", &["a1".into(), "a9".into()], Some("Claude Code")).unwrap();
+        assert_eq!(gone.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["a1"]);
+        // Gone from the open notes (agents and older apps read only those), kept as resolved.
+        assert_eq!(list(&store, "demo").iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["a2"]);
+        let done = done(&store, "demo");
+        assert_eq!((done.len(), done[0].note.id.as_str(), done[0].by.as_deref(), done[0].note.working.as_deref()), (1, "a1", Some("Claude Code"), None));
+        // Reopened: open again, as an edit agents hear of, and no longer resolved.
+        let since = from_user_since(&store, "demo", 0).1;
+        let back = reopen(&store, "demo", "a1").unwrap();
+        assert_eq!((back.id.as_str(), back.text.as_str()), ("a1", "Bigger title"));
+        assert_eq!(list(&store, "demo").iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["a1", "a2"]);
+        assert_eq!(from_user_since(&store, "demo", since).0, 1);
+        assert!(super::done(&store, "demo").is_empty() && !dir.join("workspace/demo/annotations-done.json").exists());
+        assert!(reopen(&store, "demo", "a1").unwrap_err().contains("not found"));
+        // A note reopened whose id another note took meanwhile gets a new one.
+        resolve(&store, "demo", &["a2".into()], None).unwrap();
+        let taken = add(&store, "demo", Author::User, None, None, "Rounder", (None, None)).unwrap();
+        assert_eq!(taken.id, "a2");
+        assert_eq!(reopen(&store, "demo", "a2").unwrap().id, "a3");
+        // Only the last ones are kept.
+        for i in 0..DONE_KEPT + 2 {
+            let n = add(&store, "demo", Author::User, None, None, &format!("Note {i}"), (None, None)).unwrap();
+            resolve(&store, "demo", &[n.id], None).unwrap();
+        }
+        let done = super::done(&store, "demo");
+        assert_eq!((done.len(), done[0].note.text.as_str()), (DONE_KEPT, format!("Note {}", DONE_KEPT + 1).as_str()));
         let _ = std::fs::remove_dir_all(dir);
     }
 

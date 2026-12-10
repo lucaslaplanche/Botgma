@@ -19,6 +19,7 @@ use prism::{
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -33,9 +34,9 @@ fn main() {
         .title("Botgma")
         .size(1280., 820.)
         // No title bar: the page fills the window, the traffic lights sit in its first bar
-        // (40 points high, 8 from the top), and the empty parts of the
+        // (36 points high, 8 from the top, padding 4), and the empty parts of the
         // top edge move the window (`drag_regions`). Linux keeps its standard frame.
-        .window_chrome(prism::WindowChrome::Custom { traffic_lights: Some(prism::Point::new(16., 21.)) })
+        .window_chrome(prism::WindowChrome::Custom { traffic_lights: Some(prism::Point::new(16., 19.)) })
         .web_scheme("app", move |req| serve(&scheme_store, req))
         .run(move |cx| {
             let store = store.clone();
@@ -156,6 +157,18 @@ struct Shell {
     /// The empty parts of the page's top edge, in points (`x, y, width, height`): they move
     /// the window, as a title bar would (the page reports them, `drag_regions`).
     drag_regions: Vec<[f32; 4]>,
+    /// The page is visible (`page_visible`): hidden, the live updates are polled less often.
+    visible: Arc<AtomicBool>,
+}
+
+/// Ticks of the live updates (250 ms) between two looks for changes while the page is hidden
+/// (minimized, another Space): every 2 s rather than four times a second. A page shown again is
+/// noticed at the next tick.
+const HIDDEN_EVERY: u32 = 8;
+
+/// Whether tick `tick` looks for changes.
+fn polls_at(tick: u32, visible: bool) -> bool {
+    visible || tick.is_multiple_of(HIDDEN_EVERY)
 }
 
 impl Shell {
@@ -180,8 +193,9 @@ impl Shell {
                 .await;
         });
         Self::menu_bar(cx);
-        Self::watch(cx, store.clone());
-        Shell { store, update: None, installing: false, drag_regions: vec![] }
+        let visible = Arc::new(AtomicBool::new(true));
+        Self::watch(cx, store.clone(), visible.clone());
+        Shell { store, update: None, installing: false, drag_regions: vec![], visible }
     }
 
     /// The app's menus, with Prism's system items for the standard ones.
@@ -229,23 +243,37 @@ impl Shell {
     }
 
     /// Live updates (maquette changes, `show` requests from the agent) and the inbox import.
-    fn watch(cx: &mut Context<Self>, store: Store) {
+    fn watch(cx: &mut Context<Self>, store: Store, visible: Arc<AtomicBool>) {
         let changes = Arc::new(Mutex::new(viewer::Changes::new(&store)));
+        // The inbox has a loop of its own: a long .fig import never holds back the live updates.
+        let inbox = store.clone();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.sleep(Duration::from_secs(2)).await;
+                let store = inbox.clone();
+                let _ = cx
+                    .background(guarded("the inbox import", move || {
+                        viewer::import_inbox(&store);
+                        Ok(())
+                    }))
+                    .await;
+                if cx.update_entity(&this, |_, _| ()).is_none() {
+                    return;
+                }
+            }
+        });
         cx.spawn(async move |this, cx| {
             let mut tick = 0u32;
             loop {
                 cx.sleep(Duration::from_millis(250)).await;
                 tick += 1;
+                if !polls_at(tick, visible.load(Ordering::Relaxed)) {
+                    continue;
+                }
                 let (changes, store) = (changes.clone(), store.clone());
-                let inbox = tick.is_multiple_of(8);
                 // A panic must not stop the live updates for good: that tick is skipped.
                 let events = cx
-                    .background(guarded("live updates", move || {
-                        if inbox {
-                            viewer::import_inbox(&store);
-                        }
-                        Ok(poll(&changes, &store))
-                    }))
+                    .background(guarded("live updates", move || Ok(poll(&changes, &store))))
                     .await
                     .unwrap_or_default();
                 let alive = cx.update_entity(&this, |_, cx| {
@@ -293,6 +321,10 @@ impl Shell {
                 let (left, right) = cx.window_controls().map_or((0., 0.), |c| c.insets(cx.window_size().0));
                 Ok(json!({"left": left, "right": right}))
             }
+            "page_visible" => {
+                self.visible.store(args["visible"].as_bool().unwrap_or(true), Ordering::Relaxed);
+                Ok(Value::Null)
+            }
             "drag_regions" => {
                 self.drag_regions = drag_regions(&args["rects"]);
                 cx.notify();
@@ -316,7 +348,7 @@ impl Shell {
             }
             // Notes: off the main thread, as they wait for an agent's change of the maquette
             // (its lock) to end.
-            "add_annotation" | "reply_annotation" | "update_reply" | "remove_reply" | "restore_reply" | "restore_annotations" | "update_annotation" | "remove_annotations" => {
+            "add_annotation" | "reply_annotation" | "update_reply" | "remove_reply" | "restore_reply" | "restore_annotations" | "update_annotation" | "remove_annotations" | "reopen_annotation" => {
                 let (cmd, args) = (cmd.to_string(), args.clone());
                 return self.later(cx, id, "saving the annotations", move |store| annotation_command(store, &cmd, &args), |_, v, _| Ok(v));
             }
@@ -475,8 +507,8 @@ impl Shell {
                 let (project, format) = (arg("project"), arg("format"));
                 return self.export(cx, id, move |store| {
                     let p = store.load_shared(&project.ok_or("save_tokens: missing project")?)?;
-                    let files = viewer::token_files(&p, &format.ok_or("save_tokens: missing format")?)?;
-                    Ok(files.into_iter().map(|(name, body)| (name, body.into_bytes())).collect())
+                    let (name, body) = viewer::token_file(&p, &format.ok_or("save_tokens: missing format")?)?;
+                    Ok(vec![(name, body.into_bytes())])
                 });
             }
             "save_export" => {
@@ -646,7 +678,8 @@ fn import(store: &Store, path: &Path) -> Result<Value, String> {
 }
 
 /// The page's commands on notes (`add_annotation`, `reply_annotation`, `update_reply`,
-/// `remove_reply`, `restore_reply`, `restore_annotations`, `update_annotation`, `remove_annotations`): answers the notes as saved.
+/// `remove_reply`, `restore_reply`, `restore_annotations`, `update_annotation`, `remove_annotations`,
+/// `reopen_annotation`): answers the notes as saved.
 fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, String> {
     use botgma_core::annotations::{self, Author};
     let arg = |k: &str| args[k].as_str().map(str::to_string);
@@ -677,6 +710,8 @@ fn annotation_command(store: &Store, cmd: &str, args: &Value) -> Result<Value, S
             serde_json::to_value(annotations::restore(store, &project, &notes)?)
         }
         "update_annotation" => serde_json::to_value(annotations::update(store, &project, &need("id")?, &need("text")?)?),
+        // A note an agent resolved, open again for it.
+        "reopen_annotation" => serde_json::to_value(annotations::reopen(store, &project, &need("id")?)?),
         "remove_annotations" => {
             let ids: Vec<String> = serde_json::from_value(args["ids"].clone()).map_err(|e| e.to_string())?;
             // The notes removed, as saved: the page's Undo puts them back.
@@ -713,9 +748,17 @@ async fn choose_folder(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, St
     let Some(path) = picked.and_then(|f| f.path) else {
         return Ok(None);
     };
-    let p = store.open_folder(Path::new(&path)).map_err(|e| format!("This folder cannot be opened: {e}"))?;
-    store.set_active(&p.id, None);
-    Ok(Some(json!({"project": p.id})))
+    // Off the main thread: opening a folder may read a large maquette or make a new one.
+    let store = store.clone();
+    let id = cx
+        .background(guarded("opening the folder", move || {
+            let p = store.open_folder(Path::new(&path))?;
+            store.set_active(&p.id, None);
+            Ok(p.id)
+        }))
+        .await
+        .map_err(|e| format!("This folder cannot be opened: {e}"))?;
+    Ok(Some(json!({"project": id})))
 }
 
 /// Opens a file with the system's app for its type, and says when the system has none.
@@ -798,6 +841,12 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_page_is_polled_less_often() {
+        let ticks = |visible: bool| (1..=32).filter(|&t| polls_at(t, visible)).count();
+        assert_eq!((ticks(true), ticks(false)), (32, 4));
+    }
+
+    #[test]
     fn live_updates_go_on_after_a_poll_panicked() {
         let dir = std::env::temp_dir().join(format!("botgma-app-poll-{}", std::process::id()));
         let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
@@ -837,6 +886,14 @@ mod tests {
         let added = annotation_command(&store, "add_annotation", &json!({"project": "beta", "text": "Bigger"})).unwrap();
         let gone = annotation_command(&store, "remove_annotations", &json!({"project": "beta", "ids": [added["id"]]})).unwrap();
         assert_eq!(gone[0]["text"], "Bigger");
+        // A note an agent resolved, reopened from the page.
+        let fixed = annotation_command(&store, "add_annotation", &json!({"project": "beta", "text": "Rounder"})).unwrap();
+        let fixed_id = fixed["id"].as_str().unwrap().to_string();
+        botgma_core::annotations::resolve(&store, "beta", std::slice::from_ref(&fixed_id), None).unwrap();
+        let back = annotation_command(&store, "reopen_annotation", &json!({"project": "beta", "id": fixed_id})).unwrap();
+        assert_eq!(back["text"], "Rounder");
+        assert!(annotation_command(&store, "reopen_annotation", &json!({"project": "beta", "id": fixed_id})).unwrap_err().contains("not found"));
+        annotation_command(&store, "remove_annotations", &json!({"project": "beta", "ids": [fixed_id]})).unwrap();
         assert!(annotation_command(&store, "add_annotation", &json!({"text": "x"})).unwrap_err().contains("missing project"));
         // The user's replies: edited, then deleted, by rank.
         let note = annotation_command(&store, "add_annotation", &json!({"project": "beta", "text": "Darker"})).unwrap();

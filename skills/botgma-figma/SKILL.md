@@ -1,6 +1,6 @@
 ---
 name: botgma-figma
-description: Bring a Figma design into Botgma — preferably from a .fig file (Figma "Save local copy"), else through the Figma REST API — then check and tidy the result. Use when the user asks to import, sync or convert a Figma design into Botgma, from a .fig file or a figma.com link.
+description: Use when the user wants a Figma design in Botgma: importing, syncing or converting a .fig file or a figma.com link.
 ---
 
 # Importing from Figma
@@ -53,7 +53,7 @@ async () => {
    sections, and their components moved to the Components page (the section of the device
    they are specific to, else Shared); the missing standard pages were added. Other Figma
    pages are kept as they are. Do not move Figma screens unless the user asks; new screens go
-   to the device pages, in titled sections. The `botgma-reorganize` skill is for later mess.
+   to the device pages, in titled sections. A maquette that gets messy later: the `botgma` skill, Tidy a messy maquette.
 6. An import has screens, not their purpose: write `project.md` with the user
    (`botgma.brief({action: "write", name: "project.md", text})`), its key flows naming the
    imported screens, and the import in Decisions (the file, the date).

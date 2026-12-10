@@ -7,7 +7,7 @@ Cursor… through MCP). You look, select, annotate, export, and compare alternat
 
 The canvas fills the window under small bars: the mockup (the logo, its name, its version,
 **Search**) at the top left, the devices in the middle (under the other bars when the window is
-too narrow), **Annotate** and **Export** at the top right, and the agent at the bottom left
+too narrow), **Notes** and **Export** at the top right, and the agent at the bottom left
 while it works. Annotations open on the right with `N`. Menus and panels open under their bar,
 dialogs in the middle of the window.
 
@@ -18,35 +18,39 @@ there zooms it. Linux keeps its standard title bar.
 Every button has an icon, its keyboard shortcut when it has one (⌘ on a Mac, Ctrl elsewhere),
 and a color for what it does: lime creates or confirms, lavender sends to the agent, blue shows
 something on the canvas, orange opens it outside Botgma, pink replies, red deletes; the others
-are gray. A control focused from the keyboard has a darker contour of its own color; the canvas
-has none. Dialogs open in the middle without dimming the window; a click outside one cancels it.
+are gray. A control focused from the keyboard has a darker contour of its own color, inside its
+edge (the logo's ink on a pastel button); the canvas has none. Dialogs open in the middle without dimming the window, as wide as
+their content; a click outside one cancels it.
 
 ## First launch
 
 Each project is a folder of its own: an app you are starting (empty at first, its code comes
 later) or an existing project (its code, its README…). Botgma keeps the project's mockups
 and its `project.md` in its `botgma/` folder, next to the code, and never changes the project's other
-files. A welcome panel in tiles, filling the window between the top bars and the bottom ones, says what Botgma is (your agent draws, you annotate,
+files. A welcome panel in tiles, centered in the window and as tall as its text, says what Botgma is (your agent draws, you annotate,
 you compare and export), then the three steps to start: open a folder, give your agent the MCP
 command (with a copy button; "✓ Connected" and its name once an agent has used Botgma), and
 what to ask it first (in Claude Code, also the Botgma hook); the main shortcuts close it. It stays while there is no mockup, and until an
 agent has used Botgma on this Mac (a new Mac still needs its agent connected). Close it with ×; **File › Connect an Agent…** shows it again. While no mockup is
 open, only the mockup's bar shows (no views, versions, theme or export). The first mockup an
-agent makes opens on the page it edited.
+agent makes opens on the page it edited. A page that cannot be read (a damaged file) never
+leaves the canvas blank: a panel in its middle says why, with **Retry** (once the agent or git
+fixed it) and **Copy the error**.
 
 ## Mockups
 
-- **Mockups** (`M`, or the mockup name in the bar) fills the window under the bars with your
-  projects, three per row, most recently edited first (the open one in yellow), with their first
-  screen, when they were edited, their folder and its git branch (after GitHub's mark when the
-  repository is on GitHub, a branch icon for another one); from 6 on, a field filters them by
+- **Mockups** (`M`, or the mockup name in the bar) opens a panel under the bars, as tall as its
+  cards (it scrolls past the bottom bars), with your projects (their count next to the title),
+  three per row, most recently edited first (the open one in yellow), with their first screen
+  shown whole, when they were edited, their folder and its git branch (after GitHub's mark when
+  the repository is on GitHub, a branch icon for another one); from 6 on, a field filters them by
   name (↩ opens the first one). **×** (`Esc` or `M`) at the top right goes back to the canvas.
 - **New or existing folder…** (the last card), **Open a folder…** (top right) or
   **File › Open Folder…** (⇧⌘O): pick a project's folder, or make a new one in the panel. A
   folder without a mockup gets one (`botgma/`, with the template of `project.md`); it opens on
   its first page.
-- **×** on a card (when the pointer is on it) deletes that project's mockup, after a
-  confirmation: its `botgma/` folder moves to Botgma's trash (`~/.botgma/trash`); the project's
+- **Delete** (a red trash) on a card, shown while the pointer or the focus is on it, deletes
+  that project's mockup, after a confirmation: its `botgma/` folder moves to Botgma's trash (`~/.botgma/trash`); the project's
   other files stay.
 - **File › Import .fig File…** (⌘O) or drop a `.fig` file on the window to import a Figma file.
   The agent can import too (`import_figma`, or a file dropped in `~/.botgma/inbox`).
@@ -84,13 +88,17 @@ zooms.
 An annotation is a note on the mockup: yours for the agent ("more spacing here"), or the
 agent's for you (a proposal, a question), which you answer.
 
-- **Annotate** (or `N`, in the top right bar) opens the Annotations panel and turns on
-  annotate mode (the count of every note shows beside it): click a layer, or an empty spot, and
+- **Notes** (or `N`, in the top right bar) opens the Annotations panel to read every note; a
+  click on the canvas still selects. Beside it, the count of every note in yellow, and in
+  lavender, after a robot, the agent's notes waiting for your answer (their last word is the
+  agent's). **Add on the canvas** (`A`, at the top of the panel, pink while on) turns on
+  annotate mode: click a layer, or an empty spot, and
   the note opens right there, beside the spot, with its future number and the layer's name
   ("Note on Title"): type it, then **Add** (⌘↩) or **Cancel** (Esc). Once text is typed, a
-  click elsewhere keeps it open. ⇧ click notes a spot without taking the layer under it; the
-  **Note on the whole mockup** button, at the top of the panel, writes a note on the mockup as a
-  whole at the top of the list, without a pin, whatever page is open.
+  click elsewhere keeps it open. ⇧ click notes a spot without taking the layer under it;
+  **Whole mockup**, beside it, writes a note on the mockup as a
+  whole at the top of the list, without a pin, whatever page is open: **Cancel** and **Add** sit
+  inside its field.
 - The panel is as high as its notes, never past the bottom of the window: past that, only the
   list scrolls, under the panel's buttons. It lists every note, numbered like its pin. Each one says who wrote it: **You**, with
   a yellow number, or the AI agent (named after it, e.g. **Claude**), with a lavender one like
@@ -104,9 +112,9 @@ agent's for you (a proposal, a question), which you answer.
     and acts on it. The replies show under each note as full-width message bubbles in their
     writer's pin color (the agent's lavender, yours yellow), each with who wrote it (**You**, or
     the agent's name after a robot), and *Sent to …* once yours is the last.
-  - Your replies have **Edit**, which turns the bubble into its field (**Save**, ⌘↩, or
-    **Cancel**, Esc), and **Delete**, with **Undo** for 10 seconds. The agent's replies stay as
-    they are.
+  - Your replies have, under their text, **Edit**, which turns the bubble into its field
+    (**Save**, ⌘↩, or **Cancel**, Esc), and **Delete**, with **Undo** for 10 seconds. The
+    agent's replies stay as they are.
   - **Edit** on a note turns its text into its field the same way, in the panel or by its pin.
 - Notes and replies are Markdown (**bold**, *italic*, `code`, links, `- ` items), shown rendered,
   and their fields render them as you type: a marker turns into its style once closed and
@@ -120,7 +128,8 @@ agent's for you (a proposal, a question), which you answer.
   version switches to it first. The agent fixes each note in its version.
 - The layer outlined under the pointer is the deepest one, with its name: a button inside a
   card, a text, a layer inside a component. Hold ⌥ to take the layer holding it instead.
-- **Annotate** again, `N` or `Esc` leaves annotate mode and closes the panel.
+- `A` again or `Esc` leaves annotate mode; **Notes** again, `N` or a second `Esc` closes the
+  panel.
 - Numbered pins show the notes on a layer or a spot. Click a pin and the note opens beside it,
   as it does while you write it: its replies, then **Reply**, **Edit** or **Delete**, each done
   right there. It follows its pin as the view moves, and `Esc`, a click elsewhere or another
@@ -131,18 +140,25 @@ agent's for you (a proposal, a question), which you answer.
   (`codex`); the list shows only the ones found, and the choice is remembered. For T3 Code, the
   list next to it picks the thread: **New thread**, or one of the project's ten newest threads
   not settled, which gets the notes as its next message (a busy thread is not interrupted).
-  **Send N notes** sends every note not sent yet to that thread, **Send** on a note sends it
-  alone, and **Add and send to …** beside **Add** adds the note and sends it at once. T3
+  **Send to T3 Code** (named after the app chosen) sends every note not sent yet to that
+  thread, **Send** on a note sends it alone, and **Add and send to …** beside **Add** adds the note and sends it at once. T3
   Code starts a thread in the project (added to T3 Code if it is not one of its projects yet),
   or messages the chosen one, and opens it in the T3 Code app; Claude Code and Codex start in a new terminal window, in the project folder
   (Terminal on macOS, or your app for `.command` files). The thread gets the notes and fixes them
   with the Botgma MCP server, so that server must be connected in that app. A sent note shows
-  *Sent to …* (and **Thread**, which opens its T3 Code thread) until you edit it.
+  *Sent to …* (and **Thread**, which opens its T3 Code thread) until you edit it. With no agent
+  app found, a line says so where the Send bar would be (your agent still reads the notes
+  through MCP), and **Look again** looks for one installed since.
 - The agent lists them with the MCP tool `annotations`. The note it is fixing gets a pulsing
-  lavender ring and "Claude Code is on it" in the panel, while it works; it removes each one
+  lavender ring and "Claude Code is on it" in the panel, while it works; it resolves each one
   once it has made the change, so the pins disappear as the work gets done. In Claude Code, `/botgma-annotations`
   asks it to do them all.
-- Notes live in the project's `botgma/annotations.json`.
+- **Done**, folded under the open notes (its arrow unfolds it, kept per mockup), lists the
+  resolved notes, newest first: who resolved each and when, its first line, **Show** and
+  **Reopen**, which puts it back with the open notes, as a new request for the agent. The last
+  100 are kept.
+- Notes live in the project's `botgma/annotations.json`, the resolved ones in
+  `botgma/annotations-done.json`.
 
 ## project.md
 
@@ -186,8 +202,8 @@ gives) with a spinner, then what it does, down to the screen its last call targe
 Expenses in Mobile", "Checking Profile in Mobile", "Fixing note 2 on Expenses", "Writing
 project.md", "Working"), the mockup it works on (always, even the one open: an agent can edit
 another) and for how long. It hides 10 seconds after the agent's last call. Click it to open
-the activity list: at the top, the agent's run (how many calls it made, counted by its MCP
-server, since when, on which mockup and version), then what agents edited or suggested, newest
+the activity list: at the top, the agent's run (its name with how many calls it made, counted
+by its MCP server, since when, on which mockup and version), then what agents edited or suggested, newest
 first, with **Show** to go there.
 
 ## Versions
@@ -196,7 +212,8 @@ Versions are for **alternatives**: other takes on the mockup to compare (a layou
 a flow), proposed by you or the agent, not releases. Every mockup has its **default version**:
 the mockup as it always was, untouched until you or the agent switch to an alternative. The
 mockup is always one of its versions, like a branch: the button after its name shows a tag
-with **Default** or the alternative's number. Its menu:
+with **Default** or the alternative's number, then the start of its description. `V` shows the
+next version, ⇧`V` the previous one, without the menu. Its menu:
 
 - **New alternative…** opens a dialog: **From** picks the version it starts from (the current
   one, or any other). **Create** (⌘↩) makes the mockup that new alternative, numbered after the
@@ -255,14 +272,14 @@ Every change merged into Botgma publishes a new version; the app looks for one a
 every hour. A click on the logo checks right away (so does **Botgma › Check for Updates…**),
 and where things stand shows beside the logo: a spinner while checking, then **Up to date**
 with ✓✓ for a few seconds, or **Update failed** with ! (the reason on hover) until the next
-check. When a new version is ready, **Install X.Y.Z** shows beside the logo in yellow (and a
+check; an update you asked for that fails also says why in a message, with **Retry**. When a new version is ready, **Install X.Y.Z** shows beside the logo in yellow (and a
 badge on the app icon in the Dock), with that version's notes on hover: a click on the logo
 then downloads it and restarts Botgma (on Linux: **Download X.Y.Z**, which opens the release
 page). How updates work: [Install, update, release](install.md#in-app-updates).
 
 ## Search
 
-⌘K (Ctrl+K on Linux), or **Search** after the logo, searches commands (Annotate, light / dark, the keyboard shortcuts, each with its key; the Library), pages, other mockups, and the screens,
+⌘K (Ctrl+K on Linux), or **Search** after the logo, searches commands (Notes, Add a note on the canvas, light / dark, the keyboard shortcuts, each with its key; the Library), pages, other mockups, and the screens,
 sections, components and frames of every page of the mockup: a result on another page opens
 it.
 
@@ -280,11 +297,20 @@ tool `history`.
 | `+` / `-`, `0`, `1` | zoom in / out, fit, 100% |
 | `[` / `]` | previous / next frame |
 | `M` | Mockups |
+| ⇧⌘O, ⌘O | open a project folder, import a .fig file |
 | `T` | light / dark |
-| `N` | annotate: the Annotations panel, and a click annotates a layer or a spot (again: close) |
+| `N` | notes: the Annotations panel (again: close) |
+| `A` | annotate: a click adds a note on a layer or a spot, the panel open (again: stop) |
+| `V` / ⇧`V` | next / previous version |
 | ⌘K | search |
 | `?` | the keyboard shortcuts |
 | ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |
 | `Tab` / ⇧`Tab` | with a layer selected: the next / previous layer beside it |
 | ⌘C | copy the selection (PNG, WebP or SVG, chosen in Export) |
-| `Esc` | close an error, an open note, menus, the activity list, clear the selection |
+| `Esc` | close an error, an open note, annotate mode, the notes, menus, the activity list, clear the selection |
+| ⌘ click | the deepest layer under the pointer (⌥ click too) |
+| ⌥ click, ⇧ click | annotating: a note on the layer holding it, on a spot |
+| ⌘ scroll | zoom at the pointer |
+
+The one-key shortcuts work from the canvas and right after a click on a button, never while
+you type in a field.

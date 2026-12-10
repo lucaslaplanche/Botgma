@@ -10,20 +10,23 @@
       ],
       "vars": {
         "color.bad": {
-          "dark": "#b91c1c",
+          "dark": "#f87171",
           "light": "#b91c1c"
         },
-        "color.bad-hover": "#a81919",
+        "color.bad-hover": {
+          "dark": "#ec6b6b",
+          "light": "#a81919"
+        },
         "color.blue": {
           "dark": "#bfdbfe",
           "light": "#bfdbfe"
         },
         "color.button": {
-          "dark": "#e4e0d6",
+          "dark": "#38342d",
           "light": "#e4e0d6"
         },
         "color.button-hover": {
-          "dark": "#d9d4c8",
+          "dark": "#443f37",
           "light": "#d9d4c8"
         },
         "color.fixed-ink": {
@@ -31,7 +34,7 @@
           "light": "#181611"
         },
         "color.focus": {
-          "dark": "#2563eb",
+          "dark": "#60a5fa",
           "light": "#2563eb"
         },
         "color.handle": {
@@ -39,7 +42,7 @@
           "light": "#feef84"
         },
         "color.ink": {
-          "dark": "#181611",
+          "dark": "#f4f1ea",
           "light": "#181611"
         },
         "color.label": {
@@ -59,11 +62,11 @@
           "light": "#cfee92"
         },
         "color.line": {
-          "dark": "#85837f",
+          "dark": "#7f7c77",
           "light": "#85837f"
         },
         "color.line-strong": {
-          "dark": "#181611",
+          "dark": "#f4f1ea",
           "light": "#181611"
         },
         "color.logo.blue": "#60a5fa",
@@ -72,14 +75,17 @@
         "color.logo.orange": "#fb923c",
         "color.logo.pink": "#f472b6",
         "color.muted": {
-          "dark": "#5b574f",
+          "dark": "#b3ad9f",
           "light": "#5b574f"
         },
         "color.ok": {
-          "dark": "#16a34a",
+          "dark": "#4ade80",
           "light": "#16a34a"
         },
-        "color.on-bad": "#ffffff",
+        "color.on-bad": {
+          "dark": "#181611",
+          "light": "#ffffff"
+        },
         "color.orange": {
           "dark": "#ffb86a",
           "light": "#ffb86a"
@@ -91,34 +97,42 @@
         "color.sample-canvas": "#eaeaea",
         "color.sample-canvas-dark": "#262522",
         "color.subtle": {
-          "dark": "#f0ede5",
+          "dark": "#2a2722",
           "light": "#f0ede5"
         },
         "color.ui": {
-          "dark": "#fbfaf7",
+          "dark": "#1e1c18",
           "light": "#fbfaf7"
         },
         "color.void": {
-          "dark": "#e9e6df",
+          "dark": "#100f0c",
           "light": "#e9e6df"
         },
         "color.white": "#ffffff",
         "color.window-close": "#ff5f57",
         "color.window-minimize": "#febc2e",
         "color.window-zoom": "#28c840",
-        "radius.card": {
-          "scope": "radius",
-          "value": 12
-        },
-        "radius.control": 8,
-        "radius.inner": 8,
+        "radius.card": "$radius.container",
+        "radius.container": 12,
+        "radius.element": 8,
         "radius.small": 4,
-        "radius.tile": 16,
         "radius.window": 20,
         "shadow.raised": "0 8 24 0 #18161124",
         "shadow.window": "0 16 48 0 #18161133",
-        "size.bar": 32
+        "size.bar": 28,
+        "space.container": 4,
+        "space.gap": 4,
+        "space.inset": 8,
+        "space.text": 4,
+        "space.title": 8
       }
+    },
+    {
+      "name": "Tokens",
+      "modes": [
+        "default"
+      ],
+      "vars": {}
     }
   ],
   "styles": {
@@ -135,6 +149,15 @@
         "letterSpacing": "-0.02em",
         "lineHeight": 1.2,
         "size": 20,
+        "weight": 700
+      },
+      "Heading": {
+        "color": "$color.ink",
+        "font": "JetBrains Mono",
+        "letterSpacing": "0.04em",
+        "lineHeight": 1.35,
+        "size": 11,
+        "transform": "uppercase",
         "weight": 700
       },
       "Key": {
@@ -222,5 +245,5 @@
       "kind": "inspiration"
     }
   ],
-  "next_id": 7178
+  "next_id": 7681
 }
