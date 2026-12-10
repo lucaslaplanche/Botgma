@@ -9,7 +9,8 @@
 #     (notes, cask, manifest), then `scripts/publish.sh`.
 # The Rust release comes from rust-toolchain.toml.
 # Secrets: TAURI_SIGNING_PRIVATE_KEY (the update signing key, docs/install.md#release-key),
-# TAP_TOKEN (a fine-grained token, Contents: read and write on lucaslaplanche/homebrew-tap),
+# TAP_TOKEN (a fine-grained token, Contents: read and write on lucaslaplanche/homebrew-tap and
+# on lucaslaplanche/lucaslaplanche, the portfolio site),
 # BOTGMA_CODESIGN_P12 and BOTGMA_CODESIGN_PASSWORD (the app's code signing identity,
 # docs/install.md#code-signing-identity).
 name: CI
@@ -204,13 +205,13 @@ jobs:
           BOTGMA_MACOS="$RUNNER_TEMP/macos" BOTGMA_DEB="${debs[0]}" scripts/release.sh "$LEVEL"
       # Only this step reaches GitHub's API (gh release create) and pushes. The checkout keeps no
       # credentials: git gets this run's token here only, through environment config limited to
-      # origin's URL (the tap, cloned with TAP_TOKEN, never gets it).
+      # origin's URL (the tap and the site, cloned with TAP_TOKEN, never get it).
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
-          # For every commit and tag publish.sh makes, the tap's clone included: Linux runners
-          # have no git identity of their own.
+          # For every commit and tag publish.sh makes, the tap's and the site's clones included:
+          # Linux runners have no git identity of their own.
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
