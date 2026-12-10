@@ -135,7 +135,9 @@ The agent also edits: `brief`, `add`, `update`, `delete`, `move`, `duplicate`, `
   action=reply), then resolves the note. The user can also hand notes to an agent app installed
   on their computer (T3 Code, Claude Code, Codex: [Annotations](app.md#annotations)): a new
   thread gets them in its first message, and the list marks them "sent to …" so that other
-  sessions leave them to it. Notes, replies and version descriptions are Markdown, rendered
+  sessions leave them to it. A note keeps its T3 Code thread (the one it was sent to, or the
+  one of the agent that last added or answered it from T3 Code, by `T3CODE_THREAD_ID`): the
+  user's replies to it come to that thread as its next message. Notes, replies and version descriptions are Markdown, rendered
   in the app ([Annotations](app.md#annotations)). Every call on a maquette ends with "(the
   user wrote N new note(s) or replies …)" while the user wrote some since the agent last
   listed them, so it hears of them without being told to look.

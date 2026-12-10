@@ -944,21 +944,38 @@
     }).catch(() => {});
   }
   placeForChrome();
-  // The view's size and the top bar's bottom, read once until they change: read on each camera
-  // event, right after the previous one moved the drawing, they would lay it out again.
+  // The view's size, the top bar's bottom and the left edge of an open side panel (Annotations,
+  // Export), read once until they change: read on each camera event, right after the previous
+  // one moved the drawing, they would lay it out again.
   let sizes = null;
+  // The panels open beside the canvas, on the right: the view keeps the drawing left of them.
+  const SIDE_PANELS = ["notes-panel", "export-menu"];
   function viewSize() {
-    return sizes || (sizes = { w: $("stage").clientWidth, h: $("stage").clientHeight, bar: $("top").getBoundingClientRect().bottom });
+    if (sizes) return sizes;
+    const w = $("stage").clientWidth;
+    // A panel as wide as the window (a narrow one) leaves no room beside it: the view is whole.
+    const panels = SIDE_PANELS.map((id) => $(id).getBoundingClientRect()).filter((r) => r.width && r.left > w / 3);
+    return (sizes = { w, h: $("stage").clientHeight, bar: $("top").getBoundingClientRect().bottom, right: Math.min(w, ...panels.map((r) => r.left - 8)) });
   }
   const resized = () => { sizes = null; placeTopBars(); };
   const resizes = new ResizeObserver(resized);
   for (const id of ["stage", "top", "top-views", "actions"]) resizes.observe($(id));
+  // A side panel shown or hidden: the camera is held to the new free area at once. Its height
+  // changing (a note added, a field growing) leaves the free area as it is.
+  const panelsResized = () => {
+    const before = viewSize().right;
+    sizes = null;
+    if (viewSize().right !== before) apply();
+  };
+  const panelSizes = new ResizeObserver(panelsResized);
+  for (const id of SIDE_PANELS) panelSizes.observe($(id));
   window.addEventListener("resize", () => { resized(); placeForChrome(6); });
 
   const stage = $("stage"), layer = $("layer"), labelsEl = $("labels");
   let projects = [];
   let current = { project: null, page: null };
   let data = null; // last /api/page payload
+  let titled = []; // the frames with a title on the canvas, in the order of their elements
   // Screens, frames and component sets have a dashed edge this far around them (canvas units);
   // their titles sit above it.
   const BACKDROP_MARGIN = 16;
@@ -1066,37 +1083,53 @@
   }
 
   // --- camera limits: the content never gets lost ----------------------------------------------
-  // The center of the view always stays on the content: any element, even one at an edge, can be
-  // brought to the center when zoomed in, and the view cannot drift into empty space. No zooming
-  // out past "everything fits" (margins in screen pixels; the top bar and the frame titles get
-  // room above). Cheap (called on every pan and zoom event): no DOM work.
+  // The view moves within a zone around the screens: the rectangle holding them, W × H, and half
+  // of it more on each side (2W × 2H, the screens at its center). Zoomed out, that whole zone fits
+  // the part of the view left free (below the bars, beside an open side panel), and no further;
+  // zoomed in, the view stops at its edges. Cheap (called on every pan and zoom event): no DOM
+  // work.
   // The bars cover the top of the canvas (their bottom, and the 8 px under them).
   const barsBottom = () => viewSize().bar + 8;
-  const EDGE = 48, above = () => barsBottom() + 24;
+  // The part of the view the drawing shows in, in screen pixels: [left, top, right, bottom].
+  function freeArea() {
+    const { h, right } = viewSize();
+    return [0, barsBottom(), right, h];
+  }
+  // Room in screen pixels for the titles above the frames a fit shows.
+  const TITLES = 24;
   function contentBounds() {
     if (!data || data.empty) return null;
     const b = data.bounds;
     return b && b[2] > 0 && b[3] > 0 ? b : null;
   }
-  // The zoom at which bounds `b` fit the view, `pad` px around them and above() px on top, up to
-  // `max`; a tiny window must not give a zero or negative zoom.
-  function fitZoom(b, pad, max) {
-    const { w, h } = viewSize();
-    return Math.max(Math.min((w - pad * 2) / b[2], (h - pad * 2 - above()) / b[3], max), 0.02);
+  // The zone the view moves in: the screens' bounds `b` and half their size around them.
+  const zoneOf = (b) => [b[0] - b[2] / 2, b[1] - b[3] / 2, b[2] * 2, b[3] * 2];
+  // The zoom at which bounds `b` fit the free area, `pad` px around them and `top` px more above,
+  // up to `max`; a tiny window must not give a zero or negative zoom.
+  function fitZoom(b, pad, max, top = 0) {
+    const [l, t, r, btm] = freeArea();
+    return Math.max(Math.min((r - l - pad * 2) / b[2], (btm - t - pad * 2 - top) / b[3], max), 0.02);
   }
+  // Out to the whole zone, never past 100%: a small maquette still zooms out to its real size.
   function minZoom() {
     const b = contentBounds();
-    return b ? fitZoom(b, EDGE, 1) : 0.02;
+    return b ? fitZoom(zoneOf(b), 0, 1) : 0.02;
   }
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  // The camera's corner on one axis: the free area (screen pixels `lo` to `hi`) stays within the
+  // zone (`start`, `size`), or is centered on it when it shows more than the zone.
+  function clampAxis(c, lo, hi, start, size) {
+    const shown = (hi - lo) / cam.z;
+    if (shown >= size) return start + size / 2 - (lo + hi) / 2 / cam.z;
+    return clamp(c + lo / cam.z, start, start + size - shown) - lo / cam.z;
+  }
   function clampCam() {
     const b = contentBounds();
     if (!b) return;
-    const { w, h } = viewSize();
+    const zone = zoneOf(b), [l, t, r, btm] = freeArea();
     cam.z = clamp(cam.z, minZoom(), 64);
-    const half = { x: w / 2 / cam.z, y: h / 2 / cam.z };
-    cam.x = clamp(cam.x + half.x, b[0], b[0] + b[2]) - half.x;
-    cam.y = clamp(cam.y + half.y, b[1], b[1] + b[3]) - half.y;
+    cam.x = clampAxis(cam.x, l, r, zone[0], zone[2]);
+    cam.y = clampAxis(cam.y, t, btm, zone[1], zone[3]);
   }
 
   // Fast path while interacting: CSS transform relative to the committed viewBox. The titles,
@@ -1259,10 +1292,10 @@
     // Only the titles in the area drawn are placed.
     const { w, h } = viewSize();
     const [x0, y0, x1, y1] = drawnArea(w, h);
-    data.frames.forEach((f, i) => {
+    titled.forEach((f, i) => {
       const el = items[i];
       if (!el) return;
-      // A section's title stays above the titles of the frames it holds.
+      // A section's title (a block of the Library) stays above the titles of the frames it holds.
       const m = edged(f) || f.kind === "section" ? BACKDROP_MARGIN : 0;
       const away = f.x + f.w + m < x0 || f.y + f.h + m < y0 || f.x - m > x1 || f.y - m > y1;
       if (away !== (el.style.display === "none")) el.style.display = away ? "none" : "";
@@ -1275,17 +1308,18 @@
     });
   }
 
+  // Bounds `b` fit the free area, `pad` px around them and room for their titles above.
   function fit(b, pad = 48) {
     const { w, h } = viewSize();
     if (!b || b[2] <= 0 || b[3] <= 0) { cam = { x: -w / 2, y: -h / 2, z: 1 }; apply(); return; }
-    const z = fitZoom(b, pad, 4);
-    cam = { z, x: b[0] + b[2] / 2 - w / 2 / z, y: b[1] + b[3] / 2 - (h + above()) / 2 / z };
+    const z = fitZoom(b, pad, 4, TITLES), [l, t, r, btm] = freeArea();
+    cam = { z, x: b[0] + b[2] / 2 - (l + r) / 2 / z, y: b[1] + b[3] / 2 - (t + TITLES + btm) / 2 / z };
     apply();
   }
 
   function zoomCenter(factor) {
-    const { w, h } = viewSize();
-    zoomAt(factor, w / 2, h / 2);
+    const [l, t, r, btm] = freeArea();
+    zoomAt(factor, (l + r) / 2, (t + btm) / 2);
   }
   function zoomAt(factor, sx, sy) {
     zoomCam(factor, sx, sy);
@@ -1398,10 +1432,15 @@
     drawBackdrops();
     hovered = null; // the annotate outline is measured again on the new drawing
     labelsEl.innerHTML = "";
-    for (const f of data.frames) {
+    // The titles: every frame's, but the sections' on a device page (they would sit over the
+    // screens of the section above); in the Library, a section is a block, named after its page.
+    titled = data.frames.filter((f) => f.kind !== "section" || currentView() === "library");
+    for (const f of titled) {
       const el = document.createElement("div");
       el.className = "label ellipsis " + (f.kind || "frame");
       el.textContent = f.name || f.id;
+      // A screen's title annotates it whole (annotate mode).
+      if (edged(f)) el.dataset.layer = f.id;
       labelsEl.appendChild(el);
     }
     if (data.empty) {
@@ -1432,9 +1471,10 @@
     }
   }
 
-  // A title goes to its frame (the titles follow data.frames' order).
+  // A title goes to its frame (the titles follow the order of `titled`); in annotate mode, a
+  // click on it notes the screen instead (`annotateAt`).
   labelsEl.addEventListener("click", (e) => {
-    const f = data && data.frames[[...labelsEl.children].indexOf(e.target.closest(".label"))];
+    const f = !annotating && titled[[...labelsEl.children].indexOf(e.target.closest(".label"))];
     if (f) fit([f.x, f.y, f.w, f.h]);
   });
 
@@ -1545,8 +1585,9 @@
   let selected = null;
   // The layer under the pointer. Inside a component instance ("n12/n3" layers belong to
   // instance n12), the instance itself, unless `deep` (⌘ / Alt click) asks for the inner layer.
-  function layerAt(x, y, deep) {
-    const hit = document.elementFromPoint(x, y);
+  function layerAt(x, y, deep) { return layerOf(document.elementFromPoint(x, y), deep); }
+  // The layer drawing element `hit` (see layerAt).
+  function layerOf(hit, deep) {
     let el = hit && hit.closest ? hit.closest("#layer [data-id]") : null;
     while (!deep && el && el.getAttribute("data-id").includes("/")) {
       el = el.parentElement.closest("[data-id]");
@@ -1737,10 +1778,10 @@
     if (!next || next === el) return false;
     // A top-level layer far from the view is not drawn (cull): bring the view to it first.
     const frame = data && data.frames.find((f) => f.id === next.getAttribute("data-id"));
-    const { w, h } = viewSize();
+    const [l, t, r, btm] = freeArea();
     const box = frame ? [frame.x, frame.y, frame.w, frame.h] : boxOf(next);
-    const away = box[0] + box[2] < cam.x || box[1] + box[3] < cam.y || box[0] > cam.x + w / cam.z || box[1] > cam.y + h / cam.z;
-    if (away) { cam.x = box[0] + box[2] / 2 - w / 2 / cam.z; cam.y = box[1] + box[3] / 2 - h / 2 / cam.z; apply(); }
+    const away = box[0] + box[2] < cam.x + l / cam.z || box[1] + box[3] < cam.y + t / cam.z || box[0] > cam.x + r / cam.z || box[1] > cam.y + btm / cam.z;
+    if (away) { cam.x = box[0] + box[2] / 2 - (l + r) / 2 / cam.z; cam.y = box[1] + box[3] / 2 - (t + btm) / 2 / cam.z; apply(); }
     commit();
     setSelection(next);
     return true;
@@ -2649,18 +2690,23 @@
   function replyTo(n, where) {
     startEditing(`${n.id} reply`, where, {
       label: `Reply to ${theAgent()}`, placeholder: "Yes, no, or what to change", action: "Send", icon: "#icon-send",
-      save: async (text) => {
-        await app.invoke("reply_annotation", { project: current.project, id: n.id, text });
-        toast(`Reply sent: ${agentName()} reads it through MCP.`, 3500);
-      },
+      save: async (text) => replySaid(await app.invoke("reply_annotation", { project: current.project, id: n.id, text })),
     });
+  }
+  // Where the user's reply (or its edit) went: the note's T3 Code thread, as its next message,
+  // or nowhere when that thread did not take it (the reply is saved all the same); else the
+  // agent reads it through MCP.
+  function replySaid({ sent, unsent }) {
+    if (unsent) fail(`Reply saved, not sent to its thread: ${unsent}. ${agentName()} reads it through MCP.`);
+    else if (sent) toast(`Reply sent to the ${sent} thread.`, 3500);
+    else toast(`Reply sent: ${agentName()} reads it through MCP.`, 3500);
   }
   // The user's own replies (`r`), found by the time they were written: edited in place, or
   // deleted with Undo for a few seconds.
   function editReply(n, r, where) {
     startEditing(`${n.id} r${r.created}`, where, {
       text: r.text, label: "Your reply", action: "Save",
-      save: (text) => app.invoke("update_reply", { project: current.project, id: n.id, created: r.created, text }),
+      save: async (text) => replySaid(await app.invoke("update_reply", { project: current.project, id: n.id, created: r.created, text })),
     });
   }
   async function deleteReply(n, reply) {
@@ -2712,9 +2758,14 @@
     add.classList.toggle("primary", !annotating);
     add.classList.toggle("tone-pink", annotating);
   }
-  // The deepest layer under the pointer, or the layer holding it with `parent`.
+  // The layer to note under the pointer: the screen whose title it is on, else the deepest
+  // layer, or the layer holding it with `parent`.
   function annotatedAt(x, y, parent) {
-    const el = layerAt(x, y, true);
+    const hit = document.elementFromPoint(x, y);
+    const title = hit && hit.closest ? hit.closest("#labels .label[data-layer]") : null;
+    const screen = title && layerEl(title.dataset.layer);
+    if (screen) return screen;
+    const el = layerOf(hit, true);
     const up = el && parent ? el.parentElement.closest("#layer [data-id]") : null;
     return up || el;
   }
@@ -2814,8 +2865,9 @@
         thread.className = "thread";
         thread.setAttribute("aria-label", "Replies");
         li.appendChild(fillThread(thread, n, "panel"));
-        // The last word is the user's: the agent has it.
-        if (replies[replies.length - 1].author === "user") sentTo(theAgent());
+        // The last word is the user's: the agent has it, in its thread when it went there.
+        const last = replies[replies.length - 1];
+        if (last.author === "user") sentTo(last.sent ? `its ${last.sent} thread` : theAgent());
       }
       if (n.sent) sentTo(n.sent.app);
       const answer = editorFor(`${n.id} reply`, "panel");
@@ -2824,9 +2876,12 @@
       row.className = "row";
       const button = (icon, label, tone, run) => rowButton(row, icon, label, tone, run);
       if (!n.general) button("#icon-eye", "Show", "tone-blue", () => showNote(n));
-      if (n.sent && n.sent.link) {
-        button("#icon-external-link", "Thread", "tone-orange", () => app.invoke("open_thread", { link: n.sent.link }).catch((err) => fail(`${err}`)))
-          .title = `Open the ${n.sent.app} thread it was sent to`;
+      // Its T3 Code thread, where your replies go: the one it was sent to, or the one of the
+      // agent that last wrote on it (notes sent before threads were kept: their link).
+      const link = n.sent && n.sent.link;
+      if (n.thread || link) {
+        button("#icon-external-link", "Thread", "tone-orange", () => app.invoke("open_thread", n.thread ? { thread: n.thread } : { link }).catch((err) => fail(`${err}`)))
+          .title = "Open its T3 Code thread";
       }
       if (to && !byAgent(n) && !n.sent) button("#icon-send", "Send", "agent-action", () => sendNotes([n.id])).disabled = sending;
       noteEdits(n, row, "panel").setAttribute("aria-label", `Delete annotation ${i + 1}`);

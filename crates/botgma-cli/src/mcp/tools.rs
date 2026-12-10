@@ -168,6 +168,7 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
             };
             let page = idx.map(|i| &p.pages[i]);
             let n = botgma_core::annotations::add(store, &p.id, Author::Agent, page.map(|pg| pg.id.as_str()), node, text, at)?;
+            let n = in_agent_thread(store, &p.id, n);
             let place = match page {
                 Some(pg) => format!("page {}", pg.name),
                 // Said, so that an agent that meant one page learns it needs a layer or a spot.
@@ -200,9 +201,20 @@ pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {
             let id = id_list(a)?.into_iter().next().ok_or("'ids' needs the note to answer")?;
             let text = s(a, "text").ok_or("'text' is required")?;
             let n = botgma_core::annotations::reply(store, &p.id, &id, Author::Agent, text)?;
+            let n = in_agent_thread(store, &p.id, n);
             Ok(vec![Content::Text(format!("replied to {} ({} repl(ies)): the user reads it in the app", n.id, n.replies.len()))])
         }
         other => Err(format!("unknown action '{other}'")),
+    }
+}
+
+/// The note `n` the agent just added or answered, now in the agent's T3 Code thread, if it works
+/// in one: the user's replies to it go there. The note is saved either way: a thread that cannot
+/// be written leaves it as it is, rather than an error that would have the agent add it twice.
+fn in_agent_thread(store: &Store, project: &str, n: botgma_core::annotations::Annotation) -> botgma_core::annotations::Annotation {
+    match super::agent_thread() {
+        Some(thread) if n.thread.as_deref() != Some(thread.as_str()) => botgma_core::annotations::set_thread(store, project, &n.id, &thread).unwrap_or(n),
+        _ => n,
     }
 }
 

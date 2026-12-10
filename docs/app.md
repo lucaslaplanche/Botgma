@@ -73,11 +73,15 @@ The view you are on refreshes when the agent edits it, without moving your camer
 that fails says why, with **Retry**; the edits it missed come with the next one.
 
 The canvas is plain, in the page's background color. Each screen, frame and component set has a
-thin dashed edge around it, its title above it; the edge keeps its size at every zoom.
+thin dashed edge around it, its title above it; the edge keeps its size at every zoom. A click
+on a title zooms to it. Sections have no title on the canvas (⌘K search finds them); in the
+Library, each block keeps its page's name.
 
-The view never gets lost in empty space: its center always stays on the content, so any element
-(even one at an edge) can be brought to the center when zoomed in, and you cannot zoom out past
-"everything fits".
+The view never gets lost in empty space: it moves within the rectangle holding the screens and
+half of it more on each side, the screens at its center. Opening a page and `0` fit the screens;
+zoomed out as far as it goes, that whole zone fits the part of the window left free (below the
+bars, beside the Annotations or Export panel when it is open); zoomed in, the view stops at its
+edges.
 
 Scrolling (two fingers on a trackpad, or a mouse wheel) pans, however fast; a pinch or ⌘ + scroll
 zooms.
@@ -96,7 +100,8 @@ agent's for you (a proposal, a question), which you answer.
   click on the canvas still selects. Beside it, the count of every note in yellow, and in
   lavender, after a robot, the agent's notes waiting for your answer (their last word is the
   agent's). **Add on the canvas** (`A`, at the top of the panel, pink while on) turns on
-  annotate mode: click a layer, or an empty spot, and
+  annotate mode: click a layer, a screen's title (the whole screen, outlined with its name under
+  the pointer), or an empty spot, and
   the note opens right there, beside the spot, with its future number and the layer's name
   ("Note on Title"): type it, then **Add** (⌘↩) or **Cancel** (Esc). Once text is typed, a
   click elsewhere keeps it open. ⇧ click notes a spot without taking the layer under it;
@@ -113,11 +118,16 @@ agent's for you (a proposal, a question), which you answer.
   - Yours have **Show** (goes to it), **Edit** and **Delete**.
   - The agent's (a proposal, a question) have **Reply**, which opens a field under the note:
     **Send** (⌘↩) sends it your answer, and the agent reads it with the MCP tool `annotations`
-    and acts on it. The replies show under each note as full-width message bubbles in their
-    writer's pin color (the agent's lavender, yours yellow), each with who wrote it (**You**, or
-    the agent's name after a robot), and *Sent to …* once yours is the last.
+    and acts on it. A note whose conversation is in a T3 Code thread (you sent it there, or the
+    agent wrote or answered it from one) gets your answer in that thread too, as its next
+    message (a busy thread is not interrupted): *Sent to its T3 Code thread*. When T3 Code does
+    not take it, the reply stays saved, the toast says why, and the agent still reads it through
+    MCP. The replies show under each note as full-width message bubbles in their writer's pin
+    color (the agent's lavender, yours yellow), each with who wrote it (**You**, or the agent's
+    name after a robot), and *Sent to …* once yours is the last.
   - Your replies have, under their text, **Edit**, which turns the bubble into its field
-    (**Save**, ⌘↩, or **Cancel**, Esc), and **Delete**, with **Undo** for 10 seconds. The
+    (**Save**, ⌘↩, or **Cancel**, Esc; the edit goes to the note's T3 Code thread like a
+    reply), and **Delete**, with **Undo** for 10 seconds. The
     agent's replies stay as they are.
   - **Edit** on a note turns its text into its field the same way, in the panel or by its pin.
 - Notes and replies are Markdown (**bold**, *italic*, `code`, links, `- ` items), shown rendered,
@@ -150,7 +160,8 @@ agent's for you (a proposal, a question), which you answer.
   or messages the chosen one, and opens it in the T3 Code app; Claude Code and Codex start in a new terminal window, in the project folder
   (Terminal on macOS, or your app for `.command` files). The thread gets the notes and fixes them
   with the Botgma MCP server, so that server must be connected in that app. A sent note shows
-  *Sent to …* (and **Thread**, which opens its T3 Code thread) until you edit it. With no agent
+  *Sent to …* (and **Thread**, which opens its T3 Code thread) until you edit it. An agent's
+  note written from a T3 Code thread has **Thread** too. With no agent
   app found, a line says so where the Send bar would be (your agent still reads the notes
   through MCP), and **Look again** looks for one installed since.
 - The agent lists them with the MCP tool `annotations`. The note it is fixing gets a pulsing
