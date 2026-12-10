@@ -87,6 +87,9 @@ fn reference(topics: &[String]) -> Result<String, String> {
 enum Content {
     Text(String),
     Image(Vec<u8>),
+    /// What the text says, as fields a code mode script reads (`added.id`); the text is enough
+    /// for a tool call, which drops it.
+    Data(Map<String, Value>),
 }
 
 type ToolResult = Result<Vec<Content>, String>;
@@ -167,7 +170,7 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
                     if let Some(note) = on_project.then(|| elsewhere(store, &args)).flatten() {
                         contents.push(Content::Text(note));
                     }
-                    json!({"content": contents.into_iter().map(content_json).collect::<Vec<_>>()})
+                    json!({"content": contents.into_iter().filter_map(content_json).collect::<Vec<_>>()})
                 }
                 Err(e) => {
                     json!({"content": [{"type": "text", "text": format!("Error: {e}")}], "isError": true})
@@ -412,14 +415,15 @@ fn agent(client: &str) -> String {
     if words.is_empty() { "Agent".into() } else { botgma_core::text::apply_transform(&words.join(" "), Some("capitalize")) }
 }
 
-fn content_json(c: Content) -> Value {
+fn content_json(c: Content) -> Option<Value> {
     match c {
-        Content::Text(t) => json!({"type": "text", "text": t}),
-        Content::Image(png) => json!({
+        Content::Text(t) => Some(json!({"type": "text", "text": t})),
+        Content::Image(png) => Some(json!({
             "type": "image",
             "mimeType": "image/png",
             "data": base64::engine::general_purpose::STANDARD.encode(png),
-        }),
+        })),
+        Content::Data(_) => None,
     }
 }
 
@@ -604,6 +608,7 @@ fn call(store: &Store, name: &str, a: &Map<String, Value>) -> ToolResult {
             ))])
         }
         "add" => add(store, a),
+        "find" => find(store, a),
         "update" => update(store, a),
         "delete" => {
             let mut p = load_project(store, a)?;
@@ -757,7 +762,7 @@ mod tests {
     }
 
     /// The id of the first layer named `name`.
-    fn first_named(nodes: &[Value], name: &str) -> Option<String> {
+    pub(super) fn first_named(nodes: &[Value], name: &str) -> Option<String> {
         nodes.iter().find_map(|n| {
             if n["name"] == name {
                 return n["id"].as_str().map(str::to_string);
@@ -875,6 +880,30 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         (text, res["result"]["isError"] == true)
+    }
+
+    #[test]
+    fn find_names_layers_with_their_screen_and_page() {
+        let (dir, store) = store("find");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        tool(&store, "add", json!({"project": "demo", "page": "Components", "nodes": [{"name": "Button", "component": "Button", "layout": "row", "children": [{"name": "Label", "text": "{label}"}]}]}));
+        tool(&store, "add", json!({"project": "demo", "page": "Mobile", "nodes": [{"name": "Home", "w": 390, "h": 844, "layout": "column", "children": [{"name": "Title", "text": "Expenses"}, {"name": "Cta", "of": "Button", "props": {"label": "Add expense"}}]}]}));
+        let (home, cta) = (id_named(&store, "Home"), id_named(&store, "Cta"));
+        let (out, failed) = tool(&store, "find", json!({"project": "demo", "text": "ADD exp"}));
+        assert!(!failed, "{out}");
+        assert_eq!(out.lines().next(), Some(format!("{cta} instance \"Cta\" of \"Button\" · \"Add expense\" · in {home} \"Home\" · Mobile").as_str()), "{out}");
+        let (out, _) = tool(&store, "find", json!({"project": "demo", "name": "home"}));
+        assert_eq!(out.lines().next(), Some(format!("{home} frame \"Home\" · screen · Mobile").as_str()), "{out}");
+        // Two text layers, on two pages: one listed, the other counted.
+        let (out, _) = tool(&store, "find", json!({"project": "demo", "type": "text", "limit": 1}));
+        assert!(out.lines().next().is_some_and(|l| l.contains("\"Label\"")) && out.contains("… 1 more"), "{out}");
+        let (out, failed) = tool(&store, "find", json!({"project": "demo", "name": "nothing"}));
+        assert!(!failed && out.starts_with("no layer matches"), "{out}");
+        let (out, failed) = tool(&store, "find", json!({"project": "demo", "name": " "}));
+        assert!(failed && out.contains("say what to find"), "{out}");
+        let (out, failed) = tool(&store, "find", json!({"project": "demo", "within": "n999", "name": "x"}));
+        assert!(failed && out.contains("'n999' not found"), "{out}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

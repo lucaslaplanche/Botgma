@@ -67,8 +67,22 @@ pub(super) fn tools() -> Value {
             }}
         },
         {
+            "name": "find",
+            "description": "Find layers by name, text (a text layer's, or a prop an instance gives), component (`of`), type or `source` file: each field given must match, ignoring case, as part of the value. Every page drawn on unless `page` or `within` (a layer id) narrows it. One line per layer: id, type, name, component, text, screen, page; code mode reads `ids`, `hits` (each line's fields) and `total` too. Cheaper than reading trees to locate layers.",
+            "inputSchema": {"type": "object", "properties": {
+                "project": project, "page": page,
+                "within": {"type": "string", "description": "Only this layer and the layers inside it"},
+                "name": {"type": "string"},
+                "text": {"type": "string"},
+                "of": {"type": "string", "description": "Instances of this component (its name)"},
+                "type": {"type": "string", "description": "frame, text, instance, icon, image…; component for main components"},
+                "source": {"type": "string", "description": "Layers drawn by this project file (part of its path)"},
+                "limit": {"type": "integer", "description": "Most layers listed (default 50)"}
+            }}
+        },
+        {
             "name": "add",
-            "description": "Add nodes with nested children to a page or a `parent`. Build a whole screen in one call. Returns the ids. Props: `reference`.",
+            "description": "Add nodes with nested children to a page or a `parent`. Build a whole screen in one call. Returns the outline with the ids; in code mode the result also has `id` (the first node), `ids` and `layers` (id by path of names: `layers[\"Home/Header/Title\"]`). Props: `reference`.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "parent": {"type": "string"},
@@ -79,7 +93,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "update",
-            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces every layer inside with new ones (new ids; `children: null` is refused: `delete` removes layers). Returns the outline of up to 3 patched layers; a larger batch gets one line, unless it gives new children (then each layer is outlined whole, with their ids).",
+            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces every layer inside with new ones (new ids; `children: null` is refused: `delete` removes layers). Returns the outline of up to 3 patched layers; a larger batch gets one line, unless it gives new children (then each layer is outlined whole, with their ids). In code mode the result also has `ids`, and `layers` (id by path of names) with new children.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
                 "updates": {"type": "array", "items": {"type": "object"}},

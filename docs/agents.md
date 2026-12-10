@@ -38,7 +38,12 @@ arrow function:
 - `execute` gets `botgma`, one method per tool, each returning a Promise:
   `await botgma.add({page: "Mobile", nodes: […]})` gives the tool's text, and a failed call
   rejects, so `try`/`catch` a step that may fail (`.then` / `.catch` work too); a rejection
-  nothing handles fails the run, so await every call. The result must be plain JSON (a string,
+  nothing handles fails the run, so await every call. `add`, `update`, `duplicate`, `find` and
+  `projects` (open, create, duplicate) also give fields on their text: `added.id` (the first
+  node), `.ids`, `.layers` (`add`: the id of each named layer by its path of names,
+  `added.layers["Home/Header/Title"]`), `opened.project`, and `find`'s `hits`). Those answers are String objects: the text
+  still reads (`.match`, `.includes`, returned as it is), but `typeof` says `"object"` and
+  `===` compares objects; `${r}` or `String(r)` is the text. The result must be plain JSON (a string,
   a number, an object of them). Each call is one step of `history`. Images (`render`, `render:true`) are attached after the text and
   read `[image N]` in it; `console.log` output is returned too.
 
@@ -154,6 +159,9 @@ list); the rest is paid only when used:
   ([code mode](#code-mode));
 - `render` returns PNGs at 1× (about w × h / 750 tokens for the model), and a page too large to
   read lists its screens instead of returning a blur;
+- `find` locates layers by name, text (an instance's props included), component (`of`), type
+  or `source` file on every page, one line each with its screen and page, rather than reading
+  trees to find them;
 - `add` / `update` report only the warnings about the layers they touched; an `update` of more
   than 3 layers answers in one line (`outline: true` lists them);
 - `history` refuses a call without `action` rather than undo a step;

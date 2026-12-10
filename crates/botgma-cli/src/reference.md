@@ -1,7 +1,7 @@
 # Botgma reference — one section per `reference` topic
 
 ## node — Node, geometry & constraints
-`{"type":"frame","name":"Card", ...props, "children":[...]}` — ids are generated (returned by add, listed by get_tree with computed sizes). Give meaningful `name`s: overrides and the tree use them.
+`{"type":"frame","name":"Card", ...props, "children":[...]}` — ids are generated (returned by add, located by find, listed by get_tree with computed sizes). Give meaningful `name`s: overrides and the tree use them.
 `type` is inferred when omitted: text→text, icon→icon, src→image, of→instance, svg→svg, d→path, x2/y2→line, children/layout→frame, else rect.
 Types: frame (container; clips its content, the shadows of its children included, unless `clip:false`), section (canvas area grouping screens, light fill, no clip), group, rect, ellipse (`arc` for pies/donuts), text, image, icon, svg, path, line, polygon (`sides`), star (`points`, `innerRadius` 0-1), boolean (`op`: union|subtract|intersect|exclude on its child shapes), instance.
 - `x`,`y`: relative to the parent (ignored in auto-layout unless `absolute:true`). Also `"center"`, `"50%"` (scale), or `right`/`bottom` offsets from the parent's edges (pin right/bottom). `w:"fill"` with x/right offsets = pin left & right.

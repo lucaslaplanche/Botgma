@@ -17,7 +17,7 @@ async () => {
     layout: "column", padding: "$space.4", gap: "$space.4", fill: "$color.bg", children: [
       {name: "Title", text: "Expenses", textStyle: "h1"},
       {name: "Dinner", of: "Expense row", props: {label: "Dinner", amount: "42,00 €"}, w: "fill"}]}]});
-  return await botgma.render({project, id: added.match(/n\d+/)[0]});
+  return await botgma.render({project, id: added.id});
 }
 ```
 

@@ -16,13 +16,13 @@ files (README, docs, AGENTS.md…) are the user's: read them, never change them.
 
 `botgma.projects({action: "open", folder})`: it adds `botgma/` (the maquette, with the
 template of `project.md`) and lists the project's Markdown files. Its first line names the
-project (`active project: shop-2`, not always the folder's name): name that id in every later
-call.
+project (`active project: shop-2`, not always the folder's name; `opened.project` in code): name
+that id in every later call.
 
 ```js
 async () => {
   const opened = await botgma.projects({action: "open", folder: "~/Code/shop"});
-  const project = opened.match(/^active project: (\S+)/)[1];
+  const project = opened.project;
   return opened + "\n" + await botgma.brief({project, action: "files"});
 }
 ```
@@ -77,7 +77,8 @@ Compare with the running app (screenshots from the user, or run it) and fix the 
 ## 6. Keep them in step
 
 The maquette follows the code from now on: after you (or another agent) change a file, update
-the layers whose `source` is that file, or add the new screen or component with its
+the layers whose `source` is that file (`botgma.find({project, source: "src/Home.tsx"})`
+lists them), or add the new screen or component with its
 `source`, in the same session. In Claude Code, the Botgma hook says which layers right after
 each edit: offer it once, then `botgma.skills({action: "hook"})`.
 

@@ -509,12 +509,13 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                     None => format!("{} \"{}\"", pg.id, pg.name),
                 })
                 .collect();
-            Ok(vec![Content::Text(format!(
+            let project = json!({"project": p.id});
+            with_data(Ok(vec![Content::Text(format!(
                 "created project {} in {} (now active) with the standard pages: {}. Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then design the key screens; another look to compare is an alternative (`versions` action=create). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated; the app's Library shows the Design system and the Components.",
                 p.id,
                 store.project_dir(&p.id).display(),
                 pages.join(", ")
-            ))])
+            ))]), project)
         }
         "open" => {
             // A project folder (an existing code project gets its botgma/ maquette), or a maquette.
@@ -531,7 +532,8 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .and_then(|f| botgma_core::git::in_main_checkout(&f.canonicalize().ok()?))
                 .filter(|m| m.starts_with(store.work_folder(&p.id)));
             let worktree = main.map(|m| format!("a worktree: its maquette is the main checkout's, {}\n", m.display())).unwrap_or_default();
-            Ok(vec![Content::Text(format!("active project: {}\n{worktree}{}\n{}", p.id, docs_text(store, &p.id), brief_text(&p)))])
+            let text = format!("active project: {}\n{worktree}{}\n{}", p.id, docs_text(store, &p.id), brief_text(&p));
+            with_data(Ok(vec![Content::Text(text)]), json!({"project": p.id}))
         }
         "duplicate" => {
             let p = load_project(store, a)?;
@@ -540,12 +542,8 @@ pub(super) fn projects(store: &Store, a: &Map<String, Value>) -> ToolResult {
                 .unwrap_or_else(|| format!("{} copy", p.name));
             let copy = store.duplicate(&p.id, &name)?;
             open_in_app(store, &copy);
-            Ok(vec![Content::Text(format!(
-                "duplicated {} as {} ({})",
-                p.id,
-                copy.id,
-                store.project_dir(&copy.id).display()
-            ))])
+            let text = format!("duplicated {} as {} ({})", p.id, copy.id, store.project_dir(&copy.id).display());
+            with_data(Ok(vec![Content::Text(text)]), json!({"project": copy.id}))
         }
         "rename" => {
             let name = s(a, "name").ok_or("'name' is required")?.to_string();
@@ -983,15 +981,44 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if let Some(idx) = ids.first().and_then(|id| p.page_of(id)) {
         store.work_on(&p.id, &p.pages[idx].id);
     }
-    report(
-        store,
-        &p,
-        &ids,
-        false,
-        warnings,
-        a.get("render").and_then(Value::as_bool).unwrap_or(false),
-        50,
+    let data = json!({"id": ids.first(), "ids": ids, "layers": layer_paths(&p, &ids)});
+    with_data(
+        report(store, &p, &ids, false, warnings, a.get("render").and_then(Value::as_bool).unwrap_or(false), 50),
+        data,
     )
+}
+
+/// The answer's fields for a code mode script (`added.id`), after its text.
+pub(super) fn with_data(res: ToolResult, data: Value) -> ToolResult {
+    let Value::Object(data) = data else { return res };
+    res.map(|mut out| {
+        out.push(Content::Data(data));
+        out
+    })
+}
+
+/// The id of each named layer in `ids` and inside them, by its path of names ("Home/Header/
+/// Title"); a name met twice keeps its first layer.
+fn layer_paths(p: &Project, ids: &[String]) -> Map<String, Value> {
+    fn walk(v: &Value, path: &str, out: &mut Map<String, Value>) {
+        let name = v.get("name").and_then(Value::as_str).filter(|n| !n.is_empty());
+        let path = match name {
+            Some(name) if path.is_empty() => name.to_string(),
+            Some(name) => format!("{path}/{name}"),
+            None => path.to_string(),
+        };
+        if let (Some(_), Some(id)) = (name, v.get("id")) {
+            out.entry(path.clone()).or_insert_with(|| id.clone());
+        }
+        for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
+            walk(k, &path, out);
+        }
+    }
+    let mut out = Map::new();
+    for v in ids.iter().filter_map(|id| p.find(id)) {
+        walk(v, "", &mut out);
+    }
+    out
 }
 
 /// Device size if the node is a screen of a device page (top-level or in a scenario section).
@@ -1084,15 +1111,10 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
     // A batch is answered in one line: the agent knows what it patched. Up to OUTLINED layers,
     // with `outline` or with new children, each gets its outline.
     let one_line = ids.len() > OUTLINED && !new_children && !a.get("outline").and_then(Value::as_bool).unwrap_or(false);
-    report(
-        store,
-        &p,
-        &ids,
-        one_line,
-        warnings,
-        a.get("render").and_then(Value::as_bool).unwrap_or(false),
-        if new_children { 50 } else { 1 },
-    )
+    // New children: their ids by path, as `add` gives them.
+    let data = if new_children { json!({"ids": ids, "layers": layer_paths(&p, &ids)}) } else { json!({"ids": ids}) };
+    let render = a.get("render").and_then(Value::as_bool).unwrap_or(false);
+    with_data(report(store, &p, &ids, one_line, warnings, render, if new_children { 50 } else { 1 }), data)
 }
 
 pub(super) fn move_nodes(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -1190,7 +1212,8 @@ pub(super) fn duplicate(store: &Store, a: &Map<String, Value>) -> ToolResult {
         new_ids.push(new_id);
     }
     save_edit(store, &mut p, &mut notes)?;
-    report(store, &p, &new_ids, false, notes, false, 1)
+    let data = json!({"ids": new_ids});
+    with_data(report(store, &p, &new_ids, false, notes, false, 1), data)
 }
 
 /// The maquette in the variable mode asked (`mode`: light, dark…), like the app's theme switch.
@@ -1793,4 +1816,51 @@ pub(super) fn fonts(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         other => Err(format!("unknown action '{other}'")),
     }
+}
+
+/// Layers found by name, text, component, type or source file, each with its screen and page.
+pub(super) fn find(store: &Store, a: &Map<String, Value>) -> ToolResult {
+    let p = load_project(store, a)?;
+    let given = |k: &str| s(a, k).map(str::to_string);
+    let q = botgma_core::find::Query { name: given("name"), text: given("text"), of: given("of"), ty: given("type"), source: given("source") };
+    if q.is_empty() {
+        return Err("say what to find: name, text, of (a component), type or source".into());
+    }
+    let within = s(a, "within");
+    // Every page the agent draws on, unless told where.
+    let pages: Vec<usize> = match (within, s(a, "page")) {
+        (Some(id), _) => vec![p.page_of(id).ok_or_else(|| format!("layer '{id}' not found"))?],
+        (None, Some(page)) => vec![p.page_index(Some(page))?],
+        (None, None) => (0..p.pages.len()).filter(|&i| !p.pages[i].generated()).collect(),
+    };
+    let hits = botgma_core::find::find(&p, &pages, within, &q);
+    let limit = a.get("limit").and_then(Value::as_u64).map_or(50, |n| n.max(1) as usize);
+    let shown = &hits[..hits.len().min(limit)];
+    let mut text = String::new();
+    for h in shown {
+        text += &format!("{} {} {:?}", h.id, h.ty, h.name);
+        if let Some(of) = &h.of {
+            text += &format!(" of {of:?}");
+        }
+        if let Some(t) = &h.text {
+            text += &format!(" · \"{}\"", render::short(&json!(t), 60));
+        }
+        match &h.screen {
+            Some((id, _)) if *id == h.id => text += " · screen",
+            Some((id, name)) => text += &format!(" · in {id} {name:?}"),
+            None => {}
+        }
+        text += &format!(" · {}\n", h.page);
+    }
+    if hits.is_empty() {
+        text = "no layer matches (each field given must match, ignoring case; instances are searched by their props, not their component's layers)".into();
+    } else if hits.len() > shown.len() {
+        text += &format!("… {} more: narrow it (page, within, another field) or raise `limit`\n", hits.len() - shown.len());
+    }
+    let found: Vec<Value> = shown
+        .iter()
+        .map(|h| json!({"id": h.id, "name": h.name, "type": h.ty, "text": h.text, "of": h.of, "screen": h.screen.as_ref().map(|s| &s.0), "page": h.page}))
+        .collect();
+    let ids: Vec<&str> = shown.iter().map(|h| h.id.as_str()).collect();
+    with_data(Ok(vec![Content::Text(text)]), json!({"ids": ids, "hits": found, "total": hits.len()}))
 }

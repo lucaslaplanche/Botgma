@@ -7,6 +7,14 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Added
+
+- Agents find layers by name, text, component, type or source file in one call (`find`), with
+  the screen and page of each, instead of reading whole trees.
+- In code mode, adding layers gives their ids as fields (`added.id`, `added.layers["Home/Title"]`),
+  and opening a project its id (`opened.project`), so scripts no longer pick them out of the
+  text.
+
 ### Changed
 
 - Agents can name a project by its folder (`project: "~/code/kwitzy"`), and a git worktree of a

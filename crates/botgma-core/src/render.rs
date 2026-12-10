@@ -684,7 +684,8 @@ fn pixmap(svg: &str, scale: f32, max_height: Option<u32>) -> Result<resvg::tiny_
 
 // --- outline ---------------------------------------------------------------------------------
 
-fn short(v: &Value, max: usize) -> String {
+/// `v` on one line, cut at `max` characters.
+pub fn short(v: &Value, max: usize) -> String {
     let s = match v {
         Value::String(s) => s.clone(),
         other => other.to_string(),
