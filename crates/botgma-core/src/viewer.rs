@@ -1470,6 +1470,25 @@ mod tests {
     }
 
     #[test]
+    fn the_page_bounds_hold_screens_past_their_section_width() {
+        // A section given the width of one screen, holding two side by side: the view's bounds
+        // reach the second one (1440 + 80 + 1440), or the canvas could never scroll to it.
+        let (dir, store, _) = demo("viewer-section-overflow");
+        crate::text::init(&store.font_dirs());
+        let mut p = store.load("demo").unwrap();
+        let screen = |name: &str| json!({"type": "frame", "name": name, "w": 1440, "h": 900});
+        let mut section = json!({"type": "section", "name": "Annotate", "x": 0, "y": 0, "w": 1440, "h": 900,
+                                 "layout": "row", "gap": 80, "children": [screen("Notes"), screen("Note")]});
+        p.assign_ids(&mut section, false);
+        let desktop = p.page_index(Some("Desktop")).unwrap();
+        p.pages[desktop].children = vec![section];
+        store.save(&p).unwrap();
+        let (_, page) = get(&store, "/api/page", "project=demo&page=Desktop");
+        assert_eq!(page["bounds"], json!([0.0, 0.0, 2960.0, 900.0]));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn an_image_whose_name_needs_escaping_is_served() {
         let (dir, store, home) = demo("viewer-image-href");
         crate::text::init(&store.font_dirs());
