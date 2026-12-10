@@ -252,7 +252,9 @@ fn tool_function<'js>(
                 Content::Text(t) => Some(t),
                 Content::Image(_) if images.len() >= MAX_IMAGES => {
                     // Not received: sent again by the next render.
-                    super::renders_delivered(false);
+                    if name == "render" {
+                        super::render_left_out();
+                    }
                     Some(format!("[image not attached: {MAX_IMAGES} at most per execute]"))
                 }
                 Content::Image(png) => {
@@ -759,6 +761,19 @@ mod tests {
         // Received this time: not sent again.
         let (out, _) = text(&store, "execute", &format!("async () => {{ {render} return out; }}"));
         assert!(out.contains("unchanged"), "{out}");
+        // Past the images one run attaches, only the one left out is sent again.
+        let many = r##"async () => {
+            const added = await botgma.add({project: "demo", page: "Mobile", nodes: Array.from({length: 9}, (_, i) => ({name: `Tile ${i}`, w: 40 + i, h: 40, fill: "#33aa66"}))});
+            const outs = [];
+            for (const id of added.ids) outs.push(await botgma.render({project: "demo", id}));
+            return added.ids;
+        }"##;
+        let (ids, failed) = text(&store, "execute", many);
+        assert!(!failed, "{ids}");
+        let ids: Vec<String> = serde_json::from_str(&ids).unwrap();
+        let again = |id: &str| text(&store, "execute", &format!("async () => botgma.render({{project: \"demo\", id: \"{id}\"}})")).0;
+        assert!(again(&ids[0]).contains("unchanged"));
+        assert!(!again(&ids[8]).contains("unchanged"));
         let _ = std::fs::remove_dir_all(dir);
     }
 

@@ -312,7 +312,7 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
             let of_kind = |kind: &str| p.pages.iter().position(|pg| pg.kind.as_deref() == Some(kind));
             idx = of_kind("components").or_else(|| render::LIBRARY.iter().find_map(|k| of_kind(k))).unwrap_or(idx);
         }
-        let drawn = Drawn { maquette: loaded, page: idx, mode: mode.unwrap_or_default().to_string(), fonts };
+        let drawn = Drawn { maquette: loaded, page: idx, mode: mode.unwrap_or_default().to_string(), fonts, assets: assets_stamp(store, &p.id) };
         let view = drawn_parts(drawn, || if library { render::library_parts(store, &p) } else { render::page_parts(store, &p, idx) });
         let (x, y, w, h) = view.bounds;
         let offsets: serde_json::Map<String, Value> = view.offsets.iter().map(|(id, (dx, dy))| (id.clone(), json!([dx, dy]))).collect();
@@ -339,18 +339,28 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
 }
 
 /// What a page's parts are drawn from: the maquette as loaded (the store keeps that copy until
-/// its files change), the page, the variable mode and the fonts.
+/// its files change), the page, the variable mode, the fonts and the images.
 struct Drawn {
     maquette: std::sync::Arc<Project>,
     page: usize,
     mode: String,
     fonts: u128,
+    assets: u128,
 }
 
 impl PartialEq for Drawn {
     fn eq(&self, other: &Drawn) -> bool {
-        std::sync::Arc::ptr_eq(&self.maquette, &other.maquette) && (self.page, &self.mode, self.fonts) == (other.page, &other.mode, other.fonts)
+        std::sync::Arc::ptr_eq(&self.maquette, &other.maquette)
+            && (self.page, &self.mode, self.fonts, self.assets) == (other.page, &other.mode, other.fonts, other.assets)
     }
+}
+
+/// When the maquette's images last changed: an image replaced under the same name changes no
+/// maquette file.
+fn assets_stamp(store: &Store, project: &str) -> u128 {
+    let dir = store.project_assets(project);
+    let files = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| crate::store::mtime(&e.path()));
+    files.chain(std::iter::once(crate::store::mtime(&dir))).max().unwrap_or(0)
 }
 
 /// The parts of `drawn`, drawn by `draw` unless one of the last pages asked was the same: going
@@ -1301,7 +1311,7 @@ mod tests {
         let loaded = store.load_shared("demo").unwrap();
         let draws = std::cell::Cell::new(0);
         let ask = |maquette: &std::sync::Arc<Project>, mode: &str| {
-            let drawn = Drawn { maquette: maquette.clone(), page: 0, mode: mode.into(), fonts: 1 };
+            let drawn = Drawn { maquette: maquette.clone(), page: 0, mode: mode.into(), fonts: 1, assets: 1 };
             drawn_parts(drawn, || {
                 draws.set(draws.get() + 1);
                 render::page_parts(&store, maquette, 0)
@@ -1322,6 +1332,13 @@ mod tests {
         assert!(!std::sync::Arc::ptr_eq(&loaded, &reloaded));
         ask(&reloaded, "");
         assert_eq!(draws.get(), 3);
+        // An image replaced under the same name: its folder's stamp changes.
+        let assets = store.project_assets("demo");
+        std::fs::create_dir_all(&assets).unwrap();
+        let before = assets_stamp(&store, "demo");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::fs::write(assets.join("hero.png"), b"new").unwrap();
+        assert!(assets_stamp(&store, "demo") > before);
         let _ = std::fs::remove_dir_all(dir);
     }
 

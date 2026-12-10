@@ -1311,8 +1311,14 @@ fn render_is_new(what: String, png: &[u8]) -> bool {
     true
 }
 
-/// The answer with this thread's pending renders reached the agent (`true`), or not: a failed
-/// `execute`, an image left out, which the next render sends again.
+/// The image of the last render was left out of the answer (past the images an `execute`
+/// attaches): the next render of it sends it again.
+pub(super) fn render_left_out() {
+    PENDING_RENDERS.with_borrow_mut(|p| p.pop());
+}
+
+/// The answer with this thread's pending renders reached the agent (`true`), or not (a failed
+/// call): the next render of each sends it again.
 pub(super) fn renders_delivered(delivered: bool) {
     let pending = PENDING_RENDERS.take();
     if delivered {
