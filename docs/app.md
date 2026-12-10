@@ -8,7 +8,9 @@ Cursor… through MCP). You look, select, annotate, export, and compare alternat
 The canvas fills the window under small bars: the mockup (the logo, its name, its version,
 **Search**) at the top left, the devices in the middle (under the other bars when the window is
 too narrow), **Notes** and **Export** at the top right, and the agent at the bottom left
-while it works. Annotations open on the right with `N`. Menus and panels open under their bar,
+while it works. In a narrow window, the mockup's name and its version's description shorten
+with an ellipsis, and under 600 px wide the bars drop their keys and the version's
+description. Annotations open on the right with `N`. Menus and panels open under their bar,
 dialogs in the middle of the window.
 
 The window has no title bar on macOS: the page fills it and the window buttons sit inside the

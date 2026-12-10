@@ -175,11 +175,12 @@
   :is(.tile-head, .log-head, #picker, .dialog, #start, #welcome) h2, #notes-done h3 { display: flex; align-items: center; gap: 4px; margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
   small, .small { font-size: 11px; color: var(--muted); }
 
-  /* Controls: filled, radius 8, 28 px high. */
+  /* Controls: filled, radius 8, 28 px high. No min-width: a flex item's `auto` keeps a control
+     as wide as its content; a label that may get shorter takes .clip-line. */
   select, button {
     font: inherit; color: inherit;
     display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-    min-height: var(--control-h, 28px); min-width: 28px; padding: 0 8px;
+    min-height: var(--control-h, 28px); padding: 0 8px;
     background: var(--button); border: 0; border-radius: var(--r-control);
     white-space: nowrap; cursor: pointer;
   }
@@ -193,6 +194,9 @@
   @media (prefers-color-scheme: dark) {
     select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23b3ad9f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
   }
+  /* A label on one line that gives way down to a letter and an ellipsis: it may break anywhere,
+     so its button can get narrower than it (a nowrap text would keep the button as wide as it). */
+  .clip-line { overflow: hidden; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
   button:disabled, button:disabled:hover { cursor: default; opacity: 0.45; background: var(--button); }
   /* Text-like buttons: the logo, a mockup's name, list rows, close buttons. */
   .ghost, .ghost:disabled:hover { background: transparent; }
@@ -273,7 +277,7 @@
   .version-options { display: flex; gap: 4px; }
   .version-options button { flex: 1; }
   /* The version's description beside its tag, on one line; the keys that go through them. */
-  #version-desc { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #version-desc { max-width: 160px; }
   #version-desc:empty { display: none; }
   .menu-keys { display: flex; align-items: center; gap: 4px; margin: 0; padding: 4px 4px 0; color: var(--muted); border-top: 1px solid color-mix(in srgb, var(--line) 30%, transparent); }
   #version-tip { position: fixed; z-index: 14; max-width: 280px; padding: 4px 8px; border-radius: var(--r-tile); font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: var(--shadow-raised); }
@@ -354,12 +358,15 @@
   .formats button { flex: 1 1 auto; }
 
   /* Three bars at the top (the mockup, the views, the actions), the agent at the
-     bottom left. The window's buttons sit inside the first bar. */
-  #top { top: 8px; left: 8px; padding-left: calc(4px + var(--chrome-left, 0px)); max-width: calc(50vw - 180px); }
-  #picker-btn { font-weight: 700; max-width: 26vw; min-width: 0; }
-  #picker-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+     bottom left. The window's buttons sit inside the first bar, which stops before the actions
+     (placeTopBars): then the mockup's name and its version's description give way. */
+  #top { top: 8px; left: 8px; padding-left: calc(4px + var(--chrome-left, 0px)); }
+  #picker-btn { font-weight: 700; max-width: 26vw; }
   #version { display: flex; }
   #version-btn { gap: 4px; }
+  /* In a narrow window, the bars keep their labels and drop the keys (⌘K, V, N: in the
+     shortcuts list, ?) and the version's description (in the Versions menu). */
+  @media (max-width: 600px) { :is(.bar kbd, #version-desc) { display: none; } }
   #top-views { top: 8px; left: 50%; transform: translateX(-50%); }
   #top-views.below { top: calc(var(--bar-h) + 16px); }
   #views { display: flex; gap: 4px; }
@@ -368,7 +375,7 @@
   #notes-btn[aria-expanded="true"] { background: var(--handle); color: var(--on-pastel); font-weight: 700; }
   #notes-btn[aria-expanded="true"] .count:not(.for-you) { background: #fff; }
   #activity-wrap { position: fixed; bottom: 8px; left: 8px; z-index: 5; max-width: calc(100vw - 16px); }
-  #activity { position: static; gap: 4px; background: var(--lime); color: var(--on-pastel); cursor: pointer; min-width: 0; max-width: 100%; }
+  #activity { position: static; gap: 4px; background: var(--lime); color: var(--on-pastel); cursor: pointer; max-width: 100%; }
   #activity.idle { background: var(--ui); color: var(--ink); }
   #activity .agent { display: inline-flex; align-items: center; gap: 4px; height: var(--control-h); padding: 0 8px; border-radius: var(--r-control); background: var(--fixed-ink); color: var(--lime); font-weight: 700; flex: none; }
   #activity .agent svg { width: 14px; height: 14px; flex: none; }
@@ -476,7 +483,7 @@
     /* 26 px: more than the smallest target WCAG 2.2 allows (2.5.8). */
     position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
     background: var(--handle); color: var(--fixed-ink); font-size: 11px; font-weight: 700; border: 2px solid #fff;
-    box-shadow: 0 1px 4px rgba(24, 22, 17, 0.25); pointer-events: auto; padding: 0; min-width: 0; min-height: 0;
+    box-shadow: 0 1px 4px rgba(24, 22, 17, 0.25); pointer-events: auto; padding: 0; min-height: 0;
   }
   .pin:hover, .pin:focus-visible { background: #fde047; }
   /* The agent's notes: lavender, so they stand apart from the user's. */
@@ -545,7 +552,7 @@
   #keys-dialog { max-width: min(520px, calc(100vw - 32px)); }
   #keys-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); column-gap: 24px; }
   #keys-list li { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding-block: 6px; }
-  .icon-btn { padding: 0; width: 28px; }
+  .icon-btn { flex: none; padding: 0; width: 28px; }
   .icon-btn svg { width: 16px; height: 16px; }
 
   /* A new project's first step in its Library: what to tell the agent, over the canvas. */
@@ -675,9 +682,9 @@
 <nav id="top" class="bar" aria-label="Mockup">
   <button id="logo-btn" class="ghost" aria-label="Botgma (check for updates)" title="Check for updates"><svg viewBox="0 0 82 104" aria-hidden="true" focusable="false"><use href="#logo"/></svg><span id="update-state" hidden></span></button>
   <span class="sr" id="update-notes"></span>
-  <button id="picker-btn" class="ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+  <button id="picker-btn" class="ghost" aria-haspopup="dialog" aria-expanded="false" aria-controls="picker" title="Choose a mockup (M)"><span id="picker-name" class="clip-line">Mockups</span><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
   <div id="version" hidden>
-    <button id="version-btn" class="ghost" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe, make one the default, delete one). V shows the next one, ⇧V the previous one."><span id="version-name"></span><span id="version-desc"></span><kbd>V</kbd><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
+    <button id="version-btn" class="ghost" aria-expanded="false" aria-controls="version-menu" title="Versions of this mockup: the default one and alternatives to compare (switch, start one, describe, make one the default, delete one). V shows the next one, ⇧V the previous one."><span id="version-name"></span><span id="version-desc" class="clip-line"></span><kbd>V</kbd><svg class="chev" aria-hidden="true"><use href="#chevron"/></svg></button>
     <div id="version-menu" class="menu" role="group" aria-labelledby="version-menu-title" data-align="start">
       <div class="tile-head"><h2 id="version-menu-title">Versions</h2><button id="version-new" class="primary"><svg aria-hidden="true" focusable="false"><use href="#icon-branch-plus"/></svg>New</button></div>
       <div role="group" aria-label="Versions" id="version-list"></div>
@@ -888,11 +895,16 @@
   const app = window.botgma;
 
 
-  // The views bar sits in the middle of the room between the other top bars, as in a
-  // space-between row, or under them, at the center, when they leave it no room.
+  // The first bar stops before the actions (or the window's edge while they are hidden). The
+  // views bar sits in the middle of the room between them, as in a space-between row, or under
+  // them, at the center, when they leave it no room.
   function placeTopBars() {
-    const views = $("top-views"), gap = 8;
-    const from = $("top").getBoundingClientRect().right, to = $("actions").getBoundingClientRect().left;
+    const top = $("top"), views = $("top-views"), gap = 8;
+    const actions = $("actions").getBoundingClientRect();
+    // Written only when it changes: #top's own ResizeObserver calls this function again.
+    const maxWidth = `${Math.round((actions.width ? actions.left : window.innerWidth) - gap - top.getBoundingClientRect().left)}px`;
+    if (top.style.maxWidth !== maxWidth) top.style.maxWidth = maxWidth;
+    const from = top.getBoundingClientRect().right, to = actions.left;
     const below = views.offsetWidth > 0 && views.offsetWidth + 2 * gap > to - from;
     views.classList.toggle("below", below);
     views.style.left = below ? "" : `${(from + to) / 2}px`;
