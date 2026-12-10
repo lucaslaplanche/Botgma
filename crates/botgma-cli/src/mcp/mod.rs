@@ -1006,6 +1006,14 @@ mod tests {
         // Layers added inside one of them do say it.
         let (out, _) = tool(&store, "add", json!({"project": "demo", "parent": desktop, "nodes": [{"name": "Footer", "text": "©"}]}));
         assert!(out.contains("is also drawn as"), "{out}");
+        // A state's own change names only that state on other devices (none here); moving a
+        // screen changes none.
+        let p = store.load("demo").unwrap();
+        let state_title = first_named(&[p.find(&empty).unwrap().clone()], "Title").unwrap();
+        let (out, _) = tool(&store, "update", json!({"project": "demo", "updates": [{"id": state_title, "text": "Nothing yet"}]}));
+        assert!(!out.contains("also drawn"), "{out}");
+        let (out, _) = tool(&store, "update", json!({"project": "demo", "updates": [{"id": mobile, "x": 900}]}));
+        assert!(!out.contains("also drawn"), "{out}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

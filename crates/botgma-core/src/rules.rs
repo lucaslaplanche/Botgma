@@ -123,33 +123,51 @@ pub fn state_place(p: &Project, parent: &str, node: &Value) -> Option<(String, u
         .or_else(|| after(&page.children).map(|i| (page.id.clone(), i)))
 }
 
-/// The screens holding layers `ids` that are drawn elsewhere too: on another device page (the
-/// same name), or as their states ("Screen · state"). One line each, naming the others that
-/// `ids` leave as they were, so a change asked "everywhere" is not made on one screen only.
+/// The screens holding layers `ids` (not the screens themselves: moving one changes none) that
+/// are drawn elsewhere too: a screen on other device pages (the same name), with its states
+/// ("Screen · state") for a screen, alone for a state. One line each, naming the drawings `ids`
+/// leave as they were, so a change asked "everywhere" is not made on one screen only.
 pub fn drawn_elsewhere(p: &Project, ids: &[String]) -> Vec<String> {
     let screens: Vec<(&str, &Value)> = p.pages.iter().filter(|pg| pg.is_device()).flat_map(|pg| page_screens(pg).into_iter().map(move |s| (pg.name.as_str(), s))).collect();
-    let id_of = |s: &Value| s.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
-    let holds = |s: &Value, id: &str| crate::store::find_in(std::slice::from_ref(s), id.split('/').next().unwrap_or(id)).is_some();
-    let touched: Vec<&(&str, &Value)> = screens.iter().filter(|(_, s)| ids.iter().any(|id| holds(s, id))).collect();
+    fn id_of(s: &Value) -> &str {
+        s.get("id").and_then(Value::as_str).unwrap_or_default()
+    }
+    let wanted: HashSet<&str> = ids.iter().map(|id| id.split('/').next().unwrap_or(id)).collect();
+    // Each screen holding a layer of `ids`, found in one walk of each screen.
+    let touched: Vec<&(&str, &Value)> = screens
+        .iter()
+        .filter(|(_, s)| !wanted.contains(id_of(s)) && !name_of(s).is_empty())
+        .filter(|(_, s)| {
+            let mut inside = HashSet::new();
+            collect_ids(s, &mut inside);
+            inside.iter().any(|id| wanted.contains(id))
+        })
+        .collect();
     let mut out = vec![];
-    let mut said = HashSet::new();
     for (page, screen) in &touched {
-        let base = base_name(name_of(screen));
+        let name = name_of(screen);
+        let state = base_name(name) != name;
         let others: Vec<String> = screens
             .iter()
-            .filter(|(_, s)| base_name(name_of(s)) == base && !touched.iter().any(|(_, t)| id_of(t) == id_of(s)))
+            .filter(|(_, s)| if state { name_of(s) == name } else { base_name(name_of(s)) == name })
+            .filter(|(_, s)| !touched.iter().any(|(_, t)| id_of(t) == id_of(s)))
             .map(|(pg, s)| format!("'{}' ({}, page {pg})", name_of(s), id_of(s)))
             .collect();
-        if !others.is_empty() && said.insert(base) {
-            out.push(format!(
-                "'{}' ({}, page {page}) is also drawn as {}: make the same change there, unless it is meant for this one only",
-                name_of(screen),
-                id_of(screen),
-                others.join(", ")
-            ));
+        if !others.is_empty() {
+            out.push(format!("'{name}' ({}, page {page}) is also drawn as {}: make the same change there, unless it is meant for this one only", id_of(screen), others.join(", ")));
         }
     }
     out
+}
+
+/// The ids of `v` and of the layers inside it.
+fn collect_ids<'v>(v: &'v Value, out: &mut HashSet<&'v str>) {
+    if let Some(id) = v.get("id").and_then(Value::as_str) {
+        out.insert(id);
+    }
+    for k in v.get("children").and_then(Value::as_array).into_iter().flatten() {
+        collect_ids(k, out);
+    }
 }
 
 /// How the device pages are organized, against the rule: one titled section per flow,

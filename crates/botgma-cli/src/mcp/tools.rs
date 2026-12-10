@@ -983,11 +983,7 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
     if let Some(idx) = ids.first().and_then(|id| p.page_of(id)) {
         store.work_on(&p.id, &p.pages[idx].id);
     }
-    // Layers added inside a screen change it; a new screen (in a page or a section) changes none.
-    let in_screen = p.find(&parent).is_some_and(|v| v.get("type").and_then(Value::as_str) != Some("section"));
-    if in_screen {
-        warnings.extend(botgma_core::rules::drawn_elsewhere(&p, &ids));
-    }
+    warnings.extend(botgma_core::rules::drawn_elsewhere(&p, &ids));
     let data = json!({"id": ids.first(), "ids": ids, "layers": layer_paths(&p, &ids)});
     let render = a.get("render").and_then(Value::as_bool).unwrap_or(false);
     with_data(new_layers_report(store, &p, &ids, warnings, render), data)
