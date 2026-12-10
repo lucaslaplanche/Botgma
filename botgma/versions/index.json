@@ -1,0 +1,15 @@
+{
+  "versions": [
+    {
+      "id": 0,
+      "description": "The app under small bars: the canvas fills the window; the mockup, the views and the actions in three bars at the top, the agent bar at the bottom left while it works. One spacing rule: controls radius 8; bars and toasts padding 4, radius 12; menus, panels and dialogs padding 8, radius 16, their text 20 px from the edge. One section per journey (start with the welcome, follow the agent with a narrow window, annotate, versions and export, search / shortcuts / update), plus states.",
+      "created": 0
+    },
+    {
+      "id": 1,
+      "description": "",
+      "created": 1796827262644
+    }
+  ],
+  "current": 0
+}

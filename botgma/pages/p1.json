@@ -33,7 +33,7 @@
           ],
           "component": "Button",
           "fill": "$color.blue",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7050",
           "justify": "center",
           "layout": "row",
@@ -41,7 +41,7 @@
           "name": "Button",
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -50,7 +50,7 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
+          "radius": "$radius.element",
           "variant": {
             "State": "Default",
             "Type": "Blue"
@@ -87,7 +87,7 @@
           ],
           "component": "Button",
           "fill": "$color.orange",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7066",
           "justify": "center",
           "layout": "row",
@@ -95,7 +95,7 @@
           "name": "Button",
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -104,7 +104,7 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
+          "radius": "$radius.element",
           "variant": {
             "State": "Default",
             "Type": "Orange"
@@ -141,7 +141,7 @@
           ],
           "component": "Button",
           "fill": "$color.pink",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7082",
           "justify": "center",
           "layout": "row",
@@ -149,7 +149,7 @@
           "name": "Button",
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -158,7 +158,7 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
+          "radius": "$radius.element",
           "variant": {
             "State": "Default",
             "Type": "Pink"
@@ -195,7 +195,7 @@
           ],
           "component": "Button",
           "fill": "$color.blue/70",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7054",
           "justify": "center",
           "layout": "row",
@@ -203,7 +203,7 @@
           "name": "Button",
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -212,7 +212,7 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
+          "radius": "$radius.element",
           "variant": {
             "State": "Hover",
             "Type": "Blue"
@@ -249,7 +249,7 @@
           ],
           "component": "Button",
           "fill": "$color.orange/70",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7070",
           "justify": "center",
           "layout": "row",
@@ -257,7 +257,7 @@
           "name": "Button",
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -266,7 +266,7 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
+          "radius": "$radius.element",
           "variant": {
             "State": "Hover",
             "Type": "Orange"
@@ -303,7 +303,7 @@
           ],
           "component": "Button",
           "fill": "$color.pink/70",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7086",
           "justify": "center",
           "layout": "row",
@@ -311,7 +311,7 @@
           "name": "Button",
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -320,7 +320,7 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
+          "radius": "$radius.element",
           "variant": {
             "State": "Hover",
             "Type": "Pink"
@@ -357,7 +357,7 @@
           ],
           "component": "Button",
           "fill": "$color.blue",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7058",
           "justify": "center",
           "layout": "row",
@@ -365,7 +365,7 @@
           "name": "Button",
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -374,8 +374,8 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
-          "stroke": "2 #748293",
+          "radius": "$radius.element",
+          "stroke": "2 $color.fixed-ink",
           "variant": {
             "State": "Focus",
             "Type": "Blue"
@@ -412,7 +412,7 @@
           ],
           "component": "Button",
           "fill": "$color.orange",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7074",
           "justify": "center",
           "layout": "row",
@@ -420,7 +420,7 @@
           "name": "Button",
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -429,8 +429,8 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
-          "stroke": "2 #976f42",
+          "radius": "$radius.element",
+          "stroke": "2 $color.fixed-ink",
           "variant": {
             "State": "Focus",
             "Type": "Orange"
@@ -467,7 +467,7 @@
           ],
           "component": "Button",
           "fill": "$color.pink",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7090",
           "justify": "center",
           "layout": "row",
@@ -475,7 +475,7 @@
           "name": "Button",
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -484,8 +484,8 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
-          "stroke": "2 #957c87",
+          "radius": "$radius.element",
+          "stroke": "2 $color.fixed-ink",
           "variant": {
             "State": "Focus",
             "Type": "Pink"
@@ -522,7 +522,7 @@
           ],
           "component": "Button",
           "fill": "$color.blue",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7062",
           "justify": "center",
           "layout": "row",
@@ -531,7 +531,7 @@
           "opacity": 0.45,
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -540,7 +540,7 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
+          "radius": "$radius.element",
           "variant": {
             "State": "Disabled",
             "Type": "Blue"
@@ -577,7 +577,7 @@
           ],
           "component": "Button",
           "fill": "$color.orange",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7078",
           "justify": "center",
           "layout": "row",
@@ -586,7 +586,7 @@
           "opacity": 0.45,
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -595,7 +595,7 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
+          "radius": "$radius.element",
           "variant": {
             "State": "Disabled",
             "Type": "Orange"
@@ -632,7 +632,7 @@
           ],
           "component": "Button",
           "fill": "$color.pink",
-          "gap": 6,
+          "gap": "$space.gap",
           "id": "n7094",
           "justify": "center",
           "layout": "row",
@@ -641,7 +641,7 @@
           "opacity": 0.45,
           "padding": [
             6,
-            12
+            "$space.inset"
           ],
           "props": {
             "icon": "plus",
@@ -650,7 +650,7 @@
             "showIcon": false,
             "showShortcut": false
           },
-          "radius": "$radius.control",
+          "radius": "$radius.element",
           "variant": {
             "State": "Disabled",
             "Type": "Pink"
@@ -694,7 +694,7 @@
                   "justify": "center",
                   "layout": "row",
                   "name": "Icon",
-                  "radius": "$radius.control",
+                  "radius": "$radius.element",
                   "w": 28
                 },
                 {
@@ -714,7 +714,7 @@
                       "w": "fill"
                     }
                   ],
-                  "gap": 4,
+                  "gap": "$space.gap",
                   "id": "n6806",
                   "layout": "column",
                   "name": "Text",
@@ -723,19 +723,20 @@
               ],
               "component": "Feature row",
               "fill": "$color.subtle",
-              "gap": 8,
+              "gap": "$space.gap",
               "id": "n6803",
               "layout": "column",
+              "maxW": 320,
               "name": "Your agent draws",
               "note": "A tile of the welcome: what Botgma does, its icon first.",
-              "padding": 12,
+              "padding": "$space.inset",
               "props": {
                 "icon": "bot",
                 "text": "Screens, components and a design system, live, in the botgma/ folder of your project, next to its code.",
                 "title": "Your agent draws"
               },
-              "radius": "$radius.inner",
-              "w": 224
+              "radius": "$radius.element",
+              "w": "hug"
             }
           ],
           "clip": false,
@@ -757,7 +758,7 @@
                 {
                   "id": "n5714",
                   "text": "{title}",
-                  "textStyle": "Title"
+                  "textStyle": "Heading"
                 },
                 {
                   "id": "n5715",
@@ -769,15 +770,15 @@
                 }
               ],
               "component": "Dialog header",
-              "gap": 8,
+              "gap": "$space.gap",
               "id": "n5713",
               "layout": "row",
               "name": "Header",
               "padding": [
-                12,
-                12,
+                0,
+                0,
                 4,
-                12
+                "$space.text"
               ],
               "props": {
                 "number": "3",
@@ -853,20 +854,18 @@
                 }
               ],
               "component": "Dialog actions",
-              "gap": 8,
+              "gap": "$space.gap",
               "id": "n5725",
               "justify": "end",
               "layout": "row",
               "name": "Buttons",
-              "padding": [
-                4,
-                0,
-                0,
-                0
-              ],
+              "padding": 0,
               "props": {
                 "action": "Create"
-              }
+              },
+              "rowGap": 4,
+              "w": "fill",
+              "wrap": true
             }
           ],
           "clip": false,
@@ -910,23 +909,24 @@
               ],
               "component": "Menu option",
               "fill": "$color.subtle",
-              "gap": 8,
+              "gap": "$space.gap",
               "id": "n5758",
               "layout": "row",
+              "minW": 200,
               "name": "PNG",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "hint": "3×",
                 "label": "PNG"
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Selected"
               },
-              "w": 220
+              "w": "hug"
             },
             {
               "align": "center",
@@ -956,23 +956,24 @@
                 }
               ],
               "component": "Menu option",
-              "gap": 8,
+              "gap": "$space.gap",
               "id": "n5762",
               "layout": "row",
+              "minW": 200,
               "name": "WebP",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "hint": "3×, lossless",
                 "label": "WebP"
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Default"
               },
-              "w": 220
+              "w": "hug"
             }
           ],
           "clip": false,
@@ -1010,7 +1011,7 @@
                     }
                   ],
                   "fill": "$color.void",
-                  "gap": 6,
+                  "gap": "$space.gap",
                   "h": 137,
                   "id": "n6421",
                   "justify": "center",
@@ -1034,6 +1035,7 @@
                     {
                       "align": "center",
                       "id": "n6417",
+                      "maxLines": 1,
                       "name": "When",
                       "text": "{when}",
                       "textStyle": "Small",
@@ -1062,7 +1064,7 @@
                           "textStyle": "Small"
                         }
                       ],
-                      "gap": 4,
+                      "gap": "$space.gap",
                       "id": "n6418",
                       "justify": "center",
                       "layout": "row",
@@ -1092,10 +1094,7 @@
                   "id": "n6415",
                   "layout": "column",
                   "name": "Meta",
-                  "padding": [
-                    8,
-                    10
-                  ],
+                  "padding": "$space.inset",
                   "w": "fill"
                 }
               ],
@@ -1111,7 +1110,7 @@
                 "name": "Old app",
                 "when": "Moved or deleted"
               },
-              "radius": "$radius.inner",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Missing"
               },
@@ -1122,12 +1121,26 @@
               "as": "button",
               "children": [
                 {
+                  "align": "center",
+                  "children": [
+                    {
+                      "fit": "contain",
+                      "h": "fill",
+                      "id": "n7181",
+                      "name": "Image",
+                      "src": "asset:kwitzy-first-screen.png",
+                      "type": "image"
+                    }
+                  ],
+                  "clip": true,
                   "fill": "$color.void",
-                  "fit": "cover",
                   "h": 137,
-                  "id": "n72",
+                  "id": "n7180",
+                  "justify": "center",
+                  "layout": "column",
                   "name": "Thumbnail",
-                  "src": "asset:kwitzy-mobile.png",
+                  "note": "The top of the mockup's first screen (the first screen of its first device page), as wide as the card.",
+                  "padding": "$space.inset",
                   "w": "fill"
                 },
                 {
@@ -1146,6 +1159,7 @@
                     {
                       "align": "center",
                       "id": "n2002",
+                      "maxLines": 1,
                       "name": "When",
                       "text": "{when}",
                       "textStyle": "Small",
@@ -1174,7 +1188,7 @@
                           "textStyle": "Small"
                         }
                       ],
-                      "gap": 4,
+                      "gap": "$space.gap",
                       "id": "n2045",
                       "justify": "center",
                       "layout": "row",
@@ -1188,10 +1202,7 @@
                   "id": "n73",
                   "layout": "column",
                   "name": "Meta",
-                  "padding": [
-                    8,
-                    10
-                  ],
+                  "padding": "$space.inset",
                   "w": "fill"
                 }
               ],
@@ -1206,7 +1217,7 @@
                 "name": "Kwitzy",
                 "when": "Edited 2 min ago"
               },
-              "radius": "$radius.inner",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Default"
               },
@@ -1217,12 +1228,26 @@
               "as": "button",
               "children": [
                 {
+                  "align": "center",
+                  "children": [
+                    {
+                      "fit": "contain",
+                      "h": "fill",
+                      "id": "n7183",
+                      "name": "Image",
+                      "src": "asset:kwitzy-first-screen.png",
+                      "type": "image"
+                    }
+                  ],
+                  "clip": true,
                   "fill": "$color.void",
-                  "fit": "cover",
                   "h": 137,
-                  "id": "n77",
+                  "id": "n7182",
+                  "justify": "center",
+                  "layout": "column",
                   "name": "Thumbnail",
-                  "src": "asset:kwitzy-mobile.png",
+                  "note": "The top of the mockup's first screen (the first screen of its first device page), as wide as the card.",
+                  "padding": "$space.inset",
                   "w": "fill"
                 },
                 {
@@ -1241,6 +1266,7 @@
                     {
                       "align": "center",
                       "id": "n2005",
+                      "maxLines": 1,
                       "name": "When",
                       "text": "{when}",
                       "textStyle": "Small",
@@ -1268,7 +1294,7 @@
                           "textStyle": "Small"
                         }
                       ],
-                      "gap": 4,
+                      "gap": "$space.gap",
                       "id": "n2048",
                       "justify": "center",
                       "layout": "row",
@@ -1281,10 +1307,7 @@
                   "id": "n78",
                   "layout": "column",
                   "name": "Meta",
-                  "padding": [
-                    8,
-                    10
-                  ],
+                  "padding": "$space.inset",
                   "w": "fill"
                 },
                 {
@@ -1293,25 +1316,36 @@
                   "as": "button",
                   "children": [
                     {
-                      "color": "$color.ink",
-                      "icon": "x",
-                      "id": "n1809",
+                      "color": "$color.bad",
+                      "icon": "trash-2",
+                      "id": "n7652",
                       "name": "Icon",
-                      "size": 16,
-                      "strokeWidth": 2
+                      "size": 14
+                    },
+                    {
+                      "color": "$color.bad",
+                      "id": "n7653",
+                      "name": "Label",
+                      "text": "Delete",
+                      "textStyle": "Strong"
                     }
                   ],
                   "fill": "$color.ui",
+                  "gap": "$space.gap",
                   "h": 28,
                   "id": "n81",
                   "justify": "center",
                   "layout": "row",
                   "name": "Delete",
-                  "note": "Deletes the mockup (to Botgma's trash), after a confirmation.",
-                  "radius": "$radius.small",
-                  "right": 4,
-                  "w": 28,
-                  "y": 4
+                  "note": "Delete (shown on hover and when the card has the focus): its botgma/ folder to Botgma's trash, after a confirmation.",
+                  "padding": [
+                    0,
+                    "$space.inset"
+                  ],
+                  "radius": "$radius.element",
+                  "right": 8,
+                  "w": "hug",
+                  "y": 8
                 }
               ],
               "clip": true,
@@ -1325,7 +1359,7 @@
                 "name": "Kwitzy",
                 "when": "Edited 2 min ago"
               },
-              "radius": "$radius.inner",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Hover"
               },
@@ -1336,12 +1370,26 @@
               "as": "button",
               "children": [
                 {
+                  "align": "center",
+                  "children": [
+                    {
+                      "fit": "contain",
+                      "h": "fill",
+                      "id": "n7185",
+                      "name": "Image",
+                      "src": "asset:kwitzy-first-screen.png",
+                      "type": "image"
+                    }
+                  ],
+                  "clip": true,
                   "fill": "$color.void",
-                  "fit": "cover",
                   "h": 137,
-                  "id": "n84",
+                  "id": "n7184",
+                  "justify": "center",
+                  "layout": "column",
                   "name": "Thumbnail",
-                  "src": "asset:kwitzy-mobile.png",
+                  "note": "The top of the mockup's first screen (the first screen of its first device page), as wide as the card.",
+                  "padding": "$space.inset",
                   "w": "fill"
                 },
                 {
@@ -1362,6 +1410,7 @@
                       "align": "center",
                       "color": "$color.fixed-ink",
                       "id": "n2008",
+                      "maxLines": 1,
                       "name": "When",
                       "text": "{when}",
                       "textStyle": "Small",
@@ -1390,7 +1439,7 @@
                           "textStyle": "Small"
                         }
                       ],
-                      "gap": 4,
+                      "gap": "$space.gap",
                       "id": "n2051",
                       "justify": "center",
                       "layout": "row",
@@ -1404,10 +1453,7 @@
                   "id": "n85",
                   "layout": "column",
                   "name": "Meta",
-                  "padding": [
-                    8,
-                    10
-                  ],
+                  "padding": "$space.inset",
                   "w": "fill"
                 }
               ],
@@ -1422,7 +1468,7 @@
                 "name": "Kwitzy",
                 "when": "Edited 2 min ago"
               },
-              "radius": "$radius.inner",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Current"
               },
@@ -1450,7 +1496,7 @@
               ],
               "component": "Mockup card",
               "fill": "$color.subtle",
-              "gap": 6,
+              "gap": "$space.gap",
               "h": 190,
               "id": "n88",
               "justify": "center",
@@ -1462,7 +1508,7 @@
                 "name": "New or existing folder…",
                 "when": ""
               },
-              "radius": "$radius.inner",
+              "radius": "$radius.element",
               "variant": {
                 "State": "New"
               },
@@ -1491,7 +1537,7 @@
                       "id": "n6356",
                       "name": "Title",
                       "text": "Export",
-                      "textStyle": "Strong"
+                      "textStyle": "Heading"
                     },
                     {
                       "align": "center",
@@ -1521,19 +1567,19 @@
                             }
                           ],
                           "fill": "$color.button",
-                          "gap": 4,
+                          "gap": "$space.gap",
                           "h": 28,
                           "id": "n6359",
                           "layout": "row",
                           "name": "Format",
                           "padding": [
                             0,
-                            10
+                            "$space.inset"
                           ],
-                          "radius": "$radius.control"
+                          "radius": "$radius.element"
                         }
                       ],
-                      "gap": 6,
+                      "gap": "$space.gap",
                       "id": "n6357",
                       "layout": "row",
                       "name": "Copy",
@@ -1547,8 +1593,8 @@
                   "padding": [
                     0,
                     0,
-                    0,
-                    12
+                    4,
+                    "$space.text"
                   ],
                   "w": "fill"
                 },
@@ -1576,7 +1622,9 @@
                       "name": "What",
                       "padding": [
                         0,
-                        12
+                        "$space.text",
+                        4,
+                        "$space.text"
                       ],
                       "w": "fill"
                     },
@@ -1594,7 +1642,8 @@
                           "variant": {
                             "State": "Disabled",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         },
                         {
                           "id": "n6369",
@@ -1608,7 +1657,8 @@
                           "variant": {
                             "State": "Disabled",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         },
                         {
                           "id": "n6370",
@@ -1622,7 +1672,8 @@
                           "variant": {
                             "State": "Disabled",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         },
                         {
                           "id": "n6371",
@@ -1636,17 +1687,20 @@
                           "variant": {
                             "State": "Disabled",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n6367",
                       "layout": "row",
                       "name": "Formats",
-                      "w": "fill"
+                      "rowGap": 4,
+                      "w": "fill",
+                      "wrap": true
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n6362",
                   "layout": "column",
                   "name": "Selection",
@@ -1684,7 +1738,9 @@
                       "name": "What",
                       "padding": [
                         0,
-                        12
+                        "$space.text",
+                        4,
+                        "$space.text"
                       ],
                       "w": "fill"
                     },
@@ -1702,7 +1758,8 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         },
                         {
                           "id": "n6379",
@@ -1716,21 +1773,8 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          }
-                        },
-                        {
-                          "id": "n6715",
-                          "of": "Button",
-                          "props": {
-                            "icon": "wind",
-                            "label": "Tailwind 3",
-                            "showIcon": true,
-                            "showShortcut": false
                           },
-                          "variant": {
-                            "State": "Default",
-                            "Type": "Outline"
-                          }
+                          "w": "fill"
                         },
                         {
                           "id": "n6380",
@@ -1744,17 +1788,20 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n6377",
                       "layout": "row",
                       "name": "Formats",
-                      "w": "fill"
+                      "rowGap": 4,
+                      "w": "fill",
+                      "wrap": true
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n6372",
                   "layout": "column",
                   "name": "Tokens",
@@ -1764,20 +1811,20 @@
               ],
               "component": "Export panel",
               "fill": "$color.ui",
-              "gap": 16,
+              "gap": "$space.gap",
               "id": "n6354",
               "layout": "column",
               "maxW": 400,
               "minW": 300,
               "name": "Export panel",
               "note": "Nothing selected: the selection's formats wait for a layer; the tokens still export.",
-              "padding": 8,
+              "padding": "$space.container",
               "props": {
                 "selection": "Dépenses",
                 "vars": "38 variables · 6 text styles",
                 "where": "Mobile · 390 × 844 · light"
               },
-              "radius": "$radius.tile",
+              "radius": "$radius.container",
               "variant": {
                 "Selection": "None"
               },
@@ -1792,7 +1839,7 @@
                       "id": "n4457",
                       "name": "Title",
                       "text": "Export",
-                      "textStyle": "Strong"
+                      "textStyle": "Heading"
                     },
                     {
                       "align": "center",
@@ -1822,19 +1869,19 @@
                             }
                           ],
                           "fill": "$color.button",
-                          "gap": 4,
+                          "gap": "$space.gap",
                           "h": 28,
                           "id": "n4460",
                           "layout": "row",
                           "name": "Format",
                           "padding": [
                             0,
-                            10
+                            "$space.inset"
                           ],
-                          "radius": "$radius.control"
+                          "radius": "$radius.element"
                         }
                       ],
-                      "gap": 6,
+                      "gap": "$space.gap",
                       "id": "n4458",
                       "layout": "row",
                       "name": "Copy",
@@ -1848,8 +1895,8 @@
                   "padding": [
                     0,
                     0,
-                    0,
-                    12
+                    4,
+                    "$space.text"
                   ],
                   "w": "fill"
                 },
@@ -1884,7 +1931,9 @@
                       "name": "What",
                       "padding": [
                         0,
-                        12
+                        "$space.text",
+                        4,
+                        "$space.text"
                       ],
                       "w": "fill"
                     },
@@ -1902,7 +1951,8 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         },
                         {
                           "id": "n4361",
@@ -1916,7 +1966,8 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         },
                         {
                           "id": "n4362",
@@ -1930,7 +1981,8 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         },
                         {
                           "id": "n4363",
@@ -1944,17 +1996,20 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n4359",
                       "layout": "row",
                       "name": "Formats",
-                      "w": "fill"
+                      "rowGap": 4,
+                      "w": "fill",
+                      "wrap": true
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n4354",
                   "layout": "column",
                   "name": "Selection",
@@ -1992,7 +2047,9 @@
                       "name": "What",
                       "padding": [
                         0,
-                        12
+                        "$space.text",
+                        4,
+                        "$space.text"
                       ],
                       "w": "fill"
                     },
@@ -2010,7 +2067,8 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         },
                         {
                           "id": "n4371",
@@ -2024,21 +2082,8 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          }
-                        },
-                        {
-                          "id": "n6716",
-                          "of": "Button",
-                          "props": {
-                            "icon": "wind",
-                            "label": "Tailwind 3",
-                            "showIcon": true,
-                            "showShortcut": false
                           },
-                          "variant": {
-                            "State": "Default",
-                            "Type": "Outline"
-                          }
+                          "w": "fill"
                         },
                         {
                           "id": "n4372",
@@ -2052,17 +2097,20 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          }
+                          },
+                          "w": "fill"
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n4369",
                       "layout": "row",
                       "name": "Formats",
-                      "w": "fill"
+                      "rowGap": 4,
+                      "w": "fill",
+                      "wrap": true
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n4364",
                   "layout": "column",
                   "name": "Tokens",
@@ -2072,20 +2120,20 @@
               ],
               "component": "Export panel",
               "fill": "$color.ui",
-              "gap": 16,
+              "gap": "$space.gap",
               "id": "n4091",
               "layout": "column",
               "maxW": 400,
               "minW": 300,
               "name": "Export panel",
               "note": "Says what each button exports: the selection (its name, page, size and the mode shown) and the tokens (how many). Nothing selected: the Selection buttons are disabled and say \"Select a screen or a layer\".",
-              "padding": 8,
+              "padding": "$space.container",
               "props": {
                 "selection": "Dépenses",
                 "vars": "38 variables · 6 text styles",
                 "where": "Mobile · 390 × 844 · light"
               },
-              "radius": "$radius.tile",
+              "radius": "$radius.container",
               "variant": {
                 "Selection": "Layer"
               },
@@ -2114,32 +2162,65 @@
                       "align": "center",
                       "children": [
                         {
-                          "id": "n6428",
+                          "id": "n7636",
                           "name": "Label",
                           "text": "Annotations",
-                          "textStyle": "Strong"
+                          "textStyle": "Heading"
                         },
                         {
+                          "align": "center",
                           "children": [
                             {
                               "color": "$color.fixed-ink",
-                              "id": "n6430",
+                              "id": "n7638",
                               "text": "4",
                               "textStyle": "Strong"
                             }
                           ],
                           "fill": "$color.handle",
-                          "id": "n6429",
+                          "gap": 4,
+                          "id": "n7637",
                           "layout": "row",
                           "name": "Count",
                           "padding": [
                             1,
                             6
                           ],
-                          "radius": "$radius.small"
+                          "radius": "$radius.small",
+                          "type": "frame"
+                        },
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "$color.fixed-ink",
+                              "icon": "bot",
+                              "id": "n7640",
+                              "name": "Bot",
+                              "size": 12
+                            },
+                            {
+                              "color": "$color.fixed-ink",
+                              "id": "n7641",
+                              "name": "Count",
+                              "text": "1 for you",
+                              "textStyle": "Strong"
+                            }
+                          ],
+                          "fill": "$color.lavender",
+                          "gap": 4,
+                          "id": "n7639",
+                          "layout": "row",
+                          "name": "For you",
+                          "padding": [
+                            1,
+                            6
+                          ],
+                          "radius": "$radius.small",
+                          "type": "frame"
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n6427",
                       "layout": "row",
                       "name": "Title"
@@ -2152,47 +2233,24 @@
                   "padding": [
                     0,
                     0,
-                    0,
-                    12
+                    4,
+                    "$space.text"
                   ],
                   "w": "fill"
                 },
                 {
                   "children": [
                     {
-                      "as": "textarea",
                       "children": [
                         {
-                          "id": "n6445",
-                          "name": "Text",
-                          "text": "Toutes les marges à 16 px, sur tous les écrans.",
-                          "textStyle": "Body",
-                          "w": "fill"
-                        }
-                      ],
-                      "fill": "$color.subtle",
-                      "h": 64,
-                      "id": "n6444",
-                      "layout": "row",
-                      "name": "Field",
-                      "padding": [
-                        8,
-                        12
-                      ],
-                      "radius": "$radius.control",
-                      "stroke": "1 $color.line-strong",
-                      "w": "fill"
-                    },
-                    {
-                      "children": [
-                        {
-                          "id": "n6447",
-                          "name": "Cancel",
+                          "id": "n7611",
+                          "name": "Add on the canvas",
+                          "note": "Annotate mode (A): a click on a layer or a spot adds a note there (⌥ click: the layer holding it, ⇧ click: a spot). Pink and pressed while on; A again or Esc stops.",
                           "of": "Button",
                           "overrides": {
                             "Shortcut": {
                               "props": {
-                                "keys": "Esc"
+                                "keys": "A"
                               },
                               "variant": {
                                 "Key": "Single"
@@ -2200,53 +2258,137 @@
                             }
                           },
                           "props": {
-                            "icon": "x",
-                            "label": "Cancel",
-                            "shortcut": "Esc",
-                            "showIcon": true,
-                            "showShortcut": true
-                          },
-                          "variant": {
-                            "State": "Default",
-                            "Type": "Outline"
-                          }
-                        },
-                        {
-                          "id": "n6448",
-                          "name": "Add",
-                          "of": "Button",
-                          "overrides": {
-                            "Shortcut": {
-                              "props": {
-                                "keys": "↩"
-                              },
-                              "variant": {
-                                "Key": "Enter"
-                              }
-                            }
-                          },
-                          "props": {
-                            "icon": "plus",
-                            "label": "Add",
-                            "shortcut": "⌘↩",
+                            "icon": "message-square-plus",
+                            "label": "Add on the canvas",
+                            "shortcut": "A",
                             "showIcon": true,
                             "showShortcut": true
                           },
                           "variant": {
                             "State": "Default",
                             "Type": "Primary"
+                          },
+                          "w": "fill"
+                        },
+                        {
+                          "id": "n7612",
+                          "name": "Whole mockup",
+                          "note": "A note on the whole mockup, whatever the page, without a pin.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "plus",
+                            "label": "Whole mockup",
+                            "showIcon": true,
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
                           }
                         }
                       ],
-                      "gap": 8,
-                      "id": "n6446",
-                      "justify": "end",
+                      "gap": "$space.gap",
+                      "id": "n7610",
                       "layout": "row",
-                      "name": "Buttons",
+                      "name": "Add row",
+                      "type": "frame",
+                      "w": "fill"
+                    },
+                    {
+                      "as": "textarea",
+                      "children": [
+                        {
+                          "id": "n6445",
+                          "name": "Text",
+                          "padding": [
+                            4,
+                            4,
+                            0,
+                            4
+                          ],
+                          "text": "Toutes les marges à 16 px, sur tous les écrans.",
+                          "textStyle": "Body",
+                          "w": "fill"
+                        },
+                        {
+                          "children": [
+                            {
+                              "id": "n6447",
+                              "name": "Cancel",
+                              "of": "Button",
+                              "overrides": {
+                                "Shortcut": {
+                                  "props": {
+                                    "keys": "Esc"
+                                  },
+                                  "variant": {
+                                    "Key": "Single"
+                                  }
+                                }
+                              },
+                              "props": {
+                                "icon": "x",
+                                "label": "Cancel",
+                                "shortcut": "Esc",
+                                "showIcon": true,
+                                "showShortcut": true
+                              },
+                              "variant": {
+                                "State": "Default",
+                                "Type": "Outline"
+                              }
+                            },
+                            {
+                              "id": "n6448",
+                              "name": "Add",
+                              "of": "Button",
+                              "overrides": {
+                                "Shortcut": {
+                                  "props": {
+                                    "keys": "↩"
+                                  },
+                                  "variant": {
+                                    "Key": "Enter"
+                                  }
+                                }
+                              },
+                              "props": {
+                                "icon": "plus",
+                                "label": "Add",
+                                "shortcut": "⌘↩",
+                                "showIcon": true,
+                                "showShortcut": true
+                              },
+                              "variant": {
+                                "State": "Default",
+                                "Type": "Primary"
+                              }
+                            }
+                          ],
+                          "gap": "$space.gap",
+                          "id": "n6446",
+                          "justify": "end",
+                          "layout": "row",
+                          "name": "Buttons",
+                          "padding": 0,
+                          "rowGap": 4,
+                          "w": "fill",
+                          "wrap": true
+                        }
+                      ],
+                      "fill": "$color.subtle",
+                      "gap": "$space.gap",
+                      "id": "n6444",
+                      "layout": "column",
+                      "minH": 64,
+                      "name": "Field",
+                      "padding": "$space.inset",
+                      "radius": "$radius.element",
+                      "stroke": "1 $color.line-strong",
                       "w": "fill"
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n6432",
                   "layout": "column",
                   "name": "New note",
@@ -2275,7 +2417,7 @@
                         }
                       ],
                       "fill": "$color.button",
-                      "gap": 6,
+                      "gap": "$space.gap",
                       "h": 28,
                       "id": "n6435",
                       "justify": "space-between",
@@ -2284,10 +2426,10 @@
                       "note": "The agent apps installed on this computer, in this order: T3 Code, Claude Code, Codex.",
                       "padding": [
                         0,
-                        10
+                        "$space.inset"
                       ],
-                      "radius": "$radius.control",
-                      "w": "fill"
+                      "radius": "$radius.element",
+                      "w": "hug"
                     },
                     {
                       "align": "center",
@@ -2309,7 +2451,7 @@
                         }
                       ],
                       "fill": "$color.button",
-                      "gap": 6,
+                      "gap": "$space.gap",
                       "h": 28,
                       "id": "n7102",
                       "justify": "space-between",
@@ -2318,10 +2460,10 @@
                       "note": "T3 Code only: New thread (default) or one of the project's ten newest threads not settled, which gets the notes as its next message. Hidden for Claude Code and Codex: their terminal sessions take no message from outside.",
                       "padding": [
                         0,
-                        10
+                        "$space.inset"
                       ],
-                      "radius": "$radius.control",
-                      "w": "fill"
+                      "radius": "$radius.element",
+                      "w": "hug"
                     },
                     {
                       "id": "n6438",
@@ -2329,17 +2471,18 @@
                       "of": "Button",
                       "props": {
                         "icon": "send",
-                        "label": "Send 1 note",
+                        "label": "Send to T3 Code",
                         "showIcon": true,
                         "showShortcut": false
                       },
                       "variant": {
                         "State": "Default",
                         "Type": "Agent"
-                      }
+                      },
+                      "w": "fill"
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n6434",
                   "layout": "row",
                   "name": "Send bar",
@@ -2428,13 +2571,13 @@
                     }
                   ],
                   "clip": true,
-                  "gap": 16,
+                  "gap": "$space.gap",
                   "id": "n6439",
                   "layout": "column",
                   "name": "Notes",
                   "note": "The notes, under a thin line. The panel fits them, up to the bottom of the window: past that, only this list scrolls; the header, the new note and the Send bar stay at the top.",
                   "padding": [
-                    8,
+                    4,
                     0,
                     0,
                     0
@@ -2452,13 +2595,13 @@
               "clip": true,
               "component": "Annotations panel",
               "fill": "$color.ui",
-              "gap": 8,
+              "gap": "$space.gap",
               "id": "n6425",
               "layout": "column",
               "name": "Annotations panel",
               "note": "Note on the whole mockup: the field opens at the top of the panel, no pin; ⌘↩ adds it, Esc cancels.",
-              "padding": 8,
-              "radius": "$radius.tile",
+              "padding": "$space.container",
+              "radius": "$radius.container",
               "variant": {
                 "State": "Writing"
               },
@@ -2473,32 +2616,66 @@
                       "align": "center",
                       "children": [
                         {
-                          "id": "n4114",
+                          "id": "n7604",
                           "name": "Label",
                           "text": "Annotations",
-                          "textStyle": "Strong"
+                          "textStyle": "Heading"
                         },
                         {
+                          "align": "center",
                           "children": [
                             {
                               "color": "$color.fixed-ink",
-                              "id": "n4116",
+                              "id": "n7606",
                               "text": "4",
                               "textStyle": "Strong"
                             }
                           ],
                           "fill": "$color.handle",
-                          "id": "n4115",
+                          "gap": 4,
+                          "id": "n7605",
                           "layout": "row",
                           "name": "Count",
                           "padding": [
                             1,
                             6
                           ],
-                          "radius": "$radius.small"
+                          "radius": "$radius.small",
+                          "type": "frame"
+                        },
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "color": "$color.fixed-ink",
+                              "icon": "bot",
+                              "id": "n7608",
+                              "name": "Bot",
+                              "size": 12
+                            },
+                            {
+                              "color": "$color.fixed-ink",
+                              "id": "n7609",
+                              "name": "Count",
+                              "text": "1 for you",
+                              "textStyle": "Strong"
+                            }
+                          ],
+                          "fill": "$color.lavender",
+                          "gap": 4,
+                          "id": "n7607",
+                          "layout": "row",
+                          "name": "For you",
+                          "note": "The agent's notes waiting for your answer: their last word is the agent's.",
+                          "padding": [
+                            1,
+                            6
+                          ],
+                          "radius": "$radius.small",
+                          "type": "frame"
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n4113",
                       "layout": "row",
                       "name": "Title"
@@ -2511,32 +2688,59 @@
                   "padding": [
                     0,
                     0,
-                    0,
-                    12
+                    4,
+                    "$space.text"
                   ],
                   "w": "fill"
                 },
                 {
                   "children": [
                     {
-                      "id": "n4119",
-                      "name": "Note on the whole mockup",
-                      "note": "A note on the whole mockup, whatever the page, without choosing a layer: it has no pin and shows in this list. In annotate mode, ⇧ click notes a spot without a layer.",
+                      "id": "n7600",
+                      "name": "Add on the canvas",
+                      "note": "Annotate mode (A): a click on a layer or a spot adds a note there (⌥ click: the layer holding it, ⇧ click: a spot). Pink and pressed while on; A again or Esc stops.",
                       "of": "Button",
+                      "overrides": {
+                        "Shortcut": {
+                          "props": {
+                            "keys": "A"
+                          },
+                          "variant": {
+                            "Key": "Single"
+                          }
+                        }
+                      },
                       "props": {
-                        "icon": "plus",
-                        "label": "Note on the whole mockup",
+                        "icon": "message-square-plus",
+                        "label": "Add on the canvas",
+                        "shortcut": "A",
                         "showIcon": true,
-                        "showShortcut": false
+                        "showShortcut": true
                       },
                       "variant": {
                         "State": "Default",
                         "Type": "Primary"
                       },
                       "w": "fill"
+                    },
+                    {
+                      "id": "n7601",
+                      "name": "Whole mockup",
+                      "note": "A note on the whole mockup, whatever the page, without a pin.",
+                      "of": "Button",
+                      "props": {
+                        "icon": "plus",
+                        "label": "Whole mockup",
+                        "showIcon": true,
+                        "showShortcut": false
+                      },
+                      "variant": {
+                        "State": "Default",
+                        "Type": "Outline"
+                      }
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n4118",
                   "layout": "row",
                   "name": "New note",
@@ -2565,7 +2769,7 @@
                         }
                       ],
                       "fill": "$color.button",
-                      "gap": 6,
+                      "gap": "$space.gap",
                       "h": 28,
                       "id": "n4122",
                       "justify": "space-between",
@@ -2574,9 +2778,9 @@
                       "note": "The agent apps installed on this computer, in this order: T3 Code, Claude Code, Codex.",
                       "padding": [
                         0,
-                        10
+                        "$space.inset"
                       ],
-                      "radius": "$radius.control",
+                      "radius": "$radius.element",
                       "w": "fill"
                     },
                     {
@@ -2599,7 +2803,7 @@
                         }
                       ],
                       "fill": "$color.button",
-                      "gap": 6,
+                      "gap": "$space.gap",
                       "h": 28,
                       "id": "n7105",
                       "justify": "space-between",
@@ -2608,9 +2812,9 @@
                       "note": "T3 Code only: New thread (default) or one of the project's ten newest threads not settled, which gets the notes as its next message. Hidden for Claude Code and Codex: their terminal sessions take no message from outside.",
                       "padding": [
                         0,
-                        10
+                        "$space.inset"
                       ],
-                      "radius": "$radius.control",
+                      "radius": "$radius.element",
                       "w": "fill"
                     },
                     {
@@ -2619,7 +2823,7 @@
                       "of": "Button",
                       "props": {
                         "icon": "send",
-                        "label": "Send 1 note",
+                        "label": "Send to T3 Code",
                         "showIcon": true,
                         "showShortcut": false
                       },
@@ -2629,7 +2833,7 @@
                       }
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n4120",
                   "layout": "row",
                   "name": "Send bar",
@@ -2718,13 +2922,13 @@
                     }
                   ],
                   "clip": true,
-                  "gap": 16,
+                  "gap": "$space.gap",
                   "id": "n4126",
                   "layout": "column",
                   "name": "Notes",
                   "note": "The notes, under a thin line. The panel fits them, up to the bottom of the window: past that, only this list scrolls; the header, the new note and the Send bar stay at the top.",
                   "padding": [
-                    8,
+                    4,
                     0,
                     0,
                     0
@@ -2737,18 +2941,106 @@
                     "width": 1
                   },
                   "w": "fill"
+                },
+                {
+                  "align": "stretch",
+                  "children": [
+                    {
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "id": "n7616",
+                              "name": "Label",
+                              "text": "Done",
+                              "textStyle": "Heading"
+                            },
+                            {
+                              "align": "center",
+                              "children": [
+                                {
+                                  "id": "n7618",
+                                  "text": "2",
+                                  "textStyle": "Strong"
+                                }
+                              ],
+                              "fill": "$color.subtle",
+                              "gap": 4,
+                              "id": "n7617",
+                              "layout": "row",
+                              "name": "Count",
+                              "padding": [
+                                1,
+                                6
+                              ],
+                              "radius": "$radius.small",
+                              "type": "frame"
+                            }
+                          ],
+                          "gap": "$space.gap",
+                          "id": "n7615",
+                          "layout": "row",
+                          "name": "Title",
+                          "type": "frame"
+                        },
+                        {
+                          "color": "$color.muted",
+                          "icon": "chevron-down",
+                          "id": "n7619",
+                          "name": "Chevron",
+                          "size": 14
+                        }
+                      ],
+                      "id": "n7614",
+                      "justify": "between",
+                      "layout": "row",
+                      "name": "Header",
+                      "padding": [
+                        4,
+                        "$space.inset",
+                        4,
+                        "$space.text"
+                      ],
+                      "radius": "$radius.element",
+                      "type": "frame",
+                      "w": "fill"
+                    }
+                  ],
+                  "gap": "$space.gap",
+                  "id": "n7613",
+                  "layout": "column",
+                  "name": "Done",
+                  "note": "The notes an agent resolved, folded under the open ones (the chevron unfolds them, remembered per mockup): Annotations · done.",
+                  "padding": [
+                    4,
+                    0,
+                    0,
+                    0
+                  ],
+                  "stroke": {
+                    "color": "$color.line/30",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
+                  "w": "fill"
                 }
               ],
               "clip": true,
               "component": "Annotations panel",
               "fill": "$color.ui",
-              "gap": 8,
+              "gap": "$space.gap",
               "id": "n4111",
               "layout": "column",
               "name": "Annotations panel",
-              "note": "The Annotations panel, on the right under the bars while annotating, as high as its notes and never past the bottom of the window: N or a click on a layer adds a note.",
-              "padding": 8,
-              "radius": "$radius.tile",
+              "note": "The Annotations panel, on the right under the bars, open from Notes (N): every note, as high as its notes and never past the bottom of the window. Add on the canvas (A) adds one where you click; the resolved notes are folded in Done.",
+              "padding": "$space.container",
+              "radius": "$radius.container",
               "variant": {
                 "State": "Notes"
               },
@@ -2766,7 +3058,7 @@
                           "id": "n4661",
                           "name": "Label",
                           "text": "Annotations",
-                          "textStyle": "Strong"
+                          "textStyle": "Heading"
                         },
                         {
                           "children": [
@@ -2789,7 +3081,7 @@
                           "visible": false
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n4660",
                       "layout": "row",
                       "name": "Title"
@@ -2802,75 +3094,76 @@
                   "padding": [
                     0,
                     0,
-                    0,
-                    12
+                    4,
+                    "$space.text"
                   ],
                   "w": "fill"
                 },
                 {
                   "children": [
                     {
-                      "id": "n4666",
-                      "name": "Note on the whole mockup",
-                      "note": "A note on the whole mockup, whatever the page, without choosing a layer: it has no pin and shows in this list. In annotate mode, ⇧ click notes a spot without a layer.",
+                      "id": "n7602",
+                      "name": "Add on the canvas",
+                      "note": "Annotate mode (A): a click on a layer or a spot adds a note there (⌥ click: the layer holding it, ⇧ click: a spot). Pink and pressed while on; A again or Esc stops.",
                       "of": "Button",
+                      "overrides": {
+                        "Shortcut": {
+                          "props": {
+                            "keys": "A"
+                          },
+                          "variant": {
+                            "Key": "Single"
+                          }
+                        }
+                      },
                       "props": {
-                        "icon": "plus",
-                        "label": "Note on the whole mockup",
+                        "icon": "message-square-plus",
+                        "label": "Add on the canvas",
+                        "shortcut": "A",
                         "showIcon": true,
-                        "showShortcut": false
+                        "showShortcut": true
                       },
                       "variant": {
                         "State": "Default",
                         "Type": "Primary"
                       },
                       "w": "fill"
+                    },
+                    {
+                      "id": "n7603",
+                      "name": "Whole mockup",
+                      "note": "A note on the whole mockup, whatever the page, without a pin.",
+                      "of": "Button",
+                      "props": {
+                        "icon": "plus",
+                        "label": "Whole mockup",
+                        "showIcon": true,
+                        "showShortcut": false
+                      },
+                      "variant": {
+                        "State": "Default",
+                        "Type": "Outline"
+                      }
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n4665",
                   "layout": "row",
                   "name": "New note",
                   "padding": 0,
-                  "w": "fill"
-                },
-                {
-                  "align": "center",
-                  "children": [
-                    {
-                      "color": "$color.muted",
-                      "icon": "message-square",
-                      "id": "n4668",
-                      "name": "Icon",
-                      "size": 20
-                    },
-                    {
-                      "id": "n4669",
-                      "name": "Title",
-                      "text": "No annotation yet.",
-                      "textStyle": "Strong"
-                    }
-                  ],
-                  "gap": 8,
-                  "h": "fill",
-                  "id": "n4667",
-                  "justify": "center",
-                  "layout": "column",
-                  "name": "Empty",
-                  "padding": 24,
                   "w": "fill"
                 }
               ],
               "clip": true,
               "component": "Annotations panel",
               "fill": "$color.ui",
-              "gap": 8,
+              "gap": "$space.gap",
               "id": "n4658",
               "layout": "column",
               "name": "Annotations panel/Empty",
               "note": "No note on this mockup yet.",
-              "padding": 8,
-              "radius": "$radius.tile",
+              "padding": "$space.container",
+              "radius": "$radius.container",
               "variant": {
                 "State": "Empty"
               },
@@ -2945,14 +3238,14 @@
               ],
               "component": "Button",
               "fill": "$color.lime",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n28",
               "justify": "center",
               "layout": "row",
               "minH": 28,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -2961,7 +3254,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Default",
                 "Type": "Primary"
@@ -2998,14 +3291,14 @@
               ],
               "component": "Button",
               "fill": "$color.button",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n36",
               "justify": "center",
               "layout": "row",
               "minH": 28,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3014,7 +3307,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Default",
                 "Type": "Outline"
@@ -3051,14 +3344,14 @@
               ],
               "component": "Button",
               "fill": "$color.bad",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n44",
               "justify": "center",
               "layout": "row",
               "minH": 28,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3067,7 +3360,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Default",
                 "Type": "Danger"
@@ -3104,7 +3397,7 @@
               ],
               "component": "Button",
               "fill": "$color.lavender",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n4599",
               "justify": "center",
               "layout": "row",
@@ -3112,7 +3405,7 @@
               "name": "Button",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3121,7 +3414,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Default",
                 "Type": "Agent"
@@ -3158,7 +3451,7 @@
               ],
               "component": "Button",
               "fill": "$color.bad/12",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n4603",
               "justify": "center",
               "layout": "row",
@@ -3166,7 +3459,7 @@
               "name": "Button",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3175,7 +3468,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Default",
                 "Type": "Soft danger"
@@ -3212,14 +3505,14 @@
               ],
               "component": "Button",
               "fill": "$color.lime-hover",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n30",
               "justify": "center",
               "layout": "row",
               "minH": 28,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3228,7 +3521,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Hover",
                 "Type": "Primary"
@@ -3265,14 +3558,14 @@
               ],
               "component": "Button",
               "fill": "$color.button-hover",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n38",
               "justify": "center",
               "layout": "row",
               "minH": 28,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3281,7 +3574,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Hover",
                 "Type": "Outline"
@@ -3318,14 +3611,14 @@
               ],
               "component": "Button",
               "fill": "$color.bad-hover",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n46",
               "justify": "center",
               "layout": "row",
               "minH": 28,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3334,7 +3627,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Hover",
                 "Type": "Danger"
@@ -3371,7 +3664,7 @@
               ],
               "component": "Button",
               "fill": "$color.lavender/70",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n4607",
               "justify": "center",
               "layout": "row",
@@ -3379,7 +3672,7 @@
               "name": "Button",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3388,7 +3681,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Hover",
                 "Type": "Agent"
@@ -3425,7 +3718,7 @@
               ],
               "component": "Button",
               "fill": "$color.bad/20",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n4611",
               "justify": "center",
               "layout": "row",
@@ -3433,7 +3726,7 @@
               "name": "Button",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3442,7 +3735,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Hover",
                 "Type": "Soft danger"
@@ -3479,14 +3772,14 @@
               ],
               "component": "Button",
               "fill": "$color.lime",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n32",
               "justify": "center",
               "layout": "row",
               "minH": 28,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3495,8 +3788,8 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
-              "stroke": "2 #82935c",
+              "radius": "$radius.element",
+              "stroke": "2 $color.fixed-ink",
               "variant": {
                 "State": "Focus",
                 "Type": "Primary"
@@ -3533,14 +3826,14 @@
               ],
               "component": "Button",
               "fill": "$color.button",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n40",
               "justify": "center",
               "layout": "row",
               "minH": 28,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3549,7 +3842,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "stroke": "2 #6a6760",
               "variant": {
                 "State": "Focus",
@@ -3587,14 +3880,14 @@
               ],
               "component": "Button",
               "fill": "$color.bad",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n48",
               "justify": "center",
               "layout": "row",
               "minH": 28,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3603,7 +3896,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "stroke": "2 #891a19",
               "variant": {
                 "State": "Focus",
@@ -3641,7 +3934,7 @@
               ],
               "component": "Button",
               "fill": "$color.lavender",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n4615",
               "justify": "center",
               "layout": "row",
@@ -3649,7 +3942,7 @@
               "name": "Button",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3658,8 +3951,8 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
-              "stroke": "2 #8b7f94",
+              "radius": "$radius.element",
+              "stroke": "2 $color.fixed-ink",
               "variant": {
                 "State": "Focus",
                 "Type": "Agent"
@@ -3696,7 +3989,7 @@
               ],
               "component": "Button",
               "fill": "$color.bad/12",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n4619",
               "justify": "center",
               "layout": "row",
@@ -3704,7 +3997,7 @@
               "name": "Button",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3713,7 +4006,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "stroke": "2 #891a19",
               "variant": {
                 "State": "Focus",
@@ -3751,7 +4044,7 @@
               ],
               "component": "Button",
               "fill": "$color.lime",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n34",
               "justify": "center",
               "layout": "row",
@@ -3759,7 +4052,7 @@
               "opacity": 0.45,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3768,7 +4061,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Disabled",
                 "Type": "Primary"
@@ -3805,7 +4098,7 @@
               ],
               "component": "Button",
               "fill": "$color.button",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n42",
               "justify": "center",
               "layout": "row",
@@ -3813,7 +4106,7 @@
               "opacity": 0.45,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3822,7 +4115,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Disabled",
                 "Type": "Outline"
@@ -3859,7 +4152,7 @@
               ],
               "component": "Button",
               "fill": "$color.bad",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n50",
               "justify": "center",
               "layout": "row",
@@ -3867,7 +4160,7 @@
               "opacity": 0.45,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3876,7 +4169,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Disabled",
                 "Type": "Danger"
@@ -3913,7 +4206,7 @@
               ],
               "component": "Button",
               "fill": "$color.lavender",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n4623",
               "justify": "center",
               "layout": "row",
@@ -3922,7 +4215,7 @@
               "opacity": 0.45,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3931,7 +4224,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Disabled",
                 "Type": "Agent"
@@ -3968,7 +4261,7 @@
               ],
               "component": "Button",
               "fill": "$color.bad/12",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n4627",
               "justify": "center",
               "layout": "row",
@@ -3977,7 +4270,7 @@
               "opacity": 0.45,
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "icon": "plus",
@@ -3986,7 +4279,7 @@
                 "showIcon": false,
                 "showShortcut": false
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "variant": {
                 "State": "Disabled",
                 "Type": "Soft danger"
@@ -4041,18 +4334,13 @@
               ],
               "component": "Toast",
               "fill": "$color.ink",
-              "gap": 10,
+              "gap": "$space.gap",
               "id": "n91",
               "layout": "row",
               "maxW": 480,
               "minH": 40,
               "note": "A message: it goes after a few seconds (longer while the pointer is on it).",
-              "padding": [
-                8,
-                12,
-                8,
-                8
-              ],
+              "padding": "$space.container",
               "props": {
                 "text": "Kwitzy imported."
               },
@@ -4120,18 +4408,13 @@
               ],
               "component": "Toast",
               "fill": "$color.ink",
-              "gap": 10,
+              "gap": "$space.gap",
               "id": "n93",
               "layout": "row",
               "maxW": 480,
               "minH": 40,
               "note": "A message with one action (Undo ⌘Z, Show for the agent's show); it stays 10 s.",
-              "padding": [
-                4,
-                4,
-                4,
-                8
-              ],
+              "padding": "$space.container",
               "props": {
                 "action": "Undo",
                 "actionShortcut": true,
@@ -4199,13 +4482,13 @@
               ],
               "component": "Toast",
               "fill": "$color.ink",
-              "gap": 10,
+              "gap": "$space.gap",
               "id": "n97",
               "layout": "row",
               "maxW": 480,
               "minH": 40,
               "note": "An error stays until closed (× or Esc); its text can be selected and copied.",
-              "padding": 8,
+              "padding": "$space.container",
               "props": {
                 "text": "Import failed: kwitzy.fig is not a Figma file (Figma › File › Save local copy)."
               },
@@ -4249,19 +4532,14 @@
               ],
               "component": "Toast",
               "fill": "$color.ink",
-              "gap": 10,
+              "gap": "$space.gap",
               "id": "n4654",
               "layout": "row",
               "maxW": 480,
               "minH": 40,
               "name": "Toast/Progress",
               "note": "Work in progress (import, adding images): no close, replaced by its result.",
-              "padding": [
-                8,
-                12,
-                8,
-                8
-              ],
+              "padding": "$space.container",
               "props": {
                 "text": "Importing kwitzy.fig…"
               },
@@ -4372,7 +4650,7 @@
               "note": "More than three notes on one spot: lists the others.",
               "padding": [
                 0,
-                8
+                "$space.inset"
               ],
               "props": {
                 "n": "+2"
@@ -4412,7 +4690,7 @@
                   "id": "n5353",
                   "name": "Selected",
                   "note": "The note chosen from its pin or the list.",
-                  "radius": "$radius.inner",
+                  "radius": "$radius.element",
                   "visible": "{selected}",
                   "w": "100%",
                   "x": 0,
@@ -4435,11 +4713,15 @@
                       "textStyle": "Small"
                     }
                   ],
-                  "gap": 6,
+                  "gap": "$space.gap",
                   "id": "n2254",
                   "layout": "row",
                   "name": "Status",
                   "note": "While the agent works on this note (annotations action=start).",
+                  "padding": [
+                    0,
+                    "$space.text"
+                  ],
                   "visible": "{onIt}"
                 },
                 {
@@ -4526,18 +4808,34 @@
                       "visible": "{versions}"
                     }
                   ],
-                  "gap": 6,
+                  "gap": "$space.gap",
                   "id": "n2406",
                   "layout": "row",
                   "name": "By",
                   "note": "Who wrote the note: its pin's number in the pin's color (yellow: you, lavender: the AI agent) and a name, so color is not the only cue. No place: Show goes to it.",
+                  "padding": [
+                    0,
+                    "$space.text"
+                  ],
                   "w": "fill"
                 },
                 {
-                  "id": "n2258",
-                  "name": "Text",
-                  "text": "{text}",
-                  "textStyle": "Body",
+                  "children": [
+                    {
+                      "id": "n2258",
+                      "name": "Text",
+                      "text": "{text}",
+                      "textStyle": "Body",
+                      "w": "fill"
+                    }
+                  ],
+                  "id": "n7192",
+                  "layout": "column",
+                  "name": "Note",
+                  "padding": [
+                    0,
+                    "$space.text"
+                  ],
                   "w": "fill"
                 },
                 {
@@ -4567,7 +4865,7 @@
                                   "weight": 700
                                 }
                               ],
-                              "gap": 4,
+                              "gap": "$space.gap",
                               "id": "n3819",
                               "layout": "row",
                               "name": "Who",
@@ -4583,15 +4881,12 @@
                             }
                           ],
                           "fill": "$color.lavender",
-                          "gap": 6,
+                          "gap": "$space.gap",
                           "id": "n3818",
                           "layout": "column",
                           "name": "Bubble",
-                          "padding": [
-                            8,
-                            12
-                          ],
-                          "radius": "$radius.inner",
+                          "padding": "$space.inset",
+                          "radius": "$radius.element",
                           "type": "frame",
                           "w": "fill"
                         }
@@ -4619,50 +4914,6 @@
                                   "text": "You",
                                   "textStyle": "Strong",
                                   "weight": 700
-                                },
-                                {
-                                  "align": "center",
-                                  "children": [
-                                    {
-                                      "fill": "$color.ui",
-                                      "id": "n4639",
-                                      "name": "Edit reply",
-                                      "note": "Changes this reply in place; the agent reads the new text through MCP, and a note already sent to an agent app says Edited.",
-                                      "of": "Button",
-                                      "props": {
-                                        "icon": "pencil",
-                                        "label": "Edit",
-                                        "showIcon": true,
-                                        "showShortcut": false
-                                      },
-                                      "variant": {
-                                        "State": "Default",
-                                        "Type": "Outline"
-                                      },
-                                      "visible": "{canEditReply}"
-                                    },
-                                    {
-                                      "id": "n7178",
-                                      "name": "Delete reply",
-                                      "note": "Deletes this reply, with Undo for 10 seconds.",
-                                      "of": "Button",
-                                      "props": {
-                                        "icon": "trash",
-                                        "label": "Delete",
-                                        "showIcon": true,
-                                        "showShortcut": false
-                                      },
-                                      "variant": {
-                                        "State": "Default",
-                                        "Type": "Soft danger"
-                                      },
-                                      "visible": "{canEditReply}"
-                                    }
-                                  ],
-                                  "gap": 8,
-                                  "id": "n7177",
-                                  "layout": "row",
-                                  "name": "Tools"
                                 }
                               ],
                               "id": "n7176",
@@ -4679,18 +4930,61 @@
                               "text": "{yourReply}",
                               "textStyle": "Body",
                               "w": "fill"
+                            },
+                            {
+                              "align": "center",
+                              "children": [
+                                {
+                                  "fill": "$color.ui",
+                                  "id": "n4639",
+                                  "name": "Edit reply",
+                                  "note": "Changes this reply in place; the agent reads the new text through MCP, and a note already sent to an agent app says Edited.",
+                                  "of": "Button",
+                                  "props": {
+                                    "icon": "pencil",
+                                    "label": "Edit",
+                                    "showIcon": true,
+                                    "showShortcut": false
+                                  },
+                                  "variant": {
+                                    "State": "Default",
+                                    "Type": "Outline"
+                                  },
+                                  "visible": "{canEditReply}"
+                                },
+                                {
+                                  "id": "n7178",
+                                  "name": "Delete reply",
+                                  "note": "Deletes this reply, with Undo for 10 seconds.",
+                                  "of": "Button",
+                                  "props": {
+                                    "icon": "trash",
+                                    "label": "Delete",
+                                    "showIcon": true,
+                                    "showShortcut": false
+                                  },
+                                  "variant": {
+                                    "State": "Default",
+                                    "Type": "Soft danger"
+                                  },
+                                  "visible": "{canEditReply}"
+                                }
+                              ],
+                              "gap": "$space.gap",
+                              "id": "n7177",
+                              "justify": "end",
+                              "layout": "row",
+                              "name": "Tools",
+                              "w": "fill"
                             }
                           ],
                           "fill": "$color.handle",
-                          "gap": 6,
+                          "gap": "$space.gap",
                           "id": "n4306",
                           "layout": "column",
                           "name": "Bubble",
-                          "padding": [
-                            8,
-                            12
-                          ],
-                          "radius": "$radius.inner",
+                          "padding": "$space.inset",
+                          "radius": "$radius.element",
                           "visible": "{replyShown}",
                           "w": "fill"
                         },
@@ -4714,16 +5008,13 @@
                                 }
                               ],
                               "fill": "$color.subtle",
-                              "gap": 6,
+                              "gap": "$space.gap",
                               "id": "n4312",
                               "layout": "column",
                               "name": "Field",
                               "note": "Focused: the focus border (color.line-strong).",
-                              "padding": [
-                                6,
-                                8
-                              ],
-                              "radius": "$radius.control",
+                              "padding": "$space.inset",
+                              "radius": "$radius.element",
                               "stroke": "1 $color.line-strong",
                               "w": "fill"
                             },
@@ -4773,17 +5064,17 @@
                                   }
                                 }
                               ],
-                              "gap": 6,
+                              "gap": "$space.gap",
                               "id": "n4315",
                               "justify": "end",
                               "layout": "row",
                               "name": "Actions",
-                              "rowGap": 6,
+                              "rowGap": 4,
                               "w": "fill",
                               "wrap": true
                             }
                           ],
-                          "gap": 6,
+                          "gap": "$space.gap",
                           "id": "n4311",
                           "layout": "column",
                           "name": "Editor",
@@ -4801,7 +5092,7 @@
                       "w": "fill"
                     }
                   ],
-                  "gap": 6,
+                  "gap": "$space.gap",
                   "id": "n2259",
                   "layout": "column",
                   "name": "Thread",
@@ -4810,22 +5101,46 @@
                   "w": "fill"
                 },
                 {
-                  "id": "n2263",
-                  "name": "Sent",
-                  "note": "The last reply is the user's: the agent reads it through MCP.",
-                  "text": "Sent to {agent}",
-                  "textStyle": "Small",
+                  "children": [
+                    {
+                      "id": "n2263",
+                      "name": "Sent",
+                      "note": "The last reply is the user's: the agent reads it through MCP.",
+                      "text": "Sent to {agent}",
+                      "textStyle": "Small",
+                      "weight": 600
+                    }
+                  ],
+                  "id": "n7194",
+                  "layout": "column",
+                  "name": "Sent line",
+                  "padding": [
+                    0,
+                    "$space.text"
+                  ],
                   "visible": "{sent}",
-                  "weight": 600
+                  "w": "fill"
                 },
                 {
-                  "id": "n2394",
-                  "name": "Handed",
-                  "note": "Sent to an agent app from the panel (Send, Send N notes, Add and send): a new thread of that app fixes it. Editing the note clears it.",
-                  "text": "Sent to {app}",
-                  "textStyle": "Small",
+                  "children": [
+                    {
+                      "id": "n2394",
+                      "name": "Handed",
+                      "note": "Sent to an agent app from the panel (Send, Send N notes, Add and send): a new thread of that app fixes it. Editing the note clears it.",
+                      "text": "Sent to {app}",
+                      "textStyle": "Small",
+                      "weight": 600
+                    }
+                  ],
+                  "id": "n7195",
+                  "layout": "column",
+                  "name": "Handed line",
+                  "padding": [
+                    0,
+                    "$space.text"
+                  ],
                   "visible": "{handed}",
-                  "weight": 600
+                  "w": "fill"
                 },
                 {
                   "children": [
@@ -4930,18 +5245,18 @@
                       }
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n2264",
-                  "justify": "start",
+                  "justify": "end",
                   "layout": "row",
                   "name": "Actions",
-                  "rowGap": 6,
+                  "rowGap": 4,
                   "w": "fill",
                   "wrap": true
                 }
               ],
               "component": "Note row",
-              "gap": 6,
+              "gap": "$space.gap",
               "id": "n103",
               "layout": "column",
               "note": "A note in the Annotations panel: who wrote it (its number in the pin's color, then You or the AI agent's name) and the version it was written on, its text, the replies as message bubbles, the agent app it was sent to, then its buttons. No place: Show goes to it. Show is missing on a note on the whole mockup, Reply on a note nobody answered yet, Edit on the agent's note.",
@@ -5045,7 +5360,7 @@
               ],
               "component": "Kbd",
               "fill": "$color.subtle",
-              "gap": 4,
+              "gap": "$space.gap",
               "id": "n1964",
               "justify": "center",
               "layout": "row",
@@ -5087,7 +5402,7 @@
               ],
               "component": "Kbd",
               "fill": "$color.subtle",
-              "gap": 4,
+              "gap": "$space.gap",
               "h": 15,
               "id": "n2016",
               "justify": "center",
@@ -5121,7 +5436,7 @@
               ],
               "component": "Kbd",
               "fill": "$color.subtle",
-              "gap": 4,
+              "gap": "$space.gap",
               "id": "n4257",
               "justify": "center",
               "layout": "row",
@@ -5172,7 +5487,7 @@
               ],
               "component": "Version tag",
               "fill": "$color.subtle",
-              "gap": 4,
+              "gap": "$space.gap",
               "id": "n3746",
               "layout": "row",
               "name": "Version tag",
@@ -5213,7 +5528,7 @@
                 }
               ],
               "component": "Logo button",
-              "gap": 6,
+              "gap": "$space.gap",
               "h": "$size.bar",
               "id": "n3991",
               "layout": "row",
@@ -5221,12 +5536,12 @@
               "note": "A click checks for an update (Botgma › Check for Updates… too), or installs the one waiting. Its state shows beside the logo; the hourly check shows only a version found.",
               "padding": [
                 0,
-                10
+                "$space.inset"
               ],
               "props": {
                 "version": "0.17.0"
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "source": "crates/botgma-core/src/viewer.html",
               "type": "frame",
               "variant": {
@@ -5261,7 +5576,7 @@
                 }
               ],
               "component": "Logo button",
-              "gap": 6,
+              "gap": "$space.gap",
               "h": "$size.bar",
               "id": "n3993",
               "layout": "row",
@@ -5269,12 +5584,12 @@
               "note": "Checking, or downloading the update (Downloading 0.17.0…).",
               "padding": [
                 0,
-                10
+                "$space.inset"
               ],
               "props": {
                 "version": "0.17.0"
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "type": "frame",
               "variant": {
                 "State": "Checking"
@@ -5307,7 +5622,7 @@
                 }
               ],
               "component": "Logo button",
-              "gap": 6,
+              "gap": "$space.gap",
               "h": "$size.bar",
               "id": "n3997",
               "layout": "row",
@@ -5315,12 +5630,12 @@
               "note": "After a check the user asked for: shown a few seconds.",
               "padding": [
                 0,
-                10
+                "$space.inset"
               ],
               "props": {
                 "version": "0.17.0"
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "type": "frame",
               "variant": {
                 "State": "Up to date"
@@ -5348,7 +5663,7 @@
               ],
               "component": "Logo button",
               "fill": "$color.handle",
-              "gap": 6,
+              "gap": "$space.gap",
               "h": "$size.bar",
               "id": "n4001",
               "layout": "row",
@@ -5356,12 +5671,12 @@
               "note": "A version is ready (badge on the app icon too); its notes on hover. A click downloads it and restarts Botgma (Linux: Download 0.17.0 opens the release page).",
               "padding": [
                 0,
-                10
+                "$space.inset"
               ],
               "props": {
                 "version": "0.17.0"
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "type": "frame",
               "variant": {
                 "State": "Available"
@@ -5410,7 +5725,7 @@
                 }
               ],
               "component": "Logo button",
-              "gap": 6,
+              "gap": "$space.gap",
               "h": "$size.bar",
               "id": "n4004",
               "layout": "row",
@@ -5418,12 +5733,12 @@
               "note": "The check failed: the reason on hover, until the next check.",
               "padding": [
                 0,
-                10
+                "$space.inset"
               ],
               "props": {
                 "version": "0.17.0"
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "type": "frame",
               "variant": {
                 "State": "Failed"
@@ -5452,7 +5767,7 @@
                       "id": "n4397",
                       "name": "Title",
                       "text": "Versions",
-                      "textStyle": "Strong"
+                      "textStyle": "Heading"
                     },
                     {
                       "id": "n4398",
@@ -5476,8 +5791,8 @@
                   "padding": [
                     0,
                     0,
-                    0,
-                    12
+                    4,
+                    "$space.text"
                   ],
                   "w": "fill"
                 },
@@ -5515,14 +5830,14 @@
                           "w": 14
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n4400",
                       "layout": "row",
                       "name": "Row",
                       "note": "A click switches to this version; the one left keeps its state.",
                       "padding": [
-                        4,
-                        12
+                        6,
+                        "$space.inset"
                       ],
                       "w": "fill"
                     },
@@ -5545,7 +5860,7 @@
                           "w": "fill"
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n7123",
                       "layout": "row",
                       "name": "Actions",
@@ -5553,7 +5868,7 @@
                       "w": "fill"
                     }
                   ],
-                  "gap": 6,
+                  "gap": "$space.gap",
                   "id": "n4399",
                   "layout": "column",
                   "name": "Version Default",
@@ -5602,21 +5917,21 @@
                           "w": 14
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n4405",
                       "layout": "row",
                       "name": "Row",
                       "note": "The version shown.",
                       "padding": [
-                        4,
-                        12
+                        6,
+                        "$space.inset"
                       ],
                       "w": "fill"
                     },
                     {
                       "children": [
                         {
-                          "id": "n4475",
+                          "id": "n7642",
                           "name": "Set default",
                           "note": "Swaps this alternative with the default version, notes included.",
                           "of": "Button",
@@ -5629,63 +5944,49 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          },
-                          "w": "fill"
+                          }
                         },
                         {
-                          "align": "center",
-                          "as": "button",
-                          "children": [
-                            {
-                              "color": "$color.ink",
-                              "icon": "pencil",
-                              "id": "n7126",
-                              "name": "Icon",
-                              "size": 14
-                            }
-                          ],
-                          "fill": "$color.button",
-                          "h": 28,
-                          "id": "n7125",
-                          "justify": "center",
-                          "layout": "row",
+                          "id": "n7643",
                           "name": "Describe",
-                          "note": "Describe (its name on hover and for screen readers): edits this version's description.",
-                          "radius": "$radius.control",
-                          "type": "frame",
-                          "w": 32
+                          "note": "Edits this version's description.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "pencil",
+                            "label": "Describe",
+                            "showIcon": true,
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
                         },
                         {
-                          "align": "center",
-                          "as": "button",
-                          "children": [
-                            {
-                              "color": "$color.bad",
-                              "icon": "trash-2",
-                              "id": "n4477",
-                              "name": "Icon",
-                              "size": 14
-                            }
-                          ],
-                          "fill": "$color.bad/12",
-                          "h": 28,
-                          "id": "n4476",
-                          "justify": "center",
-                          "layout": "row",
+                          "id": "n7644",
                           "name": "Delete",
-                          "note": "Delete (its name on hover and for screen readers): after confirmation, to ~/.botgma/trash with its notes.",
-                          "radius": "$radius.control",
-                          "w": 32
+                          "note": "After confirmation, to ~/.botgma/trash with its notes.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "trash-2",
+                            "label": "Delete",
+                            "showIcon": true,
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Soft danger"
+                          }
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n4410",
                       "layout": "row",
                       "name": "Actions",
                       "w": "fill"
                     }
                   ],
-                  "gap": 6,
+                  "gap": "$space.gap",
                   "id": "n4404",
                   "layout": "column",
                   "name": "Version 1",
@@ -5725,21 +6026,21 @@
                           "w": 14
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n4479",
                       "layout": "row",
                       "name": "Row",
                       "note": "A click switches to this version; the one left keeps its state.",
                       "padding": [
-                        4,
-                        12
+                        6,
+                        "$space.inset"
                       ],
                       "w": "fill"
                     },
                     {
                       "children": [
                         {
-                          "id": "n7128",
+                          "id": "n7645",
                           "name": "Set default",
                           "note": "Swaps this alternative with the default version, notes included.",
                           "of": "Button",
@@ -5752,57 +6053,42 @@
                           "variant": {
                             "State": "Default",
                             "Type": "Outline"
-                          },
-                          "w": "fill"
+                          }
                         },
                         {
-                          "align": "center",
-                          "as": "button",
-                          "children": [
-                            {
-                              "color": "$color.ink",
-                              "icon": "pencil",
-                              "id": "n7130",
-                              "name": "Icon",
-                              "size": 14
-                            }
-                          ],
-                          "fill": "$color.button",
-                          "h": 28,
-                          "id": "n7129",
-                          "justify": "center",
-                          "layout": "row",
+                          "id": "n7646",
                           "name": "Describe",
-                          "note": "Describe (its name on hover and for screen readers): edits this version's description.",
-                          "radius": "$radius.control",
-                          "type": "frame",
-                          "w": 32
+                          "note": "Edits this version's description.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "pencil",
+                            "label": "Describe",
+                            "showIcon": true,
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Outline"
+                          }
                         },
                         {
-                          "align": "center",
-                          "as": "button",
-                          "children": [
-                            {
-                              "color": "$color.bad",
-                              "icon": "trash-2",
-                              "id": "n7132",
-                              "name": "Icon",
-                              "size": 14
-                            }
-                          ],
-                          "fill": "$color.bad/12",
-                          "h": 28,
-                          "id": "n7131",
-                          "justify": "center",
-                          "layout": "row",
+                          "id": "n7647",
                           "name": "Delete",
-                          "note": "Delete (its name on hover and for screen readers): after confirmation, to ~/.botgma/trash with its notes.",
-                          "radius": "$radius.control",
-                          "type": "frame",
-                          "w": 32
+                          "note": "After confirmation, to ~/.botgma/trash with its notes.",
+                          "of": "Button",
+                          "props": {
+                            "icon": "trash-2",
+                            "label": "Delete",
+                            "showIcon": true,
+                            "showShortcut": false
+                          },
+                          "variant": {
+                            "State": "Default",
+                            "Type": "Soft danger"
+                          }
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n7127",
                       "layout": "row",
                       "name": "Actions",
@@ -5810,23 +6096,85 @@
                       "w": "fill"
                     }
                   ],
-                  "gap": 6,
+                  "gap": "$space.gap",
                   "id": "n4478",
                   "layout": "column",
                   "name": "Version 2",
+                  "w": "fill"
+                },
+                {
+                  "align": "center",
+                  "children": [
+                    {
+                      "color": "$color.muted",
+                      "id": "n7655",
+                      "name": "Next",
+                      "text": "Next version",
+                      "textStyle": "Small"
+                    },
+                    {
+                      "id": "n7656",
+                      "name": "Key",
+                      "of": "Kbd",
+                      "props": {
+                        "keys": "V"
+                      },
+                      "variant": {
+                        "Key": "Single"
+                      }
+                    },
+                    {
+                      "color": "$color.muted",
+                      "id": "n7657",
+                      "name": "Previous",
+                      "text": "previous",
+                      "textStyle": "Small"
+                    },
+                    {
+                      "id": "n7658",
+                      "name": "Key back",
+                      "of": "Kbd",
+                      "props": {
+                        "keys": "⇧V"
+                      },
+                      "variant": {
+                        "Key": "Single"
+                      }
+                    }
+                  ],
+                  "gap": "$space.gap",
+                  "id": "n7654",
+                  "layout": "row",
+                  "name": "Keys",
+                  "padding": [
+                    4,
+                    "$space.text",
+                    0,
+                    "$space.text"
+                  ],
+                  "stroke": {
+                    "color": "$color.line/30",
+                    "sides": [
+                      "top"
+                    ],
+                    "width": 1
+                  },
+                  "type": "frame",
                   "w": "fill"
                 }
               ],
               "component": "Versions menu",
               "fill": "$color.ui",
-              "gap": 8,
+              "gap": "$space.gap",
               "id": "n4061",
               "layout": "column",
+              "maxW": 360,
+              "minW": 240,
               "name": "Versions menu",
-              "note": "The mockup's versions: a click switches. Under each version, always shown: Describe; an alternative also has Set default and Delete.",
-              "padding": 8,
-              "radius": "$radius.tile",
-              "w": 200
+              "note": "The mockup's versions: a click switches; V and ⇧V go to the next and previous one. Under each version, always shown: Describe; an alternative also has Set default and Delete, each with its word.",
+              "padding": "$space.container",
+              "radius": "$radius.container",
+              "w": "hug"
             }
           ],
           "clip": false,
@@ -5876,13 +6224,13 @@
                       "w": 12
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n4814",
                   "layout": "row",
                   "name": "Window",
                   "padding": [
                     0,
-                    8,
+                    4,
                     0,
                     0
                   ]
@@ -5891,7 +6239,10 @@
                   "id": "n4818",
                   "name": "Logo",
                   "of": "Logo button",
-                  "padding": 0,
+                  "padding": [
+                    0,
+                    "$space.inset"
+                  ],
                   "variant": {
                     "State": "Idle"
                   }
@@ -5914,24 +6265,24 @@
                       "size": 14
                     }
                   ],
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n4819",
                   "layout": "row",
                   "name": "Mockup",
                   "note": "The open mockup's name: a click opens Mockups (M).",
                   "padding": [
                     0,
-                    8
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner"
+                  "radius": "$radius.element"
                 },
                 {
                   "align": "center",
                   "as": "button",
                   "children": [
                     {
-                      "id": "n7134",
+                      "id": "n7648",
                       "name": "Tag",
                       "of": "Version tag",
                       "props": {
@@ -5939,82 +6290,108 @@
                       }
                     },
                     {
+                      "id": "n7649",
+                      "maxLines": 1,
+                      "maxW": 160,
+                      "name": "Description",
+                      "text": "Soft cards",
+                      "textStyle": "Body"
+                    },
+                    {
+                      "id": "n7650",
+                      "name": "Shortcut",
+                      "of": "Kbd",
+                      "props": {
+                        "keys": "V"
+                      },
+                      "variant": {
+                        "Key": "Single"
+                      }
+                    },
+                    {
                       "color": "$color.muted",
                       "icon": "chevron-down",
-                      "id": "n7135",
+                      "id": "n7651",
                       "name": "Chevron",
                       "size": 14
                     }
                   ],
-                  "gap": 4,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n7133",
                   "layout": "row",
                   "name": "Version",
-                  "note": "The version shown: a click opens Versions.",
+                  "note": "The version shown and the start of its description (ellipsis past 160 px): a click opens Versions; V shows the next version, ⇧V the previous one.",
                   "padding": [
                     0,
-                    6
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner",
+                  "radius": "$radius.element",
                   "type": "frame"
                 },
                 {
-                  "align": "center",
-                  "as": "button",
                   "children": [
                     {
-                      "color": "$color.ink",
-                      "icon": "search",
-                      "id": "n6181",
-                      "name": "Icon",
-                      "size": 14
-                    },
-                    {
-                      "id": "n6182",
-                      "name": "Label",
-                      "text": "Search",
-                      "textStyle": "Body"
-                    },
-                    {
-                      "id": "n6183",
-                      "name": "Shortcut",
-                      "of": "Kbd",
-                      "props": {
-                        "keys": "K"
-                      },
-                      "variant": {
-                        "Key": "Letter"
-                      }
+                      "align": "center",
+                      "as": "button",
+                      "children": [
+                        {
+                          "color": "$color.ink",
+                          "icon": "search",
+                          "id": "n6181",
+                          "name": "Icon",
+                          "size": 14
+                        },
+                        {
+                          "id": "n6182",
+                          "name": "Label",
+                          "text": "Search",
+                          "textStyle": "Body"
+                        },
+                        {
+                          "id": "n6183",
+                          "name": "Shortcut",
+                          "of": "Kbd",
+                          "props": {
+                            "keys": "K"
+                          },
+                          "variant": {
+                            "Key": "Letter"
+                          }
+                        }
+                      ],
+                      "fill": "$color.button",
+                      "gap": "$space.gap",
+                      "h": "$size.bar",
+                      "id": "n6180",
+                      "layout": "row",
+                      "name": "Search",
+                      "note": "⌘K: screens, components, pages and the app's commands.",
+                      "padding": [
+                        0,
+                        "$space.inset"
+                      ],
+                      "radius": "$radius.element"
                     }
                   ],
-                  "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
-                  "id": "n6180",
+                  "id": "n7179",
                   "layout": "row",
-                  "name": "Search",
-                  "note": "⌘K: screens, components, pages and the app's commands.",
-                  "padding": [
-                    0,
-                    10
-                  ],
-                  "radius": "$radius.inner"
+                  "name": "Search slot",
+                  "note": "8 px more before the filled Search: every part of the bar sits 20 px from the next one.",
+                  "padding": 0
                 }
               ],
               "component": "Project bar",
               "fill": "$color.ui",
-              "gap": 4,
-              "h": 40,
+              "gap": "$space.gap",
+              "h": 36,
               "id": "n4813",
               "layout": "row",
               "name": "Project bar",
               "note": "Top left: the window's buttons (this bar drags the window), the logo (updates), the open mockup and its version (a click opens Mockups, M), search (⌘K).",
               "padding": [
                 0,
-                4,
-                0,
-                12
+                "$space.container"
               ],
               "props": {
                 "name": "Kwitzy",
@@ -6052,8 +6429,8 @@
                     }
                   ],
                   "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n6970",
                   "justify": "center",
                   "layout": "row",
@@ -6061,9 +6438,9 @@
                   "note": "Opens the Library: colors, text styles, components.",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner"
+                  "radius": "$radius.element"
                 },
                 {
                   "align": "center",
@@ -6085,17 +6462,17 @@
                     }
                   ],
                   "fill": "$color.fixed-ink",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n4828",
                   "layout": "row",
                   "name": "Mobile",
                   "note": "The device shown, with its name.",
                   "padding": [
                     0,
-                    12
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner"
+                  "radius": "$radius.element"
                 },
                 {
                   "align": "center",
@@ -6110,8 +6487,8 @@
                     }
                   ],
                   "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n4831",
                   "justify": "center",
                   "layout": "row",
@@ -6119,9 +6496,9 @@
                   "note": "Tablet screens (its name on hover and for screen readers).",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner",
+                  "radius": "$radius.element",
                   "visible": "{showTablet}"
                 },
                 {
@@ -6137,8 +6514,8 @@
                     }
                   ],
                   "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n4833",
                   "justify": "center",
                   "layout": "row",
@@ -6146,9 +6523,9 @@
                   "note": "Desktop screens (its name on hover and for screen readers).",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner",
+                  "radius": "$radius.element",
                   "visible": "{showDesktop}"
                 },
                 {
@@ -6175,8 +6552,8 @@
                     }
                   ],
                   "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n4835",
                   "justify": "center",
                   "layout": "row",
@@ -6184,21 +6561,24 @@
                   "note": "T: the mockup's light / dark, when it has a dark mode.",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner",
+                  "radius": "$radius.element",
                   "visible": "{showDark}"
                 }
               ],
               "component": "Views bar",
               "fill": "$color.ui",
-              "gap": 4,
-              "h": 40,
+              "gap": "$space.gap",
+              "h": 36,
               "id": "n4824",
               "layout": "row",
               "name": "Views bar",
               "note": "Top center: the Library, then only the devices that have screens (the one shown dark with its name), and light / dark (T) only when the mockup has a dark mode. A mobile app without dark mode shows Library and Mobile.",
-              "padding": 4,
+              "padding": [
+                0,
+                "$space.container"
+              ],
               "props": {
                 "showDark": false,
                 "showDesktop": false,
@@ -6232,17 +6612,17 @@
                     }
                   ],
                   "fill": "$color.fixed-ink",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n6937",
                   "layout": "row",
                   "name": "Page",
                   "note": "The page shown, with its name.",
                   "padding": [
                     0,
-                    12
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner"
+                  "radius": "$radius.element"
                 },
                 {
                   "align": "center",
@@ -6257,17 +6637,17 @@
                     }
                   ],
                   "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n5358",
                   "layout": "row",
                   "name": "Mobile",
                   "note": "Mobile screens (its name on hover and for screen readers).",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner"
+                  "radius": "$radius.element"
                 },
                 {
                   "align": "center",
@@ -6282,8 +6662,8 @@
                     }
                   ],
                   "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n5361",
                   "justify": "center",
                   "layout": "row",
@@ -6291,9 +6671,9 @@
                   "note": "Tablet screens (its name on hover and for screen readers).",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner",
+                  "radius": "$radius.element",
                   "visible": "{showTablet}"
                 },
                 {
@@ -6309,8 +6689,8 @@
                     }
                   ],
                   "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n5363",
                   "justify": "center",
                   "layout": "row",
@@ -6318,9 +6698,9 @@
                   "note": "Desktop screens (its name on hover and for screen readers).",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner",
+                  "radius": "$radius.element",
                   "visible": "{showDesktop}"
                 },
                 {
@@ -6347,8 +6727,8 @@
                     }
                   ],
                   "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n5365",
                   "justify": "center",
                   "layout": "row",
@@ -6356,21 +6736,24 @@
                   "note": "T: the mockup's light / dark, when it has a dark mode.",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner",
+                  "radius": "$radius.element",
                   "visible": "{showDark}"
                 }
               ],
               "component": "Views bar",
               "fill": "$color.ui",
-              "gap": 4,
-              "h": 40,
+              "gap": "$space.gap",
+              "h": 36,
               "id": "n5354",
               "layout": "row",
               "name": "Views bar",
               "note": "The Library or another page that is not a device (Icons, Inspiration), opened from Search: its name pressed, the devices to go back.",
-              "padding": 4,
+              "padding": [
+                0,
+                "$space.container"
+              ],
               "props": {
                 "page": "Library",
                 "pageIcon": "library",
@@ -6406,39 +6789,72 @@
                   "children": [
                     {
                       "color": "$color.ink",
-                      "icon": "message-square-plus",
-                      "id": "n4840",
+                      "icon": "messages-square",
+                      "id": "n7620",
                       "name": "Icon",
                       "size": 14
                     },
                     {
                       "color": "$color.ink",
-                      "id": "n4841",
+                      "id": "n7621",
                       "name": "Label",
-                      "text": "Annotate",
+                      "text": "Notes",
                       "textStyle": "Body"
                     },
                     {
+                      "align": "center",
                       "children": [
                         {
                           "color": "$color.fixed-ink",
-                          "id": "n4843",
+                          "id": "n7623",
                           "text": "4",
                           "textStyle": "Strong"
                         }
                       ],
                       "fill": "$color.handle",
-                      "id": "n4842",
+                      "gap": 4,
+                      "id": "n7622",
                       "layout": "row",
                       "name": "Count",
                       "padding": [
                         1,
                         6
                       ],
-                      "radius": "$radius.small"
+                      "radius": "$radius.small",
+                      "type": "frame"
                     },
                     {
-                      "id": "n4844",
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "$color.fixed-ink",
+                          "icon": "bot",
+                          "id": "n7625",
+                          "name": "Bot",
+                          "size": 12
+                        },
+                        {
+                          "color": "$color.fixed-ink",
+                          "id": "n7626",
+                          "text": "1",
+                          "textStyle": "Strong"
+                        }
+                      ],
+                      "fill": "$color.lavender",
+                      "gap": 4,
+                      "id": "n7624",
+                      "layout": "row",
+                      "name": "For you",
+                      "note": "The agent's notes waiting for your answer (screen readers: “1 waiting for you”).",
+                      "padding": [
+                        1,
+                        6
+                      ],
+                      "radius": "$radius.small",
+                      "type": "frame"
+                    },
+                    {
+                      "id": "n7627",
                       "name": "Shortcut",
                       "of": "Kbd",
                       "props": {
@@ -6450,16 +6866,17 @@
                     }
                   ],
                   "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n4839",
                   "layout": "row",
-                  "name": "Annotate",
+                  "name": "Notes",
+                  "note": "Notes (N) opens the Annotations panel to read every note; a click on the canvas still selects. The count of notes in yellow, the agent's notes waiting for you in lavender.",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner"
+                  "radius": "$radius.element"
                 },
                 {
                   "align": "center",
@@ -6487,8 +6904,8 @@
                     }
                   ],
                   "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n4845",
                   "justify": "center",
                   "layout": "row",
@@ -6496,20 +6913,23 @@
                   "note": "Opens the Export panel: the selection (PNG, WebP, PDF, SVG), the tokens and what ⌘C copies.",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner"
+                  "radius": "$radius.element"
                 }
               ],
               "component": "Actions bar",
               "fill": "$color.ui",
-              "gap": 4,
-              "h": 40,
+              "gap": "$space.gap",
+              "h": 36,
               "id": "n4838",
               "layout": "row",
               "name": "Actions bar/Closed",
-              "note": "Top right: Annotate (N) opens the Annotations panel over the canvas, and Export its panel.",
-              "padding": 4,
+              "note": "Top right: Notes (N) opens the Annotations panel over the canvas, and Export its panel.",
+              "padding": [
+                0,
+                "$space.container"
+              ],
               "radius": "$radius.card",
               "variant": {
                 "Annotations": "Closed"
@@ -6524,39 +6944,72 @@
                   "children": [
                     {
                       "color": "$color.fixed-ink",
-                      "icon": "message-square-plus",
-                      "id": "n4854",
+                      "icon": "messages-square",
+                      "id": "n7628",
                       "name": "Icon",
                       "size": 14
                     },
                     {
                       "color": "$color.fixed-ink",
-                      "id": "n4855",
+                      "id": "n7629",
                       "name": "Label",
-                      "text": "Annotate",
+                      "text": "Notes",
                       "textStyle": "Body"
                     },
                     {
+                      "align": "center",
                       "children": [
                         {
                           "color": "$color.fixed-ink",
-                          "id": "n4857",
+                          "id": "n7631",
                           "text": "4",
                           "textStyle": "Strong"
                         }
                       ],
                       "fill": "$color.white",
-                      "id": "n4856",
+                      "gap": 4,
+                      "id": "n7630",
                       "layout": "row",
                       "name": "Count",
                       "padding": [
                         1,
                         6
                       ],
-                      "radius": "$radius.small"
+                      "radius": "$radius.small",
+                      "type": "frame"
                     },
                     {
-                      "id": "n4858",
+                      "align": "center",
+                      "children": [
+                        {
+                          "color": "$color.fixed-ink",
+                          "icon": "bot",
+                          "id": "n7633",
+                          "name": "Bot",
+                          "size": 12
+                        },
+                        {
+                          "color": "$color.fixed-ink",
+                          "id": "n7634",
+                          "text": "1",
+                          "textStyle": "Strong"
+                        }
+                      ],
+                      "fill": "$color.lavender",
+                      "gap": 4,
+                      "id": "n7632",
+                      "layout": "row",
+                      "name": "For you",
+                      "note": "The agent's notes waiting for your answer (screen readers: “1 waiting for you”).",
+                      "padding": [
+                        1,
+                        6
+                      ],
+                      "radius": "$radius.small",
+                      "type": "frame"
+                    },
+                    {
+                      "id": "n7635",
                       "name": "Shortcut",
                       "of": "Kbd",
                       "props": {
@@ -6568,16 +7021,16 @@
                     }
                   ],
                   "fill": "$color.handle",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n4853",
                   "layout": "row",
-                  "name": "Annotate",
+                  "name": "Notes",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner"
+                  "radius": "$radius.element"
                 },
                 {
                   "align": "center",
@@ -6605,8 +7058,8 @@
                     }
                   ],
                   "fill": "$color.button",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n4859",
                   "justify": "center",
                   "layout": "row",
@@ -6614,20 +7067,23 @@
                   "note": "Opens the Export panel: the selection (PNG, WebP, PDF, SVG), the tokens and what ⌘C copies.",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner"
+                  "radius": "$radius.element"
                 }
               ],
               "component": "Actions bar",
               "fill": "$color.ui",
-              "gap": 4,
-              "h": 40,
+              "gap": "$space.gap",
+              "h": 36,
               "id": "n4852",
               "layout": "row",
               "name": "Actions bar/Open",
-              "note": "Top right, annotating: Annotate pressed, the Annotations panel open under it.",
-              "padding": 4,
+              "note": "Top right, notes open: Notes pressed, the Annotations panel open under it.",
+              "padding": [
+                0,
+                "$space.container"
+              ],
               "radius": "$radius.card",
               "variant": {
                 "Annotations": "Open"
@@ -6676,16 +7132,16 @@
                     }
                   ],
                   "fill": "$color.fixed-ink",
-                  "gap": 6,
-                  "h": 32,
+                  "gap": "$space.gap",
+                  "h": "$size.bar",
                   "id": "n4867",
                   "layout": "row",
                   "name": "Agent",
                   "padding": [
                     0,
-                    10
+                    "$space.inset"
                   ],
-                  "radius": "$radius.inner"
+                  "radius": "$radius.element"
                 },
                 {
                   "color": "$color.fixed-ink",
@@ -6704,18 +7160,13 @@
               ],
               "component": "Agent bar",
               "fill": "$color.lime",
-              "gap": 10,
-              "h": 40,
+              "gap": "$space.gap",
+              "h": 36,
               "id": "n4866",
               "layout": "row",
               "name": "Agent bar",
               "note": "Bottom left, only while an agent works (and while its list is open): who, what, where, for how long. A click opens its activity.",
-              "padding": [
-                4,
-                14,
-                4,
-                4
-              ],
+              "padding": "$space.container",
               "props": {
                 "agent": "Claude Code",
                 "doing": "Editing Dépenses",
@@ -6750,6 +7201,7 @@
                 },
                 {
                   "id": "n6114",
+                  "maxLines": 1,
                   "name": "Text",
                   "text": "{text}",
                   "textStyle": "Body",
@@ -6773,24 +7225,21 @@
               ],
               "component": "Call row",
               "fill": "$color.subtle",
-              "gap": 10,
+              "gap": "$space.gap",
               "id": "n6112",
               "layout": "row",
               "note": "One call of the agent in its activity, the latest in lime; Show goes to the layer it changed.",
-              "padding": [
-                8,
-                10
-              ],
+              "padding": "$space.inset",
               "props": {
                 "text": "update · Mobile / Dépenses",
                 "when": "now"
               },
-              "radius": "$radius.inner",
+              "radius": "$radius.element",
               "type": "frame",
               "variant": {
                 "Latest": "No"
               },
-              "w": 408
+              "w": "hug"
             },
             {
               "align": "center",
@@ -6806,6 +7255,7 @@
                 {
                   "color": "$color.fixed-ink",
                   "id": "n6118",
+                  "maxLines": 1,
                   "name": "Text",
                   "text": "{text}",
                   "textStyle": "Body",
@@ -6829,24 +7279,21 @@
               ],
               "component": "Call row",
               "fill": "$color.lime",
-              "gap": 10,
+              "gap": "$space.gap",
               "id": "n6116",
               "layout": "row",
               "note": "One call of the agent in its activity, the latest in lime; Show goes to the layer it changed.",
-              "padding": [
-                8,
-                10
-              ],
+              "padding": "$space.inset",
               "props": {
                 "text": "update · Mobile / Dépenses",
                 "when": "now"
               },
-              "radius": "$radius.inner",
+              "radius": "$radius.element",
               "type": "frame",
               "variant": {
                 "Latest": "Yes"
               },
-              "w": 408
+              "w": "hug"
             }
           ],
           "clip": false,
@@ -6921,7 +7368,7 @@
                     }
                   ],
                   "clip": false,
-                  "gap": 4,
+                  "gap": "$space.gap",
                   "id": "n6195",
                   "layout": "row",
                   "name": "Pins · same spot",
@@ -7001,7 +7448,7 @@
                     }
                   ],
                   "clip": false,
-                  "gap": 4,
+                  "gap": "$space.gap",
                   "id": "n6790",
                   "layout": "row",
                   "name": "Pins · same spot",
@@ -7143,6 +7590,7 @@
               "children": [
                 {
                   "id": "n6342",
+                  "maxLines": 1,
                   "name": "Label",
                   "text": "{label}",
                   "textStyle": "Body",
@@ -7157,32 +7605,33 @@
                 }
               ],
               "component": "List row",
-              "gap": 12,
+              "gap": "$space.gap",
               "id": "n6341",
               "justify": "between",
               "layout": "row",
-              "note": "One line of a list: a label and, on the right, where it is (Search results) or its keys (shortcuts, commands). Selected: the one ↩ opens.",
+              "note": "One line of a list: a label and, on the right, where it is (Search results) or its keys (shortcuts, commands). Selected: the one ↩ opens. Static: a line nobody picks (Keyboard shortcuts), its text 4 in like the text around it.",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "label": "Dépenses",
                 "where": "Mobile · screen"
               },
-              "radius": "$radius.inner",
+              "radius": "$radius.element",
               "type": "frame",
               "variant": {
                 "State": "Default",
                 "Trail": "Text"
               },
-              "w": 406
+              "w": "hug"
             },
             {
               "align": "center",
               "children": [
                 {
                   "id": "n6348",
+                  "maxLines": 1,
                   "name": "Label",
                   "text": "{label}",
                   "textStyle": "Body",
@@ -7201,26 +7650,26 @@
                 }
               ],
               "component": "List row",
-              "gap": 12,
+              "gap": "$space.gap",
               "id": "n6347",
               "justify": "between",
               "layout": "row",
-              "note": "One line of a list: a label and, on the right, where it is (Search results) or its keys (shortcuts, commands). Selected: the one ↩ opens.",
+              "note": "One line of a list: a label and, on the right, where it is (Search results) or its keys (shortcuts, commands). Selected: the one ↩ opens. Static: a line nobody picks (Keyboard shortcuts), its text 4 in like the text around it.",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "keys": "K",
                 "label": "Search"
               },
-              "radius": "$radius.inner",
+              "radius": "$radius.element",
               "type": "frame",
               "variant": {
                 "State": "Default",
                 "Trail": "Keys"
               },
-              "w": 406
+              "w": "hug"
             },
             {
               "align": "center",
@@ -7228,6 +7677,7 @@
                 {
                   "color": "$color.fixed-ink",
                   "id": "n6345",
+                  "maxLines": 1,
                   "name": "Label",
                   "text": "{label}",
                   "textStyle": "Body",
@@ -7243,26 +7693,26 @@
               ],
               "component": "List row",
               "fill": "$color.pink",
-              "gap": 12,
+              "gap": "$space.gap",
               "id": "n6344",
               "justify": "between",
               "layout": "row",
-              "note": "One line of a list: a label and, on the right, where it is (Search results) or its keys (shortcuts, commands). Selected: the one ↩ opens.",
+              "note": "One line of a list: a label and, on the right, where it is (Search results) or its keys (shortcuts, commands). Selected: the one ↩ opens. Static: a line nobody picks (Keyboard shortcuts), its text 4 in like the text around it.",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "label": "Dépenses",
                 "where": "Mobile · screen"
               },
-              "radius": "$radius.inner",
+              "radius": "$radius.element",
               "type": "frame",
               "variant": {
                 "State": "Selected",
                 "Trail": "Text"
               },
-              "w": 406
+              "w": "hug"
             },
             {
               "align": "center",
@@ -7270,6 +7720,7 @@
                 {
                   "color": "$color.fixed-ink",
                   "id": "n6351",
+                  "maxLines": 1,
                   "name": "Label",
                   "text": "{label}",
                   "textStyle": "Body",
@@ -7289,26 +7740,71 @@
               ],
               "component": "List row",
               "fill": "$color.pink",
-              "gap": 12,
+              "gap": "$space.gap",
               "id": "n6350",
               "justify": "between",
               "layout": "row",
-              "note": "One line of a list: a label and, on the right, where it is (Search results) or its keys (shortcuts, commands). Selected: the one ↩ opens.",
+              "note": "One line of a list: a label and, on the right, where it is (Search results) or its keys (shortcuts, commands). Selected: the one ↩ opens. Static: a line nobody picks (Keyboard shortcuts), its text 4 in like the text around it.",
               "padding": [
                 6,
-                12
+                "$space.inset"
               ],
               "props": {
                 "keys": "K",
                 "label": "Search"
               },
-              "radius": "$radius.inner",
+              "radius": "$radius.element",
               "type": "frame",
               "variant": {
                 "State": "Selected",
                 "Trail": "Keys"
               },
-              "w": 406
+              "w": "hug"
+            },
+            {
+              "align": "center",
+              "children": [
+                {
+                  "id": "n7197",
+                  "maxLines": 1,
+                  "name": "Label",
+                  "text": "{label}",
+                  "textStyle": "Body",
+                  "w": "fill"
+                },
+                {
+                  "id": "n7198",
+                  "name": "Keys",
+                  "of": "Kbd",
+                  "props": {
+                    "keys": "{keys}"
+                  },
+                  "variant": {
+                    "Key": "Single"
+                  }
+                }
+              ],
+              "component": "List row",
+              "gap": "$space.gap",
+              "id": "n7196",
+              "justify": "between",
+              "layout": "row",
+              "name": "List row",
+              "note": "One line of a list: a label and, on the right, where it is (Search results) or its keys (shortcuts, commands). Selected: the one ↩ opens. Static: a line nobody picks (Keyboard shortcuts), its text 4 in like the text around it.",
+              "padding": [
+                6,
+                "$space.text"
+              ],
+              "props": {
+                "keys": "K",
+                "label": "Search"
+              },
+              "radius": "$radius.element",
+              "variant": {
+                "State": "Static",
+                "Trail": "Keys"
+              },
+              "w": "hug"
             }
           ],
           "clip": false,
@@ -7330,23 +7826,38 @@
                   "align": "center",
                   "children": [
                     {
+                      "align": "center",
                       "children": [
                         {
                           "id": "n6598",
                           "name": "Name",
                           "text": "Mockups",
-                          "textStyle": "Display"
+                          "textStyle": "Heading"
                         },
                         {
-                          "id": "n6599",
+                          "children": [
+                            {
+                              "color": "$color.fixed-ink",
+                              "id": "n7187",
+                              "name": "Value",
+                              "text": "6",
+                              "textStyle": "Strong"
+                            }
+                          ],
+                          "fill": "$color.handle",
+                          "id": "n7186",
+                          "layout": "row",
                           "name": "Count",
-                          "text": "6 mockups",
-                          "textStyle": "Small"
+                          "padding": [
+                            1,
+                            6
+                          ],
+                          "radius": "$radius.small"
                         }
                       ],
-                      "gap": 4,
+                      "gap": "$space.gap",
                       "id": "n6597",
-                      "layout": "column",
+                      "layout": "row",
                       "name": "Title"
                     },
                     {
@@ -7400,7 +7911,7 @@
                             }
                           ],
                           "fill": "$color.button",
-                          "gap": 6,
+                          "gap": "$space.gap",
                           "h": 28,
                           "id": "n6602",
                           "layout": "row",
@@ -7408,12 +7919,12 @@
                           "note": "Back to the canvas (Esc or M).",
                           "padding": [
                             0,
-                            10
+                            "$space.inset"
                           ],
-                          "radius": "$radius.control"
+                          "radius": "$radius.element"
                         }
                       ],
-                      "gap": 8,
+                      "gap": "$space.gap",
                       "id": "n6600",
                       "layout": "row",
                       "name": "Actions"
@@ -7424,10 +7935,10 @@
                   "layout": "row",
                   "name": "Header",
                   "padding": [
-                    12,
-                    12,
+                    0,
+                    0,
                     4,
-                    12
+                    "$space.text"
                   ],
                   "w": "fill"
                 },
@@ -7459,7 +7970,9 @@
                       "of": "Mockup card",
                       "overrides": {
                         "Thumbnail": {
-                          "h": 180,
+                          "h": 180
+                        },
+                        "Thumbnail/Image": {
                           "src": "asset:botgma-welcome.png"
                         }
                       },
@@ -7480,9 +7993,9 @@
                       "of": "Mockup card",
                       "overrides": {
                         "Thumbnail": {
-                          "h": 180,
-                          "src": null
-                        }
+                          "h": 180
+                        },
+                        "Thumbnail/Image": false
                       },
                       "props": {
                         "folder": "Perso/saved-places-map",
@@ -7501,9 +8014,9 @@
                       "of": "Mockup card",
                       "overrides": {
                         "Thumbnail": {
-                          "h": 180,
-                          "src": null
-                        }
+                          "h": 180
+                        },
+                        "Thumbnail/Image": false
                       },
                       "props": {
                         "folder": "Perso/shared-calendar",
@@ -7522,9 +8035,9 @@
                       "of": "Mockup card",
                       "overrides": {
                         "Thumbnail": {
-                          "h": 180,
-                          "src": null
-                        }
+                          "h": 180
+                        },
+                        "Thumbnail/Image": false
                       },
                       "props": {
                         "folder": "Perso/spokr",
@@ -7543,9 +8056,9 @@
                       "of": "Mockup card",
                       "overrides": {
                         "Thumbnail": {
-                          "h": 180,
-                          "src": null
-                        }
+                          "h": 180
+                        },
+                        "Thumbnail/Image": false
                       },
                       "props": {
                         "folder": "Perso/lucaslaplanche",
@@ -7571,27 +8084,27 @@
                       "w": "fill"
                     }
                   ],
-                  "colGap": 12,
+                  "colGap": 4,
                   "columns": 3,
                   "id": "n6605",
                   "layout": "grid",
                   "name": "Grid",
-                  "rowGap": 12,
+                  "rowGap": 4,
                   "w": "fill"
                 }
               ],
               "component": "Mockups view",
               "fill": "$color.ui",
-              "gap": 8,
-              "h": 884,
+              "gap": "$space.gap",
+              "h": "hug",
               "id": "n6595",
               "layout": "column",
               "name": "Mockups",
               "note": "The Mockups view (M), under the mockup's bar: every mockup as a card, the open one in yellow, × on hover, New or existing folder…; Esc or M goes back.",
-              "padding": 8,
-              "radius": "$radius.tile",
+              "padding": "$space.container",
+              "radius": "$radius.container",
               "type": "frame",
-              "w": 908
+              "w": 960
             }
           ],
           "clip": false,
@@ -7615,7 +8128,7 @@
                       "id": "n6614",
                       "name": "Title",
                       "text": "{title}",
-                      "textStyle": "Title",
+                      "textStyle": "Heading",
                       "w": "fill"
                     }
                   ],
@@ -7623,10 +8136,10 @@
                   "layout": "column",
                   "name": "Inset",
                   "padding": [
-                    12,
-                    12,
                     0,
-                    12
+                    "$space.text",
+                    4,
+                    "$space.text"
                   ],
                   "w": "fill"
                 },
@@ -7646,7 +8159,7 @@
                   "name": "Inset",
                   "padding": [
                     0,
-                    12
+                    "$space.text"
                   ],
                   "w": "fill"
                 },
@@ -7703,36 +8216,34 @@
                       }
                     }
                   ],
-                  "gap": 8,
+                  "gap": "$space.gap",
                   "id": "n6616",
                   "justify": "end",
                   "layout": "row",
                   "name": "Buttons",
-                  "padding": [
-                    4,
-                    0,
-                    0,
-                    0
-                  ],
-                  "w": "fill"
+                  "padding": 0,
+                  "rowGap": 4,
+                  "w": "fill",
+                  "wrap": true
                 }
               ],
               "component": "Confirm dialog",
               "fill": "$color.ui",
-              "gap": 8,
+              "gap": "$space.gap",
               "id": "n6613",
               "layout": "column",
+              "maxW": 480,
               "note": "A destructive action asks first: Cancel (Esc) keeps everything, the red button (↩) does it.",
-              "padding": 8,
+              "padding": "$space.container",
               "props": {
                 "confirm": "Delete",
                 "text": "Its botgma/ folder moves to Botgma's trash (~/.botgma/trash); the project's other files stay.",
                 "title": "Delete Botgma?"
               },
-              "radius": "$radius.tile",
+              "radius": "$radius.container",
               "shadow": "$shadow.raised",
               "type": "frame",
-              "w": 400
+              "w": "hug"
             }
           ],
           "clip": false,
@@ -7780,19 +8291,19 @@
               ],
               "component": "Search field",
               "fill": "$color.subtle",
-              "gap": 8,
+              "gap": "$space.gap",
               "h": 36,
               "id": "n6619",
               "layout": "row",
               "note": "⌘K's field: what you type, Esc closes.",
               "padding": [
                 8,
-                10
+                "$space.inset"
               ],
               "props": {
                 "value": "Dépenses"
               },
-              "radius": "$radius.control",
+              "radius": "$radius.element",
               "stroke": "1 $color.line-strong",
               "type": "frame",
               "w": 508
@@ -7840,10 +8351,16 @@
                 }
               ],
               "component": "Step head",
-              "gap": 10,
+              "gap": "$space.gap",
               "id": "n6825",
               "layout": "row",
               "name": "Head",
+              "padding": [
+                0,
+                0,
+                4,
+                0
+              ],
               "props": {
                 "n": "1",
                 "title": "Open a project folder"
@@ -7892,16 +8409,17 @@
                 }
               ],
               "component": "Empty state",
-              "gap": 8,
+              "gap": "$space.gap",
               "id": "n5476",
               "layout": "column",
+              "maxW": 320,
               "name": "Empty",
               "props": {
                 "hint": "Ask your agent to design it, for example “design the sign-in screen”.",
                 "icon": "layout-dashboard",
                 "title": "Nothing on this page yet."
               },
-              "w": 320
+              "w": "hug"
             }
           ],
           "clip": false,
@@ -7925,7 +8443,7 @@
       "type": "section",
       "w": 3200.0,
       "wrap": true,
-      "x": 513.0,
+      "x": 489.0,
       "y": 0
     }
   ]
