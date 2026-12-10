@@ -7,20 +7,97 @@
 //! lost. Images stay in the maquette's `assets/`, shared by its versions.
 
 use crate::store::{Lock, Project, Store, now_ms, write_atomic};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 /// The id of the default version; alternatives count from 1.
 pub const DEFAULT: u32 = 0;
 
+/// The most words in a description: one short sentence, which the version's tip on hover and
+/// the toast of a switch show whole.
+pub const DESCRIPTION_WORDS: usize = 12;
+
+/// `text` as a description: one line of at most [`DESCRIPTION_WORDS`] words, never cut inside
+/// one; a longer text keeps its first words, closes the Markdown styles they leave open and
+/// ends with "…".
+pub fn short_description(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() <= DESCRIPTION_WORDS {
+        return words.join(" ");
+    }
+    let kept = words[..DESCRIPTION_WORDS].join(" ");
+    let kept = kept.trim_end_matches([',', ';', ':', '.']);
+    format!("{kept}{}…", closing_marks(kept, &words[DESCRIPTION_WORDS..].join(" ")))
+}
+
+/// The Markdown styles the app renders in a description (the page's `MD_INLINE`).
+#[derive(PartialEq, Clone, Copy)]
+enum Style {
+    Code,
+    Bold,
+    Italic,
+    Link,
+}
+
+/// The marks that close the styles `kept` leaves open, innermost first; a link takes its
+/// `](url)` from `rest`, the words cut off (without one, its `[` shows as typed).
+fn closing_marks(kept: &str, rest: &str) -> String {
+    let chars: Vec<char> = kept.chars().collect();
+    let mut open: Vec<Style> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let (c, next) = (chars[i], chars.get(i + 1).copied());
+        let mut width = 1;
+        match c {
+            '`' if open.last() == Some(&Style::Code) => {
+                open.pop();
+            }
+            _ if open.last() == Some(&Style::Code) => {}
+            '`' => open.push(Style::Code),
+            '*' => {
+                let style = if next == Some('*') { Style::Bold } else { Style::Italic };
+                width = if style == Style::Bold { 2 } else { 1 };
+                if open.last() == Some(&style) {
+                    open.pop();
+                } else if chars.get(i + width).is_some_and(|c| !c.is_whitespace()) {
+                    // As the page reads it: a style starts on a letter, not before a space.
+                    open.push(style);
+                }
+            }
+            '[' => open.push(Style::Link),
+            ']' if open.last() == Some(&Style::Link) => {
+                open.pop();
+                // Its `(url)`: no space inside, so the words kept hold all of it.
+                if next == Some('(') {
+                    width = chars[i..].iter().position(|&c| c == ')').map_or(chars.len() - i, |at| at + 1);
+                }
+            }
+            _ => {}
+        }
+        i += width;
+    }
+    open.iter().rev().map(|style| match style {
+        Style::Code => "`".to_string(),
+        Style::Bold => "**".to_string(),
+        Style::Italic => "*".to_string(),
+        Style::Link => rest.find("](").and_then(|at| rest[at..].find(')').map(|end| rest[at..=at + end].to_string())).unwrap_or_default(),
+    }).collect()
+}
+
+/// A description read from disk, cut as [`short_description`] (one written before the limit).
+fn short_on_disk<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    String::deserialize(d).map(|text| short_description(&text))
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Version {
     pub id: u32,
-    /// What it tries, written by the agent and changed by the user at will; empty until then.
-    /// A version has no title: it is the default one or an alternative's number. (An older
-    /// index's automatic names, "Version 1", are not descriptions and are dropped.)
-    #[serde(default)]
+    /// What it tries, written by the agent and changed by the user at will; empty until then;
+    /// short (see [`short_description`]). A version has no title: it is the default one or an
+    /// alternative's number. (An older index's automatic names, "Version 1", are not
+    /// descriptions and are dropped.)
+    #[serde(default, deserialize_with = "short_on_disk")]
     pub description: String,
     /// Milliseconds since the epoch; 0 for the default version.
     #[serde(default)]
@@ -172,13 +249,13 @@ pub fn list(store: &Store, project: &str) -> Result<Versions, String> {
 }
 
 /// A new alternative, from version `from` (the current one or any other), described by
-/// `description`; the maquette becomes it.
+/// `description` (cut as [`short_description`]); the maquette becomes it.
 pub fn create(store: &Store, project: &str, from: u32, description: &str) -> Result<Version, String> {
     let (_lock, live) = locked(store, project)?;
     let mut index = read_index(store, &live.id)?;
     find(&index, project, from)?;
     let source = if from == index.current { (*live).clone() } else { read_version(store, &live.id, from)? };
-    let version = Version { id: next_id(&index.versions), description: description.trim().to_string(), created: now_ms() };
+    let version = Version { id: next_id(&index.versions), description: short_description(description), created: now_ms() };
     become_version(store, &live, &index, source)?;
     index.versions.push(version.clone());
     index.current = version.id;
@@ -199,12 +276,12 @@ pub fn switch(store: &Store, project: &str, id: u32) -> Result<Version, String> 
     Ok(version)
 }
 
-/// Describe version `id` (an empty text clears it).
+/// Describe version `id` (an empty text clears it; a long one is cut, see [`short_description`]).
 pub fn describe(store: &Store, project: &str, id: u32, description: &str) -> Result<Version, String> {
     let (_lock, p) = locked(store, project)?;
     let mut index = read_index(store, &p.id)?;
     let at = find(&index, project, id)?;
-    index.versions[at].description = description.trim().to_string();
+    index.versions[at].description = short_description(description);
     write(store, &p.id, "index.json", &index)?;
     Ok(index.versions[at].clone())
 }
@@ -425,6 +502,37 @@ mod tests {
         assert_ne!(back.new_id("n"), made);
         // The undo steps made in alternative 1 do not apply to the default.
         assert!(!store.step("demo", true).unwrap());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_description_stays_short() {
+        let (dir, store) = demo("short");
+        let long = "The app under small bars: the canvas fills the window;\nthe mockup, the views and the actions in three bars at the top.";
+        let cut = "The app under small bars: the canvas fills the window; the mockup…";
+        assert_eq!(create(&store, "demo", DEFAULT, long).unwrap().description, cut);
+        // The Markdown styles the cut leaves open are closed, a link with its own address.
+        let cuts = [
+            ("Soft cards: **rounder cards and lighter borders on every screen of the flow**", "Soft cards: **rounder cards and lighter borders on every screen of the**…"),
+            ("See [the new header with a bigger logo and a softer shadow on top](https://x.dev/h) now", "See [the new header with a bigger logo and a softer shadow](https://x.dev/h)…"),
+            ("*one two three four five six seven eight nine ten eleven twelve thirteen*", "*one two three four five six seven eight nine ten eleven twelve*…"),
+            ("`a b c d e f g h i j k l m`", "`a b c d e f g h i j k l`…"),
+            // Closed styles, and a lone star, stay as they are.
+            ("**Bold** [link](https://x.dev) a b c d e f g h i j k", "**Bold** [link](https://x.dev) a b c d e f g h i j…"),
+            ("a * b c d e f g h i j k l m", "a * b c d e f g h i j k…"),
+        ];
+        for (text, cut) in cuts {
+            assert_eq!(short_description(text), cut);
+        }
+        // Twelve words stay whole, however long.
+        let twelve = "Supercalifragilisticexpialidocious ".repeat(12);
+        assert_eq!(describe(&store, "demo", DEFAULT, &twelve).unwrap().description, twelve.trim());
+        // One written before the limit is cut when read.
+        let versions = dir.join("workspace/demo/botgma/versions");
+        let older = json!({"versions": [{"id": 0, "description": long}, {"id": 1, "description": "Bolder"}], "current": 1});
+        std::fs::write(versions.join("index.json"), older.to_string()).unwrap();
+        let described: Vec<String> = list(&store, "demo").unwrap().index.versions.into_iter().map(|v| v.description).collect();
+        assert_eq!(described, [cut, "Bolder"]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

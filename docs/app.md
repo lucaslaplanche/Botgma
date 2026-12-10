@@ -234,9 +234,10 @@ next version, ⇧`V` the previous one, without the menu. Its menu:
   With the last alternative gone, the mockup is its default version again, without a
   `versions/` folder.
 
-A version has no title: it is **Default** or a number. Its description says what it holds; the
-agent writes it (for an alternative you started too, once it designs it), and you change it at
-will.
+A version has no title: it is **Default** or a number. Its description says what it holds in
+one short sentence of at most 12 words (a longer one keeps its first 12 words, its bold,
+italic, code or link closed, then "…"); the agent writes it (for an alternative you started
+too, once it designs it), and you change it at will.
 
 The agent makes alternatives too (MCP tool `versions`): when you ask it for another take or
 options, it creates an alternative, designs it there and leaves you a note. Its edits go to the

@@ -228,7 +228,7 @@ pub(super) fn tools() -> Value {
                 "action": {"type": "string", "enum": ["list", "create", "switch", "describe"]},
                 "from": {"type": "integer", "description": "create: the version it starts from (0 = default)"},
                 "id": {"type": "integer", "description": "switch, describe: the version (0 = default; `version` is read the same)"},
-                "description": {"type": "string", "description": "create, describe: what the version tries or holds, in a short sentence (Markdown, rendered in the app)"}
+                "description": {"type": "string", "description": "create, describe: what the version tries or holds, in one short sentence of at most 12 words (Markdown, rendered in the app)"}
             }}
         },
         {
