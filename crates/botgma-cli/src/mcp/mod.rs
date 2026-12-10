@@ -467,24 +467,19 @@ fn known_args(a: &Map<String, Value>, known: &[&str]) -> Result<(), String> {
 }
 
 /// The page of a layer, one inside an instance ("n12/n3", as notes name it) included: that
-/// layer must still be inside a main component.
+/// layer must still be in the instance's component.
 fn node_page(p: &Project, id: &str) -> Result<usize, String> {
-    let inner = id.rsplit_once('/').map(|(_, inner)| inner);
     render::page_holding(p, id)
-        .filter(|_| inner.is_none_or(|inner| in_a_component(p, inner)))
+        .filter(|_| id.rsplit_once('/').is_none_or(|(path, inner)| of_instance(p, path.rsplit('/').next().unwrap_or(path), inner)))
         .ok_or_else(|| format!("node '{id}' not found"))
 }
 
-/// Whether layer `id` is inside a main component, where the layers of instances come from.
-fn in_a_component(p: &Project, id: &str) -> bool {
-    let mut cur = id.to_string();
-    while let Some(parent) = p.parent_of(&cur) {
-        if p.find(&parent).is_some_and(|n| n.get("component").is_some()) {
-            return true;
-        }
-        cur = parent;
-    }
-    false
+/// Whether layer `inner` is in the component (any variant) that layer `instance` is of.
+fn of_instance(p: &Project, instance: &str, inner: &str) -> bool {
+    let Some(of) = p.find(instance).and_then(|n| n.get("of")).and_then(Value::as_str) else { return false };
+    let lib = p.components();
+    let component = botgma_core::components::component_of(of, &lib);
+    lib.get(component).is_some_and(|mains| botgma_core::store::find_in(mains, inner).is_some())
 }
 
 fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String> {
@@ -789,10 +784,13 @@ mod tests {
         let (out, failed) = tool(&store, "get_tree", json!({"project": "kwitzy", "id": path, "format": "json"}));
         let node: Value = serde_json::from_str(&out).unwrap();
         assert!(!failed && node["text"] == "Go" && node["insideInstance"].as_str().unwrap().starts_with(&instance), "{out}");
-        // A layer its component no longer has (gone, or now in a screen): not found, never the
-        // whole page or another layer.
-        let screen = first_named(&all, "Home").unwrap();
-        for (call, inner) in [("get_tree", "n999"), ("show", "n999"), ("get_tree", screen.as_str())] {
+        // A layer its component no longer has (gone, now in a screen, in another component):
+        // not found, never the whole page or another layer.
+        tool(&store, "add", json!({"project": "kwitzy", "page": "Components", "nodes": [{"name": "Card", "component": "Card", "children": [{"name": "Body", "text": "x"}]}]}));
+        let p = store.load("kwitzy").unwrap();
+        let all: Vec<Value> = p.pages.iter().flat_map(|pg| pg.children.clone()).collect();
+        let (screen, body) = (first_named(&all, "Home").unwrap(), first_named(&all, "Body").unwrap());
+        for (call, inner) in [("get_tree", "n999"), ("show", "n999"), ("get_tree", screen.as_str()), ("get_tree", body.as_str())] {
             let (out, failed) = tool(&store, call, json!({"project": "kwitzy", "id": format!("{instance}/{inner}"), "format": "json"}));
             assert!(failed && out.contains("not found"), "{call}: {out}");
         }
