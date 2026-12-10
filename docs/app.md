@@ -235,7 +235,7 @@ next version, ⇧`V` the previous one, without the menu. Its menu:
   `versions/` folder.
 
 A version has no title: it is **Default** or a number. Its description says what it holds in
-one short sentence of at most 80 characters (a longer one is cut after a whole word, with "…");
+one short sentence of at most 12 words (a longer one keeps its first 12 words, then "…");
 the agent writes it (for an alternative you started too, once it designs it), and you change it
 at will.
 

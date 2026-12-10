@@ -75,9 +75,9 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
 /// An agent rewrites a long description itself rather than have it cut (the user's, from the
 /// app, is cut: `versions::short_description`).
 fn short_enough(description: &str) -> Result<(), String> {
-    let (length, max) = (description.trim().chars().count(), botgma_core::versions::DESCRIPTION_MAX);
-    if length > max {
-        return Err(format!("the `description` has {length} characters: write one short sentence of at most {max} (the user reads it on hover and in a toast)"));
+    let (words, max) = (description.split_whitespace().count(), botgma_core::versions::DESCRIPTION_WORDS);
+    if words > max {
+        return Err(format!("the `description` has {words} words: write one short sentence of at most {max} (the user reads it on hover and in a toast)"));
     }
     Ok(())
 }

@@ -14,24 +14,18 @@ use std::sync::Arc;
 /// The id of the default version; alternatives count from 1.
 pub const DEFAULT: u32 = 0;
 
-/// The longest description, in characters: one short sentence, which the version's tip on
-/// hover and the toast of a switch show whole.
-pub const DESCRIPTION_MAX: usize = 80;
+/// The most words in a description: one short sentence, which the version's tip on hover and
+/// the toast of a switch show whole.
+pub const DESCRIPTION_WORDS: usize = 12;
 
-/// `text` as a description: one line of at most [`DESCRIPTION_MAX`] characters, cut after a
-/// whole word with "…" when longer.
+/// `text` as a description: one line of at most [`DESCRIPTION_WORDS`] words, never cut inside
+/// one; a longer text keeps its first words and ends with "…".
 pub fn short_description(text: &str) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if line.chars().count() <= DESCRIPTION_MAX {
-        return line;
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() <= DESCRIPTION_WORDS {
+        return words.join(" ");
     }
-    // One character more than the room left for "…": a space there ends a whole word.
-    let head: String = line.chars().take(DESCRIPTION_MAX).collect();
-    let words = match head.rsplit_once(' ') {
-        Some((words, _)) => words.to_string(),
-        None => head.chars().take(DESCRIPTION_MAX - 1).collect(),
-    };
-    format!("{}…", words.trim_end_matches([',', ';', ':', '.', ' ']))
+    format!("{}…", words[..DESCRIPTION_WORDS].join(" ").trim_end_matches([',', ';', ':', '.']))
 }
 
 /// A description read from disk, cut as [`short_description`] (one written before the limit).
@@ -458,9 +452,11 @@ mod tests {
     fn a_description_stays_short() {
         let (dir, store) = demo("short");
         let long = "The app under small bars: the canvas fills the window;\nthe mockup, the views and the actions in three bars at the top.";
-        let cut = "The app under small bars: the canvas fills the window; the mockup, the views…";
+        let cut = "The app under small bars: the canvas fills the window; the mockup…";
         assert_eq!(create(&store, "demo", DEFAULT, long).unwrap().description, cut);
-        assert_eq!(describe(&store, "demo", DEFAULT, &"a".repeat(100)).unwrap().description, format!("{}…", "a".repeat(79)));
+        // Twelve words stay whole, however long.
+        let twelve = "Supercalifragilisticexpialidocious ".repeat(12);
+        assert_eq!(describe(&store, "demo", DEFAULT, &twelve).unwrap().description, twelve.trim());
         // One written before the limit is cut when read.
         let versions = dir.join("workspace/demo/botgma/versions");
         let older = json!({"versions": [{"id": 0, "description": long}, {"id": 1, "description": "Bolder"}], "current": 1});

@@ -87,8 +87,8 @@ reaches every screen:
 The user's notes: the `botgma-annotations` skill. Your proposals and questions go in notes
 (`botgma.annotations({action: "add", text})`). One bigger than a tweak (another layout,
 palette or flow, options to compare) goes in an alternative:
-`botgma.versions({action: "create", from: 0, description})` (one short sentence, 80
-characters at most); design it there, add its note while it is current, then switch back to
+`botgma.versions({action: "create", from: 0, description})` (one short sentence, 12
+words at most); design it there, add its note while it is current, then switch back to
 the version you started on. The user keeps one by
 making it the default in the app (Versions › Set default); write the choice in Decisions.
 
