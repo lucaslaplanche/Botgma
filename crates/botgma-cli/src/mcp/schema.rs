@@ -82,7 +82,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "add",
-            "description": "Add nodes with nested children to a page or a `parent`. Build a whole screen in one call. Returns the outline with the ids; in code mode the result also has `id` (the first node), `ids` and `layers` (id by path of names: `layers[\"Home/Header/Title\"]`). Props: `reference`.",
+            "description": "Add nodes with nested children to a page or a `parent`. Build a whole screen in one call. Returns the outline of the new layers and their children, with ids (deeper ones: `find`, `get_tree`); in code mode the result also has `id` (the first node), `ids` and `layers` (id by path of names: `layers[\"Home/Header/Title\"]`). Props: `reference`.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "parent": {"type": "string"},
@@ -93,7 +93,7 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "update",
-            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces every layer inside with new ones (new ids; `children: null` is refused: `delete` removes layers). Returns the outline of up to 3 patched layers; a larger batch gets one line, unless it gives new children (then each layer is outlined whole, with their ids). In code mode the result also has `ids`, and `layers` (id by path of names) with new children.",
+            "description": "Patch nodes: [{\"id\":\"n3\",\"fill\":\"#fff\"},…]. null removes a prop; \"children\" replaces every layer inside with new ones (new ids; `children: null` is refused: `delete` removes layers). Returns the outline of up to 3 patched layers; a larger batch gets one line, unless it gives new children (then each layer is outlined with them, two levels, as `add` does). In code mode the result also has `ids`, and `layers` (id by path of names) with new children.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project,
                 "updates": {"type": "array", "items": {"type": "object"}},
@@ -125,13 +125,14 @@ pub(super) fn tools() -> Value {
         },
         {
             "name": "render",
-            "description": "PNG of a node (`id`, at 1×) or of a page, to check the design. A page too large to read lists its screens instead.",
+            "description": "PNG of a node (`id`, at 1×) or of a page, to check the design. A page too large to read lists its screens instead. The same image as your last render of it is not sent again (the text says unchanged) unless `force`.",
             "inputSchema": {"type": "object", "properties": {
                 "project": project, "page": page,
                 "id": {"type": "string"},
                 "scale": {"type": "number", "description": "Pixel ratio, e.g. 2 to read small details"},
                 "background": {"type": "string", "description": "With `id`: the color behind the node (a page renders on its own background)"},
-                "mode": mode
+                "mode": mode,
+                "force": {"type": "boolean", "description": "Send the image even when it is the same as your last render of it"}
             }}
         },
         {

@@ -845,6 +845,9 @@
     dragKey = key;
     app.invoke("drag_regions", { rects: JSON.parse(key) }).catch(() => {});
   }
+  // Hidden (minimized, another Space), the app looks for an agent's changes less often; the
+  // next look still finds every change made meanwhile.
+  document.addEventListener("visibilitychange", () => app.invoke("page_visible", { visible: !document.hidden }).catch(() => {}));
   // The window reports its buttons once shown, and again in and out of full screen (a resize):
   // asked at start until known (never on Linux, which keeps its title bar), and on each resize.
   function placeForChrome(tries = 0) {

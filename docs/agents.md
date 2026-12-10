@@ -158,10 +158,13 @@ list); the rest is paid only when used:
   JSON too) is cut at 24 k characters with a hint; an `execute` result at 100 kB
   ([code mode](#code-mode));
 - `render` returns PNGs at 1× (about w × h / 750 tokens for the model), and a page too large to
-  read lists its screens instead of returning a blur;
+  read lists its screens instead of returning a blur; the same image as the session's last
+  render of that layer or page is not sent again (`force: true` sends it);
 - `find` locates layers by name, text (an instance's props included), component (`of`), type
   or `source` file on every page, one line each with its screen and page, rather than reading
   trees to find them;
+- `add` (and `update` with new children) outlines the new layers two levels deep; code mode's
+  `layers` names every id;
 - `add` / `update` report only the warnings about the layers they touched; an `update` of more
   than 3 layers answers in one line (`outline: true` lists them);
 - `history` refuses a call without `action` rather than undo a step;

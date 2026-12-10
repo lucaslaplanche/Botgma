@@ -251,6 +251,8 @@ fn tool_function<'js>(
             .filter_map(|c| match c {
                 Content::Text(t) => Some(t),
                 Content::Image(_) if images.len() >= MAX_IMAGES => {
+                    // Not received: sent again by the next render.
+                    super::renders_delivered(false);
                     Some(format!("[image not attached: {MAX_IMAGES} at most per execute]"))
                 }
                 Content::Image(png) => {
@@ -441,10 +443,11 @@ fn describe<'js>(ctx: &Ctx<'js>, v: &Js<'js>, result: bool) -> Result<String, St
         return Ok(error_line(e));
     }
     match ctx.json_stringify(v.clone()) {
-        // An object whose JSON is a string (an answer with data) reads as that string.
+        // A String object (an answer with data) reads as its text, unquoted.
         Ok(Some(s)) => {
             let s = s.to_string().unwrap_or_default();
-            Ok(if v.is_object() { serde_json::from_str(&s).unwrap_or(s) } else { s })
+            let string_object = ctx.globals().get::<_, Js>("String").is_ok_and(|class| v.as_object().is_some_and(|o| o.is_instance_of(&class)));
+            Ok(if string_object { serde_json::from_str(&s).unwrap_or(s) } else { s })
         }
         // A function or a symbol: its text.
         Ok(None) => Ok(v
@@ -735,9 +738,27 @@ mod tests {
         );
         // Returned or logged, an answer is its text, not a quoted string.
         let (out, failed) = text(&store, "execute", r#"async () => { const r = await botgma.projects({action: "open", project: "demo"}); console.log(r.project); return r; }"#);
+        // Other objects whose JSON is a string keep their quotes.
+        assert_eq!(text(&store, "execute", "async () => new Date(0)"), ("\"1970-01-01T00:00:00.000Z\"".into(), false));
         assert!(!failed && out.starts_with("console:\ndemo\n") && out.contains("returned:\nactive project: demo"), "{out}");
         // Answers with no data stay strings.
         assert_eq!(text(&store, "execute", r#"async () => typeof await botgma.projects({action: "list"})"#), ("string".into(), false));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_render_lost_with_its_failed_run_is_sent_again() {
+        let (dir, store) = store("render-lost");
+        let setup = r##"async () => { await botgma.projects({action: "create", name: "Demo"}); await botgma.add({page: "Mobile", nodes: [{name: "Card", w: 120, h: 80, fill: "#3366ff"}]}); }"##;
+        assert!(!text(&store, "execute", setup).1);
+        let render = r#"const card = (await botgma.find({project: "demo", name: "Card"})).ids[0]; const out = await botgma.render({project: "demo", id: card});"#;
+        let (out, failed) = text(&store, "execute", &format!("async () => {{ {render} throw new Error(\"lost\"); }}"));
+        assert!(failed && out.contains("lost"), "{out}");
+        let (content, failed) = call(&store, "execute", &format!("async () => {{ {render} return out; }}"));
+        assert!(!failed && content.iter().any(|c| c["type"] == "image"), "{content:?}");
+        // Received this time: not sent again.
+        let (out, _) = text(&store, "execute", &format!("async () => {{ {render} return out; }}"));
+        assert!(out.contains("unchanged"), "{out}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

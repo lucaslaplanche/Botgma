@@ -301,20 +301,19 @@ pub fn themed(p: std::sync::Arc<crate::store::Project>, mode: Option<&str>) -> s
 fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, have: &str) -> Response {
     let res = (|| -> Result<Value, String> {
         let _render = render_lock();
-        refresh_fonts(store);
-        let shared = themed(store.load_shared(project)?, mode);
-        let p = shared;
+        let fonts = refresh_fonts(store);
+        let loaded = store.load_shared(project)?;
+        let p = themed(loaded.clone(), mode);
         let mut idx = p.page_index(page)?;
         // The Design system and Components pages are one view, the Library: either of them
         // opens it, under the Components page (else the first of them).
         let library = p.pages[idx].kind.as_deref().is_some_and(|k| render::LIBRARY.contains(&k));
-        let view = if library {
+        if library {
             let of_kind = |kind: &str| p.pages.iter().position(|pg| pg.kind.as_deref() == Some(kind));
             idx = of_kind("components").or_else(|| render::LIBRARY.iter().find_map(|k| of_kind(k))).unwrap_or(idx);
-            render::library_parts(store, &p)
-        } else {
-            render::page_parts(store, &p, idx)
-        };
+        }
+        let drawn = Drawn { maquette: loaded, page: idx, mode: mode.unwrap_or_default().to_string(), fonts };
+        let view = drawn_parts(drawn, || if library { render::library_parts(store, &p) } else { render::page_parts(store, &p, idx) });
         let (x, y, w, h) = view.bounds;
         let offsets: serde_json::Map<String, Value> = view.offsets.iter().map(|(id, (dx, dy))| (id.clone(), json!([dx, dy]))).collect();
         let empty = if library {
@@ -337,6 +336,44 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
         Ok(v) => Response::json(&v),
         Err(e) => Response::error(404, e),
     }
+}
+
+/// What a page's parts are drawn from: the maquette as loaded (the store keeps that copy until
+/// its files change), the page, the variable mode and the fonts.
+struct Drawn {
+    maquette: std::sync::Arc<Project>,
+    page: usize,
+    mode: String,
+    fonts: u128,
+}
+
+impl PartialEq for Drawn {
+    fn eq(&self, other: &Drawn) -> bool {
+        std::sync::Arc::ptr_eq(&self.maquette, &other.maquette) && (self.page, &self.mode, self.fonts) == (other.page, &other.mode, other.fonts)
+    }
+}
+
+/// The parts of `drawn`, drawn by `draw` unless one of the last pages asked was the same: going
+/// back to a page, or to a mode, draws nothing again.
+fn drawn_parts(drawn: Drawn, draw: impl FnOnce() -> render::PageParts) -> std::sync::Arc<render::PageParts> {
+    use std::sync::{Arc, Mutex};
+    /// Pages kept: each holds its maquette's copy too.
+    const KEPT: usize = 8;
+    static LAST: Mutex<Vec<(Drawn, Arc<render::PageParts>)>> = Mutex::new(Vec::new());
+    // A poisoned lock still holds whole entries.
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(at) = last.iter().position(|(d, _)| *d == drawn) {
+        let hit = last.remove(at);
+        let parts = hit.1.clone();
+        last.push(hit);
+        return parts;
+    }
+    let parts = Arc::new(draw());
+    if last.len() >= KEPT {
+        last.remove(0);
+    }
+    last.push((drawn, parts.clone()));
+    parts
 }
 
 /// File names and contents of a tokens export (`tokens_export::files`), named after the maquette.
@@ -714,8 +751,9 @@ fn serve_resized(store: &Store, project: &str, file: &str, width: &str) -> Respo
     Response::new(200, "image/png", png).header("cache-control", "max-age=31536000")
 }
 
-/// Reload the font database when fonts were installed by another process.
-fn refresh_fonts(store: &Store) {
+/// Reloads the font database when another process installed fonts; returns when the fonts
+/// folder last changed.
+fn refresh_fonts(store: &Store) -> u128 {
     use std::sync::Mutex;
     static LAST: Mutex<u128> = Mutex::new(0);
     let m = crate::store::mtime(&store.fonts_dir());
@@ -725,6 +763,7 @@ fn refresh_fonts(store: &Store) {
         text::reload();
     }
     *last = m;
+    m
 }
 
 /// A live update for the viewer: `change` (a maquette was modified, added or removed, with the
@@ -1253,6 +1292,36 @@ mod tests {
         assert_eq!(thumb.status, 200);
         let size = imagesize::blob_size(&thumb.body).unwrap();
         assert_eq!((size.width, size.height), (390, 244));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_page_asked_again_is_not_drawn_again() {
+        let (dir, store, _) = demo("viewer-drawn");
+        let loaded = store.load_shared("demo").unwrap();
+        let draws = std::cell::Cell::new(0);
+        let ask = |maquette: &std::sync::Arc<Project>, mode: &str| {
+            let drawn = Drawn { maquette: maquette.clone(), page: 0, mode: mode.into(), fonts: 1 };
+            drawn_parts(drawn, || {
+                draws.set(draws.get() + 1);
+                render::page_parts(&store, maquette, 0)
+            })
+        };
+        // Asked right after: other tests' pages cannot push it out of the cache meanwhile.
+        ask(&loaded, "");
+        ask(&loaded, "");
+        assert_eq!(draws.get(), 1);
+        ask(&loaded, "dark");
+        ask(&loaded, "dark");
+        assert_eq!(draws.get(), 2, "each mode drawn once");
+        // Changed on disk, the maquette is another copy: drawn again.
+        let mut p = store.load("demo").unwrap();
+        p.name = "Demo 2".into();
+        store.save(&p).unwrap();
+        let reloaded = store.load_shared("demo").unwrap();
+        assert!(!std::sync::Arc::ptr_eq(&loaded, &reloaded));
+        ask(&reloaded, "");
+        assert_eq!(draws.get(), 3);
         let _ = std::fs::remove_dir_all(dir);
     }
 

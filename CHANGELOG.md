@@ -17,6 +17,11 @@ the Homebrew tap and in the update manifest.
 
 ### Changed
 
+- Adding a screen answers with its first two levels of layers instead of the whole tree, and
+  rendering the same image twice in a session sends it once (`force: true` sends it again):
+  fewer tokens per session.
+- The app looks for an agent's changes less often while its window is hidden, and draws a page
+  it showed a moment ago again at once.
 - Agents can name a project by its folder (`project: "~/code/kwitzy"`), and a git worktree of a
   project works on the main checkout's mockup instead of making a second one.
 

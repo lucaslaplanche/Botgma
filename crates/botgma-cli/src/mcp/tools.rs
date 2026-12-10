@@ -982,10 +982,23 @@ pub(super) fn add(store: &Store, a: &Map<String, Value>) -> ToolResult {
         store.work_on(&p.id, &p.pages[idx].id);
     }
     let data = json!({"id": ids.first(), "ids": ids, "layers": layer_paths(&p, &ids)});
-    with_data(
-        report(store, &p, &ids, false, warnings, a.get("render").and_then(Value::as_bool).unwrap_or(false), 50),
-        data,
-    )
+    let render = a.get("render").and_then(Value::as_bool).unwrap_or(false);
+    with_data(new_layers_report(store, &p, &ids, warnings, render), data)
+}
+
+/// Levels of new layers an answer outlines: a whole screen would cost the agent thousands of
+/// characters it rarely reads.
+const NEW_LAYERS_DEPTH: usize = 2;
+
+/// [`report`] of new layers, saying where the ids of deeper ones are.
+fn new_layers_report(store: &Store, p: &Project, ids: &[String], warnings: Vec<String>, render: bool) -> ToolResult {
+    let mut out = report(store, p, ids, false, warnings, render, NEW_LAYERS_DEPTH)?;
+    let kids = |v: &Value| v.get("children").and_then(Value::as_array).cloned().unwrap_or_default();
+    let deeper = ids.iter().filter_map(|id| p.find(id)).any(|n| kids(n).iter().any(|k| !kids(k).is_empty()));
+    if deeper && let Some(Content::Text(text)) = out.first_mut() {
+        text.push_str("deeper layers: their ids in the result's `layers` (code mode), or `find` / `get_tree` with an id\n");
+    }
+    Ok(out)
 }
 
 /// The answer's fields for a code mode script (`added.id`), after its text.
@@ -1111,10 +1124,13 @@ pub(super) fn update(store: &Store, a: &Map<String, Value>) -> ToolResult {
     // A batch is answered in one line: the agent knows what it patched. Up to OUTLINED layers,
     // with `outline` or with new children, each gets its outline.
     let one_line = ids.len() > OUTLINED && !new_children && !a.get("outline").and_then(Value::as_bool).unwrap_or(false);
-    // New children: their ids by path, as `add` gives them.
-    let data = if new_children { json!({"ids": ids, "layers": layer_paths(&p, &ids)}) } else { json!({"ids": ids}) };
     let render = a.get("render").and_then(Value::as_bool).unwrap_or(false);
-    with_data(report(store, &p, &ids, one_line, warnings, render, if new_children { 50 } else { 1 }), data)
+    // New children: outlined and named by path, as `add` gives them.
+    if new_children {
+        let data = json!({"ids": ids, "layers": layer_paths(&p, &ids)});
+        return with_data(new_layers_report(store, &p, &ids, warnings, render), data);
+    }
+    with_data(report(store, &p, &ids, one_line, warnings, render, 1), json!({"ids": ids}))
 }
 
 pub(super) fn move_nodes(store: &Store, a: &Map<String, Value>) -> ToolResult {
@@ -1224,6 +1240,7 @@ fn in_mode(p: Project, a: &Map<String, Value>) -> std::sync::Arc<Project> {
 pub(super) fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
     let p = in_mode(load_project(store, a)?, a);
     let asked = a.get("scale").and_then(Value::as_f64).map(|v| v as f32);
+    let mut target = s(a, "id").map(str::to_string);
     let r = match s(a, "id") {
         Some(id) => {
             let mut r = render::node(store, &p, id, Mode::Raster, s(a, "background"))?;
@@ -1233,6 +1250,7 @@ pub(super) fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
         }
         None => {
             let idx = page_idx(store, &p, a)?;
+            target = Some(p.pages[idx].id.clone());
             let r = render::page(store, &p, idx, Mode::Raster, 40.0, true);
             let fit = auto_scale(r.bounds.2, r.bounds.3);
             if asked.is_none() && fit < MIN_PAGE_SCALE {
@@ -1258,8 +1276,49 @@ pub(super) fn render_tool(store: &Store, a: &Map<String, Value>) -> ToolResult {
         r.bounds.3.round(),
         (scale * 100.0).round() / 100.0
     );
+    let force = a.get("force").and_then(Value::as_bool).unwrap_or(false);
+    let what = format!("{}|{target:?}|{scale}|{:?}|{:?}", store.project_dir(&p.id).display(), s(a, "background"), s(a, "mode"));
+    if !render_is_new(what, &png) && !force {
+        text = format!("{text}, unchanged since you last rendered it in this session: no image sent (`force: true` sends it)");
+        append_warnings(&mut text, &r.warnings);
+        return Ok(vec![Content::Text(text)]);
+    }
     append_warnings(&mut text, &r.warnings);
     Ok(vec![Content::Image(png), Content::Text(text)])
+}
+
+/// The last image of each render (a maquette, layer or page, scale…) the agent received: the
+/// same one is not sent again, as each costs it about w × h / 750 tokens.
+static SENT_RENDERS: std::sync::Mutex<Option<std::collections::HashMap<String, u64>>> = std::sync::Mutex::new(None);
+
+thread_local! {
+    /// Renders of the call being answered, sent once the answer reaches the agent
+    /// ([`renders_delivered`]).
+    static PENDING_RENDERS: std::cell::RefCell<Vec<(String, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Whether `png` is not the image of `what` the agent last received; if so, it is pending.
+fn render_is_new(what: String, png: &[u8]) -> bool {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    png.hash(&mut hasher);
+    let hash = hasher.finish();
+    let sent = SENT_RENDERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if sent.as_ref().and_then(|s| s.get(&what)) == Some(&hash) {
+        return false;
+    }
+    PENDING_RENDERS.with_borrow_mut(|p| p.push((what, hash)));
+    true
+}
+
+/// The answer with this thread's pending renders reached the agent (`true`), or not: a failed
+/// `execute`, an image left out, which the next render sends again.
+pub(super) fn renders_delivered(delivered: bool) {
+    let pending = PENDING_RENDERS.take();
+    if delivered {
+        let mut sent = SENT_RENDERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        sent.get_or_insert_default().extend(pending);
+    }
 }
 
 pub(super) fn export(store: &Store, a: &Map<String, Value>) -> ToolResult {

@@ -49,7 +49,8 @@ there, which move and zoom the window.
 
 ## How the app stays live
 
-- The app polls the projects' maquettes every 250 ms (`viewer::Changes`): file stamps of each
+- The app polls the projects' maquettes every 250 ms, every 2 s while the page is hidden (it
+  says so with `page_visible`; a page shown again is polled at once) (`viewer::Changes`): file stamps of each
   maquette, its annotations, its `project.md` and `state.json` (`show`, and `agent`: the MCP
   server writes it on each tool call with what the call works on, its maquette and version,
   page, screen, note or document, and `calls`: the agent's operations so far). It emits
@@ -82,6 +83,9 @@ there, which move and zoom the window.
   take the same copies: a raster image's href carries the size of its box, and
   `render::load_image` reads the smallest copy that covers it at the render's scale.
 - The `/api/projects` list reads each project's git state in a thread of its own.
+- `/api/page` keeps the parts of the last 8 pages drawn, by maquette copy (the store's, the
+  same until a file changes), page, mode and fonts: going back to a page or a mode draws
+  nothing again.
 - Changes are found by polling, not by a file watcher: a few `stat` calls per maquette, no
   extra dependency, the same behavior on every file system.
 

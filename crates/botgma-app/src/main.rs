@@ -19,6 +19,7 @@ use prism::{
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -156,6 +157,18 @@ struct Shell {
     /// The empty parts of the page's top edge, in points (`x, y, width, height`): they move
     /// the window, as a title bar would (the page reports them, `drag_regions`).
     drag_regions: Vec<[f32; 4]>,
+    /// The page is visible (`page_visible`): hidden, the live updates are polled less often.
+    visible: Arc<AtomicBool>,
+}
+
+/// Ticks of the live updates (250 ms) between two looks for changes while the page is hidden
+/// (minimized, another Space): every 2 s rather than four times a second. The inbox is
+/// imported every 8 ticks either way, and a page shown again is noticed at the next tick.
+const HIDDEN_EVERY: u32 = 8;
+
+/// Whether tick `tick` looks for changes.
+fn polls_at(tick: u32, visible: bool) -> bool {
+    visible || tick.is_multiple_of(HIDDEN_EVERY)
 }
 
 impl Shell {
@@ -180,8 +193,9 @@ impl Shell {
                 .await;
         });
         Self::menu_bar(cx);
-        Self::watch(cx, store.clone());
-        Shell { store, update: None, installing: false, drag_regions: vec![] }
+        let visible = Arc::new(AtomicBool::new(true));
+        Self::watch(cx, store.clone(), visible.clone());
+        Shell { store, update: None, installing: false, drag_regions: vec![], visible }
     }
 
     /// The app's menus, with Prism's system items for the standard ones.
@@ -229,13 +243,16 @@ impl Shell {
     }
 
     /// Live updates (maquette changes, `show` requests from the agent) and the inbox import.
-    fn watch(cx: &mut Context<Self>, store: Store) {
+    fn watch(cx: &mut Context<Self>, store: Store, visible: Arc<AtomicBool>) {
         let changes = Arc::new(Mutex::new(viewer::Changes::new(&store)));
         cx.spawn(async move |this, cx| {
             let mut tick = 0u32;
             loop {
                 cx.sleep(Duration::from_millis(250)).await;
                 tick += 1;
+                if !polls_at(tick, visible.load(Ordering::Relaxed)) {
+                    continue;
+                }
                 let (changes, store) = (changes.clone(), store.clone());
                 let inbox = tick.is_multiple_of(8);
                 // A panic must not stop the live updates for good: that tick is skipped.
@@ -292,6 +309,10 @@ impl Shell {
             "window_chrome" => {
                 let (left, right) = cx.window_controls().map_or((0., 0.), |c| c.insets(cx.window_size().0));
                 Ok(json!({"left": left, "right": right}))
+            }
+            "page_visible" => {
+                self.visible.store(args["visible"].as_bool().unwrap_or(true), Ordering::Relaxed);
+                Ok(Value::Null)
             }
             "drag_regions" => {
                 self.drag_regions = drag_regions(&args["rects"]);
@@ -795,6 +816,14 @@ mod tests {
         assert!(!Path::new(&a).exists() && !Path::new(&c).exists());
         assert!(Path::new("/etc/hosts").exists(), "only dropped files are deleted");
         assert!(std::env::temp_dir().exists(), "never the temporary folder");
+    }
+
+    #[test]
+    fn a_hidden_page_is_polled_less_often() {
+        let ticks = |visible: bool| (1..=32).filter(|&t| polls_at(t, visible)).count();
+        assert_eq!((ticks(true), ticks(false)), (32, 4));
+        // The inbox ticks are polled hidden or not.
+        assert!((1..=32u32).filter(|t| t.is_multiple_of(8)).all(|t| polls_at(t, false)));
     }
 
     #[test]

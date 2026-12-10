@@ -14,4 +14,4 @@ Node: `{"type":"frame","name":"Card","layout":"column","gap":"$space.4","padding
 
 Prop syntax by topic: `reference` with `topic` = node, layout, variables, text, style, media, components, brief, code, export, figma (or `all`). Read only the topics you need, once.
 
-Spend few tokens: one `add` per screen with nested children (its result names each layer's id); one `update` with many patches (a batch is answered in one line; `children` in a patch replaces them all); `find` to locate layers by name, text, component (`of`) or `source`, on every page; `get_tree` with the `id` of one screen, `props` only when you need the values; `render` a screen (`id`), not a page, once its changes are done.
+Spend few tokens: one `add` per screen with nested children (its result outlines two levels; code mode's `added.layers` names every id); one `update` with many patches (a batch is answered in one line; `children` in a patch replaces them all); `find` to locate layers by name, text, component (`of`) or `source`, on every page; `get_tree` with the `id` of one screen, `props` only when you need the values; `render` a screen (`id`), not a page, once its changes are done.

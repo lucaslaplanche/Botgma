@@ -163,6 +163,7 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
             } else {
                 run_tool(store, name, &args).and_then(|contents| within_one_answer(name, &args, contents))
             };
+            renders_delivered(res.is_ok());
             match res {
                 Ok(mut contents) => {
                     // After the tool's own text, which code mode's scripts parse: once per call.
@@ -880,6 +881,47 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         (text, res["result"]["isError"] == true)
+    }
+
+    /// Calls a tool; returns the types of its content ("text", "image").
+    fn content_types(store: &Store, name: &str, args: Value) -> Vec<String> {
+        let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}});
+        let res = handle(store, &msg, false).unwrap();
+        res["result"]["content"].as_array().unwrap().iter().map(|c| c["type"].as_str().unwrap_or_default().to_string()).collect()
+    }
+
+    #[test]
+    fn an_image_already_sent_is_not_sent_again() {
+        let (dir, store) = store("render-again");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        tool(&store, "add", json!({"project": "demo", "page": "Mobile", "nodes": [{"name": "Card", "w": 120, "h": 80, "fill": "#3366ff"}]}));
+        let card = id_named(&store, "Card");
+        let render = |extra: Value| {
+            let mut args = json!({"project": "demo", "id": card});
+            args.as_object_mut().unwrap().extend(extra.as_object().cloned().unwrap_or_default());
+            content_types(&store, "render", args)
+        };
+        assert_eq!(render(json!({})), ["image", "text"]);
+        let (out, _) = tool(&store, "render", json!({"project": "demo", "id": card}));
+        assert!(out.contains("unchanged") && out.contains("force"), "{out}");
+        assert_eq!(render(json!({"force": true})), ["image", "text"]);
+        // Another scale, or a change, is a new image.
+        assert_eq!(render(json!({"scale": 2})), ["image", "text"]);
+        tool(&store, "update", json!({"project": "demo", "updates": [{"id": card, "fill": "#ff0000"}]}));
+        assert_eq!(render(json!({})), ["image", "text"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn adding_a_screen_outlines_two_levels_and_says_where_the_rest_is() {
+        let (dir, store) = store("add-depth");
+        tool(&store, "projects", json!({"action": "create", "name": "Demo"}));
+        let (out, failed) = tool(&store, "add", json!({"project": "demo", "page": "Mobile", "nodes": [{"name": "Home", "w": 390, "h": 844, "layout": "column", "children": [
+            {"name": "Header", "layout": "row", "children": [{"name": "Title", "text": "Hi"}]}]}]}));
+        assert!(!failed && out.contains("\"Header\"") && !out.contains("\"Title\"") && out.contains("deeper layers"), "{out}");
+        let (out, _) = tool(&store, "add", json!({"project": "demo", "page": "Mobile", "nodes": [{"name": "Flat", "w": 390, "h": 844, "layout": "column", "children": [{"name": "Only", "text": "x"}]}]}));
+        assert!(out.contains("\"Only\"") && !out.contains("deeper layers"), "{out}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
