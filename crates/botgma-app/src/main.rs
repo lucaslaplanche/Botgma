@@ -231,21 +231,30 @@ impl Shell {
     /// Live updates (maquette changes, `show` requests from the agent) and the inbox import.
     fn watch(cx: &mut Context<Self>, store: Store) {
         let changes = Arc::new(Mutex::new(viewer::Changes::new(&store)));
+        // The inbox has a loop of its own: a long .fig import never holds back the live updates.
+        let inbox = store.clone();
         cx.spawn(async move |this, cx| {
-            let mut tick = 0u32;
+            loop {
+                cx.sleep(Duration::from_secs(2)).await;
+                let store = inbox.clone();
+                let _ = cx
+                    .background(guarded("the inbox import", move || {
+                        viewer::import_inbox(&store);
+                        Ok(())
+                    }))
+                    .await;
+                if cx.update_entity(&this, |_, _| ()).is_none() {
+                    return;
+                }
+            }
+        });
+        cx.spawn(async move |this, cx| {
             loop {
                 cx.sleep(Duration::from_millis(250)).await;
-                tick += 1;
                 let (changes, store) = (changes.clone(), store.clone());
-                let inbox = tick.is_multiple_of(8);
                 // A panic must not stop the live updates for good: that tick is skipped.
                 let events = cx
-                    .background(guarded("live updates", move || {
-                        if inbox {
-                            viewer::import_inbox(&store);
-                        }
-                        Ok(poll(&changes, &store))
-                    }))
+                    .background(guarded("live updates", move || Ok(poll(&changes, &store))))
                     .await
                     .unwrap_or_default();
                 let alive = cx.update_entity(&this, |_, cx| {
@@ -713,9 +722,17 @@ async fn choose_folder(cx: &AsyncApp, store: &Store) -> Result<Option<Value>, St
     let Some(path) = picked.and_then(|f| f.path) else {
         return Ok(None);
     };
-    let p = store.open_folder(Path::new(&path)).map_err(|e| format!("This folder cannot be opened: {e}"))?;
-    store.set_active(&p.id, None);
-    Ok(Some(json!({"project": p.id})))
+    // Off the main thread: opening a folder may read a large maquette or make a new one.
+    let store = store.clone();
+    let id = cx
+        .background(guarded("opening the folder", move || {
+            let p = store.open_folder(Path::new(&path))?;
+            store.set_active(&p.id, None);
+            Ok(p.id)
+        }))
+        .await
+        .map_err(|e| format!("This folder cannot be opened: {e}"))?;
+    Ok(Some(json!({"project": id})))
 }
 
 /// Opens a file with the system's app for its type, and says when the system has none.

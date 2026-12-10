@@ -152,10 +152,13 @@ pub fn install_hook(settings: Option<PathBuf>) -> Result<String, String> {
 }
 
 fn add_hook(path: &Path, command: &str) -> Result<String, String> {
+    // Only a missing or empty file starts empty: one that cannot be read is never replaced.
     let mut settings: serde_json::Value = match std::fs::read_to_string(path) {
         Ok(text) if !text.trim().is_empty() => serde_json::from_str(&text)
             .map_err(|e| format!("{} is not valid JSON ({e}): left as is", path.display()))?,
-        _ => serde_json::json!({}),
+        Ok(_) => serde_json::json!({}),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
+        Err(e) => return Err(format!("cannot read {} ({e}): left as is", path.display())),
     };
     let Some(root) = settings.as_object_mut() else {
         return Err(format!("{} is not a JSON object: left as is", path.display()));
@@ -299,6 +302,11 @@ mod tests {
         std::fs::write(&path, "{ oops").unwrap();
         assert!(add_hook(&path, "botgma hook").is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ oops");
+        // Nor one that cannot be read (here a folder where the file should be).
+        let unreadable = dir.join("unreadable");
+        std::fs::create_dir_all(unreadable.join("keep")).unwrap();
+        assert!(add_hook(&unreadable, "botgma hook").unwrap_err().contains("cannot read"));
+        assert!(unreadable.join("keep").is_dir());
         // No file yet.
         let fresh = dir.join("new/settings.json");
         add_hook(&fresh, "botgma hook").unwrap();

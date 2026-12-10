@@ -722,16 +722,20 @@ fn changed_at(meta: &Path) -> u128 {
     m.max(mtime(&meta.with_file_name("pages")))
 }
 
-/// How long a change of a maquette waits for another process to finish its own.
+/// How long a change of a maquette or of config.json waits for another process to finish its own.
 const LOCK_WAIT: Duration = Duration::from_secs(10);
 
+/// How long a change of state.json waits: the app's main thread writes it (the selection), and
+/// it goes on without the lock rather than freeze the window.
+const STATE_LOCK_WAIT: Duration = Duration::from_millis(200);
+
 thread_local! {
-    /// The maquette locks this thread holds, with how many guards share each: a save inside
-    /// [`Store::edit`] takes the lock its caller holds.
+    /// The locks this thread holds (maquettes, machine files), with how many guards share each:
+    /// a save inside [`Store::edit`] takes the lock its caller holds.
     static HELD: RefCell<HashMap<PathBuf, usize>> = RefCell::default();
 }
 
-/// A maquette's advisory lock, held until dropped ([`Store::lock`]).
+/// An advisory lock on a maquette ([`Store::lock`]) or a machine file, held until dropped.
 pub struct Lock {
     path: PathBuf,
     /// The locked file, kept by the outermost guard of the thread: closing it releases the lock.
@@ -768,11 +772,59 @@ pub(crate) fn pretty<T: Serialize + ?Sized>(v: &T) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// An advisory lock on `path` (`what` names it in errors): it waits for another process to let
+/// it go (up to `wait`); a thread already holding it gets it again.
+fn lock_file(path: PathBuf, what: &str, wait: Duration) -> Result<Lock, String> {
+    let lock = |file| Lock { path: path.clone(), _file: file, _thread: PhantomData };
+    if HELD.with_borrow_mut(|held| held.get_mut(&path).map(|n| *n += 1).is_some()) {
+        return Ok(lock(None));
+    }
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    }
+    let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    let (start, mut nap) = (Instant::now(), Duration::from_millis(5));
+    loop {
+        match file.try_lock() {
+            Ok(()) => break,
+            Err(fs::TryLockError::WouldBlock) if start.elapsed() < wait => {
+                std::thread::sleep(nap);
+                nap = (nap * 2).min(Duration::from_millis(80));
+            }
+            Err(fs::TryLockError::WouldBlock) => {
+                return Err(format!("{what} is busy: another Botgma process has been changing it for {} s, try again", wait.as_secs_f32()));
+            }
+            Err(fs::TryLockError::Error(e)) => return Err(format!("cannot lock {}: {e}", path.display())),
+        }
+    }
+    HELD.with_borrow_mut(|held| held.insert(path.clone(), 1));
+    Ok(lock(Some(file)))
+}
+
+/// The project folders of config.json (id → folder).
+fn registry_in(cfg: &Map<String, Value>) -> BTreeMap<String, PathBuf> {
+    cfg.get("projects")
+        .and_then(Value::as_object)
+        .map(|o| o.iter().filter_map(|(id, path)| Some((id.clone(), PathBuf::from(path.as_str()?)))).collect())
+        .unwrap_or_default()
+}
+
 /// A JSON object file of machine state; empty when it is missing or not an object.
 fn read_object(path: &Path) -> Map<String, Value> {
-    match fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
-        Some(Value::Object(m)) => m,
-        _ => Map::new(),
+    read_object_to_change(path).unwrap_or_default()
+}
+
+/// A JSON object file about to be changed: empty only when it is missing. A file that cannot be
+/// read or is not a JSON object is an error, so it is never replaced by one of a single key.
+fn read_object_to_change(path: &Path) -> Result<Map<String, Value>, String> {
+    let bytes = match fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Map::new()),
+        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(Value::Object(m)) => Ok(m),
+        _ => Err(format!("{} is not a JSON object: fix or delete it (left as is)", path.display())),
     }
 }
 
@@ -835,12 +887,21 @@ impl Store {
     }
 
     pub fn set_config(&self, key: &str, value: Value) -> Result<(), String> {
+        self.change_config(|cfg| {
+            cfg.insert(key.into(), value);
+        })
+    }
+
+    /// Change config.json as one step no other process interleaves with: under its lock, from
+    /// the file as it is on disk. A config.json that is not a JSON object is left as is.
+    fn change_config<T>(&self, f: impl FnOnce(&mut Map<String, Value>) -> T) -> Result<T, String> {
+        let _lock = self.machine_lock("config.json", LOCK_WAIT)?;
         let path = self.root.join("config.json");
-        let mut cfg = self.config();
-        cfg.insert(key.into(), value);
+        let mut cfg = read_object_to_change(&path)?;
+        let out = f(&mut cfg);
         write_atomic(&path, &pretty(&cfg)?)?;
         *self.config.lock().unwrap() = (mtime(&path), cfg);
-        Ok(())
+        Ok(out)
     }
 
     /// Change the folder where new projects are made (created if needed) and remember it.
@@ -908,12 +969,7 @@ impl Store {
 
     /// The project folders Botgma knows (id → folder), from <root>/config.json `projects`.
     fn registry(&self) -> BTreeMap<String, PathBuf> {
-        self.with_config(|c| {
-            c.get("projects")
-                .and_then(Value::as_object)
-                .map(|o| o.iter().filter_map(|(id, path)| Some((id.clone(), PathBuf::from(path.as_str()?)))).collect())
-                .unwrap_or_default()
-        })
+        self.with_config(registry_in)
     }
 
     /// The folder registered for project `id`, without copying the registry.
@@ -921,9 +977,16 @@ impl Store {
         self.with_config(|c| c.get("projects")?.get(id)?.as_str().map(PathBuf::from))
     }
 
-    fn set_registry(&self, reg: &BTreeMap<String, PathBuf>) -> Result<(), String> {
-        let map: Map<String, Value> = reg.iter().map(|(id, p)| (id.clone(), Value::String(p.to_string_lossy().into_owned()))).collect();
-        self.set_config("projects", Value::Object(map))
+    /// Change the project list as one step (`change_config`): another process adding or
+    /// forgetting a project at the same time keeps its change.
+    fn change_registry<T>(&self, f: impl FnOnce(&mut BTreeMap<String, PathBuf>) -> T) -> Result<T, String> {
+        self.change_config(|cfg| {
+            let mut reg = registry_in(cfg);
+            let out = f(&mut reg);
+            let map: Map<String, Value> = reg.into_iter().map(|(id, p)| (id, Value::String(p.to_string_lossy().into_owned()))).collect();
+            cfg.insert("projects".into(), Value::Object(map));
+            out
+        })
     }
 
     /// The folder of a project (its code, its README…), holding the maquette in `botgma/`. None
@@ -1005,12 +1068,12 @@ impl Store {
     }
 
     /// A free id for a new maquette: its name as a slug, numbered when taken.
-    fn free_id(&self, name: &str) -> String {
+    fn free_id(&self, name: &str, registry: &BTreeMap<String, PathBuf>) -> String {
         let base = slug(name);
         let mut id = base.clone();
         let mut n = 2;
         // Taken by a project, or by a maquette of the older layout.
-        while self.registry().contains_key(&id) || self.workspace().join(&id).join(META_FILE).exists() {
+        while registry.contains_key(&id) || self.workspace().join(&id).join(META_FILE).exists() {
             id = format!("{base}-{n}");
             n += 1;
         }
@@ -1046,23 +1109,36 @@ impl Store {
         {
             return self.load(&id);
         }
-        let mut reg = self.registry();
-        if let Some((id, _)) = reg.iter().find(|(_, p)| **p == folder) {
-            let id = id.clone();
-            if self.exists(&id) {
-                return self.load(&id);
-            }
+        let opened = |store: &Self| store.registry().into_iter().find(|(_, p)| *p == folder).map(|(id, _)| id).filter(|id| store.exists(id));
+        if let Some(id) = opened(self) {
+            return self.load(&id);
+        }
+        // Registering the folder and making its maquette is one step: the app and an agent that
+        // open it together get one maquette.
+        let _registering = self.machine_lock("config.json", LOCK_WAIT)?;
+        if let Some(id) = opened(self) {
+            return self.load(&id);
         }
         let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Project".into());
-        let before = reg.clone();
-        reg.retain(|_, p| *p != folder);
-        let id = self.free_id(&name);
-        reg.insert(id.clone(), folder.clone());
-        self.set_registry(&reg)?;
+        let (id, dropped) = self.change_registry(|reg| {
+            // A new id, never the one of a maquette gone from this folder (its undo history).
+            let id = self.free_id(&name, reg);
+            let dropped: BTreeMap<String, PathBuf> = reg.iter().filter(|(_, p)| **p == folder).map(|(id, p)| (id.clone(), p.clone())).collect();
+            reg.retain(|_, p| *p != folder);
+            reg.insert(id.clone(), folder.clone());
+            (id, dropped)
+        })?;
         if self.exists(&id) {
             // A maquette that does not load stays out of the list.
-            return self.load(&id).inspect_err(|_| {
-                let _ = self.set_registry(&before);
+            return self.load(&id).map_err(|e| {
+                let undone = self.change_registry(|reg| {
+                    reg.remove(&id);
+                    reg.extend(dropped);
+                });
+                match undone {
+                    Err(err) => format!("{e} (and it stays in the list of mockups: {err})"),
+                    Ok(()) => e,
+                }
             });
         }
         let p = Project::new(&id, &name);
@@ -1207,30 +1283,13 @@ impl Store {
         let resolved = if self.meta_path(id).exists() { None } else { self.load_shared(id).ok().map(|p| p.id.clone()) };
         let id = resolved.as_deref().unwrap_or(id);
         let name = safe_name(id).ok_or_else(|| format!("bad maquette id '{id}'"))?;
-        let dir = self.root.join("locks");
-        let path = dir.join(format!("{name}.lock"));
-        let lock = |file| Lock { path: path.clone(), _file: file, _thread: PhantomData };
-        if HELD.with_borrow_mut(|held| held.get_mut(&path).map(|n| *n += 1).is_some()) {
-            return Ok(lock(None));
-        }
-        fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-        let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
-        let (start, mut nap) = (Instant::now(), Duration::from_millis(5));
-        loop {
-            match file.try_lock() {
-                Ok(()) => break,
-                Err(fs::TryLockError::WouldBlock) if start.elapsed() < LOCK_WAIT => {
-                    std::thread::sleep(nap);
-                    nap = (nap * 2).min(Duration::from_millis(80));
-                }
-                Err(fs::TryLockError::WouldBlock) => {
-                    return Err(format!("maquette '{id}' is busy: another Botgma process has been changing it for {} s, try again", LOCK_WAIT.as_secs()));
-                }
-                Err(fs::TryLockError::Error(e)) => return Err(format!("cannot lock {}: {e}", path.display())),
-            }
-        }
-        HELD.with_borrow_mut(|held| held.insert(path.clone(), 1));
-        Ok(lock(Some(file)))
+        lock_file(self.root.join("locks").join(format!("{name}.lock")), &format!("maquette '{id}'"), LOCK_WAIT)
+    }
+
+    /// The lock of a machine file (`config.json`, `state.json`) that the app and every MCP server
+    /// change: a name with a leading dot, which no maquette's lock can have (`safe_name`).
+    fn machine_lock(&self, file: &str, wait: Duration) -> Result<Lock, String> {
+        lock_file(self.root.join("locks").join(format!(".{file}.lock")), &format!("Botgma's {file}"), wait)
     }
 
     /// Change a maquette as one step no other process interleaves with: under its [`Lock`], read
@@ -1388,9 +1447,9 @@ impl Store {
         }
         let dest = self.trash_dir(id);
         move_dir(&self.project_dir(id), &dest).map_err(|e| format!("cannot move the maquette to the trash: {e}"))?;
-        let mut reg = self.registry();
-        if reg.remove(id).is_some() {
-            self.set_registry(&reg)?;
+        // The maquette is gone already: an entry left in the list shows nothing (`ids`).
+        if self.registry().contains_key(id) {
+            let _ = self.change_registry(|reg| reg.remove(id));
         }
         self.cache.lock().unwrap().remove(id);
         let _ = fs::remove_dir_all(self.root.join("history").join(id));
@@ -1489,8 +1548,18 @@ impl Store {
     }
 
     pub fn set_state(&self, key: &str, value: Value) {
+        self.change_state(|s| {
+            s.insert(key.into(), value);
+        });
+    }
+
+    /// Change state.json as one step: the app (the selection) and every MCP server (`show`,
+    /// `agent`) each change their keys, and none loses another's. A lock that cannot be taken
+    /// soon does not stop the change: this state is only what is shown and worked on now.
+    fn change_state(&self, f: impl FnOnce(&mut Map<String, Value>)) {
+        let _lock = self.machine_lock("state.json", STATE_LOCK_WAIT).ok();
         let mut s = self.state();
-        s.insert(key.into(), value);
+        f(&mut s);
         if let Ok(data) = pretty(&s) {
             let _ = write_atomic(&self.state_path(), &data);
         }
@@ -1529,12 +1598,10 @@ impl Store {
     /// id is never taken for one of this one), made this process's too.
     pub fn set_active(&self, project: &str, page: Option<&str>) {
         self.choose(project);
-        let mut s = self.state();
-        s.insert("project".into(), json!(project));
-        s.insert("page".into(), json!(page));
-        if let Ok(data) = pretty(&s) {
-            let _ = write_atomic(&self.state_path(), &data);
-        }
+        self.change_state(|s| {
+            s.insert("project".into(), json!(project));
+            s.insert("page".into(), json!(page));
+        });
     }
 
     // --- assets ---
@@ -1989,6 +2056,66 @@ mod tests {
         // The lock lives in Botgma's machine folder, never in the project's repository.
         let maquette = Store::open_at(dir.join("machine"), dir.join("workspace")).project_dir(&id);
         assert!(!fs::read_dir(maquette).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().contains("lock")));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn processes_opening_folders_and_showing_things_keep_each_others_changes() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-machine-lock-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        // The app and agents' MCP servers: a store each, like separate processes, each opening
+        // its folders and recording what it shows or works on (its own key of state.json).
+        let writers: Vec<_> = (0..4)
+            .map(|w| {
+                let dir = dir.clone();
+                std::thread::spawn(move || {
+                    let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+                    for i in 0..3 {
+                        store.open_folder(&dir.join("code").join(format!("app-{w}-{i}"))).unwrap();
+                        store.open_folder(&dir.join("code").join("shared")).unwrap();
+                        store.set_state(&format!("writer-{w}"), json!(i));
+                    }
+                })
+            })
+            .collect();
+        for w in writers {
+            w.join().unwrap();
+        }
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        assert_eq!(store.list().len(), 13, "every folder opened is in the list, once");
+        let state = store.state();
+        assert!((0..4).all(|w| state[&format!("writer-{w}")] == 2), "{state:?}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_config_that_cannot_be_read_is_never_replaced() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-bad-config-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        store.open_folder(&dir.join("code").join("kwitzy")).unwrap();
+        // Cut while being edited by hand: opening another folder says so, and loses nothing.
+        let config = dir.join("machine").join("config.json");
+        let cut = fs::read_to_string(&config).unwrap()[..20].to_string();
+        fs::write(&config, &cut).unwrap();
+        let Err(err) = store.open_folder(&dir.join("code").join("spokr")) else { panic!("opened") };
+        assert!(err.contains("config.json is not a JSON object"), "{err}");
+        assert_eq!(fs::read_to_string(&config).unwrap(), cut);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_folder_whose_maquette_was_deleted_gets_a_new_id() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-gone-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let app = dir.join("code").join("kwitzy");
+        assert_eq!(store.open_folder(&app).unwrap().id, "kwitzy");
+        // Its botgma/ deleted by hand: opened again, a new maquette that never takes the old
+        // one's undo history.
+        fs::remove_dir_all(app.join(MAQUETTE_DIR)).unwrap();
+        assert_eq!(store.open_folder(&app).unwrap().id, "kwitzy-2");
+        assert_eq!(store.list().len(), 1);
         let _ = fs::remove_dir_all(dir);
     }
 }
