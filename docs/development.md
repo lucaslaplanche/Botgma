@@ -3,7 +3,7 @@
 | Crate | Role |
 | --- | --- |
 | `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, code-to-maquette links (`sync.rs`: `source` props, the Claude Code hook), the app's viewer page (`viewer.html`), its bridge to the app (`bridge.js`: commands, live events, file drops) and its routes (`viewer.rs`) |
-| `crates/botgma-cli` | `botgma` binary: CLI (with `botgma hook`, run by Claude Code after each edit), skills built in from `skills/` (`skills.rs`, served by the `skills` tool and as MCP prompts), MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the JavaScript sandbox of code mode, the default; `--tools` serves `schema.rs`'s tools one by one) |
+| `crates/botgma-cli` | `botgma` binary: CLI (with `botgma hook`, run by Claude Code after each edit, and `botgma fig-dump`, a .fig file's decoded message as JSON to debug the import), skills built in from `skills/` (`skills.rs`, served by the `skills` tool and as MCP prompts), MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the JavaScript sandbox of code mode, the default; `--tools` serves `schema.rs`'s tools one by one) |
 | `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`), sending notes to the agent apps installed (`agent_apps.rs`: T3 Code through its `t3` command, Claude Code and Codex in a terminal) |
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
@@ -86,9 +86,13 @@ there, which move and zoom the window.
 - The `/api/projects` list reads each project's git state in a thread of its own.
 - `/api/page` keeps the parts of the last 8 pages drawn, by maquette copy (the store's, the
   same until a file changes), page, mode and fonts: going back to a page or a mode draws
-  nothing again.
+  nothing again, and waits for no other render.
 - Changes are found by polling, not by a file watcher: a few `stat` calls per maquette, no
-  extra dependency, the same behavior on every file system.
+  extra dependency, the same behavior on every file system. A maquette's stamp
+  (`store::Stamp`) is the time and size of `maquette.json` and of each page file, and the time
+  of the `pages/` folder: a page written over in place (an editor, a script) is seen too, and
+  the size tells apart two writes within one tick of a coarse clock. The store reads again only
+  the page files whose stamp changed.
 
 ## A maquette on disk
 
@@ -120,7 +124,8 @@ lives in `~/.botgma` too: undo history, Figma cache, thumbnails, app state, the 
 project shares (`fonts/`), the `.fig` inbox (`inbox/`, imported in a loop of its own so a long
 import never holds back the live updates) and one lock file per maquette (`locks/<id>.lock`):
 the app and the agents' MCP servers are separate processes, so each change of a maquette, its
-notes or its versions (read, change, save) holds that lock. `config.json` (the project list)
+notes or its versions (read, change, save), an undo or redo, and the move of an older brief to
+`project.md` hold that lock. `config.json` (the project list)
 and `state.json` (what the app shows, the selection, the agent's last call) have one each
 (`locks/.config.json.lock`, `locks/.state.json.lock`), and a `config.json` that is not a JSON
 object is never written over.

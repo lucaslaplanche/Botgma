@@ -259,17 +259,67 @@ pub fn node_in(
     background: Option<&str>,
 ) -> Result<Rendered, String> {
     let page_idx = page_holding(p, node_id).ok_or_else(|| format!("node '{node_id}' not found"))?;
-    let (mut root, alone) = root_for(p, page_idx, ctx, node_id);
+    let root = tree_for(p, page_idx, ctx, node_id);
+    emit_node(ctx, &layout::layout_page(&root, ctx), node_id, mode, background)
+}
+
+/// The tree [`node_in`] lays out to draw layer `node_id` of page `page_idx` (see [`root_for`]).
+fn tree_for(p: &Project, page_idx: usize, ctx: &Ctx, node_id: &str) -> N {
+    let (root, alone) = root_for(p, page_idx, ctx, node_id);
     // A backdrop blur shows what is below the layer, other top-level layers included.
-    if alone && has_backdrop(&root) {
-        root = layout::page_root(p, page_idx, ctx);
+    if alone && has_backdrop(&root) { layout::page_root(p, page_idx, ctx) } else { root }
+}
+
+/// The top-level layers of a maquette's pages (not the generated ones), each built on first use
+/// (see [`Layouts`]).
+pub(crate) struct Trees<'p> {
+    p: &'p Project,
+    trees: HashMap<(usize, &'p str), std::cell::OnceCell<N>>,
+}
+
+impl<'p> Trees<'p> {
+    pub(crate) fn new(p: &'p Project) -> Trees<'p> {
+        let tops = p.pages.iter().enumerate().filter(|(_, pg)| !pg.generated()).flat_map(|(i, pg)| {
+            pg.children.iter().filter_map(move |c| Some(((i, c.get("id")?.as_str()?), std::cell::OnceCell::new())))
+        });
+        Trees { p, trees: tops.collect() }
     }
-    let laid = layout::layout_page(&root, ctx);
-    let (target, ax, ay, px, py) = find_with_parent(&laid, node_id, 0.0, 0.0).ok_or_else(|| {
+}
+
+/// Several layers of one maquette drawn as [`node_in`] draws each, with the tree holding each
+/// top-level layer laid out once: the code export draws every vector of a screen this way.
+pub(crate) struct Layouts<'t> {
+    trees: &'t Trees<'t>,
+    laid: HashMap<(usize, &'t str), std::cell::OnceCell<Laid<'t>>>,
+}
+
+impl<'t> Layouts<'t> {
+    pub(crate) fn new(trees: &'t Trees<'t>) -> Layouts<'t> {
+        Layouts { trees, laid: trees.trees.keys().map(|k| (*k, std::cell::OnceCell::new())).collect() }
+    }
+
+    /// [`node_in`] of layer `node_id`, with the same `ctx` at every call.
+    pub(crate) fn node(&self, ctx: &Ctx, node_id: &str, mode: Mode, background: Option<&str>) -> Result<Rendered, String> {
+        let p = self.trees.p;
+        let page_idx = page_holding(p, node_id).ok_or_else(|| format!("node '{node_id}' not found"))?;
+        // What `root_for` lays out depends only on the top-level layer holding the node.
+        let root_id = node_id.split('/').next().unwrap_or(node_id);
+        let top = p.pages[page_idx].children.iter().find(|c| crate::store::find_in(std::slice::from_ref(c), root_id).is_some());
+        let key = top.and_then(|c| c.get("id")?.as_str()).map(|id| (page_idx, id));
+        let cached = key.and_then(|k| Some((self.trees.trees.get(&k)?, self.laid.get(&k)?)));
+        let Some((tree, laid)) = cached else { return node_in(ctx, p, node_id, mode, background) };
+        let laid = laid.get_or_init(|| layout::layout_page(tree.get_or_init(|| tree_for(p, page_idx, ctx, node_id)), ctx));
+        emit_node(ctx, laid, node_id, mode, background)
+    }
+}
+
+/// Layer `node_id` drawn from the laid out tree holding it.
+fn emit_node(ctx: &Ctx, laid: &Laid, node_id: &str, mode: Mode, background: Option<&str>) -> Result<Rendered, String> {
+    let (target, ax, ay, px, py) = find_with_parent(laid, node_id, 0.0, 0.0).ok_or_else(|| {
         format!("node '{node_id}' is not rendered (hidden or inside a hidden parent?)")
     })?;
     let mut e = Emitter::new(ctx, mode);
-    e.emit(target, &laid, px, py);
+    e.emit(target, laid, px, py);
     // The node is emitted relative to its parent: place it at the parent's absolute position.
     e.out = format!("<g transform=\"translate({px} {py})\">{}</g>", e.out);
     let vb = (ax, ay, target.w.max(1.0), target.h.max(1.0));
@@ -1198,5 +1248,37 @@ mod tests {
         }
         assert_eq!(laid_size(&p, idx, &top(2)).0, 400.0);
         assert_eq!(laid_size(&p, idx, &top(3)).2, 500.0);
+    }
+
+    #[test]
+    fn layers_drawn_from_shared_layouts_are_drawn_as_one_at_a_time() {
+        let (mut p, idx) = project(vec![
+            json!({"type": "frame", "x": 0, "y": 0, "w": 200, "h": 100, "layout": "row", "children": [
+                {"type": "path", "d": "M0 0L10 10L0 10Z", "w": 10, "h": 10, "fill": "#000"},
+                {"type": "path", "d": "M0 0L8 8", "w": 8, "h": 8, "stroke": "1 red"}]}),
+            // Pinned to the right edge of the page: laid out with the whole page.
+            json!({"type": "frame", "right": 0, "y": 200, "w": 50, "h": 50, "children": [{"type": "star", "w": 20, "h": 20}]}),
+            // A backdrop blur shows what is below it: laid out with the whole page too.
+            json!({"type": "frame", "x": 0, "y": 300, "w": 100, "h": 40, "backdropBlur": 10, "children": [{"type": "line", "w": 30}]}),
+            json!({"of": "Icon", "x": 0, "y": 400}),
+        ]);
+        let components = p.page_index(Some("Components")).unwrap();
+        p.pages[components].children.push(json!({"id": "icon", "type": "frame", "component": "Icon", "w": 24, "h": 24, "children": [{"id": "glyph", "type": "path", "d": "M0 0L24 24", "w": 24, "h": 24}]}));
+        let kids = |i: usize| -> Vec<String> {
+            p.pages[idx].children[i]["children"].as_array().into_iter().flatten().map(|c| c["id"].as_str().unwrap().to_string()).collect()
+        };
+        let instance = p.pages[idx].children[3]["id"].as_str().unwrap().to_string();
+        let mut ids: Vec<String> = (0..3).flat_map(kids).collect();
+        ids.extend([format!("{instance}/glyph"), "glyph".into(), "missing".into()]);
+        let ctx = Ctx::new(&p, std::env::temp_dir());
+        let trees = Trees::new(&p);
+        let layouts = Layouts::new(&trees);
+        // Twice: the second time from the layouts already made.
+        for id in ids.iter().chain(&ids) {
+            let alone = node_in(&ctx, &p, id, Mode::Web, None).map(|r| (r.svg, r.bounds));
+            let shared = layouts.node(&ctx, id, Mode::Web, None).map(|r| (r.svg, r.bounds));
+            assert_eq!(shared, alone, "{id}");
+        }
+        assert!(layouts.node(&ctx, "missing", Mode::Web, None).is_err());
     }
 }

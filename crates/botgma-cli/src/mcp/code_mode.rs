@@ -402,7 +402,8 @@ where
         (Err(e), true) => e.clone(),
         (Err(e), false) => format!("{e}\n\nconsole:\n{console}"),
     };
-    let text = truncate(text);
+    let total = text.len();
+    let text = super::cut(text, MAX_OUTPUT, false, |_| format!("truncated ({total} bytes): return less data"));
     if result.is_ok() { Ok(text) } else { Err(text) }
 }
 
@@ -486,19 +487,6 @@ fn thrown<'js>(ctx: &Ctx<'js>, v: Js<'js>) -> String {
         msg = format!("{msg}\n{NOT_A_FUNCTION}");
     }
     msg
-}
-
-fn truncate(mut text: String) -> String {
-    if text.len() <= MAX_OUTPUT {
-        return text;
-    }
-    let total = text.len();
-    let mut cut = MAX_OUTPUT;
-    while !text.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    text.truncate(cut);
-    text + &format!("\n… truncated ({total} bytes): return less data")
 }
 
 #[cfg(test)]

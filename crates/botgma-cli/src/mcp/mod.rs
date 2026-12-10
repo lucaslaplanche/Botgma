@@ -154,13 +154,13 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             let args = args.as_object().cloned().unwrap_or_default();
             let res = if code_mode {
-                set_agent(store, name, &args, false);
-                catch_panic(|| match name {
-                    "search" => code_mode::search(&args),
-                    "execute" => code_mode::execute(store, &args),
-                    other => Err(format!(
-                        "unknown tool '{other}' (code mode: search, execute)"
-                    )),
+                catch_panic(|| {
+                    set_agent(store, name, &args, false);
+                    match name {
+                        "search" => code_mode::search(&args),
+                        "execute" => code_mode::execute(store, &args),
+                        other => Err(format!("unknown tool '{other}' (code mode: search, execute)")),
+                    }
                 })
             } else {
                 run_tool(store, name, &args).and_then(|contents| within_one_answer(name, &args, contents))
@@ -170,9 +170,12 @@ fn handle(store: &Store, msg: &Value, code_mode: bool) -> Option<Value> {
                 Ok(mut contents) => {
                     // After the tool's own text, which code mode's scripts parse: once per call.
                     let on_project = !NO_PROJECT.contains(&name) || name == "execute";
-                    if let Some(worked) = on_project.then(|| worked_on(store, &args)).flatten() {
-                        contents.extend([elsewhere(store, &worked), unread_notes(store, &worked)].into_iter().flatten().map(Content::Text));
-                    }
+                    // A bug there loses these lines, not the tool's answer.
+                    let notes = catch_panic(|| {
+                        let worked = on_project.then(|| worked_on(store, &args)).flatten();
+                        Ok(worked.map(|w| [elsewhere(store, &w), unread_notes(store, &w)].into_iter().flatten().map(Content::Text).collect()).unwrap_or_default())
+                    });
+                    contents.extend(notes.unwrap_or_default());
                     json!({"content": contents.into_iter().filter_map(content_json).collect::<Vec<_>>()})
                 }
                 Err(e) => {
@@ -236,12 +239,22 @@ fn within_one_answer(name: &str, args: &Map<String, Value>, contents: Vec<Conten
 /// Its target is read on the agent's arguments, so inside the panic guard too.
 fn run_tool(store: &Store, name: &str, args: &Map<String, Value>) -> ToolResult {
     catch_panic(|| {
-        // A maquette named (by id, name or folder) is the session's from now on, whatever the
-        // app opens next.
-        if s(args, "project").is_some()
-            && !NO_PROJECT.contains(&name)
-            && let Ok(p) = project_id(store, args).and_then(|id| store.load_shared(&id))
-        {
+        // The maquette named (by id, name or folder), looked up once: the steps below read its id.
+        let named = s(args, "project")
+            .filter(|_| !NO_PROJECT.contains(&name))
+            .and_then(|_| project_id(store, args).and_then(|id| store.load_shared(&id)).ok());
+        let by_id;
+        let args = match &named {
+            Some(p) if s(args, "project") != Some(p.id.as_str()) => {
+                let mut a = args.clone();
+                a.insert("project".into(), p.id.as_str().into());
+                by_id = a;
+                &by_id
+            }
+            _ => args,
+        };
+        // It is the session's from now on, whatever the app opens next.
+        if let Some(p) = &named {
             store.choose(&p.id);
         }
         set_agent(store, name, args, true);
@@ -465,16 +478,18 @@ const MAX_TEXT: usize = 24_000;
 
 /// Text cut at MAX_TEXT characters (on a line end), saying how to ask for less.
 fn cap(text: String, hint: &str) -> String {
-    if text.len() <= MAX_TEXT {
+    cut(text, MAX_TEXT, true, |rest| format!("{} more lines cut: {hint}", rest.lines().filter(|l| !l.is_empty()).count()))
+}
+
+/// Text within `max` bytes, cut on a character (on the last line end that fits with
+/// `on_line`), then `note` on the part left out.
+fn cut(text: String, max: usize, on_line: bool, note: impl FnOnce(&str) -> String) -> String {
+    if text.len() <= max {
         return text;
     }
-    let mut end = MAX_TEXT;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    let end = text[..end].rfind('\n').unwrap_or(end);
-    let lines = text[end..].lines().filter(|l| !l.is_empty()).count();
-    format!("{}\n… {lines} more lines cut: {hint}", &text[..end])
+    let end = text.floor_char_boundary(max);
+    let end = if on_line { text[..end].rfind('\n').unwrap_or(end) } else { end };
+    format!("{}\n… {}", &text[..end], note(&text[end..]))
 }
 
 fn s<'a>(a: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
@@ -525,13 +540,15 @@ fn load_project(store: &Store, a: &Map<String, Value>) -> Result<Project, String
 /// else the maquette of the folder the agent works in, else the last used.
 fn project_id(store: &Store, a: &Map<String, Value>) -> Result<String, String> {
     match s(a, "project") {
-        // A folder (the project's, or its botgma/): the maquette registered for it, unless a
-        // maquette has that name.
-        Some(p) if (p.contains('/') || p.starts_with('~')) && store.load_shared(p).is_err() => {
-            let folder = botgma_core::store::shellexpand(p);
-            store.project_at(&folder).ok_or_else(|| {
-                format!("no maquette for the folder {p}: open it first (projects action=open folder=\"{p}\"), or pass the project's id")
-            })
+        // A folder (the project's, or its botgma/): the maquette registered for it, or a
+        // maquette of that name. An absolute path (or ~) is looked up as a folder first: a name
+        // is found by reading every maquette. A relative one ("web/admin") is a name first: as a
+        // folder, it would depend on where the agent runs.
+        Some(p) if p.contains('/') || p.starts_with('~') => {
+            let folder = || store.project_at(&botgma_core::store::shellexpand(p));
+            let named = || store.load_shared(p).ok().map(|m| m.id.clone());
+            let found = if p.starts_with('/') || p.starts_with('~') { folder().or_else(named) } else { named().or_else(folder) };
+            found.ok_or_else(|| format!("no maquette for the folder {p}: open it first (projects action=open folder=\"{p}\"), or pass the project's id"))
         }
         Some(p) => Ok(p.to_string()),
         None => store
@@ -830,6 +847,13 @@ mod tests {
             let (out, failed) = tool(&store, call, json!({"project": "kwitzy", "id": format!("{instance}/{inner}"), "format": "json"}));
             assert!(failed && out.contains("not found"), "{call}: {out}");
         }
+        // Nor is a note added on it, nor a render said to be of a hidden layer.
+        let missing = format!("{instance}/n999");
+        let (out, failed) = tool(&store, "annotations", json!({"project": "kwitzy", "action": "add", "id": missing, "text": "Bigger?"}));
+        assert!(failed && out.contains("not found"), "{out}");
+        assert!(botgma_core::annotations::list(&store, "kwitzy").is_empty());
+        let (out, failed) = tool(&store, "render", json!({"project": "kwitzy", "id": missing}));
+        assert!(failed && out.contains("not found"), "{out}");
         let (out, failed) = tool(&store, "show", json!({"project": "kwitzy", "id": path}));
         assert!(!failed, "{out}");
         assert!(store.state()["show"]["bounds"].is_array(), "the app goes to it");
@@ -848,6 +872,12 @@ mod tests {
         // A maquette whose name has a slash is still named by it.
         let (out, failed) = tool(&store, "get_tree", json!({"project": "iOS/Android", "page": "Mobile"}));
         assert!(!failed && !out.starts_with("project kwitzy"), "{out}");
+        // Deleted by its folder too, and only when named.
+        let (out, failed) = tool(&store, "projects", json!({"action": "delete"}));
+        assert!(failed && out.contains("'project' is required"), "{out}");
+        let (out, failed) = tool(&store, "projects", json!({"action": "delete", "project": folder}));
+        assert!(!failed && out.starts_with("moved project kwitzy"), "{out}");
+        assert!(!store.exists("kwitzy"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1134,6 +1164,14 @@ mod tests {
         let p = store.load("demo").unwrap();
         let copy = &p.page(Some("Mobile")).unwrap().children[1];
         assert!(copy["x"].as_f64().is_some_and(|x| x >= 390.0), "{copy}");
+        // Several at once: each past the one before, 80 px apart.
+        tool(&store, "add", json!({"page": "Tablet", "nodes": [{"name": "Wide", "w": 300, "h": 200, "x": 0, "y": 0}, {"name": "Narrow", "w": 100, "h": 200, "x": 500, "y": 0}]}));
+        let (wide, narrow) = (id_named(&store, "Wide"), id_named(&store, "Narrow"));
+        let (out, failed) = tool(&store, "duplicate", json!({"ids": [wide, narrow]}));
+        assert!(!failed, "{out}");
+        let xs: Vec<f64> = store.load("demo").unwrap().page(Some("Tablet")).unwrap().children.iter().filter_map(|c| c["x"].as_f64()).collect();
+        // Right edge 600: the first copy at 600 + 80, the second at 680 + 300 + 80.
+        assert_eq!(xs, [0.0, 680.0, 500.0, 1060.0]);
         // A move reorders (index 0 = bottom) and reparents.
         assert!(!tool(&store, "move", json!({"ids": [body], "index": 0})).1);
         assert_eq!(kids(&home)[0], body);
@@ -1963,50 +2001,50 @@ mod tests {
         assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": ["a1"]})).0.contains("resolved 1"));
         assert!(botgma_core::annotations::list(&store, "demo").is_empty());
         let (added, _) = tool(&store, "annotations", json!({"action": "add", "id": id, "text": "Which logo?"}));
-        assert!(added.contains("added annotation a1 on page Mobile"), "{added}");
+        assert!(added.contains("added annotation a2 on page Mobile"), "{added}");
         let note = &botgma_core::annotations::list(&store, "demo")[0];
         assert_eq!((note.node_name.as_deref(), note.x, note.author), (Some("Home"), 390.0, botgma_core::annotations::Author::Agent));
         // The user answers the agent's note in the app; the agent reads the answer and replies.
-        botgma_core::annotations::reply(&store, "demo", "a1", botgma_core::annotations::Author::User, "The round one").unwrap();
+        botgma_core::annotations::reply(&store, "demo", "a2", botgma_core::annotations::Author::User, "The round one").unwrap();
         let (list, _) = tool(&store, "annotations", json!({}));
-        assert!(list.contains("a1 · you · page Mobile on Home") && list.contains("Which logo?\n  ↳ user: The round one\n  (the user answered: act on it)"), "{list}");
-        let (replied, failed) = tool(&store, "annotations", json!({"action": "reply", "ids": ["a1"], "text": "Done, check it"}));
-        assert!(!failed && replied.contains("replied to a1"), "{replied}");
+        assert!(list.contains("a2 · you · page Mobile on Home") && list.contains("Which logo?\n  ↳ user: The round one\n  (the user answered: act on it)"), "{list}");
+        let (replied, failed) = tool(&store, "annotations", json!({"action": "reply", "ids": ["a2"], "text": "Done, check it"}));
+        assert!(!failed && replied.contains("replied to a2"), "{replied}");
         let (list, _) = tool(&store, "annotations", json!({}));
         assert!(list.contains("↳ you: Done, check it") && !list.contains("act on it"), "{list}");
-        assert!(tool(&store, "annotations", json!({"action": "reply", "ids": ["a1"]})).1);
-        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a1"})).0.contains("resolved 1"));
+        assert!(tool(&store, "annotations", json!({"action": "reply", "ids": ["a2"]})).1);
+        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a2"})).0.contains("resolved 1"));
         // A note of the agent with no layer and no spot is on the whole maquette, not on a page.
         let (added, _) = tool(&store, "annotations", json!({"action": "add", "text": "Proposal: warmer colors"}));
-        assert!(added.contains("added annotation a1 on the whole maquette"), "{added}");
+        assert!(added.contains("added annotation a3 on the whole maquette"), "{added}");
         let note = &botgma_core::annotations::list(&store, "demo")[0];
         assert!(note.general && note.page.is_none(), "{note:?}");
-        assert!(tool(&store, "annotations", json!({})).0.contains("a1 · you · the whole maquette: Proposal: warmer colors"));
+        assert!(tool(&store, "annotations", json!({})).0.contains("a3 · you · the whole maquette: Proposal: warmer colors"));
         let (added, _) = tool(&store, "annotations", json!({"action": "add", "page": "Mobile", "text": "Here?"}));
-        assert!(added.contains("added annotation a2 on the whole maquette (`page` alone is ignored"), "{added}");
-        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a2"})).0.contains("resolved 1"));
-        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a1"})).0.contains("resolved 1"));
+        assert!(added.contains("added annotation a4 on the whole maquette (`page` alone is ignored"), "{added}");
+        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a4"})).0.contains("resolved 1"));
+        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a3"})).0.contains("resolved 1"));
         // A layer inside a component instance, annotated in the app: the agent learns where to change it.
         botgma_core::annotations::add(&store, "demo", botgma_core::annotations::Author::User, Some(&mobile.id), Some((format!("{id}/n9"), "Label".into())), "Shorter", (Some(0.0), Some(0.0))).unwrap();
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
         assert!(list.contains(&format!("on Label ({id}/n9, a layer of instance {id}: override it there")), "{list}");
-        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a1"})).0.contains("resolved 1"));
+        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": "a5"})).0.contains("resolved 1"));
         // Notes at a spot and on the whole maquette say where they are.
         botgma_core::annotations::add(&store, "demo", botgma_core::annotations::Author::User, Some(&mobile.id), None, "More air", (Some(120.4), Some(80.0))).unwrap();
         botgma_core::annotations::add(&store, "demo", botgma_core::annotations::Author::User, Some(&mobile.id), None, "Darker overall", (None, None)).unwrap();
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
-        assert!(list.contains("a1 · user · page Mobile at 120,80: More air"), "{list}");
-        assert!(list.contains("a2 · user · the whole maquette: Darker overall"), "{list}");
+        assert!(list.contains("a6 · user · page Mobile at 120,80: More air"), "{list}");
+        assert!(list.contains("a7 · user · the whole maquette: Darker overall"), "{list}");
         // A note the user handed to an agent app's thread: other sessions leave it to that thread.
-        let a2 = botgma_core::annotations::find(&store, "demo", &["a2".into()]).unwrap();
-        botgma_core::annotations::mark_sent(&store, "demo", &a2, "T3 Code", None).unwrap();
+        let a7 = botgma_core::annotations::find(&store, "demo", &["a7".into()]).unwrap();
+        botgma_core::annotations::mark_sent(&store, "demo", &a7, "T3 Code", None).unwrap();
         let (list, _) = tool(&store, "annotations", json!({"project": "demo"}));
         assert!(list.contains("Darker overall\n  (sent to T3 Code: the thread started for it fixes it"), "{list}");
         assert!(!list.contains("More air\n  (sent"), "{list}");
         // The note being fixed: marked as the agent's work in progress until it is resolved.
-        assert!(tool(&store, "annotations", json!({"action": "start", "ids": "a1"})).0.contains("started 1"));
+        assert!(tool(&store, "annotations", json!({"action": "start", "ids": "a6"})).0.contains("started 1"));
         assert!(botgma_core::annotations::list(&store, "demo")[0].working.is_some());
-        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": ["a1", "a2"]})).0.contains("resolved 2"));
+        assert!(tool(&store, "annotations", json!({"action": "resolve", "ids": ["a6", "a7"]})).0.contains("resolved 2"));
         let (err, failed) = tool(&store, "annotations", json!({"action": "add", "text": "More air", "x": 120}));
         assert!(failed && err.contains("both x and y"), "{err}");
 

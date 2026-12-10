@@ -12,6 +12,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
+/// Warnings kept per render: past them, a render says nothing more.
+const MAX_WARNINGS: usize = 50;
+
 pub struct Ctx {
     /// Maquette id (images are served from its folder).
     pub project: String,
@@ -45,8 +48,15 @@ impl Ctx {
     }
     pub fn warn(&self, msg: String) {
         let mut w = self.warnings.borrow_mut();
-        if !w.contains(&msg) && w.len() < 50 {
+        if !w.contains(&msg) && w.len() < MAX_WARNINGS {
             w.push(msg);
+        }
+    }
+
+    /// [`Ctx::warn`] of a message made only when there is room for it (`msg` may search).
+    pub fn warn_with(&self, msg: impl FnOnce() -> String) {
+        if self.warnings.borrow().len() < MAX_WARNINGS {
+            self.warn(msg());
         }
     }
     /// Warns about the problems of text style `name` the first time a text uses it.

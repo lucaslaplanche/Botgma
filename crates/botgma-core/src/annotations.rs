@@ -108,12 +108,15 @@ fn empty_is_none<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String
     Ok(Option::<String>::deserialize(d)?.filter(|p| !p.is_empty()))
 }
 
+const FILE: &str = "annotations.json";
+const DONE_FILE: &str = "annotations-done.json";
+
 fn path(store: &Store, project: &str) -> PathBuf {
-    store.project_dir(project).join("annotations.json")
+    store.project_dir(project).join(FILE)
 }
 
 fn done_path(store: &Store, project: &str) -> PathBuf {
-    store.project_dir(project).join("annotations-done.json")
+    store.project_dir(project).join(DONE_FILE)
 }
 
 /// Annotations of a maquette, oldest first.
@@ -215,7 +218,7 @@ pub fn add(
     // An index that cannot be read leaves the note on every version rather than refusing it.
     let version = crate::versions::list(store, project).ok().map(|v| v.index.current);
     edit(store, project, |all| {
-        let a = Annotation { id: next_id('a', all.iter().map(|a| a.id.as_str())), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None, edited: None };
+        let a = Annotation { id: new_id(all, &load_done(store, project).unwrap_or_default()), author, page, node, node_name, text, x, y, general, version, replies: vec![], created: now_ms(), working: None, sent: None, edited: None };
         all.push(a.clone());
         Ok(a)
     })
@@ -372,7 +375,7 @@ pub fn reopen(store: &Store, project: &str, id: &str) -> Result<Annotation, Stri
     let mut all = load(store, project)?;
     let mut n = done.remove(at).note;
     if all.iter().any(|a| a.id == n.id) {
-        n.id = next_id('a', all.iter().map(|a| a.id.as_str()));
+        n.id = new_id(&all, &done);
     }
     n.edited = Some(now_ms());
     all.push(n.clone());
@@ -381,6 +384,12 @@ pub fn reopen(store: &Store, project: &str, id: &str) -> Result<Annotation, Stri
     save(store, project, &all)?;
     save_done(store, project, &done)?;
     Ok(n)
+}
+
+/// The id of a new note: past those of the open and the resolved notes, so that an agent's
+/// `resolve` or `reply` on a note resolved meanwhile never reaches a newer one.
+fn new_id(open: &[Annotation], done: &[Resolved]) -> String {
+    next_id('a', open.iter().map(|a| a.id.as_str()).chain(done.iter().map(|d| d.note.id.as_str())))
 }
 
 /// Oldest first, as `add` writes them; notes written in the same millisecond by their number.
@@ -406,6 +415,7 @@ pub fn restore(store: &Store, project: &str, notes: &[Annotation]) -> Result<Vec
         return Err(format!("maquette '{project}' not found"));
     }
     edit(store, project, |all| {
+        let done = load_done(store, project).unwrap_or_default();
         let mut back = Vec::with_capacity(notes.len());
         for n in notes {
             let mut n = n.clone();
@@ -417,7 +427,7 @@ pub fn restore(store: &Store, project: &str, notes: &[Annotation]) -> Result<Vec
                 return Err(format!("annotation '{}' has no page", n.id));
             }
             if all.iter().any(|a| a.id == n.id) {
-                n.id = next_id('a', all.iter().map(|a| a.id.as_str()));
+                n.id = new_id(all, &done);
             }
             all.push(n.clone());
             back.push(n);
@@ -466,7 +476,8 @@ pub fn from_user_since(store: &Store, project: &str, since: u64) -> (usize, u64)
 pub fn mark_read(store: &Store, project: &str) -> u64 {
     let (_, newest) = from_user_since(store, project, 0);
     let _ = std::fs::create_dir_all(store.sessions_dir());
-    let _ = std::fs::write(read_mark_path(store, project), newest.to_string());
+    // Whole or not at all: the Stop hook reads it from another process.
+    let _ = crate::store::write_atomic(&read_mark_path(store, project), newest.to_string().as_bytes());
     newest
 }
 
@@ -479,9 +490,10 @@ fn read_mark_path(store: &Store, project: &str) -> PathBuf {
     store.sessions_dir().join(format!("read-{project}"))
 }
 
-/// Last change of a maquette's annotations (0 when it has none), to refresh the viewer.
-pub fn stamp(store: &Store, project: &str) -> u128 {
-    crate::store::mtime(&path(store, project)).max(crate::store::mtime(&done_path(store, project)))
+/// Last change of the annotations of the maquette in folder `dir` (0 when it has none), to
+/// refresh the viewer.
+pub(crate) fn stamp(dir: &std::path::Path) -> u128 {
+    crate::store::mtime(&dir.join(FILE)).max(crate::store::mtime(&dir.join(DONE_FILE)))
 }
 
 #[cfg(test)]
@@ -540,9 +552,10 @@ mod tests {
         assert!(super::done(&store, "demo").is_empty() && !dir.join("workspace/demo/annotations-done.json").exists());
         assert!(reopen(&store, "demo", "a1").unwrap_err().contains("not found"));
         // A note reopened whose id another note took meanwhile gets a new one.
+        // (Only notes written by older versions, which numbered new notes from the open ones.)
         resolve(&store, "demo", &["a2".into()], None).unwrap();
-        let taken = add(&store, "demo", Author::User, None, None, "Rounder", (None, None)).unwrap();
-        assert_eq!(taken.id, "a2");
+        let open = dir.join("workspace/demo/annotations.json");
+        std::fs::write(&open, std::fs::read_to_string(&open).unwrap().replace(r#""a1""#, r#""a2""#)).unwrap();
         assert_eq!(reopen(&store, "demo", "a2").unwrap().id, "a3");
         // Only the last ones are kept.
         for i in 0..DONE_KEPT + 2 {
@@ -551,6 +564,23 @@ mod tests {
         }
         let done = super::done(&store, "demo");
         assert_eq!((done.len(), done[0].note.text.as_str()), (DONE_KEPT, format!("Note {}", DONE_KEPT + 1).as_str()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_new_note_never_takes_the_id_of_a_resolved_one() {
+        let (dir, store) = demo("new-id");
+        for text in ["One", "Two", "Three"] {
+            add(&store, "demo", Author::User, None, None, text, (None, None)).unwrap();
+        }
+        // The newest notes resolved: an agent that still holds "a3" must not reach a new note.
+        resolve(&store, "demo", &["a2".into(), "a3".into()], None).unwrap();
+        assert_eq!(add(&store, "demo", Author::User, None, None, "Four", (None, None)).unwrap().id, "a4");
+        assert!(resolve(&store, "demo", &["a3".into()], None).unwrap().is_empty());
+        // A note put back whose id is taken is numbered past the resolved ones too.
+        let gone = remove(&store, "demo", &["a4".into()]).unwrap();
+        assert_eq!(add(&store, "demo", Author::Agent, None, None, "Five", (None, None)).unwrap().id, "a4");
+        assert_eq!(restore(&store, "demo", &gone).unwrap()[0].id, "a5");
         let _ = std::fs::remove_dir_all(dir);
     }
 

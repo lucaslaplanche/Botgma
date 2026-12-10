@@ -300,10 +300,7 @@ pub fn themed(p: std::sync::Arc<crate::store::Project>, mode: Option<&str>) -> s
 
 fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, have: &str) -> Response {
     let res = (|| -> Result<Value, String> {
-        let _render = render_lock();
-        let fonts = refresh_fonts(store);
-        let loaded = store.load_shared(project)?;
-        let p = themed(loaded.clone(), mode);
+        let p = store.load_shared(project)?;
         let mut idx = p.page_index(page)?;
         // The Design system and Components pages are one view, the Library: either of them
         // opens it, under the Components page (else the first of them).
@@ -312,8 +309,15 @@ fn page(store: &Store, project: &str, page: Option<&str>, mode: Option<&str>, ha
             let of_kind = |kind: &str| p.pages.iter().position(|pg| pg.kind.as_deref() == Some(kind));
             idx = of_kind("components").or_else(|| render::LIBRARY.iter().find_map(|k| of_kind(k))).unwrap_or(idx);
         }
-        let drawn = Drawn { maquette: loaded, page: idx, mode: mode.unwrap_or_default().to_string(), fonts, assets: assets_stamp(store, &p.id) };
-        let view = drawn_parts(drawn, || if library { render::library_parts(store, &p) } else { render::page_parts(store, &p, idx) });
+        // Parts drawn before are found without waiting for a render, nor copying the maquette.
+        let fonts = crate::store::mtime(&store.fonts_dir());
+        let drawn = Drawn { maquette: p.clone(), page: idx, mode: mode.unwrap_or_default().to_string(), fonts, assets: assets_stamp(store, &p.id) };
+        let view = drawn_parts(drawn, || {
+            let _render = render_lock();
+            refresh_fonts(store);
+            let p = themed(p.clone(), mode);
+            if library { render::library_parts(store, &p) } else { render::page_parts(store, &p, idx) }
+        });
         let (x, y, w, h) = view.bounds;
         let offsets: serde_json::Map<String, Value> = view.offsets.iter().map(|(id, (dx, dy))| (id.clone(), json!([dx, dy]))).collect();
         let empty = if library {
@@ -371,14 +375,21 @@ fn drawn_parts(drawn: Drawn, draw: impl FnOnce() -> render::PageParts) -> std::s
     const KEPT: usize = 8;
     static LAST: Mutex<Vec<(Drawn, Arc<render::PageParts>)>> = Mutex::new(Vec::new());
     // A poisoned lock still holds whole entries.
-    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(at) = last.iter().position(|(d, _)| *d == drawn) {
-        let hit = last.remove(at);
-        let parts = hit.1.clone();
-        last.push(hit);
-        return parts;
+    let last = || LAST.lock().unwrap_or_else(|e| e.into_inner());
+    {
+        let mut last = last();
+        if let Some(at) = last.iter().position(|(d, _)| *d == drawn) {
+            let hit = last.remove(at);
+            let parts = hit.1.clone();
+            last.push(hit);
+            return parts;
+        }
     }
+    // Drawn without holding the list: meanwhile, other requests find the pages kept.
     let parts = Arc::new(draw());
+    let mut last = last();
+    // The same page drawn for another request meanwhile: kept once.
+    last.retain(|(d, _)| *d != drawn);
     if last.len() >= KEPT {
         last.remove(0);
     }
@@ -503,12 +514,7 @@ fn first_screen(page: &crate::store::Page) -> Option<String> {
 fn thumb(store: &Store, project: &str, page: Option<String>) -> Response {
     let res = (|| -> Result<Vec<u8>, String> {
         let id = safe_name(project).ok_or("bad project")?.to_string();
-        let stamp = store
-            .ids()
-            .into_iter()
-            .find(|(p, _)| *p == id)
-            .map(|(_, m)| m)
-            .ok_or("not found")?;
+        let stamp = store.updated(&id).ok_or("not found")?;
         let page = page.unwrap_or_default();
         // A folder per maquette, as for resized images ("-f": the whole first screen; older
         // ones, of whole pages or of a screen's top, are made again).
@@ -787,7 +793,7 @@ pub struct Event {
 
 /// Detects changes between two polls (every ~250 ms).
 pub struct Changes {
-    snapshot: BTreeMap<String, u64>,
+    snapshot: BTreeMap<String, crate::store::Stamp>,
     notes: BTreeMap<String, u128>,
     project_docs: BTreeMap<String, u128>,
     shown: u64,
@@ -809,12 +815,12 @@ fn edited_page(store: &Store, project: &str) -> Option<String> {
 
 impl Changes {
     pub fn new(store: &Store) -> Changes {
-        let snapshot: BTreeMap<String, u64> = store.ids().into_iter().collect();
+        let stamps = store.stamps();
         let state = store.state();
         Changes {
-            notes: snapshot.keys().map(|id| (id.clone(), crate::annotations::stamp(store, id))).collect(),
-            project_docs: snapshot.keys().map(|id| (id.clone(), crate::project_docs::stamp(store, id))).collect(),
-            snapshot,
+            notes: stamps.iter().map(|(id, dir, _)| (id.clone(), crate::annotations::stamp(dir))).collect(),
+            project_docs: stamps.iter().map(|(id, dir, _)| (id.clone(), crate::project_docs::stamp(dir))).collect(),
+            snapshot: stamps.into_iter().map(|(id, _, s)| (id, s)).collect(),
             shown: stamp_of(&state, "show"),
             agent: stamp_of(&state, "agent"),
         }
@@ -823,8 +829,10 @@ impl Changes {
     /// Events since the previous poll, in the order to send them.
     pub fn poll(&mut self, store: &Store) -> Vec<Event> {
         let mut events = vec![];
-        let now: BTreeMap<String, u64> = store.ids().into_iter().collect();
-        let state = store.state();
+        // Each maquette's folder found once per poll: finding it reads the project list.
+        let stamps = store.stamps();
+        let dirs: BTreeMap<&str, &std::path::Path> = stamps.iter().map(|(id, dir, _)| (id.as_str(), dir.as_path())).collect();
+        let now: BTreeMap<String, crate::store::Stamp> = stamps.iter().map(|(id, _, s)| (id.clone(), s.clone())).collect();
         let mut changed: Vec<String> = now
             .iter()
             .filter(|(k, v)| self.snapshot.get(*k) != Some(v))
@@ -844,9 +852,10 @@ impl Changes {
         // Files beside the maquette's own: its annotations, and its project.md (the start card
         // reads it; changed by the agent or in the user's editor).
         for id in self.snapshot.keys() {
+            let Some(dir) = dirs.get(id.as_str()) else { continue };
             for (name, stamps, stamp) in [
-                ("annotations", &mut self.notes, crate::annotations::stamp(store, id)),
-                ("project_doc", &mut self.project_docs, crate::project_docs::stamp(store, id)),
+                ("annotations", &mut self.notes, crate::annotations::stamp(dir)),
+                ("project_doc", &mut self.project_docs, crate::project_docs::stamp(dir)),
             ] {
                 if stamps.get(id) != Some(&stamp) {
                     stamps.insert(id.clone(), stamp);
@@ -854,6 +863,9 @@ impl Changes {
                 }
             }
         }
+        // Read on each poll: its stamps keep its size, and two writes within one tick of a coarse
+        // clock would look the same by time and size.
+        let state = store.state();
         for (name, last) in [("show", &mut self.shown), ("agent", &mut self.agent)] {
             let t = stamp_of(&state, name);
             if t != *last {
@@ -1619,6 +1631,12 @@ mod tests {
         assert!(changes.poll(&store).is_empty());
         crate::project_docs::write(&store, "demo", "project.md", "# Project\n\nSplit expenses.\n").unwrap();
         assert_eq!(names(changes.poll(&store)), vec![("project_doc", json!({"project": "demo"}))]);
+
+        // A page file written over in place (an editor, a script): its folder keeps its time.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let file = store.project_dir("demo").join("pages").join(format!("{mobile}.json"));
+        std::fs::write(&file, r#"{"children": []}"#).unwrap();
+        assert_eq!(names(changes.poll(&store)), vec![("change", json!({"project": "demo", "page": mobile}))]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

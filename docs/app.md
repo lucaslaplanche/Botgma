@@ -8,8 +8,11 @@ Cursor… through MCP). You look, select, annotate, export, and compare alternat
 The canvas fills the window under small bars: the mockup (the logo, its name, its version,
 **Search**) at the top left, the devices in the middle (under the other bars when the window is
 too narrow), **Notes** and **Export** at the top right, and the agent at the bottom left
-while it works. Annotations open on the right with `N`. Menus and panels open under their bar,
-dialogs in the middle of the window.
+while it works. In a narrow window, the mockup's name and its version's description shorten
+with an ellipsis; under 680 px wide the bars' buttons drop their keys and the version's
+description, and **Search**, **Notes** and **Export** show their icon only. Annotations open
+on the right with `N`. Menus and panels open under their bar, dialogs in the middle of the
+window.
 
 The window has no title bar on macOS: the page fills it and the window buttons sit inside the
 first bar. The empty top edge, above and between the bars, moves the window; a double click
@@ -33,9 +36,9 @@ command (with a copy button; "✓ Connected" and its name once an agent has used
 what to ask it first (in Claude Code, also the Botgma hook); the main shortcuts close it. It stays while there is no mockup, and until an
 agent has used Botgma on this Mac (a new Mac still needs its agent connected). Close it with ×; **File › Connect an Agent…** shows it again. While no mockup is
 open, only the mockup's bar shows (no views, versions, theme or export). The first mockup an
-agent makes opens on the page it edited. A page that cannot be read (a damaged file) never
-leaves the canvas blank: a panel in its middle says why, with **Retry** (once the agent or git
-fixed it) and **Copy the error**.
+agent makes opens on the page it edited. A page that cannot be read (a damaged file), or a list
+of mockups the app cannot read at launch, never leaves the canvas blank: a panel in its middle
+says why, with **Retry** (once the agent or git fixed it) and **Copy the error**.
 
 ## Mockups
 
@@ -66,7 +69,8 @@ In the order a design is built:
 | **Library** (the first button of the bar at the top center, or ⌘K, "Library") | one canvas, its blocks side by side: the **Design system** as tiles that show the tokens without their names or values (the colors in a Light and a Dark column, each text style written in its style, the spacing, radius, shadows and icons; generated), then the **Components**, every main component with its Mobile, Tablet and Desktop sections titled; each block is titled with its page's name. Any mockup shows it, older ones included: it puts their pages side by side. The **Inspiration** (the inspiration images) and the **Icons** pages open alone from ⌘K search |
 | **Screens** | the Mobile, Tablet or Desktop page: a button per device that has screens, after the Library's, in the bar at the top center; the view shown has its name on its button |
 
-The view you are on refreshes when the agent edits it, without moving your camera.
+The view you are on refreshes when the agent edits it, without moving your camera. A refresh
+that fails says why, with **Retry**; the edits it missed come with the next one.
 
 The canvas is plain, in the page's background color. Each screen, frame and component set has a
 thin dashed edge around it, its title above it; the edge keeps its size at every zoom.
@@ -204,7 +208,7 @@ project.md", "Working"), the mockup it works on (always, even the one open: an a
 another) and for how long. It hides 10 seconds after the agent's last call. Click it to open
 the activity list: at the top, the agent's run (its name with how many calls it made, counted
 by its MCP server, since when, on which mockup and version), then what agents edited or suggested, newest
-first, with **Show** to go there.
+first, with **Show** to go there. A click outside the list closes it, like the menus.
 
 ## Versions
 
@@ -291,26 +295,28 @@ tool `history`.
 
 ## Keyboard
 
+In the order of the app's list of shortcuts (`?`):
+
 | Key | Action |
 | --- | --- |
-| arrows | pan |
-| `+` / `-`, `0`, `1` | zoom in / out, fit, 100% |
-| `[` / `]` | previous / next frame |
+| ⌘K | search |
 | `M` | Mockups |
 | ⇧⌘O, ⌘O | open a project folder, import a .fig file |
-| `T` | light / dark |
 | `N` | notes: the Annotations panel (again: close) |
 | `A` | annotate: a click adds a note on a layer or a spot, the panel open (again: stop) |
 | `V` / ⇧`V` | next / previous version |
-| ⌘K | search |
-| `?` | the keyboard shortcuts |
+| `T` | light / dark |
+| ⌘C | copy the selection (PNG, WebP or SVG, chosen in Export) |
+| arrows | pan |
+| `+` / `-`, `0`, `1` | zoom in / out, fit, 100% |
+| `[` / `]` | previous / next frame |
 | ↩ / ⇧↩ | with a layer selected: the first layer inside it / the layer holding it |
 | `Tab` / ⇧`Tab` | with a layer selected: the next / previous layer beside it |
-| ⌘C | copy the selection (PNG, WebP or SVG, chosen in Export) |
-| `Esc` | close an error, an open note, annotate mode, the notes, menus, the activity list, clear the selection |
 | ⌘ click | the deepest layer under the pointer (⌥ click too) |
 | ⌥ click, ⇧ click | annotating: a note on the layer holding it, on a spot |
 | ⌘ scroll | zoom at the pointer |
+| `Esc` | close an error, an open note, annotate mode, the notes, menus, the activity list, clear the selection |
+| `?` | the keyboard shortcuts |
 
 The one-key shortcuts work from the canvas and right after a click on a button, never while
 you type in a field.

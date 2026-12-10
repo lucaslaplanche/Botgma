@@ -24,6 +24,14 @@ impl Color {
     pub fn hex(&self) -> String {
         format!("#{:02x}{:02x}{:02x}", self.r, self.g, self.b)
     }
+    /// The color in CSS: `#rrggbb`, or `#rrggbbaa` when it is not opaque (`#000/10` →
+    /// `#0000001a`). The code and token exports and the Figma import write colors so.
+    pub fn css(&self) -> String {
+        match (self.a.clamp(0.0, 1.0) * 255.0).round() as u8 {
+            255 => self.hex(),
+            a => format!("{}{a:02x}", self.hex()),
+        }
+    }
     pub fn with_alpha(self, a: f32) -> Color {
         Color {
             a: (self.a * a).clamp(0.0, 1.0),
@@ -763,6 +771,12 @@ pub fn box_sides(v: &Value, usable: impl Fn(&Value) -> bool) -> [Option<&Value>;
 }
 
 /// CSS-like box shorthand in pixels (see [`box_sides`]); a string lists the sides ("8 16").
+/// A radius that makes a pill (`full`, `pill`, `round`, a percentage): every corner rounded to
+/// half the shorter side. The drawing, the code export and the audit read it the same way.
+pub fn is_pill_radius(v: &Value) -> bool {
+    v.as_str().map(str::trim).is_some_and(|s| matches!(s, "full" | "pill" | "round") || s.ends_with('%'))
+}
+
 pub fn parse_box(v: Option<&Value>) -> [f32; 4] {
     match v {
         Some(Value::String(s)) => {

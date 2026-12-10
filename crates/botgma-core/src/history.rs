@@ -15,8 +15,19 @@ fn header(pg: &Page) -> Value {
     json!({"name": pg.name, "background": pg.background, "modes": pg.modes, "kind": pg.kind, "device": pg.device})
 }
 
-fn node_id(v: &Value) -> &str {
-    v.get("id").and_then(Value::as_str).unwrap_or("")
+/// The key of each top-level layer in a patch: its id, or "#<rank>" for one without an id, or
+/// whose id an earlier layer of the page has (a hand-edited or merged file); an id starting with
+/// "#" counts as none, so keys never collide. A layer keyed by rank is always stored whole.
+fn keys(children: &[Value]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    children
+        .iter()
+        .enumerate()
+        .map(|(i, c)| match c.get("id").and_then(Value::as_str) {
+            Some(id) if !id.is_empty() && !id.starts_with('#') && seen.insert(id) => id.to_string(),
+            _ => format!("#{i}"),
+        })
+        .collect()
 }
 
 /// Patch that turns `new` back into `old`. None when nothing changed.
@@ -40,17 +51,16 @@ pub fn diff(old: &Project, new: &Project) -> Option<Value> {
         if np.map(|np| header(np) != header(op)).unwrap_or(true) {
             entry.insert("header".into(), header(op));
         }
-        let new_nodes: HashMap<&str, &Value> = np
-            .map(|np| np.children.iter().map(|c| (node_id(c), c)).collect())
-            .unwrap_or_default();
-        let old_order: Vec<&str> = op.children.iter().map(node_id).collect();
-        let new_order: Vec<&str> = np
-            .map(|np| np.children.iter().map(node_id).collect())
-            .unwrap_or_default();
+        let new_order = np.map(|np| keys(&np.children)).unwrap_or_default();
+        let new_nodes: HashMap<&str, &Value> = match np {
+            Some(np) => new_order.iter().map(String::as_str).zip(&np.children).collect(),
+            None => HashMap::new(),
+        };
+        let old_order = keys(&op.children);
         let mut nodes = Map::new();
-        for c in &op.children {
-            if new_nodes.get(node_id(c)).map(|n| *n != c).unwrap_or(true) {
-                nodes.insert(node_id(c).to_string(), c.clone());
+        for (key, c) in old_order.iter().zip(&op.children) {
+            if key.starts_with('#') || new_nodes.get(key.as_str()).is_none_or(|n| *n != c) {
+                nodes.insert(key.clone(), c.clone());
             }
         }
         if old_order != new_order || !nodes.is_empty() {
@@ -125,8 +135,8 @@ pub fn apply(cur: &Project, patch: &Value) -> Project {
             }
             if let Some(Value::Array(ids)) = pp.get("order") {
                 let nodes = pp.get("nodes").and_then(Value::as_object).unwrap_or(&empty);
-                let current: HashMap<&str, &Value> =
-                    page.children.iter().map(|c| (node_id(c), c)).collect();
+                let current_keys = keys(&page.children);
+                let current: HashMap<&str, &Value> = current_keys.iter().map(String::as_str).zip(&page.children).collect();
                 let children = ids
                     .iter()
                     .filter_map(|id| id.as_str())
@@ -175,5 +185,26 @@ mod tests {
             serde_json::to_value(&new).unwrap()
         );
         assert!(diff(&old, &old).is_none());
+    }
+
+    #[test]
+    fn layers_without_an_id_or_with_the_same_id_come_back() {
+        let mut old = project();
+        old.pages[0].children = vec![
+            json!({"type": "frame", "name": "No id A"}),
+            json!({"id": "n1", "name": "First n1"}),
+            json!({"id": "", "name": "Empty id"}),
+            json!({"id": "n1", "name": "Second n1"}),
+            json!({"id": "#1", "name": "Hash id"}),
+            json!({"type": "frame", "name": "No id B"}),
+        ];
+        let mut new = old.clone();
+        new.pages[0].children.remove(0);
+        new.pages[0].children[2]["name"] = json!("Second n1, edited");
+        new.pages[0].children.push(json!({"name": "No id C"}));
+        let patch = diff(&old, &new).unwrap();
+        assert_eq!(serde_json::to_value(&apply(&new, &patch).pages[0].children).unwrap(), json!(old.pages[0].children));
+        let redo = diff(&new, &old).unwrap();
+        assert_eq!(serde_json::to_value(&apply(&old, &redo).pages[0].children).unwrap(), json!(new.pages[0].children));
     }
 }
