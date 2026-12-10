@@ -1267,6 +1267,11 @@ mod tests {
             assert!(failed && out.contains("description"), "{out}");
         }
         assert!(tool(&store, "versions", json!({})).0.contains("- 0 default: As shipped"));
+        // Nor with a paragraph: the agent writes one short sentence.
+        let (out, failed) = tool(&store, "versions", json!({"action": "describe", "id": 0, "description": "a".repeat(81)}));
+        assert_eq!((out.as_str(), failed), ("Error: the `description` has 81 characters: write one short sentence of at most 80 (the user reads it on hover and in a toast)", true));
+        assert!(tool(&store, "versions", json!({"action": "create", "description": "a".repeat(81)})).1);
+        assert!(!tool(&store, "versions", json!({"action": "describe", "id": 0, "description": "a".repeat(80)})).1);
         // A maquette without pages opens and copies, without a crash.
         let mut p = store.load("demo").unwrap();
         p.pages.clear();

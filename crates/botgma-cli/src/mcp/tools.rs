@@ -54,6 +54,7 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
             if description.trim().is_empty() {
                 return Err("give a `description`: what this alternative tries (the user can change it)".into());
             }
+            short_enough(description)?;
             let v = versions::create(store, &p.id, from, description)?;
             format!("created alternative {} from {}: the maquette is now alternative {} (the user's app shows it; switch id=0 brings the default back). Once the user keeps or drops it, write the decision in project.md", v.id, label(from), v.id)
         }
@@ -63,11 +64,22 @@ pub(super) fn versions(store: &Store, a: &Map<String, Value>) -> ToolResult {
             if description.trim().is_empty() {
                 return Err("give a `description`: what this version holds (the user reads it in the app)".into());
             }
+            short_enough(description)?;
             format!("described {}", label(versions::describe(store, &p.id, id, description)?.id))
         }
         other => return Err(format!("unknown action '{other}': list, create, switch or describe")),
     };
     Ok(vec![Content::Text(text)])
+}
+
+/// An agent rewrites a long description itself rather than have it cut (the user's, from the
+/// app, is cut: `versions::short_description`).
+fn short_enough(description: &str) -> Result<(), String> {
+    let (length, max) = (description.trim().chars().count(), botgma_core::versions::DESCRIPTION_MAX);
+    if length > max {
+        return Err(format!("the `description` has {length} characters: write one short sentence of at most {max} (the user reads it on hover and in a toast)"));
+    }
+    Ok(())
 }
 
 pub(super) fn annotations(store: &Store, a: &Map<String, Value>) -> ToolResult {

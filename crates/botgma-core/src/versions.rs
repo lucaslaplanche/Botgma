@@ -7,20 +7,46 @@
 //! lost. Images stay in the maquette's `assets/`, shared by its versions.
 
 use crate::store::{Lock, Project, Store, now_ms, write_atomic};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 /// The id of the default version; alternatives count from 1.
 pub const DEFAULT: u32 = 0;
 
+/// The longest description, in characters: one short sentence, which the version's tip on
+/// hover and the toast of a switch show whole.
+pub const DESCRIPTION_MAX: usize = 80;
+
+/// `text` as a description: one line of at most [`DESCRIPTION_MAX`] characters, cut after a
+/// whole word with "…" when longer.
+pub fn short_description(text: &str) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= DESCRIPTION_MAX {
+        return line;
+    }
+    // One character more than the room left for "…": a space there ends a whole word.
+    let head: String = line.chars().take(DESCRIPTION_MAX).collect();
+    let words = match head.rsplit_once(' ') {
+        Some((words, _)) => words.to_string(),
+        None => head.chars().take(DESCRIPTION_MAX - 1).collect(),
+    };
+    format!("{}…", words.trim_end_matches([',', ';', ':', '.', ' ']))
+}
+
+/// A description read from disk, cut as [`short_description`] (one written before the limit).
+fn short_on_disk<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    String::deserialize(d).map(|text| short_description(&text))
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Version {
     pub id: u32,
-    /// What it tries, written by the agent and changed by the user at will; empty until then.
-    /// A version has no title: it is the default one or an alternative's number. (An older
-    /// index's automatic names, "Version 1", are not descriptions and are dropped.)
-    #[serde(default)]
+    /// What it tries, written by the agent and changed by the user at will; empty until then;
+    /// short (see [`short_description`]). A version has no title: it is the default one or an
+    /// alternative's number. (An older index's automatic names, "Version 1", are not
+    /// descriptions and are dropped.)
+    #[serde(default, deserialize_with = "short_on_disk")]
     pub description: String,
     /// Milliseconds since the epoch; 0 for the default version.
     #[serde(default)]
@@ -172,13 +198,13 @@ pub fn list(store: &Store, project: &str) -> Result<Versions, String> {
 }
 
 /// A new alternative, from version `from` (the current one or any other), described by
-/// `description`; the maquette becomes it.
+/// `description` (cut as [`short_description`]); the maquette becomes it.
 pub fn create(store: &Store, project: &str, from: u32, description: &str) -> Result<Version, String> {
     let (_lock, live) = locked(store, project)?;
     let mut index = read_index(store, &live.id)?;
     find(&index, project, from)?;
     let source = if from == index.current { (*live).clone() } else { read_version(store, &live.id, from)? };
-    let version = Version { id: next_id(&index.versions), description: description.trim().to_string(), created: now_ms() };
+    let version = Version { id: next_id(&index.versions), description: short_description(description), created: now_ms() };
     become_version(store, &live, &index, source)?;
     index.versions.push(version.clone());
     index.current = version.id;
@@ -199,12 +225,12 @@ pub fn switch(store: &Store, project: &str, id: u32) -> Result<Version, String> 
     Ok(version)
 }
 
-/// Describe version `id` (an empty text clears it).
+/// Describe version `id` (an empty text clears it; a long one is cut, see [`short_description`]).
 pub fn describe(store: &Store, project: &str, id: u32, description: &str) -> Result<Version, String> {
     let (_lock, p) = locked(store, project)?;
     let mut index = read_index(store, &p.id)?;
     let at = find(&index, project, id)?;
-    index.versions[at].description = description.trim().to_string();
+    index.versions[at].description = short_description(description);
     write(store, &p.id, "index.json", &index)?;
     Ok(index.versions[at].clone())
 }
@@ -425,6 +451,22 @@ mod tests {
         assert_ne!(back.new_id("n"), made);
         // The undo steps made in alternative 1 do not apply to the default.
         assert!(!store.step("demo", true).unwrap());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_description_stays_short() {
+        let (dir, store) = demo("short");
+        let long = "The app under small bars: the canvas fills the window;\nthe mockup, the views and the actions in three bars at the top.";
+        let cut = "The app under small bars: the canvas fills the window; the mockup, the views…";
+        assert_eq!(create(&store, "demo", DEFAULT, long).unwrap().description, cut);
+        assert_eq!(describe(&store, "demo", DEFAULT, &"a".repeat(100)).unwrap().description, format!("{}…", "a".repeat(79)));
+        // One written before the limit is cut when read.
+        let versions = dir.join("workspace/demo/botgma/versions");
+        let older = json!({"versions": [{"id": 0, "description": long}, {"id": 1, "description": "Bolder"}], "current": 1});
+        std::fs::write(versions.join("index.json"), older.to_string()).unwrap();
+        let described: Vec<String> = list(&store, "demo").unwrap().index.versions.into_iter().map(|v| v.description).collect();
+        assert_eq!(described, [cut, "Bolder"]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

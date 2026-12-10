@@ -94,7 +94,7 @@ act as with `--tools` (`export` still writes its file).
 | Export design tokens | `export_tokens` (Tailwind v4, CSS, JSON; a Tailwind v3 project takes the CSS variables) |
 | Code of a screen or component | `code` (JSX or HTML with Tailwind classes from the tokens; a screen's device versions merged with `md:` / `lg:`) |
 | Describe the project (the card of a new project), `project.md` | `brief` files / write (`project.md`, and documents in `docs/`) |
-| Versions: the default one and alternatives to compare | `versions` list / create (from a version, with a description) / switch / describe any version (no titles: Default, then numbers; the agent writes the descriptions, never empty, the user edits them); **Set default** stays the user's; the agent edits the current version, and its `history` starts over at each switch |
+| Versions: the default one and alternatives to compare | `versions` list / create (from a version, with a description) / switch / describe any version (no titles: Default, then numbers; the agent writes the descriptions, never empty, one short sentence of at most 80 characters; the user edits them); **Set default** stays the user's; the agent edits the current version, and its `history` starts over at each switch |
 | Inspiration page (drop images) | `brief` get / set / add / remove (references) |
 | — (no undo in the app) | `history` undo / redo |
 

@@ -7,6 +7,12 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- A version's description is one short sentence of at most 80 characters, so it reads whole
+  on hover and in the toast: a longer one is cut after a whole word, existing ones included,
+  and agents are asked to rewrite theirs.
+
 ## [0.20.1] - 2026-12-10
 
 ### Changed
