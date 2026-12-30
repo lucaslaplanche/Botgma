@@ -1234,14 +1234,12 @@
     return [cam.x - vw, cam.y - vh, cam.x + 2 * vw, cam.y + 2 * vh];
   }
 
-  // Big pages: frames far outside the view (sections, and the screens in them) are not drawn,
-  // so after each move the browser lays out and repaints what is on screen, plus a margin of
-  // one screen around. `w` and `h`: the view's size, read before the drawing changed (read
-  // after, it would lay the whole drawing out once more).
+  // Frames far outside the view (sections, and the screens in them) are not drawn, so after each
+  // move the browser lays out and repaints what is on screen, plus a margin of one screen
+  // around. `w` and `h`: the view's size, read before the drawing changed (read after, it would
+  // lay the whole drawing out once more).
   function cull(w, h) {
     if (!svgEl || !data) return;
-    // A page that drops under 40 frames shows again what was hidden.
-    const big = data.frames.length >= 40;
     const [x0, y0, x1, y1] = drawnArea(w, h);
     if (cull.data !== data) {
       cull.data = data;
@@ -1253,11 +1251,13 @@
       // Frames whose place went with a redrawn part or page: drawn again, or gone.
       for (const [el, mark] of awayMarks) if (!mark.isConnected) awayMarks.delete(el);
       // Where each frame draws: a section also covers the frames it holds, which may lie past
-      // its own box (hiding it with them would hide screens in view).
+      // its own box (hiding it with them would hide screens in view). A section without a title is
+      // not in `data.frames`: its frames alone make its box.
       cull.extents = new Map(data.frames.map((f) => [f.id, [f.x, f.y, f.x + f.w, f.y + Math.max(f.h, 1)]]));
       for (const f of data.frames) {
-        const e = f.section && cull.extents.get(f.section);
-        if (!e) continue;
+        if (!f.section) continue;
+        if (!cull.extents.has(f.section)) cull.extents.set(f.section, [...cull.extents.get(f.id)]);
+        const e = cull.extents.get(f.section);
         e[0] = Math.min(e[0], f.x);
         e[1] = Math.min(e[1], f.y);
         e[2] = Math.max(e[2], f.x + f.w);
@@ -1275,7 +1275,7 @@
         cull.els.set(f.id, el);
       }
       const [fx0, fy0, fx1, fy1] = cull.extents.get(f.id);
-      setAway(el, big && (fx0 > x1 || fy0 > y1 || fx1 < x0 || fy1 < y0));
+      setAway(el, fx0 > x1 || fy0 > y1 || fx1 < x0 || fy1 < y0);
     }
   }
 
@@ -1595,11 +1595,13 @@
     return el;
   }
   function boxOf(el) {
-    // A layer of a frame away from the view (`cull`) has no box: the frame comes back to be
-    // measured, and the next cull takes it out again.
-    let top = el;
-    while (top.parentElement) top = top.parentElement;
-    if (!el.isConnected && awayMarks.has(top)) setAway(top, false);
+    // A frame's box is known. Measured, it would count the content the frame clips, and a section
+    // would miss its screens away from the view.
+    const known = cull.extents.get(el.getAttribute("data-id"));
+    if (known) return [known[0], known[1], known[2] - known[0], known[3] - known[1]];
+    // A layer of a frame away from the view (`cull`) has no box: the frame (a screen, then its
+    // section) comes back to be measured, and the next cull takes it out again.
+    for (let root; awayMarks.has((root = el.getRootNode())); ) setAway(root, false);
     const r = el.getBoundingClientRect();
     return [cam.x + r.left / cam.z, cam.y + r.top / cam.z, r.width / cam.z, r.height / cam.z];
   }
@@ -1776,10 +1778,8 @@
       next = row[row.indexOf(el) + (dir === "next" ? 1 : -1)];
     }
     if (!next || next === el) return false;
-    // A top-level layer far from the view is not drawn (cull): bring the view to it first.
-    const frame = data && data.frames.find((f) => f.id === next.getAttribute("data-id"));
     const [l, t, r, btm] = freeArea();
-    const box = frame ? [frame.x, frame.y, frame.w, frame.h] : boxOf(next);
+    const box = boxOf(next);
     const away = box[0] + box[2] < cam.x + l / cam.z || box[1] + box[3] < cam.y + t / cam.z || box[0] > cam.x + r / cam.z || box[1] > cam.y + btm / cam.z;
     if (away) { cam.x = box[0] + box[2] / 2 - (l + r) / 2 / cam.z; cam.y = box[1] + box[3] / 2 - (t + btm) / 2 / cam.z; apply(); }
     commit();

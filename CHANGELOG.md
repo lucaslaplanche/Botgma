@@ -7,6 +7,16 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Changed
+
+- Zoomed in, a page of fewer than 40 screens now draws only the screens near the view, as bigger
+  pages do: moving around it is quicker and takes less memory.
+
+### Fixed
+
+- Selecting a screen outlines it at its own size: the outline and the size shown no longer count
+  the content it clips. A section's outline holds all its screens, the ones out of view included.
+
 ## [0.21.1] - 2026-12-10
 
 ### Fixed

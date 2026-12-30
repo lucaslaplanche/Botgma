@@ -66,9 +66,9 @@ there, which move and zoom the window.
 - The viewer's SVG covers the view and one view around it. Panning and zooming move it with a
   CSS transform; once the view stops, `commit` draws it again at the new zoom (a new viewBox
   lays every layer and text out again), but a pan at the same zoom that stays inside that
-  margin keeps its transform. On a page of 40 frames or more, `cull` takes the sections and
-  screens outside that area out of the document, a section's area including the frames it
-  holds; an empty group with the frame's `data-*` attributes holds its place (`setAway`).
+  margin keeps its transform. `cull` takes the sections and screens outside that area out of
+  the document, a section's area including the frames it holds; an empty group with the
+  frame's `data-*` attributes holds its place (`setAway`).
   Hidden with `display: none`, WebKit would still lay their text out again on each zoom.
   Labels (screen and section names) are placed only in that area (`drawnArea`), from a size
   of the window read once per resize (`viewSize`).
