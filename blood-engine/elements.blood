@@ -259,7 +259,7 @@ fn Gen.drawn(mut g: Gen, mut st: Studio, mut d: Doc, id: str) -> str needs { std
     let known = if g.shown is .Some(s) { s.at == at && s.top.same(top) } else { false }
     if !known { g.shown = .Some(LaidTop { at, top, laid: st.lay_out_layer(mut g.sc, mut d, g.p, at, id) }) }
     let .Some(shown) = g.shown else { fail Fail { why: "node '$id' not found" } }
-    std.text.from_utf8_lossy(st.draw_found(d, g.p.id, shown.laid, id, "")?.svg)
+    std.text.from_utf8_lossy(st.draw_found(d, g.p.id, shown.laid, id, .None, "")?.svg)
 }
 
 fn escaped(s: [u8]) -> str {

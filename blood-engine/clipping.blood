@@ -1,0 +1,168 @@
+namespace engine
+
+// Edges cut at the sides of the picture, `tiny-skia`'s `edge_clipper.rs`: what is on the left or
+// the right becomes an upright edge on that side, since it still says where the inside starts.
+
+@derive(Copy)
+struct Frame { x0: f32, y0: f32, x1: f32, y1: f32 }
+
+/// `v` between `a` and `b`, in any order. Any of them may not be a number, when a curve with huge
+/// points was cut: `v` stays as it is then.
+fn pin(v: f64, a: f64, b: f64) -> f64 {
+    let (lo, hi) = if a > b { (b, a) } else { (a, b) }
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+fn meets_y(a: Pt, b: Pt, y: f32) -> f32 {
+    if nearly_zero(b.y - a.y) { return (a.x + b.x) * 0.5 }
+    let (x0, y0, x1, y1) = (a.x.to_f64(), a.y.to_f64(), b.x.to_f64(), b.y.to_f64())
+    pin(x0 + (y.to_f64() - y0) * (x1 - x0) / (y1 - y0), x0, x1).to_f32()
+}
+
+fn meets_x(a: Pt, b: Pt, x: f32) -> f32 {
+    if nearly_zero(b.x - a.x) { return (a.y + b.y) * 0.5 }
+    let (x0, y0, x1, y1) = (a.x.to_f64(), a.y.to_f64(), b.x.to_f64(), b.y.to_f64())
+    pin(y0 + (x.to_f64() - x0) * (y1 - y0) / (x1 - x0), y0, y1).to_f32()
+}
+
+fn Scan.clip_line(mut s: Scan, a: Pt, b: Pt, clip: Frame) {
+    let down = a.y < b.y
+    let (hi, lo) = if down { (a, b) } else { (b, a) }
+    if lo.y <= clip.y0 || hi.y >= clip.y1 { return }
+    if hi.y < clip.y0 { hi = pt(meets_y(a, b, clip.y0), clip.y0) }
+    if lo.y > clip.y1 { lo = pt(meets_y(a, b, clip.y1), clip.y1) }
+    let (p, q) = if down { (hi, lo) } else { (lo, hi) }
+    let right = a.x < b.x
+    let (l, r) = if right { (p, q) } else { (q, p) }
+    if r.x <= clip.x0 { return s.add_line(pt(clip.x0, p.y), pt(clip.x0, q.y)) }
+    if l.x >= clip.x1 { return s.add_line(pt(clip.x1, p.y), pt(clip.x1, q.y)) }
+    let cut = [l, l, r, r]
+    if l.x < clip.x0 {
+        cut[0].x = clip.x0
+        cut[1] = pt(clip.x0, meets_x(p, q, clip.x0))
+    }
+    if r.x > clip.x1 {
+        cut[2] = pt(clip.x1, meets_x(p, q, clip.x1))
+        cut[3].x = clip.x1
+    }
+    if right {
+        for i in 0..3 { if cut[i] != cut[i + 1] { s.add_line(cut[i], cut[i + 1]) } }
+    } else {
+        for i in 0..3 { if cut[2 - i] != cut[3 - i] { s.add_line(cut[3 - i], cut[2 - i]) } }
+    }
+}
+
+fn Scan.add_upright(mut s: Scan, x: f32, y0: f32, y1: f32, back: bool) {
+    if back { s.add_line(pt(x, y1), pt(x, y0)) } else { s.add_line(pt(x, y0), pt(x, y1)) }
+}
+
+fn Scan.clip_quad(mut s: Scan, p: [Pt; 3], clip: Frame) {
+    if max(max(p[0].y, p[1].y), p[2].y) <= clip.y0 || min(min(p[0].y, p[1].y), p[2].y) >= clip.y1 { return }
+    let ups = quad_by_y(p)
+    for i in 0..ups.n {
+        let sides = quad_by_x(ups.quad(i))
+        for j in 0..sides.n { s.clip_even_quad(sides.quad(j), clip) }
+    }
+}
+
+fn quad_reaches(a: f32, b: f32, c: f32, at: f32) -> Option<f32> {
+    let cuts = unit_roots(a - b - b + c, 2.0 * (b - a), a - at)
+    if cuts.n > 0 { .Some(cuts.t[0]) } else { .None }
+}
+
+/// A quad that goes one way only, across and down.
+fn Scan.clip_even_quad(mut s: Scan, p: [Pt; 3], clip: Frame) {
+    let back = p[0].y > p[2].y
+    let q = if back { [p[2], p[1], p[0]] } else { p }
+    if q[2].y <= clip.y0 || q[0].y >= clip.y1 { return }
+    if q[0].y < clip.y0 {
+        if quad_reaches(q[0].y, q[1].y, q[2].y, clip.y0) is .Some(t) {
+            let cut = cut_quad(q, t)
+            q = [pt(cut[2].x, clip.y0), pt(cut[3].x, max(cut[3].y, clip.y0)), q[2]]
+        } else {
+            for i in 0..3 { q[i].y = max(q[i].y, clip.y0) }
+        }
+    }
+    if q[2].y > clip.y1 {
+        if quad_reaches(q[0].y, q[1].y, q[2].y, clip.y1) is .Some(t) {
+            let cut = cut_quad(q, t)
+            q = [q[0], pt(cut[1].x, min(cut[1].y, clip.y1)), pt(cut[2].x, clip.y1)]
+        } else {
+            for i in 0..3 { q[i].y = min(q[i].y, clip.y1) }
+        }
+    }
+    if q[0].x > q[2].x {
+        q = [q[2], q[1], q[0]]
+        back = !back
+    }
+    if q[2].x <= clip.x0 { return s.add_upright(clip.x0, q[0].y, q[2].y, back) }
+    if q[0].x >= clip.x1 { return s.add_upright(clip.x1, q[0].y, q[2].y, back) }
+    if q[0].x < clip.x0 {
+        let .Some(t) = quad_reaches(q[0].x, q[1].x, q[2].x, clip.x0) else { return s.add_upright(clip.x0, q[0].y, q[2].y, back) }
+        let cut = cut_quad(q, t)
+        s.add_upright(clip.x0, cut[0].y, cut[2].y, back)
+        q = [pt(clip.x0, cut[2].y), pt(max(cut[3].x, clip.x0), cut[3].y), q[2]]
+    }
+    if q[2].x > clip.x1 {
+        if quad_reaches(q[0].x, q[1].x, q[2].x, clip.x1) is .Some(t) {
+            let cut = cut_quad(q, t)
+            s.add_upright(clip.x1, cut[2].y, cut[4].y, back)
+            q = [cut[0], pt(min(cut[1].x, clip.x1), cut[1].y), pt(clip.x1, cut[2].y)]
+        } else {
+            q[1].x = min(q[1].x, clip.x1)
+            q[2].x = min(q[2].x, clip.x1)
+        }
+    }
+    s.add_quad(if back { [q[2], q[1], q[0]] } else { q })
+}
+
+/// Past it, a curve is drawn as a line: its cuts would not be exact.
+const FAR_AWAY: f32 = 4194304.0
+
+fn Scan.clip_cubic(mut s: Scan, p: [Pt; 4], clip: Frame) {
+    let lo = pt(min(min(p[0].x, p[1].x), min(p[2].x, p[3].x)), min(min(p[0].y, p[1].y), min(p[2].y, p[3].y)))
+    let hi = pt(max(max(p[0].x, p[1].x), max(p[2].x, p[3].x)), max(max(p[0].y, p[1].y), max(p[2].y, p[3].y)))
+    if hi.y <= clip.y0 || lo.y >= clip.y1 { return }
+    if lo.x < -FAR_AWAY || lo.y < -FAR_AWAY || hi.x > FAR_AWAY || hi.y > FAR_AWAY { return s.clip_line(p[0], p[3], clip) }
+    let ups = cubic_by_y(p)
+    for i in 0..ups.n {
+        let sides = cubic_by_x(ups.cubic(i))
+        for j in 0..sides.n { s.clip_even_cubic(sides.cubic(j), clip) }
+    }
+}
+
+fn cut_cubic_y(p: [Pt; 4], y: f32) -> [Pt; 7] { cut_cubic_wide(p, cubic_reaches([p[0].y, p[1].y, p[2].y, p[3].y], y.to_f64())) }
+
+fn cut_cubic_x(p: [Pt; 4], x: f32) -> [Pt; 7] { cut_cubic_wide(p, cubic_reaches([p[0].x, p[1].x, p[2].x, p[3].x], x.to_f64())) }
+
+/// A cubic that goes one way only, across and down.
+fn Scan.clip_even_cubic(mut s: Scan, p: [Pt; 4], clip: Frame) {
+    let back = p[0].y > p[3].y
+    let q = if back { [p[3], p[2], p[1], p[0]] } else { p }
+    if q[3].y <= clip.y0 || q[0].y >= clip.y1 { return }
+    if q[0].y < clip.y0 {
+        let cut = cut_cubic_y(q, clip.y0)
+        q = [pt(cut[3].x, clip.y0), pt(cut[4].x, max(cut[4].y, clip.y0)), cut[5], q[3]]
+    }
+    if q[3].y > clip.y1 {
+        let cut = cut_cubic_y(q, clip.y1)
+        q = [q[0], cut[1], pt(cut[2].x, min(cut[2].y, clip.y1)), pt(cut[3].x, clip.y1)]
+    }
+    if q[0].x > q[3].x {
+        q = [q[3], q[2], q[1], q[0]]
+        back = !back
+    }
+    if q[3].x <= clip.x0 { return s.add_upright(clip.x0, q[0].y, q[3].y, back) }
+    if q[0].x >= clip.x1 { return s.add_upright(clip.x1, q[0].y, q[3].y, back) }
+    if q[0].x < clip.x0 {
+        let cut = cut_cubic_x(q, clip.x0)
+        s.add_upright(clip.x0, cut[0].y, cut[3].y, back)
+        q = [pt(clip.x0, cut[3].y), pt(max(cut[4].x, clip.x0), cut[4].y), cut[5], q[3]]
+    }
+    if q[3].x > clip.x1 {
+        let cut = cut_cubic_x(q, clip.x1)
+        s.add_upright(clip.x1, cut[3].y, cut[6].y, back)
+        q = [cut[0], cut[1], pt(min(cut[2].x, clip.x1), cut[2].y), pt(clip.x1, cut[3].y)]
+    }
+    s.add_cubic(if back { [q[3], q[2], q[1], q[0]] } else { q })
+}

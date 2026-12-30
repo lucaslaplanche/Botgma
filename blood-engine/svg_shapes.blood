@@ -1,0 +1,289 @@
+namespace engine
+
+// The shapes of a drawing as paths, and the boxes around them: what `usvg/src/parser/shapes.rs`
+// and `tiny-skia-path` do for the Rust engine. A box is left, top, right, bottom.
+
+const NO_BOX: [f32; 4] = [std.f32.MAX, std.f32.MAX, -std.f32.MAX, -std.f32.MAX]
+
+fn join_box(mut b: [f32; 4], o: [f32; 4]) { b = [min(b[0], o[0]), min(b[1], o[1]), max(b[2], o[2]), max(b[3], o[3])] }
+
+@inline
+fn reach(mut b: [f32; 4], x: f32, y: f32) {
+    if x < b[0] { b[0] = x }
+    if y < b[1] { b[1] = y }
+    if x > b[2] { b[2] = x }
+    if y > b[3] { b[3] = y }
+}
+
+/// Whether an area (x, y, width, height) is one numbers can tell.
+fn is_area(a: [f32; 4]) -> bool { is_solid([a[0], a[1], a[0] + a[2], a[1] + a[3]]) }
+
+/// Whether a box has a size, across and down.
+fn is_solid(b: [f32; 4]) -> bool { b[0] < b[2] && b[1] < b[3] && (b[2] - b[0]).is_finite() && (b[3] - b[1]).is_finite() }
+
+/// The box around `b` once it goes through `m`.
+fn Matrix.box(m: Matrix, b: [f32; 4]) -> [f32; 4] {
+    if m.is_same() { return b }
+    let out = NO_BOX
+    for (x, y) in [(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])] { reach(mut out, m.x(x, y), m.y(x, y)) }
+    out
+}
+
+/// From the unit square to a box.
+fn from_unit(b: [f32; 4]) -> Matrix { Matrix { a: b[2] - b[0], b: 0.0, c: 0.0, d: b[3] - b[1], e: b[0], f: b[1] } }
+
+/// A path being added to a painting, from `verb` and `point` on.
+@derive(Copy)
+struct Draft { verb: u64, point: u64, start_x: f32, start_y: f32, closed: bool }
+
+fn Painting.draft(p: Painting) -> Draft { Draft { verb: p.verbs.len(), point: p.points.len(), start_x: 0.0, start_y: 0.0, closed: false } }
+
+@inline
+fn Painting.put(mut p: Painting, x: f32, y: f32) {
+    p.points.push(x)
+    p.points.push(y)
+}
+
+fn Painting.move_to(mut p: Painting, mut t: Draft, x: f32, y: f32) {
+    let n = p.verbs.len()
+    // Only the last of several moves counts.
+    if n > t.verb && p.verbs[n - 1] == MOVE { p.points.truncate(p.points.len() - 2) } else { p.verbs.push(MOVE) }
+    p.put(x, y)
+    t.start_x = x
+    t.start_y = y
+    t.closed = false
+}
+
+/// A segment after the end of a figure starts a new one from the same place.
+@inline
+fn Painting.go_on(mut p: Painting, mut t: Draft) { if t.closed { p.move_to(mut t, t.start_x, t.start_y) } }
+
+fn Painting.line_to(mut p: Painting, mut t: Draft, x: f32, y: f32) {
+    p.go_on(mut t)
+    p.verbs.push(LINE)
+    p.put(x, y)
+}
+
+fn Painting.curve_to(mut p: Painting, mut t: Draft, c: PathSeg) {
+    p.go_on(mut t)
+    p.verbs.push(CUBIC)
+    p.put(c.x1.to_f32(), c.y1.to_f32())
+    p.put(c.x2.to_f32(), c.y2.to_f32())
+    p.put(c.x.to_f32(), c.y.to_f32())
+}
+
+fn Painting.close_figure(mut p: Painting, mut t: Draft) {
+    let n = p.verbs.len()
+    if n > t.verb && p.verbs[n - 1] != CLOSE { p.verbs.push(CLOSE) }
+    t.closed = true
+}
+
+/// The path drawn; none, and nothing kept, when it draws nothing.
+fn Painting.finish(mut p: Painting, t: Draft) -> Option<Contour> {
+    let c = Contour { verb: t.verb, verbs: p.verbs.len() - t.verb, point: t.point, points: p.points.len() - t.point }
+    let sum: f32 = 0.0
+    for i in c.point..c.point + c.points { sum += p.points[i] * 0.0 }
+    if c.verbs > 1 && sum == 0.0 { return .Some(c) }
+    p.verbs.truncate(t.verb)
+    p.points.truncate(t.point)
+    .None
+}
+
+/// An arc of an ellipse whose sides are straight, clockwise from the last point.
+fn Painting.arc_to(mut p: Painting, mut t: Draft, rx: f32, ry: f32, x: f32, y: f32) {
+    let n = p.points.len()
+    let segs: Vec<PathSeg> = []
+    add_arc(mut segs, p.points[n - 2].to_f64(), p.points[n - 1].to_f64(), seg(.Line, x.to_f64(), y.to_f64()), [rx.to_f64(), ry.to_f64(), 0.0], false, true)
+    for c in segs { if c.kind == .Curve { p.curve_to(mut t, c) } else { p.line_to(mut t, c.x.to_f32(), c.y.to_f32()) } }
+}
+
+fn Painting.box_path(mut p: Painting, b: [f32; 4]) -> Contour {
+    let c = Contour { verb: p.verbs.len(), verbs: 5, point: p.points.len(), points: 8 }
+    for v in [MOVE, LINE, LINE, LINE, CLOSE] { p.verbs.push(v) }
+    for x in [b[0], b[1], b[2], b[1], b[2], b[3], b[0], b[3]] { p.points.push(x) }
+    c
+}
+
+fn Painting.path_of(mut p: Painting, s: [u8]) -> Option<Contour> {
+    let t = p.draft()
+    for c in parse_path(s) {
+        match c.kind {
+            .Move => p.move_to(mut t, c.x.to_f32(), c.y.to_f32())
+            .Line => p.line_to(mut t, c.x.to_f32(), c.y.to_f32())
+            .Curve => p.curve_to(mut t, c)
+            .Quad => {
+                p.go_on(mut t)
+                p.verbs.push(QUAD)
+                p.put(c.x1.to_f32(), c.y1.to_f32())
+                p.put(c.x.to_f32(), c.y.to_f32())
+            }
+            .Close => p.close_figure(mut t)
+        }
+    }
+    p.finish(t)
+}
+
+/// Whether the points of a path, its control points too, take some room across and down.
+fn Painting.has_room(p: Painting, c: Contour) -> bool {
+    let b = NO_BOX
+    let i = c.point
+    while i < c.point + c.points {
+        reach(mut b, p.points[i], p.points[i + 1])
+        i += 2
+    }
+    b[2] > b[0] && b[3] > b[1]
+}
+
+/// The box a path fills once through `m`, its curves followed.
+fn Painting.path_box(p: Painting, c: Contour, m: Matrix) -> [f32; 4] {
+    let b = NO_BOX
+    let at = c.point
+    let (px, py) = (0.0f32, 0.0f32)
+    let (sx, sy) = (0.0f32, 0.0f32)
+    for i in c.verb..c.verb + c.verbs {
+        let verb = p.verbs[i]
+        if verb == CLOSE {
+            px = sx
+            py = sy
+            continue
+        }
+        let n = verb_points(verb)
+        let xs: [f32; 4] = [px, 0.0, 0.0, 0.0]
+        let ys: [f32; 4] = [py, 0.0, 0.0, 0.0]
+        for k in 0..n {
+            xs[k + 1] = m.x(p.points[at], p.points[at + 1])
+            ys[k + 1] = m.y(p.points[at], p.points[at + 1])
+            at += 2
+        }
+        px = xs[n]
+        py = ys[n]
+        reach(mut b, px, py)
+        if verb == MOVE {
+            sx = px
+            sy = py
+        }
+        if n > 1 {
+            b = [curve_side(xs, n, false, b[0]), curve_side(ys, n, false, b[1]), curve_side(xs, n, true, b[2]), curve_side(ys, n, true, b[3])]
+        }
+    }
+    b
+}
+
+/// How far a curve goes on one side, along one axis, when it goes past `side`.
+fn curve_side(v: [f32; 4], n: u64, up: bool, side: f32) -> f32 {
+    let past = false
+    for i in 1..n { if if up { v[i] > side } else { v[i] < side } { past = true } }
+    if !past { return side }
+    let out = side
+    for t in turns(v, n) {
+        if !(t > 0.0 && t < 1.0) { continue }
+        let u = 1.0 - t
+        let x = if n == 2 { u * u * v[0] + 2.0 * u * t * v[1] + t * t * v[2] } else { u * u * u * v[0] + 3.0 * u * u * t * v[1] + 3.0 * u * t * t * v[2] + t * t * t * v[3] }
+        out = if up { max(out, x) } else { min(out, x) }
+    }
+    out
+}
+
+/// Where a curve turns back along one axis: those between 0 and 1 count.
+fn turns(v: [f32; 4], n: u64) -> [f32; 2] {
+    if n == 2 { return [(v[0] - v[1]) / (v[0] - v[1] - v[1] + v[2]), -1.0] }
+    let a = v[3] - v[0] + 3.0 * (v[1] - v[2])
+    let b = 2.0 * (v[0] - v[1] - v[1] + v[2])
+    let c = v[1] - v[0]
+    if a == 0.0 { return [0.0 - c / b, -1.0] }
+    let square = b.to_f64() * b.to_f64() - 4.0 * a.to_f64() * c.to_f64()
+    if !(square >= 0.0) { return [-1.0, -1.0] }
+    let r = square.sqrt().to_f32()
+    let q = if b < 0.0 { 0.0 - (b - r) / 2.0 } else { 0.0 - (b + r) / 2.0 }
+    [q / a, c / q]
+}
+
+/// The path of a shape.
+fn Reader.shape(mut r: Reader, n: u32, s: Setting) -> Option<Contour> {
+    match r.d.nodes[n.to_u64()].tag {
+        .Path => {
+            let d = r.d.attr(n, .D) ?? return .None
+            r.p.path_of(d)
+        }
+        .Rect => r.rect(n, s)
+        .Line => {
+            let t = r.p.draft()
+            r.p.move_to(mut t, r.length(n, .X1, s, ZERO_LENGTH), r.length(n, .Y1, s, ZERO_LENGTH))
+            r.p.line_to(mut t, r.length(n, .X2, s, ZERO_LENGTH), r.length(n, .Y2, s, ZERO_LENGTH))
+            r.p.finish(t)
+        }
+        .Polyline | .Polygon => r.points_path(n)
+        .Circle => {
+            let radius = r.length(n, .R, s, ZERO_LENGTH)
+            r.ellipse(n, s, radius, radius)
+        }
+        _ => {
+            let (rx, ry) = r.radii(n, s)
+            r.ellipse(n, s, rx, ry)
+        }
+    }
+}
+
+fn is_length(x: f32) -> bool { x > 0.0 && x.is_finite() }
+
+fn Reader.rect(mut r: Reader, n: u32, s: Setting) -> Option<Contour> {
+    let (w, h) = (r.length(n, .Width, s, ZERO_LENGTH), r.length(n, .Height, s, ZERO_LENGTH))
+    if !is_length(w) || !is_length(h) { return .None }
+    let (x, y) = (r.length(n, .X, s, ZERO_LENGTH), r.length(n, .Y, s, ZERO_LENGTH))
+    let (rx, ry) = r.radii(n, s)
+    rx = min(rx, w / 2.0)
+    ry = min(ry, h / 2.0)
+    if rx < 1e-44 { return .Some(r.p.box_path([x, y, x + w, y + h])) }
+    let t = r.p.draft()
+    r.p.move_to(mut t, x + rx, y)
+    r.p.line_to(mut t, x + w - rx, y)
+    r.p.arc_to(mut t, rx, ry, x + w, y + ry)
+    r.p.line_to(mut t, x + w, y + h - ry)
+    r.p.arc_to(mut t, rx, ry, x + w - rx, y + h)
+    r.p.line_to(mut t, x + rx, y + h)
+    r.p.arc_to(mut t, rx, ry, x, y + h - ry)
+    r.p.line_to(mut t, x, y + ry)
+    r.p.arc_to(mut t, rx, ry, x + rx, y)
+    r.p.close_figure(mut t)
+    r.p.finish(t)
+}
+
+/// `rx` and `ry`: each stands for the other when alone.
+fn Reader.radii(r: Reader, n: u32, s: Setting) -> (f32, f32) {
+    let rx = r.d.length_attr(n, .Rx)
+    let ry = r.d.length_attr(n, .Ry)
+    if rx is .Some(l) { if l.n < 0.0 { rx = .None } }
+    if ry is .Some(l) { if l.n < 0.0 { ry = .None } }
+    if rx is .None && ry is .None { return (0.0, 0.0) }
+    let x = if rx is .Some(l) { r.convert(l, n, .Rx, s) } else { 0.0 }
+    let y = if ry is .Some(l) { r.convert(l, n, .Ry, s) } else { x }
+    (if rx is .None { y } else { x }, y)
+}
+
+fn Reader.ellipse(mut r: Reader, n: u32, s: Setting, rx: f32, ry: f32) -> Option<Contour> {
+    if !is_length(rx) || !is_length(ry) { return .None }
+    let (cx, cy) = (r.length(n, .Cx, s, ZERO_LENGTH), r.length(n, .Cy, s, ZERO_LENGTH))
+    let t = r.p.draft()
+    r.p.move_to(mut t, cx + rx, cy)
+    r.p.arc_to(mut t, rx, ry, cx, cy + ry)
+    r.p.arc_to(mut t, rx, ry, cx - rx, cy)
+    r.p.arc_to(mut t, rx, ry, cx, cy - ry)
+    r.p.arc_to(mut t, rx, ry, cx + rx, cy)
+    r.p.close_figure(mut t)
+    r.p.finish(t)
+}
+
+fn Reader.points_path(mut r: Reader, n: u32) -> Option<Contour> {
+    let whole = true
+    let list = svg_numbers(r.d.attr(n, .Points) ?? return .None, mut whole)
+    if list.len() < 4 { return .None }
+    let t = r.p.draft()
+    r.p.move_to(mut t, list[0], list[1])
+    let i: u64 = 2
+    while i + 1 < list.len() {
+        r.p.line_to(mut t, list[i], list[i + 1])
+        i += 2
+    }
+    if r.d.nodes[n.to_u64()].tag == .Polygon { r.p.close_figure(mut t) }
+    r.p.finish(t)
+}

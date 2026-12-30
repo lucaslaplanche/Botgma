@@ -201,11 +201,34 @@ fn parse_markup(src: [u8]) -> Markup fails { BadMarkup } {
     m
 }
 
+/// 1 for a character that may stand for something else in a text or between quotes, or that is more
+/// than a byte.
+@inline
+fn odd_byte(c: u8) -> u8 { if c < 0x20 || c >= 0x80 || c == '"' || c == '\'' || c == '&' || c == '<' || c == ']' { 1 } else { 0 } }
+
+/// Where the plain characters from `at` on end: an embedded image is millions of them.
+fn plain_end(s: [u8], r#from: u64) -> u64 {
+    let at = r#from
+    while at + 64 <= s.len() {
+        let part = s[at..at + 64]
+        let odd: u8 = 0
+        for c in part { odd |= odd_byte(c) }
+        if odd != 0 { break }
+        at += 64
+    }
+    while at < s.len() && odd_byte(s[at]) == 0 { at += 1 }
+    at
+}
+
 /// Adds text of the source; `refs`: with its references read.
 fn Markup.add_text(mut m: Markup, r#from: u64, end: u64, refs: bool) fails { BadMarkup } {
     let start = m.text.len()
     let at = r#from
-    while at < end {
+    loop {
+        let plain = plain_end(m.src.view_range(0, end), at)
+        m.text.push_bytes(m.src.view_range(at, plain))
+        at = plain
+        if at >= end { break }
         let c = m.src.byte(at)
         if refs && c == '&' {
             m.reference(mut at)?
@@ -306,6 +329,9 @@ fn Markup.attr_value(mut m: Markup, mut at: u64) fails { BadMarkup } {
     let quote = m.src.byte(at)
     at += 1
     loop {
+        let plain = plain_end(m.src, at)
+        m.text.push_bytes(m.src.view_range(at, plain))
+        at = plain
         if at >= m.src.len() || m.src.byte(at) == '<' || !is_xml_char(char_at(m.src, at)) { fail BadMarkup {} }
         let c = m.src.byte(at)
         if c == '&' {

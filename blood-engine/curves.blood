@@ -1,0 +1,252 @@
+namespace engine
+
+// Points and curves, as the painter cuts them: `tiny-skia`'s path geometry. The arithmetic follows
+// it to the last bit, for edges to fall on the same pixels.
+
+@derive(Copy, Eq)
+struct Pt { x: f32, y: f32 }
+
+const ORIGIN: Pt = Pt { x: 0.0, y: 0.0 }
+
+/// A length under which two points are one.
+const TINY: f32 = 0.000244140625
+
+@inline(always)
+fn pt(x: f32, y: f32) -> Pt { Pt { x, y } }
+
+@inline(always)
+fn Pt.add(a: Pt, b: Pt) -> Pt { Pt { x: a.x + b.x, y: a.y + b.y } }
+
+@inline(always)
+fn Pt.sub(a: Pt, b: Pt) -> Pt { Pt { x: a.x - b.x, y: a.y - b.y } }
+
+@inline(always)
+fn Pt.times(a: Pt, k: f32) -> Pt { Pt { x: a.x * k, y: a.y * k } }
+
+@inline(always)
+fn Pt.dot(a: Pt, b: Pt) -> f32 { a.x * b.x + a.y * b.y }
+
+@inline(always)
+fn Pt.cross(a: Pt, b: Pt) -> f32 { a.x * b.y - a.y * b.x }
+
+@inline(always)
+fn Pt.flip(a: Pt) -> Pt { Pt { x: a.y, y: a.x } }
+
+@inline(always)
+fn Pt.is_finite(a: Pt) -> bool { a.x.is_finite() && a.y.is_finite() }
+
+/// From `a` (t = 0) to `b` (t = 1).
+@inline(always)
+fn mix(a: Pt, b: Pt, t: f32) -> Pt { Pt { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t } }
+
+@inline(always)
+fn nearly_zero(v: f32) -> bool { v.abs() <= TINY }
+
+/// Places on a curve, in order, between 0 and 1.
+@derive(Copy)
+struct Cuts { n: u64, t: [f32; 3] }
+
+const NO_CUTS: Cuts = Cuts { n: 0, t: [0.0, 0.0, 0.0] }
+
+fn Cuts.push(mut c: Cuts, t: f32) {
+    c.t[c.n] = t
+    c.n += 1
+}
+
+/// `n / d` when it is inside 0..1.
+fn unit_divide(n: f32, d: f32) -> Option<f32> {
+    let num = if n < 0.0 { 0.0 - n } else { n }
+    let den = if n < 0.0 { 0.0 - d } else { d }
+    if den == 0.0 || num == 0.0 || !(num < den) { return .None }
+    let r = num / den
+    if r > 0.0 && r < 1.0 { .Some(r) } else { .None }
+}
+
+/// Where a·t² + b·t + c is zero inside 0..1.
+fn unit_roots(a: f32, b: f32, c: f32) -> Cuts {
+    let out = NO_CUTS
+    if a == 0.0 {
+        if unit_divide(0.0 - c, b) is .Some(t) { out.push(t) }
+        return out
+    }
+    let dr = b.to_f64() * b.to_f64() - 4.0 * a.to_f64() * c.to_f64()
+    if !(dr >= 0.0) { return out }
+    let r = dr.sqrt().to_f32()
+    if !r.is_finite() { return out }
+    let q = if b < 0.0 { (0.0 - (b - r)) / 2.0 } else { (0.0 - (b + r)) / 2.0 }
+    if unit_divide(q, a) is .Some(t) { out.push(t) }
+    if unit_divide(c, q) is .Some(t) { out.push(t) }
+    if out.n == 2 {
+        let (s, t) = (out.t[0], out.t[1])
+        if s > t {
+            out.t = [t, s, 0.0]
+        } else if s == t {
+            out.n = 1
+        }
+    }
+    out
+}
+
+fn cut_quad(p: [Pt; 3], t: f32) -> [Pt; 5] {
+    let (a, b) = (mix(p[0], p[1], t), mix(p[1], p[2], t))
+    [p[0], a, mix(a, b, t), b, p[2]]
+}
+
+fn cut_cubic(p: [Pt; 4], t: f32) -> [Pt; 7] {
+    let (ab, bc, cd) = (mix(p[0], p[1], t), mix(p[1], p[2], t), mix(p[2], p[3], t))
+    let (abc, bcd) = (mix(ab, bc, t), mix(bc, cd, t))
+    [p[0], ab, abc, mix(abc, bcd, t), bcd, cd, p[3]]
+}
+
+/// A curve cut at up to three places: `n` pieces, each from the last point of the one before.
+@derive(Copy)
+struct Pieces { n: u64, p: [Pt; 13] }
+
+fn Pieces.quad(s: Pieces, i: u64) -> [Pt; 3] { [s.p[i * 2], s.p[i * 2 + 1], s.p[i * 2 + 2]] }
+
+fn Pieces.cubic(s: Pieces, i: u64) -> [Pt; 4] { [s.p[i * 3], s.p[i * 3 + 1], s.p[i * 3 + 2], s.p[i * 3 + 3]] }
+
+fn Pieces.flipped(s: Pieces) -> Pieces {
+    let out = s
+    for i in 0..13 { out.p[i] = s.p[i].flip() }
+    out
+}
+
+/// Pieces that each only go up or down.
+fn quad_by_y(p: [Pt; 3]) -> Pieces {
+    let out = Pieces { n: 1, p: [ORIGIN; 13] }
+    let (a, b, c) = (p[0].y, p[1].y, p[2].y)
+    let (ab, bc) = (a - b, b - c)
+    if ab == 0.0 || (if ab < 0.0 { 0.0 - bc } else { bc }) < 0.0 {
+        if unit_divide(a - b, a - b - b + c) is .Some(t) {
+            let cut = cut_quad(p, t)
+            for i in 0..5 { out.p[i] = cut[i] }
+            out.p[1].y = cut[2].y
+            out.p[3].y = cut[2].y
+            out.n = 2
+            return out
+        }
+        // Too flat to be cut: the middle goes to the closer end.
+        b = if (a - b).abs() < (b - c).abs() { a } else { c }
+    }
+    out.p[0] = p[0]
+    out.p[1] = pt(p[1].x, b)
+    out.p[2] = p[2]
+    out
+}
+
+fn quad_by_x(p: [Pt; 3]) -> Pieces { quad_by_y([p[0].flip(), p[1].flip(), p[2].flip()]).flipped() }
+
+fn cubic_tops(a: f32, b: f32, c: f32, d: f32) -> Cuts { unit_roots(d - a + 3.0 * (b - c), 2.0 * (a - b - b + c), b - a) }
+
+fn cut_cubic_at(p: [Pt; 4], cuts: Cuts) -> Pieces {
+    let out = Pieces { n: cuts.n + 1, p: [ORIGIN; 13] }
+    for i in 0..4 { out.p[i] = p[i] }
+    let rest = p
+    let done: f32 = 0.0
+    for i in 0..cuts.n {
+        let at = i * 3
+        let t = unit_divide(cuts.t[i] - done, 1.0 - done)
+        if t is .Some(t) {
+            let cut = cut_cubic(rest, t)
+            for j in 0..7 { out.p[at + j] = cut[j] }
+            rest = [cut[3], cut[4], cut[5], cut[6]]
+        } else {
+            for j in 4..7 { out.p[at + j] = rest[3] }
+            rest = [rest[3]; 4]
+        }
+        done = cuts.t[i]
+    }
+    out
+}
+
+fn cubic_by_y(p: [Pt; 4]) -> Pieces {
+    let cuts = cubic_tops(p[0].y, p[1].y, p[2].y, p[3].y)
+    let out = cut_cubic_at(p, cuts)
+    for i in 0..cuts.n {
+        let top = out.p[i * 3 + 3].y
+        out.p[i * 3 + 2].y = top
+        out.p[i * 3 + 4].y = top
+    }
+    out
+}
+
+fn cubic_by_x(p: [Pt; 4]) -> Pieces { cubic_by_y([p[0].flip(), p[1].flip(), p[2].flip(), p[3].flip()]).flipped() }
+
+/// Where a cubic that only goes up (or down) is at `at`: `v` its four values.
+fn cubic_reaches(v: [f32; 4], at: f64) -> f64 {
+    let (a, b, c, d) = (v[0].to_f64(), v[1].to_f64(), v[2].to_f64(), v[3].to_f64())
+    let (lo, hi): (f64, f64) = (0.0, 1.0)
+    for _ in 0..54 {
+        let t = (lo + hi) / 2.0
+        let s = 1.0 - t
+        let here = a * s * s * s + 3.0 * b * s * s * t + 3.0 * c * s * t * t + d * t * t * t
+        if (here < at) == (a < d) { lo = t } else { hi = t }
+    }
+    (lo + hi) / 2.0
+}
+
+/// Cuts a cubic in double precision, so both pieces meet on the line that cuts it.
+fn cut_cubic_wide(p: [Pt; 4], t: f64) -> [Pt; 7] {
+    let x = cut_values([p[0].x, p[1].x, p[2].x, p[3].x], t)
+    let y = cut_values([p[0].y, p[1].y, p[2].y, p[3].y], t)
+    let out = [ORIGIN; 7]
+    for i in 0..7 { out[i] = pt(x[i], y[i]) }
+    out
+}
+
+fn cut_values(v: [f32; 4], t: f64) -> [f32; 7] {
+    let (a, b, c, d) = (v[0].to_f64(), v[1].to_f64(), v[2].to_f64(), v[3].to_f64())
+    let (ab, bc, cd) = (a + (b - a) * t, b + (c - b) * t, c + (d - c) * t)
+    let (abc, bcd) = (ab + (bc - ab) * t, bc + (cd - bc) * t)
+    [v[0], ab.to_f32(), abc.to_f32(), (abc + (bcd - abc) * t).to_f32(), bcd.to_f32(), cd.to_f32(), v[3]]
+}
+
+/// Where a cubic bends the most, 0 and 1 included.
+fn cubic_bends(p: [Pt; 4]) -> Cuts {
+    let (x, y) = (bend_terms(p[0].x, p[1].x, p[2].x, p[3].x), bend_terms(p[0].y, p[1].y, p[2].y, p[3].y))
+    cubic_roots(x[0] + y[0], x[1] + y[1], x[2] + y[2], x[3] + y[3])
+}
+
+fn bend_terms(p0: f32, p1: f32, p2: f32, p3: f32) -> [f32; 4] {
+    let a = p1 - p0
+    let b = p2 - 2.0 * p1 + p0
+    let c = p3 + 3.0 * (p1 - p2) - p0
+    [c * c, 3.0 * b * c, 2.0 * b * b + c * a, a * b]
+}
+
+/// Between 0 and 1; what is not a number is 0.
+@inline(always)
+fn unit(v: f32) -> f32 { if v > 0.0 { if v < 1.0 { v } else { 1.0 } } else { 0.0 } }
+
+const THIRD_TURN: f32 = 6.2831855
+
+fn cubic_roots(c0: f32, c1: f32, c2: f32, c3: f32) -> Cuts {
+    if nearly_zero(c0) { return unit_roots(c1, c2, c3) }
+    let inv = 1.0 / c0
+    let (a, b, c) = (c1 * inv, c2 * inv, c3 * inv)
+    let q = (a * a - b * 3.0) / 9.0
+    let r = (2.0 * a * a * a - 9.0 * a * b + 27.0 * c) / 54.0
+    let q3 = q * q * q
+    let gap = r * r - q3
+    let third = a / 3.0
+    let out = NO_CUTS
+    if gap < 0.0 {
+        let angle = max(min(r / q3.sqrt(), 1.0), -1.0).acos()
+        let k = -2.0 * q.sqrt()
+        let (s, t, u) = (
+            unit(k * (angle / 3.0).cos() - third),
+            unit(k * ((angle + THIRD_TURN) / 3.0).cos() - third),
+            unit(k * ((angle - THIRD_TURN) / 3.0).cos() - third),
+        )
+        let (lo, hi) = (min(s, t), max(s, t))
+        let sorted = [min(lo, u), max(lo, min(hi, u)), max(hi, u)]
+        for v in sorted { if out.n == 0 || v != out.t[out.n - 1] { out.push(v) } }
+        return out
+    }
+    let v = (r.abs() + gap.sqrt()).pow(0.3333333)
+    if r > 0.0 { v = 0.0 - v }
+    if v != 0.0 { v += q / v }
+    out.push(unit(v - third))
+    out
+}

@@ -1,0 +1,122 @@
+namespace engine
+
+// Light on a film whose alpha is a relief (`feDiffuseLighting`, `feSpecularLighting`).
+
+@derive(Copy)
+struct Arrow { x: f32, y: f32, z: f32 }
+
+@inline
+fn Arrow.dot(a: Arrow, b: Arrow) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+@inline
+fn Arrow.length(a: Arrow) -> f32 { a.dot(a).sqrt() }
+
+/// The same way, 1 long; as it is when it goes nowhere.
+@inline
+fn Arrow.unit(a: Arrow) -> Arrow {
+    let length = a.length()
+    if length > 0.0 { Arrow { x: a.x / length, y: a.y / length, z: a.z / length } } else { a }
+}
+
+@inline
+fn Arrow.minus(a: Arrow, b: Arrow) -> Arrow { Arrow { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+
+@inline
+fn radians(degrees: f32) -> f32 { degrees * (std.f32.PI / 180.0) }
+
+@derive(Copy, Eq)
+enum LampKind { Distant, Point, Spot }
+
+/// A light, in pixels of the region.
+@derive(Copy)
+struct Lamp {
+    kind: LampKind
+    /// Where it is, or for a distant one the way to it.
+    at: Arrow
+    /// A spot: the way it shines, how fast it fades from it, and the cosine of its cone (-1: all of it).
+    way: Arrow
+    exponent: f32
+    cone: f32
+}
+
+fn Filtering.lamp(f: Filtering, n: [f32; 14]) -> Lamp {
+    let none = Arrow { x: 0.0, y: 0.0, z: 0.0 }
+    if n[3] == 0.0 {
+        let (turn, up) = (radians(n[4]), radians(n[5]))
+        let at = Arrow { x: turn.cos() * up.cos(), y: turn.sin() * up.cos(), z: up.sin() }
+        return Lamp { kind: LampKind.Distant, at, way: none, exponent: 1.0, cone: 0.0 }
+    }
+    let deep = (f.m.a * f.m.a + f.m.d * f.m.d).sqrt() / 1.4142135
+    let at = Arrow { x: f.m.x(n[4], n[5]), y: f.m.y(n[4], n[5]), z: n[6] * deep }
+    if n[3] == 1.0 { return Lamp { kind: LampKind.Point, at, way: none, exponent: 1.0, cone: 0.0 } }
+    let way = Arrow { x: f.m.x(n[7], n[8]), y: f.m.y(n[7], n[8]), z: n[9] * deep }.minus(at).unit()
+    Lamp { kind: LampKind.Spot, at, way, exponent: n[10], cone: if n[11] < 0.0 { -1.0 } else { radians(n[11]).cos() } }
+}
+
+/// The pixels of a light on the alpha of a source.
+fn Filtering.lit_by(mut f: Filtering, s: EffectStep) -> Vec<u8> {
+    let film = f.take(s.a)
+    let linear = film.linear
+    let relief = if film.kind == FilmKind.Shade && film.color >> 24 == 255 { std.mem.take(mut film.px) } else { alphas(film.to_colors(linear, f.w * f.h)) }
+    let px: Vec<u8> = Vec.filled(f.w * f.h * 4, 0)
+    if f.w < 3 || f.h < 3 { return px }
+    let lamp = f.lamp(s.n)
+    for y in 0..f.h {
+        for x in 0..f.w {
+            let ray = lamp.at
+            if lamp.kind != LampKind.Distant {
+                ray = ray.minus(Arrow { x: x.to_f32(), y: y.to_f32(), z: relief[y * f.w + x].to_f32() / 255.0 * s.n[0] }).unit()
+            }
+            let k = lit_part(slope_at(relief, x, y, f.w, f.h), ray, s.n)
+            let c = lamp.color(s.color, ray)
+            let (r, g, b) = (shone(c[0], k), shone(c[1], k), shone(c[2], k))
+            let a = if s.n[2] < 0.0 { 255 } else { std.num.max(std.num.max(r, g), b) }
+            std.bytes.store_u32_le_slice(mut px, (y * f.w + x) * 4, packed(r, g, b, a))
+        }
+    }
+    px
+}
+
+@inline
+fn shone(c: u8, k: f32) -> u8 { (max(min(c.to_f32() * k, 255.0), 0.0) + 0.5).to_u8() }
+
+/// The color a lamp sends along a ray.
+fn Lamp.color(l: Lamp, c: Color, ray: Arrow) -> [u8; 3] {
+    if l.kind != LampKind.Spot { return [c.r, c.g, c.b] }
+    let near = 0.0 - ray.dot(l.way)
+    if !(near > 0.0) || near < l.cone { return [0, 0, 0] }
+    let k = std.f32.pow(near, l.exponent)
+    [shone(c.r, k), shone(c.g, k), shone(c.b, k)]
+}
+
+/// How the relief goes up to the right and to the bottom of a pixel, from those around it.
+fn slope_at(relief: [u8], x: u64, y: u64, w: u64, h: u64) -> (f32, f32) {
+    let (left, right) = (if x == 0 { 0 } else { x - 1 }, std.num.min(x + 1, w - 1))
+    let (top, bottom) = (if y == 0 { 0 } else { y - 1 }, std.num.min(y + 1, h - 1))
+    // Differences along each row (then each column), twice for that of the pixel; none out of the film.
+    let (across, down) = (0.0f32, 0.0f32)
+    let (weights_x, weights_y) = (0.0f32, 0.0f32)
+    for row in top..bottom + 1 {
+        let k: f32 = if row == y { 2.0 } else { 1.0 }
+        across += k * (relief[row * w + right].to_f32() - relief[row * w + left].to_f32())
+        weights_x += k
+    }
+    for column in left..right + 1 {
+        let k: f32 = if column == x { 2.0 } else { 1.0 }
+        down += k * (relief[bottom * w + column].to_f32() - relief[top * w + column].to_f32())
+        weights_y += k
+    }
+    (across * 2.0 / (weights_x * (right - left).to_f32()), down * 2.0 / (weights_y * (bottom - top).to_f32()))
+}
+
+/// The part of the light a slope sends to the eye.
+fn lit_part(slope: (f32, f32), ray: Arrow, n: [f32; 14]) -> f32 {
+    let (scale, constant, exponent) = (n[0], n[1], n[2])
+    let up = Arrow { x: 0.0 - slope.0 * scale / 255.0, y: 0.0 - slope.1 * scale / 255.0, z: 1.0 }
+    if exponent < 0.0 { return constant * up.dot(ray) / up.length() }
+    let half = Arrow { x: ray.x, y: ray.y, z: ray.z + 1.0 }
+    let length = half.length()
+    if length == 0.0 { return 0.0 }
+    let k = up.dot(half) / up.length() / length
+    constant * if exponent == 1.0 { k } else { std.f32.pow(k, exponent) }
+}

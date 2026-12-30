@@ -99,7 +99,7 @@ fn Store.run_reading(mut s: Store, mut c: Call, name: str, project: str) -> Opti
             V.null()
         }
         "set_active" => {
-            s.set_active(project, c.text("page"))
+            s.set_active(project, c.given("page"))
             V.null()
         }
         "state" => {
@@ -112,12 +112,7 @@ fn Store.run_reading(mut s: Store, mut c: Call, name: str, project: str) -> Opti
             let i = s.load(project)?
             V.number(s.open[i].p.page_index(s.open[i].d, c.text("page"))?)
         }
-        "versions" => {
-            let index = s.versions(project)?
-            let v = c.d.index_record(index)
-            let next = c.d.key("next")
-            c.d.with(v, next, V.number(index.next()))
-        }
+        "versions" => c.d.versions_record(s.versions(project)?)
         "notes" => c.d.notes_record(s.notes(project))
         "done_notes" => {
             let done = s.done_notes(project)
@@ -279,8 +274,8 @@ fn answer_lines(answer: |[u8]| -> std.bytes.Bytes) needs { std.sys.Stdio } fails
     }
 }
 
-/// [[Store.answer]] on one maquette: its tokens and its code ("tokens", "code", "bad_values",
-/// "sources").
+/// [[Store.answer]] on one maquette: its tokens, its code and the drawings that its images are made
+/// from ("tokens", "code", "bad_values", "sources", "picture").
 fn Engine.answer(mut e: Engine, line: [u8]) -> std.bytes.Bytes needs { std.sys.Fs } {
     let c = Call { d: Doc.new(), args: V.none() }
     try {
@@ -299,6 +294,15 @@ fn Engine.run(mut e: Engine, mut c: Call) -> V needs { std.sys.Fs } fails { Fail
         "code" => c.str(e.st.code(mut e.m, id, c.text("format"), c.d.named(c.args, "responsive").is_true())?)
         "bad_values" => c.list(e.m.d.bad_values(e.m.p.find(e.m.d, id)))
         "sources" => c.list(e.m.p.sources(e.m.d))
+        "picture" => {
+            let margin = c.d.named(c.args, "margin").is_true()
+            let r = if id != "" { e.m.picture(mut e.st, id, c.text("copies"), c.text("background"))? } else {
+                e.m.page_picture(mut e.st, c.count("page"), c.text("copies"), if margin { PAGE_MARGIN } else { 0.0 }, margin)
+            }
+            let said = ""
+            for v in [r.area.x, r.area.y, r.area.w, r.area.h] { said.push("${plain32(v.to_f64())} ") }
+            c.list([std.text.from_utf8_lossy(r.svg), "$said${std.text.join(r.warnings, "\n")}"])
+        }
         name => fail Fail { why: "unknown command '$name'" }
     }
 }

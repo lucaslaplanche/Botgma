@@ -1,0 +1,179 @@
+namespace engine
+
+// The markers of a path: what `usvg/src/parser/marker.rs` does for the Rust engine.
+
+/// A point of a path, with the ends of the curve that reaches it (its own place for a line).
+@derive(Copy)
+struct PathCorner { verb: u8, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32 }
+
+/// The marker an element asks for in a place, from it or from one around it.
+fn Reader.marker(r: Reader, n: u32, name: Att) -> Option<u32> {
+    let holder = r.d.holder(n, name) ?? return .None
+    r.d.linked(holder, name)
+}
+
+fn Reader.has_markers(r: Reader, n: u32) -> bool {
+    let names: [Att; 3] = [.MarkerStart, .MarkerMid, .MarkerEnd]
+    for name in names { if r.marker(n, name) is .Some(_) { return true } }
+    false
+}
+
+/// Adds the markers of a path, that has the paints of `s`.
+fn Reader.convert_markers(mut r: Reader, n: u32, path: Contour, s: Setting, mut to: Chain) needs { std.sys.Fs } fails { Fail } {
+    let corners = r.p.corners(path)
+    let last = corners.len() - 1
+    let names: [Att; 3] = [.MarkerStart, .MarkerMid, .MarkerEnd]
+    for name in names {
+        let marker = r.marker(n, name) ?? continue
+        if r.d.nodes[marker.to_u64()].tag != .Marker || r.busy.contains(marker) { continue }
+        r.enter(marker)?
+        let done = try r.place_markers(n, marker, corners, if name == .MarkerStart { (0, 0) } else if name == .MarkerEnd { (last, last) } else { (1, last - 1) }, s, mut to)
+        r.leave()
+        done?
+    }
+}
+
+/// Adds a marker on the corners `from.0..=from.1`.
+fn Reader.place_markers(mut r: Reader, n: u32, marker: u32, corners: [PathCorner], r#from: (u64, u64), s: Setting, mut to: Chain) needs { std.sys.Fs } fails { Fail } {
+    let scale: f32 = 1.0
+    if !r.d.is_set(marker, .MarkerUnits, "userSpaceOnUse") { scale = r.styled_length(n, .StrokeWidth, s, 1.0) }
+    let three = SvgLength { n: 3.0, unit: .None }
+    let (w, h) = (r.length(marker, .MarkerWidth, s, three), r.length(marker, .MarkerHeight, s, three))
+    if !is_length(scale) || !is_length(w) || !is_length(h) { return }
+    let (x, y) = (r.length(marker, .RefX, s, ZERO_LENGTH), r.length(marker, .RefY, s, ZERO_LENGTH))
+    let view = r.d.view_box(marker)
+    let clip = NOWHERE
+    let overflow = r.d.attr(marker, .Overflow) ?? b"hidden"
+    if eq(overflow, "hidden") || eq(overflow, "scroll") {
+        clip = r.clip_box(if view is .Some(v) { [v[0], v[1], v[0] + v[2], v[1] + v[3]] } else { [0.0, 0.0, w, h] })
+    }
+    let size = scaling(scale, scale)
+    if view is .Some(v) {
+        let fit = r.view_transform(v, marker, w * scale, h * scale)
+        size = scaling(fit.a, fit.d)
+    }
+    let orient = r.d.attr(marker, .Orient) ?? b""
+    let auto = eq(orient, "auto") || eq(orient, "auto-start-reverse")
+    let turn = if auto { 0.0 } else { svg_angle(orient) ?? 0.0 }
+    let i = r#from.0
+    while i <= r#from.1 {
+        let at = i
+        i += 1
+        let c = corners[at]
+        let first = at == 0
+        if first && c.verb != MOVE { continue }
+        if !first && at == corners.len() - 1 && c.verb == MOVE { continue }
+        if c.verb == CLOSE && at != corners.len() - 1 { continue }
+        if auto {
+            turn = corner_angle(corners, at)
+            if first && eq(orient, "auto-start-reverse") { turn = (turn + 180.0) % 360.0 }
+        }
+        let (sin, cos) = (turn * RADIAN).sin_cos()
+        let m = Matrix { a: cos, b: sin, c: 0.0 - sin, d: cos, e: c.x, f: c.y }.times(size).times(shift(0.0 - x, 0.0 - y))
+        let inside = EMPTY_CHAIN
+        r.convert_children(marker, Setting { m: s.m.times(m), ..s }, mut inside)?
+        if inside.first == NOWHERE { continue }
+        let _ = r.add(mut to, Item { first: inside.first, m, clip, ..BLANK }, r.chain_box(inside.first))
+    }
+}
+
+/// The points of a path; the end of a figure is at its start.
+fn Painting.corners(p: Painting, path: Contour) -> Vec<PathCorner> {
+    let out: Vec<PathCorner> = []
+    let at = path.point
+    let start = PathCorner { verb: MOVE, x1: 0.0, y1: 0.0, x2: 0.0, y2: 0.0, x: 0.0, y: 0.0 }
+    let before = start
+    for i in path.verb..path.verb + path.verbs {
+        let verb = p.verbs[i]
+        if verb == CLOSE {
+            before = PathCorner { verb, x: start.x, y: start.y, ..start }
+            out.push(before)
+            continue
+        }
+        let n = verb_points(verb)
+        let (x, y) = (p.points[at + n * 2 - 2], p.points[at + n * 2 - 1])
+        let c = PathCorner { verb, x1: x, y1: y, x2: x, y2: y, x, y }
+        if verb == CUBIC {
+            c = PathCorner { x1: p.points[at], y1: p.points[at + 1], x2: p.points[at + 2], y2: p.points[at + 3], ..c }
+        } else if verb == QUAD {
+            let (qx, qy) = (p.points[at], p.points[at + 1])
+            c = PathCorner {
+                verb: CUBIC, x1: (before.x + qx * 2.0) / 3.0, y1: (before.y + qy * 2.0) / 3.0
+                x2: (x + qx * 2.0) / 3.0, y2: (y + qy * 2.0) / 3.0, x, y
+            }
+        }
+        at += n * 2
+        if verb == MOVE { start = c }
+        out.push(c)
+        before = c
+    }
+    out
+}
+
+/// The direction at a corner of a path, in degrees: halfway between how it comes and how it goes.
+fn corner_angle(c: [PathCorner], i: u64) -> f32 {
+    let last = c.len() - 1
+    if i == 0 {
+        let (a, b) = (c[0], c[1])
+        if a.verb != MOVE || (b.verb != LINE && b.verb != CUBIC) { return 0.0 }
+        if b.verb == CUBIC && !(same_place(a.x, b.x1) && same_place(a.y, b.y1)) { return line_angle(a.x, a.y, b.x1, b.y1) }
+        return line_angle(a.x, a.y, b.x, b.y)
+    }
+    let before = c[i - 1]
+    let a = c[i]
+    if i == last {
+        if a.verb == LINE { return line_angle(before.x, before.y, a.x, a.y) }
+        if a.verb == CUBIC {
+            if same_place(a.x2, a.x) && same_place(a.y2, a.y) { return line_angle(a.x1, a.y1, a.x, a.y) }
+            return line_angle(a.x2, a.y2, a.x, a.y)
+        }
+        if a.verb != CLOSE { return 0.0 }
+        if before.verb == LINE { return line_angle(before.x, before.y, a.x, a.y) }
+        if before.verb != CUBIC { return 0.0 }
+        return curves_angle(before.x, before.y, before.x2, before.y2, before.x, before.y, a.x, a.y, a.x, a.y)
+    }
+    let b = c[i + 1]
+    if a.verb == MOVE {
+        if b.verb == LINE { return line_angle(a.x, a.y, b.x, b.y) }
+        if b.verb == CUBIC { return line_angle(a.x, a.y, b.x1, b.y1) }
+        if b.verb == CLOSE { return line_angle(before.x, before.y, b.x, b.y) }
+        return 0.0
+    }
+    if a.verb == LINE {
+        if b.verb == LINE || b.verb == CLOSE { return bend_angle(before.x, before.y, a.x, a.y, a.x, a.y, b.x, b.y) }
+        if b.verb == CUBIC { return curves_angle(before.x, before.y, before.x, before.y, a.x, a.y, b.x1, b.y1, b.x, b.y) }
+        return line_angle(before.x, before.y, a.x, a.y)
+    }
+    if a.verb == CUBIC {
+        if b.verb == LINE { return curves_angle(before.x, before.y, a.x2, a.y2, a.x, a.y, b.x, b.y, b.x, b.y) }
+        if b.verb == CUBIC { return curves_angle(before.x, before.y, a.x2, a.y2, a.x, a.y, b.x1, b.y1, b.x, b.y) }
+        if b.verb == CLOSE { return line_angle(before.x, before.y, b.x, b.y) }
+        if same_place(a.x, a.x2) && same_place(a.y, a.y2) { return line_angle(before.x, before.y, a.x, a.y) }
+        return line_angle(a.x2, a.y2, a.x, a.y)
+    }
+    0.0
+}
+
+fn line_angle(x1: f32, y1: f32, x2: f32, y2: f32) -> f32 { bend_angle(x1, y1, x2, y2, x1, y1, x2, y2) }
+
+/// Between two curves that meet at (x, y): from the point before (px, py) and its last control
+/// point (ax, ay), to the next control point (bx, by) and the next point (nx, ny).
+fn curves_angle(px: f32, py: f32, ax: f32, ay: f32, x: f32, y: f32, bx: f32, by: f32, nx: f32, ny: f32) -> f32 {
+    if same_place(ax, x) && same_place(ay, y) { return bend_angle(px, py, x, y, x, y, bx, by) }
+    if same_place(x, bx) && same_place(y, by) { return bend_angle(ax, ay, x, y, x, y, nx, ny) }
+    bend_angle(ax, ay, x, y, x, y, bx, by)
+}
+
+fn bend_angle(x1: f32, y1: f32, x2: f32, y2: f32, x3: f32, y3: f32, x4: f32, y4: f32) -> f32 {
+    let comes = whole_turn(std.f32.atan2(y2 - y1, x2 - x1))
+    let goes = whole_turn(std.f32.atan2(y4 - y3, x4 - x3))
+    let half = (goes - comes) * 0.5
+    let angle = comes + half
+    if half.abs() > std.f32.PI / 2.0 { angle -= std.f32.PI }
+    whole_turn(angle) / RADIAN
+}
+
+fn whole_turn(angle: f32) -> f32 {
+    let v = angle % (std.f32.PI * 2.0)
+    if v < 0.0 { v + std.f32.PI * 2.0 } else { v }
+}

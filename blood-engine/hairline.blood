@@ -1,0 +1,233 @@
+namespace engine
+
+// Lines a pixel wide at most: `tiny-skia`'s `hairline_aa.rs`. Each piece covers two pixels a column
+// (or a line, when it is steep), shared by how close it is to each.
+
+/// Where a line is drawn: a layer of `w`×`h` pixels, and what shows of it: from (x, y), `in_w`×`in_h`.
+@derive(Copy)
+struct Room { w: i32, h: i32, x: i32, y: i32, in_w: i32, in_h: i32 }
+
+/// Draws a path, placed in a layer, as a thin line: what it covers is in [[Scan.strips]].
+fn Scan.draw_thin(mut s: Scan, t: Track, cap: Cap, place: Place) {
+    s.strips.clear()
+    s.at_x = 0
+    s.at_y = 0
+    if !place.is_tiled() {
+        let room = Room { w: place.all_w.to_i32(), h: place.all_h.to_i32(), x: place.x.to_i32(), y: place.y.to_i32(), in_w: place.w.to_i32(), in_h: place.h.to_i32() }
+        return s.follow_thin(t, cap, ORIGIN, room)
+    }
+    while s.at_y < place.h {
+        s.at_x = 0
+        while s.at_x < place.w {
+            let (w, h) = (std.num.min(place.w - s.at_x, MAX_SIDE).to_i32(), std.num.min(place.h - s.at_y, MAX_SIDE).to_i32())
+            let from = pt(0.0 - (place.x + s.at_x).to_f32(), 0.0 - (place.y + s.at_y).to_f32())
+            s.follow_thin(t, cap, from, Room { w, h, x: 0, y: 0, in_w: w, in_h: h })
+            s.at_x += MAX_SIDE
+        }
+        s.at_y += MAX_SIDE
+    }
+}
+
+/// Follows it, moved by `from`.
+fn Scan.follow_thin(mut s: Scan, t: Track, cap: Cap, from: Pt, room: Room) {
+    let (start, here, moved) = (ORIGIN, ORIGIN, true)
+    let at: u64 = 0
+    for i in 0..t.verbs.len() {
+        let verb = t.verbs[i]
+        let n = verb_points(verb)
+        if verb == MOVE {
+            start = t.points[at].add(from)
+            here = start
+            moved = true
+            at += n
+            continue
+        }
+        let ends = i + 1 == t.verbs.len() || t.verbs[i + 1] == MOVE || t.verbs[i + 1] == CLOSE
+        let p = [here, start, ORIGIN, ORIGIN]
+        for j in 0..n { p[j + 1] = t.points[at + j].add(from) }
+        let last = std.num.max(n, 1)
+        here = p[last]
+        if cap != Cap.Butt && (verb != CLOSE || moved) {
+            let by: f32 = if cap == Cap.Square { 0.5 } else { 0.3926991 }
+            if moved { extend(mut p, 0, last, by, 1.0) }
+            if ends { extend(mut p, last, 0, by, -1.0) }
+            // The contour then closes where its line starts.
+            if moved && verb != CLOSE { start = p[0] }
+        }
+        match verb {
+            QUAD => s.thin_quad([p[0], p[1], p[2]], room)
+            CUBIC => s.thin_cubic(p, room)
+            _ => s.thin_piece(p[0], p[1], room)
+        }
+        moved = false
+        at += n
+    }
+}
+
+/// Makes an end of a segment, from `end` to `other`, longer: a cap.
+fn extend(mut p: [Pt; 4], end: u64, other: u64, by: f32, bare: f32) {
+    let first = p[end]
+    let count = std.num.max(end, other)
+    let (i, same, v): (u64, u64, Pt) = (0, 0, ORIGIN)
+    while i < count && v == ORIGIN {
+        i += 1
+        v = first.sub(p[if end == 0 { i } else { end - i }])
+        if v == ORIGIN { same += 1 }
+    }
+    // Every point at the same place: all but the other end move.
+    let moving = if v == ORIGIN { count } else { same + 1 }
+    let v = if v == ORIGIN { pt(bare, 0.0) } else { v.with_length(1.0) ?? ORIGIN }
+    for j in 0..moving {
+        let k = if end == 0 { j } else { end - j }
+        p[k] = p[k].add(v.times(by))
+    }
+}
+
+fn thin_level(q: [Pt; 3]) -> u32 {
+    let dx = ((q[0].x + q[2].x) * 0.5 - q[1].x).abs().ceil()
+    let dy = ((q[0].y + q[2].y) * 0.5 - q[1].y).abs().ceil()
+    let (x, y) = (min(dx, 1000000.0).to_u32(), min(dy, 1000000.0).to_u32())
+    let far = if x > y { x + y / 2 } else { y + x / 2 }
+    std.num.min((33 - far.leading_zeros()) / 2, 5)
+}
+
+/// Whether some of the box of points, a pixel larger, is on what is drawn.
+fn Room.reached(room: Room, points: [Pt]) -> bool {
+    let box = NO_FRAME
+    for q in points { box = box.hold(q) }
+    box.x1 > -1.0 && box.y1 > -1.0 && box.x0 < room.w.to_f32() + 1.0 && box.y0 < room.h.to_f32() + 1.0
+}
+
+fn Scan.thin_quad(mut s: Scan, q: [Pt; 3], room: Room) {
+    if !room.reached(q) { return }
+    let lines: u32 = 1 << thin_level(q)
+    let (last, t): (Pt, f32) = (q[0], 0.0)
+    for i in 1..lines + 1 {
+        t += 1.0 / lines.to_f32()
+        let next = if i == lines { q[2] } else { quad_at(q, t) }
+        s.thin_piece(last, next, room)
+        last = next
+    }
+}
+
+fn Scan.thin_cubic(mut s: Scan, q: [Pt; 4], room: Room) {
+    if !room.reached(q) { return }
+    let (along, back) = (q[3].sub(q[0]), q[0].sub(q[3]))
+    let nice = q[1].sub(q[0]).dot(along) >= 0.0 && q[2].sub(q[0]).dot(along) >= 0.0 && q[1].sub(q[3]).dot(back) >= 0.0 && q[2].sub(q[3]).dot(back) >= 0.0
+    if nice { return s.thin_arch(q, room) }
+    let (bends, cuts) = (cubic_bends(q), NO_CUTS)
+    for i in 0..bends.n { if bends.t[i] > 0.0 && bends.t[i] < 1.0 { cuts.push(bends.t[i]) } }
+    let pieces = cut_cubic_at(q, cuts)
+    for i in 0..pieces.n { s.thin_arch(pieces.cubic(i), room) }
+}
+
+fn Scan.thin_arch(mut s: Scan, q: [Pt; 4], room: Room) {
+    let a = q[1].sub(q[3].times(1.0 / 3.0).add(q[0].times(2.0 / 3.0)))
+    let b = q[2].sub(q[0].times(1.0 / 3.0).add(q[3].times(2.0 / 3.0)))
+    let off = max(max(a.x.abs(), a.y.abs()), max(b.x.abs(), b.y.abs()))
+    let (lines, slack): (u32, f32) = (1, 0.125)
+    while lines < 512 && !(off < slack) {
+        lines *= 2
+        slack *= 4.0
+    }
+    let (last, t): (Pt, f32) = (q[0], 0.0)
+    for i in 1..lines + 1 {
+        t += 1.0 / lines.to_f32()
+        let next = if i == lines { q[3] } else { cubic_at(q, t) }
+        s.thin_piece(last, next, room)
+        last = next
+    }
+}
+
+/// Draws a straight piece.
+fn Scan.thin_piece(mut s: Scan, a: Pt, b: Pt, room: Room) {
+    let .Some((a, b)) = cut_piece(a, b, Frame { x0: -1.0, y0: -1.0, x1: room.w.to_f32() + 1.0, y1: room.h.to_f32() + 1.0 }) else { return }
+    s.thin_fixed((a.x * 64.0).to_i32(), (a.y * 64.0).to_i32(), (b.x * 64.0).to_i32(), (b.y * 64.0).to_i32(), room)
+}
+
+/// The part of a segment inside a box.
+fn cut_piece(a: Pt, b: Pt, f: Frame) -> Option<(Pt, Pt)> {
+    let (lo, hi) = (pt(min(a.x, b.x), min(a.y, b.y)), pt(max(a.x, b.x), max(a.y, b.y)))
+    if f.x0 <= lo.x && f.y0 <= lo.y && f.x1 >= hi.x && f.y1 >= hi.y { return .Some((a, b)) }
+    let (w, h) = (hi.x - lo.x, hi.y - lo.y)
+    if past(hi.x, f.x0, w) || past(f.x1, lo.x, w) || past(hi.y, f.y0, h) || past(f.y1, lo.y, h) { return .None }
+    let p = [a, b]
+    let top: u64 = if a.y < b.y { 0 } else { 1 }
+    if p[top].y < f.y0 { p[top] = pt(meets_y(a, b, f.y0), f.y0) }
+    if p[1 - top].y > f.y1 { p[1 - top] = pt(meets_y(a, b, f.y1), f.y1) }
+    let left: u64 = if p[0].x < p[1].x { 0 } else { 1 }
+    let right = 1 - left
+    if (p[right].x <= f.x0 || p[left].x >= f.x1) && (p[0].x != p[1].x || p[0].x < f.x0 || p[0].x > f.x1) { return .None }
+    if p[left].x < f.x0 { p[left] = pt(f.x0, meets_x(a, b, f.x0)) }
+    if p[right].x > f.x1 { p[right] = pt(f.x1, meets_x(a, b, f.x1)) }
+    .Some((p[0], p[1]))
+}
+
+fn past(a: f32, b: f32, side: f32) -> bool { a <= b && (a < b || side > 0.0) }
+
+/// Draws from (x0, y0) to (x1, y1), in 26.6.
+@overflow(wrap)
+fn Scan.thin_fixed(mut s: Scan, x0: i32, y0: i32, x1: i32, y1: i32, room: Room) {
+    if (x1 - x0).abs() > 511 * 64 || (y1 - y0).abs() > 511 * 64 {
+        let (x, y) = ((x0 >> 1) + (x1 >> 1), (y0 >> 1) + (y1 >> 1))
+        s.thin_fixed(x0, y0, x, y, room)
+        s.thin_fixed(x, y, x1, y1, room)
+        return
+    }
+    // `u` goes along the line, a pixel at a time; `v` across it.
+    let flat = (x1 - x0).abs() > (y1 - y0).abs()
+    let (u0, v0, u1, v1) = if flat { (x0, y0, x1, y1) } else { (y0, x0, y1, x1) }
+    if u0 > u1 {
+        std.mem.swap(mut u0, mut u1)
+        std.mem.swap(mut v0, mut v1)
+    }
+    if u0 == u1 { return }
+    let side = if flat { room.w } else { room.h }
+    let (from, to, v, dv) = (u0 >> 6, (u1 + 63) >> 6, v0 << 10, 0i32)
+    if v0 != v1 {
+        dv = ((v1 - v0) << 16) / (u1 - u0)
+        v += (dv * (32 - (u0 & 63)) + 32) >> 6
+    }
+    let (first, last) = if to - from == 1 { (u1 - u0, 0i32) } else { (64 - (u0 & 63), u1 & 63) }
+    if from >= side || to <= 0 { return }
+    if from < 0 {
+        v += dv * (0 - from)
+        from = 0
+        first = 64
+        if to == 1 {
+            first = ((u1 - 1) & 63) + 1
+            last = 0
+        }
+    }
+    if to > side {
+        to = side
+        last = 0
+    }
+    for u in from..to {
+        let part = if u == from { first } else if u == to - 1 && last > 0 { last } else { 64 }
+        v = std.num.max(v + 0x8000, 0)
+        let (low, near) = (v >> 16, (v >> 8) & 255)
+        let up = std.num.max(low, 1) - 1
+        let (a, b) = (((255 - near) * part) >> 6, (near * part) >> 6)
+        // A straight line at the top edge has nothing above it; one that leans has both its shares moved down.
+        if dv == 0 && flat {
+            s.thin_dot(u, low, b, flat, room)
+            if low > 0 { s.thin_dot(u, low - 1, a, flat, room) }
+        } else if dv == 0 {
+            s.thin_dot(u, low, b, flat, room)
+            s.thin_dot(u, up, a, flat, room)
+        } else {
+            s.thin_dot(u, up, a, flat, room)
+            s.thin_dot(u, up + 1, b, flat, room)
+        }
+        v += dv - 0x8000
+    }
+}
+
+@inline
+fn Scan.thin_dot(mut s: Scan, u: i32, v: i32, cover: i32, flat: bool, room: Room) {
+    if cover == 0 { return }
+    let (x, y) = if flat { (u - room.x, v - room.y) } else { (v - room.x, u - room.y) }
+    if x < 0 || y < 0 || x >= room.in_w || y >= room.in_h { return }
+    s.strips.push(Strip { x: x.to_u32() + s.at_x.to_u32(), y: y.to_u32() + s.at_y.to_u32(), n: 1, cover: cover.to_u32() })
+}

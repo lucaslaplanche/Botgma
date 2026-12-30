@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Build "Botgma Blood.app", the trial shell written in Blood (blood-app/), next to Botgma.app: its
-# own name and identifier, so both can be installed. Needs Blood 0.0.28 (https://github.com/anomalyco/blood).
+# Build "Botgma Blood.app", the trial of Botgma in Blood: the app (blood-app/) and the `botgma`
+# command (blood-cli/), over the engine of blood-engine/. Its own name and identifier, so it can be
+# installed next to Botgma.app. Needs Blood 0.0.28 (https://github.com/anomalyco/blood).
 #
 #   scripts/bundle-blood.sh [--out <folder>]
 #   default: target/release/bundle/macos
 set -euo pipefail
-export PATH="$HOME/.cargo/bin:$HOME/.blood/bin:$PATH"
-# The oldest macOS Blood's own runtime links for: the engine must not ask for a newer one.
-export MACOSX_DEPLOYMENT_TARGET=15.0
+export PATH="$HOME/.blood/bin:$PATH"
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 out="$repo/target/release/bundle/macos"
@@ -16,19 +15,15 @@ mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 
 cd "$repo"
-version="$(cargo xtask version show)"
-echo "→ building the engine and the CLI, $version"
-cargo build --release --locked -p botgma-ffi -p botgma
-mkdir -p blood-app/vendor/lib
-cp target/release/libbotgma_ffi.a blood-app/vendor/lib/
-
 app="$out/Botgma Blood.app"
-echo "→ building the shell, in $app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-(cd blood-app && blood build app.main -o "$app/Contents/MacOS/botgma-blood")
-strip -x "$app/Contents/MacOS/botgma-blood"
-cp target/release/botgma "$app/Contents/MacOS/"
+scripts/blood-resources.sh "$app/Contents/Resources/engine"
+version="$(cat "$app/Contents/Resources/engine/version")"
+echo "→ building the app and the command, $version, in $app"
+blood build app.main --release -o "$app/Contents/MacOS/botgma-blood"
+blood build botgma.main --release -o "$app/Contents/MacOS/botgma"
+strip -x "$app/Contents/MacOS/botgma-blood" "$app/Contents/MacOS/botgma"
 cp crates/botgma-app/icons/icon.icns "$app/Contents/Resources/icon.icns"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

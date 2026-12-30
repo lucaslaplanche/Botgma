@@ -76,25 +76,7 @@ fn parse_color_depth(s: [u8], depth: u64) -> Color fails { BadValue } {
     fail bad("unknown color ${quoted(s)}")
 }
 
-fn parse_hex(raw: [u8]) -> Option<Color> {
-    let h = trim(raw)
-    let digits: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
-    let n = h.len()
-    if n > 8 { return .None }
-    for i in 0..n {
-        let .Some(x) = std.enc.hex_nibble(h[i]) else { return .None }
-        digits[i] = x
-    }
-    if n == 3 || n == 4 {
-        let a: f32 = if n == 4 { (digits[3] * 17).to_f32() / 255.0 } else { 1.0 }
-        return .Some(Color { r: digits[0] * 17, g: digits[1] * 17, b: digits[2] * 17, a })
-    }
-    if n == 6 || n == 8 {
-        let a: f32 = if n == 8 { (digits[6] * 16 + digits[7]).to_f32() / 255.0 } else { 1.0 }
-        return .Some(Color { r: digits[0] * 16 + digits[1], g: digits[2] * 16 + digits[3], b: digits[4] * 16 + digits[5], a })
-    }
-    return .None
-}
+fn parse_hex(raw: [u8]) -> Option<Color> { hex_color(trim(raw)) }
 
 fn color_part(p: [u8], scale: f32) -> Option<f32> {
     if ends(p, "%") {

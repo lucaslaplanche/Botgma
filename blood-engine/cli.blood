@@ -62,7 +62,7 @@ fn command_text(name: str, args: Vec<str>) -> str needs { JsHost, std.os.Libc, s
             std.sys.Stdio.eprintln("version ${f.version}, ${f.images.len()} images")
             std.text.from_utf8_lossy(d.compact(f.message))
         }
-        "open" | "workspace" | "tokens" | "figma-token" | "import-figma" | "import" => {
+        "render" | "open" | "workspace" | "tokens" | "figma-token" | "import-figma" | "import" => {
             let s = machine_store()
             let text = try s.command_text(name, given, args)
             s.close()
@@ -74,6 +74,7 @@ fn command_text(name: str, args: Vec<str>) -> str needs { JsHost, std.os.Libc, s
 
 /// What a command on the machine's maquettes prints.
 fn Store.command_text(mut s: Store, name: str, given: str, args: Vec<str>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    if name == "render" && given == "" { fail Fail { why: "error: project required" } }
     let usage = match name {
         "open" => "open <folder>"
         "tokens" => "tokens <project> [--format tailwind|css|json]"
@@ -90,6 +91,7 @@ fn Store.command_text(mut s: Store, name: str, given: str, args: Vec<str>) -> st
     }
     try {
         match name {
+            "render" => s.render_command(given, args)?
             "open" => {
                 let i = s.open_folder(s.expanded(given))?
                 let id = s.open[i].id.clone()
@@ -174,10 +176,12 @@ fn machine_store() -> Store needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
     Store.open(data_dir(home), home)
 }
 
-/// The folder of the texts and icons that come with the program: `resources` beside it, or
-/// BOTGMA_RESOURCES.
-fn resources_dir() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+/// The folder of the texts and icons that come with the program: BOTGMA_RESOURCES, the one of the
+/// app the program is in, or `resources` beside it.
+pub fn resources_dir() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     if std.sys.Env.var("BOTGMA_RESOURCES") is .Some(folder) { return folder }
     let own = std.sys.Process.self_path() catch { std.sys.IoError => return "resources" }
-    std.path.join(folder_of(resolved(own) ?? own), "resources")
+    let beside = folder_of(resolved(own) ?? own)
+    let of_app = std.path.join(folder_of(beside), "Resources/engine")
+    if is_dir(of_app) { of_app } else { std.path.join(beside, "resources") }
 }

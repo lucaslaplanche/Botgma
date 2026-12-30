@@ -1,0 +1,213 @@
+namespace engine
+
+// The fonts texts are drawn with: the face a style asks for, those that stand in for the
+// characters it lacks, and the glyphs of a line in them. What `usvg` does with `fontdb`.
+
+/// The fonts opened to draw texts, and what was looked for.
+struct FontSet {
+    faces: Vec<Typeface>,
+    /// By face of [[Fonts.faces]]: its place in `faces`, [[NOWHERE]] when it cannot be drawn with.
+    places: Map<u32, u32>
+    /// By families, slant, stretch and weight: a place in `faces`.
+    chosen: Map<str, u32>
+    /// By character and first face tried: the face that stands in.
+    stand_ins: Map<u64, u32>
+    /// Character tables, by the place of the table in its file: faces of a file share them.
+    cmaps: Map<str, Vec<u8>>
+    cmap_keys: Map<u32, str>
+    composed: Map<u64, u32>
+}
+
+fn FontSet.new() -> FontSet {
+    FontSet { faces: [], places: Map.new(), chosen: Map.new(), stand_ins: Map.new(), cmaps: Map.new(), cmap_keys: Map.new(), composed: Map.new() }
+}
+
+/// A text, character by character, and where each one starts in its bytes (then where the last one ends).
+struct Characters { list: Vec<u32>, starts: Vec<u64> }
+
+fn read_characters(s: [u8]) -> Characters {
+    let t = Characters { list: Vec.with_capacity(s.len()), starts: Vec.with_capacity(s.len() + 1) }
+    let i: u64 = 0
+    while i < s.len() {
+        t.list.push(char_at(s, i))
+        t.starts.push(i)
+        i += char_len(s[i])
+    }
+    t.starts.push(i)
+    t
+}
+
+/// The character that starts at a byte, or the first one after it.
+fn Characters.index(t: Characters, byte: u64) -> u64 {
+    let lo: u64 = 0
+    let hi = t.list.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if t.starts[mid] < byte { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+}
+
+/// A glyph of a text in one of [[FontSet.faces]], in its units. `at`: the character it draws first;
+/// `len`: how many bytes of the text it draws.
+@derive(Copy)
+struct Inked { font: u32, id: u32, at: u64, len: u64, x: f32, y: f32, advance: f32 }
+
+/// A family by its name in CSS: generic ones as `fontdb` knows them on macOS, with the font of the Rust engine.
+fn generic_family(name: str) -> str {
+    match name {
+        "serif" => "Times New Roman"
+        "sans-serif" => DEFAULT_FONT
+        "cursive" => "Comic Sans MS"
+        "fantasy" => "Papyrus"
+        "monospace" => "Courier New"
+        _ => name.clone()
+    }
+}
+
+/// The font of a style: its first family that is installed, else the serif one.
+fn Fonts.choose(mut fonts: Fonts, w: Words) -> u32 needs { std.sys.Fs } {
+    let key = std.bytes.Bytes.new()
+    for f in w.families {
+        key.push_str(f)
+        key.push_byte('\n')
+    }
+    key.push_byte(match w.slant { .Normal => '-', .Italic => '/', .Oblique => '~' })
+    key.push_u64(w.stretch.to_u64() * 100000 + w.weight.to_u64())
+    if fonts.set.chosen.lookup_bytes(key) is .Some(known) { return known }
+    let face: Option<u64> = .None
+    for f in w.families { if face is .None { face = fonts.exact(generic_family(f), w) } }
+    if face is .None { face = fonts.exact(generic_family("serif"), w) }
+    let font = if face is .Some(i) { fonts.typeface(i.to_u32()) } else { NOWHERE }
+    fonts.set.chosen.insert(std.text.from_utf8_lossy(key), font)
+    font
+}
+
+/// The best face of a family named exactly so.
+fn Fonts.exact(fonts: Fonts, name: str, w: Words) -> Option<u64> {
+    let set: Vec<u64> = []
+    for i in 0..fonts.faces.len() { if fonts.faces[i].families.any({ f => eq(f, name) }) { set.push(i) } }
+    fonts.best(move set, w.weight, w.stretch, w.slant)
+}
+
+/// Opens a face to draw with it, once.
+fn Fonts.typeface(mut fonts: Fonts, face: u32) -> u32 needs { std.sys.Fs } {
+    if fonts.set.places.lookup(face) is .Some(known) { return known }
+    let place = NOWHERE
+    if open_typeface(fonts.faces.get_view(face.to_u64()) ?? return NOWHERE, face) is .Some(t) {
+        place = fonts.set.faces.len().to_u32()
+        fonts.set.faces.push(t)
+    }
+    fonts.set.places.insert(face, place)
+    place
+}
+
+/// The first other installed face that has a character, unlike the first one of `used` neither by
+/// its slant, its weight nor its width all at once.
+fn Fonts.stand_in(mut fonts: Fonts, c: u32, used: Vec<u32>) -> Option<u32> needs { std.sys.Fs } {
+    let key = (used[0].to_u64() << 32) | c.to_u64()
+    if used.len() == 1 { if fonts.set.stand_ins.lookup(key) is .Some(known) { return if known == NOWHERE { .None } else { .Some(known) } } }
+    let found = NOWHERE
+    let base = used[0].to_u64()
+    for i in 0..fonts.faces.len() {
+        if used.contains(i.to_u32()) { continue }
+        if fonts.faces[base].slant != fonts.faces[i].slant && fonts.faces[base].weight != fonts.faces[i].weight && fonts.faces[base].stretch != fonts.faces[i].stretch { continue }
+        if fonts.has_char(i.to_u32(), c) {
+            found = i.to_u32()
+            break
+        }
+    }
+    if used.len() == 1 { fonts.set.stand_ins.insert(key, found) }
+    if found == NOWHERE { .None } else { .Some(found) }
+}
+
+fn Fonts.has_char(mut fonts: Fonts, face: u32, c: u32) -> bool needs { std.sys.Fs } {
+    if !fonts.set.cmap_keys.contains(face) { fonts.read_cmap(face) }
+    let key = fonts.set.cmap_keys.get_view(face) ?? return false
+    let cmap = fonts.set.cmaps.get_view(key) ?? return false
+    covers(cmap, c)
+}
+
+fn Fonts.read_cmap(mut fonts: Fonts, face: u32) needs { std.sys.Fs } {
+    let f = fonts.faces.get_view(face.to_u64()) ?? return
+    let fd = std.sys.Fs.open(f.file, .Read) catch {
+        std.sys.IoError => {
+            fonts.set.cmap_keys.insert(face, "")
+            return
+        }
+    }
+    defer std.sys.Fs.close_quiet(move fd)
+    let tables = read_tables(fd, f.start)
+    let key = "${table_place(tables, TAG_CMAP).0} ${f.file}"
+    if !fonts.set.cmaps.contains(key) { fonts.set.cmaps.insert(key.clone(), read_table(fd, tables, TAG_CMAP)) }
+    fonts.set.cmap_keys.insert(face, key)
+}
+
+/// The glyphs of characters `from..` of a text, `parts` of them from left to right, in a font and
+/// those that stand in for what it lacks.
+fn Fonts.typeset(mut fonts: Fonts, t: Characters, from: u64, parts: Vec<Passage>, font: u32, caps: bool, kerning: bool) -> Vec<Inked> needs { std.sys.Fs } {
+    let list = fonts.typeset_in(t, from, parts, font, caps, kerning)
+    let used: Vec<u32> = [fonts.set.faces[font.to_u64()].face]
+    loop {
+        let lacking: Option<u32> = .None
+        for g in list {
+            if g.id == 0 {
+                lacking = .Some(t.list[g.at])
+                break
+            }
+        }
+        let .Some(c) = lacking else { return list }
+        let face = fonts.stand_in(c, used) ?? return list
+        let other = fonts.typeface(face)
+        if other == NOWHERE { return list }
+        let again = fonts.typeset_in(t, from, parts, other, caps, kerning)
+        if !again.any({ g => g.id == 0 }) { return again }
+        // As usvg: what another font makes of the text is taken only glyph for glyph.
+        if again.len() != list.len() { return list }
+        for i in 0..list.len() { if list[i].id == 0 && again[i].id != 0 { list[i] = again[i] } }
+        used.push(face)
+    }
+}
+
+fn Fonts.typeset_in(mut fonts: Fonts, t: Characters, from: u64, parts: Vec<Passage>, font: u32, caps: bool, kerning: bool) -> Vec<Inked> needs { std.sys.Fs } {
+    let out: Vec<Inked> = []
+    for part in parts {
+        let (first, end) = (from + part.from, from + part.to)
+        let shaped = fonts.set.faces[font.to_u64()].shape(fonts.set.composed, t.list.view_of()[first..end], first, part.backward, caps, kerning)
+        for i in 0..shaped.len() {
+            let g = shaped[i]
+            let at = g.cluster.to_u64()
+            let to = end
+            if part.backward && i > 0 { to = shaped[i - 1].cluster.to_u64() }
+            if !part.backward && i + 1 < shaped.len() { to = shaped[i + 1].cluster.to_u64() }
+            let len = if to > at { t.starts[to] - t.starts[at] } else { 0 }
+            out.push(Inked { font, id: g.id, at, len, x: g.x.to_f32(), y: g.y.to_f32(), advance: g.advance.to_f32() })
+        }
+    }
+    out
+}
+
+/// Puts the glyphs of characters `from..end` in a list made with another font. As usvg, it counts
+/// the glyphs of a letter by its bytes: letters made of several glyphs may lose some.
+fn overwrite(mut list: Vec<Inked>, new: Vec<Inked>, from: u64, end: u64) {
+    let i: u64 = 0
+    while i < new.len() {
+        let g = new[i]
+        i += 1
+        if g.at < from || g.at >= end { continue }
+        let k: u64 = 0
+        while k < list.len() && list[k].at != g.at { k += 1 }
+        if k == list.len() { continue }
+        let old = list[k].len
+        if old < g.len {
+            for _ in 1..std.num.min(g.len, list.len() - k) { let _ = list.remove(k + 1) catch { std.NotFound => break } }
+        } else if old > g.len {
+            for j in 1..old {
+                if i >= new.len() { break }
+                list.insert_copy(k + j, new[i]) catch { std.NotFound => break }
+                i += 1
+            }
+        }
+        list[k] = g
+    }
+}

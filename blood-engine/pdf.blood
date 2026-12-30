@@ -1,0 +1,816 @@
+namespace engine
+
+// A painting as a PDF: shapes and texts stay what they are, fonts are embedded. What `svg2pdf`
+// does for the Rust engine.
+
+/// Pixels a unit of what has effects is painted with: shadows and blurs stay sharp when zoomed.
+const EFFECT_SCALE: f32 = 3.0
+
+/// Most pixels of a group painted for its effects.
+const MOST_PAINTED: f32 = 60000000.0
+
+/// Most pixels across, or down, of such a group.
+const MOST_ACROSS: f32 = 32768.0
+
+/// Most times a gradient is repeated.
+const MOST_REPEATS: f32 = 200.0
+
+/// The compact ICC profiles sRGB and sGray (saucecontrol/Compact-ICC-Profiles, CC0): what the colors of the
+/// file, and the alpha of its gradients, are numbers of.
+const SRGB_PROFILE: str = "AAAB4GxjbXMEIAAAbW50clJHQiBYWVogB+IAAwAUAAkADgAdYWNzcE1TRlQAAAAAc2F3c2N0cmwAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y1oYW5keem/Vlo+AbaDI4VVRvdPqgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKZGVzYwAAAPwAAAAkY3BydAAAASAAAAAid3RwdAAAAUQAAAAUY2hhZAAAAVgAAAAsclhZWgAAAYQAAAAUZ1hZWgAAAZgAAAAUYlhZWgAAAawAAAAUclRSQwAAAcAAAAAgZ1RSQwAAAcAAAAAgYlRSQwAAAcAAAAAgbWx1YwAAAAAAAAABAAAADGVuVVMAAAAIAAAAHABzAFIARwBCbWx1YwAAAAAAAAABAAAADGVuVVMAAAAGAAAAHABDAEMAMAAAWFlaIAAAAAAAAPbWAAEAAAAA0y1zZjMyAAAAAAABDD8AAAXd///zJgAAB5AAAP2S///7of///aIAAAPcAADAcVhZWiAAAAAAAABvoAAAOPIAAAOPWFlaIAAAAAAAAGKWAAC3iQAAGNpYWVogAAAAAAAAJKAAAA+FAAC2xHBhcmEAAAAAAAMAAAACZmkAAPKnAAANWQAAE9AAAApb"
+const GRAY_PROFILE: str = "AAABaGxjbXMEIAAAbW50ckdSQVlYWVogB+IAAwAUAAkADgAdYWNzcE1TRlQAAAAAc2F3c2N0cmwAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y1oYW5ku7piCLumsA/Jemm3Z6btwQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFZGVzYwAAAMAAAAAkY3BydAAAAOQAAAAid3RwdAAAAQgAAAAUY2hhZAAAARwAAAAsa1RSQwAAAUgAAAAgbWx1YwAAAAAAAAABAAAADGVuVVMAAAAIAAAAHABzAEcAcgB5bWx1YwAAAAAAAAABAAAADGVuVVMAAAAGAAAAHABDAEMAMAAAWFlaIAAAAAAAAPbWAAEAAAAA0y1zZjMyAAAAAAABDD8AAAXd///zJgAAB5AAAP2S///7of///aIAAAPcAADAcXBhcmEAAAAAAAMAAAACZmkAAPKnAAANWQAAE9AAAApb"
+
+/// A PDF being written. An object is known by its number: `places` says where each starts in
+/// `out`, 0 when it is not written yet. What is used again is written once: `states` (by what they
+/// say; patterns, by what they are made of), and by place in the painting `shadings` (colors then alpha), `clips`, `masks`,
+/// `pictures`, `fonts`.
+struct PdfFile {
+    width: f32
+    height: f32
+    out: std.bytes.Bytes
+    places: Vec<u64>
+    srgb: u64
+    gray: u64
+    states: Map<str, u64>
+    shadings: Vec<u64>
+    clips: Vec<u64>
+    masks: Vec<u64>
+    pictures: Vec<u64>
+    fonts: Vec<PdfFont>
+}
+
+/// What a page, a form or a pattern draws, and the objects it names: number × 8 + their kind.
+struct Leaf { ops: std.bytes.Bytes, uses: Set<u64> }
+
+const USE_STATE: u64 = 0
+const USE_FORM: u64 = 1
+const USE_PATTERN: u64 = 2
+const USE_SHADING: u64 = 3
+const USE_FONT: u64 = 4
+
+fn Painting.pdf(p: Painting, fonts: Fonts) -> Vec<u8> needs { std.sys.Fs } fails { Fail } {
+    // A pixel is 1/96 inch, a unit of a page 1/72.
+    let (w, h) = (p.width * 0.75, p.height * 0.75)
+    let f = PdfFile {
+        width: w, height: h, out: std.bytes.Bytes.new(), places: [], srgb: 0, gray: 0, states: Map.new(), shadings: Vec.filled(p.brushes.len() * 2, 0)
+        clips: Vec.filled(p.clips.len(), 0), masks: Vec.filled(p.masks.len(), 0), pictures: Vec.filled(p.pictures.len(), 0), fonts: []
+    }
+    f.out.push_str("%PDF-1.7\n%")
+    f.out.push_bytes(b"\xe2\xe3\xcf\xd3\n")
+    f.srgb = f.object()
+    f.write_stream(f.srgb, "/N 3", std.enc.base64_decode_vec(SRGB_PROFILE, .Standard) catch { std.Malformed => Vec.new<u8>() })
+    let (catalog, pages, page, content) = (f.object(), f.object(), f.object(), f.object())
+    // A page starts at its bottom left.
+    let m = Matrix { a: 0.75, b: 0.0, c: 0.0, d: -0.75, e: 0.0, f: h }
+    let to = Leaf.inside(m)
+    p.draw_items(p.root, m, fonts, mut f, mut to)?
+    f.write_stream(content, "", to.ops)
+    for i in 0..f.fonts.len() { f.write_font(i, p, fonts) }
+    f.write(catalog, "<</Type/Catalog/Pages $pages 0 R>>")
+    f.write(pages, "<</Type/Pages/Count 1/Kids[$page 0 R]>>")
+    let d = std.bytes.Bytes.new()
+    d.push_str("<</Type/Page/Parent $pages 0 R/MediaBox[0 0 ")
+    push_real(mut d, w)
+    push_real(mut d, h)
+    d.push_str("]/Contents $content 0 R/Group")
+    f.push_group(mut d, f.srgb)
+    f.push_resources(mut d, to)
+    d.push_str(">>")
+    f.write(page, d)
+    f.finish(catalog)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The objects of the file
+
+/// A new object, to be written once.
+fn PdfFile.object(mut f: PdfFile) -> u64 {
+    f.places.push(0)
+    f.places.len()
+}
+
+fn PdfFile.write(mut f: PdfFile, object: u64, what: [u8]) {
+    f.places[object - 1] = f.out.len()
+    f.out.push_str("$object 0 obj\n")
+    f.out.push_bytes(what)
+    f.out.push_str("\nendobj\n")
+}
+
+/// Bytes, packed; `about`: what their dictionary says of them.
+fn PdfFile.write_stream(mut f: PdfFile, object: u64, about: [u8], data: [u8]) {
+    let d = std.bytes.Bytes.new()
+    d.push_bytes(about)
+    d.push_str("/Filter/FlateDecode")
+    f.write_packed(object, d, std.compress.deflate.deflate_zlib(data))
+}
+
+fn PdfFile.write_packed(mut f: PdfFile, object: u64, about: [u8], data: [u8]) {
+    f.places[object - 1] = f.out.len()
+    f.out.push_str("$object 0 obj\n<<")
+    f.out.push_bytes(about)
+    f.out.push_str("/Length ${data.len()}>>stream\n")
+    f.out.push_bytes(data)
+    f.out.push_str("\nendstream\nendobj\n")
+}
+
+/// The end of the file: where its objects are.
+fn PdfFile.finish(mut f: PdfFile, catalog: u64) -> Vec<u8> {
+    let info = f.object()
+    f.write(info, "<</Producer(Botgma)>>")
+    let start = f.out.len()
+    f.out.push_str("xref\n0 ${f.places.len() + 1}\n0000000000 65535 f \n")
+    for i in 0..f.places.len() {
+        let digits = "${f.places[i]}"
+        for _ in digits.len()..10 { f.out.push_byte('0') }
+        f.out.push_str(digits)
+        f.out.push_str(" 00000 n \n")
+    }
+    f.out.push_str("trailer\n<</Size ${f.places.len() + 1}/Root $catalog 0 R/Info $info 0 R>>\nstartxref\n$start\n%%EOF\n")
+    let out = std.mem.take(mut f.out)
+    out.into_vec()
+}
+
+/// The graphics state that `says`.
+fn PdfFile.state(mut f: PdfFile, says: str) -> u64 {
+    if f.states.lookup(says) is .Some(object) { return object }
+    let object = f.object()
+    f.write(object, "<<$says>>")
+    f.states.insert(says.clone(), object)
+    object
+}
+
+/// From what a mask draws to the space of its form. macOS cuts a mask by the box of the page, moved as the
+/// mask and what it hides are: this space lays the box of the page over that of the mask.
+fn PdfFile.mask_space(f: PdfFile, box: [f32; 4]) -> Matrix { from_unit([0.0, 0.0, f.width, f.height]).times(from_unit(box).back() ?? SAME) }
+
+/// The state in which what is drawn shows through what `leaf` draws, in the space made for `box`.
+fn PdfFile.veil(mut f: PdfFile, leaf: Leaf, box: [f32; 4], space: u64, alpha: bool) -> u64 {
+    let form = f.moved_form(leaf, [0.0, 0.0, f.width, f.height], f.mask_space(box).back() ?? SAME, space)
+    f.state("/SMask<</Type/Mask/S/${if alpha { "Alpha" } else { "Luminosity" }}/G $form 0 R>>")
+}
+
+/// How a group is laid on what is below; `space`: the profile of its colors.
+fn PdfFile.push_group(f: PdfFile, mut d: std.bytes.Bytes, space: u64) { d.push_str("<</S/Transparency/I true/CS[/ICCBased $space 0 R]>>") }
+
+/// A drawing of its own, inside `box`.
+fn PdfFile.form(mut f: PdfFile, leaf: Leaf, box: [f32; 4], space: u64) -> u64 { f.moved_form(leaf, box, SAME, space) }
+
+fn PdfFile.moved_form(mut f: PdfFile, leaf: Leaf, box: [f32; 4], m: Matrix, space: u64) -> u64 {
+    let d = std.bytes.Bytes.new()
+    d.push_str("/Type/XObject/Subtype/Form/BBox")
+    push_reals(mut d, box)
+    if !m.is_same() {
+        d.push_str("/Matrix[")
+        push_reals_of(mut d, m)
+        d.push_byte(']')
+    }
+    d.push_str("/Group")
+    f.push_group(mut d, space)
+    f.push_resources(mut d, leaf)
+    let object = f.object()
+    f.write_stream(object, d, leaf.ops)
+    object
+}
+
+fn PdfFile.push_resources(f: PdfFile, mut d: std.bytes.Bytes, leaf: Leaf) {
+    // Plain colors are sRGB too.
+    d.push_str("/Resources<</ColorSpace<</DefaultRGB[/ICCBased ${f.srgb} 0 R]>>")
+    for kind in 0..5 {
+        let open = false
+        for u in leaf.uses.items_view() {
+            if u % 8 != kind { continue }
+            if !open { d.push_str("/${USE_NAMES[kind]}<<") }
+            open = true
+            d.push_byte('/')
+            d.push_byte(USE_LETTERS[kind])
+            d.push_str("${u / 8} ${u / 8} 0 R")
+        }
+        if open { d.push_str(">>") }
+    }
+    d.push_str(">>")
+}
+
+const USE_NAMES: [str; 5] = ["ExtGState", "XObject", "Pattern", "Shading", "Font"]
+const USE_LETTERS: [u8; 5] = ['G', 'X', 'P', 'S', 'F']
+
+fn Leaf.new() -> Leaf { Leaf { ops: std.bytes.Bytes.new(), uses: Set.new() } }
+
+/// A leaf that draws in the space that `m` moves to its own.
+fn Leaf.inside(m: Matrix) -> Leaf {
+    let leaf = Leaf.new()
+    leaf.move_to_space(m)
+    leaf
+}
+
+/// The name of an object, and a space.
+fn Leaf.name(mut to: Leaf, kind: u64, object: u64) {
+    let _ = to.uses.insert(object * 8 + kind)
+    to.ops.push_byte('/')
+    to.ops.push_byte(USE_LETTERS[kind])
+    to.ops.push_u64(object)
+    to.ops.push_byte(' ')
+}
+
+fn Leaf.set_state(mut to: Leaf, state: u64) {
+    to.name(USE_STATE, state)
+    to.ops.push_str("gs\n")
+}
+
+fn Leaf.draw_form(mut to: Leaf, form: u64) {
+    to.name(USE_FORM, form)
+    to.ops.push_str("Do\n")
+}
+
+/// Draws, from the space that `m` moves to that of `to`, a form in the space of `to`: for macOS the
+/// patterns of a form are placed from there, whatever moves the form.
+fn Leaf.draw_in_place(mut to: Leaf, form: u64, m: Matrix) {
+    let back = m.back() ?? return
+    to.move_to_space(back)
+    to.draw_form(form)
+}
+
+fn Leaf.move_to_space(mut to: Leaf, m: Matrix) {
+    if m.is_same() { return }
+    push_reals_of(mut to.ops, m)
+    to.ops.push_str("cm\n")
+}
+
+/// A number and a space. A PDF has no exponents; more digits than that nobody sees.
+fn push_real(mut out: std.bytes.Bytes, v: f32) { push_close(mut out, v, if v.abs() >= 1.0 { 10000 } else if v.abs() >= 0.01 { 1000000 } else { 1000000000 }) }
+
+/// `v` to one part of `unit`, fewer when it is large: a drawing can hold any number.
+fn push_close(mut out: std.bytes.Bytes, v: f32, unit: i64) {
+    let near = if v.is_finite() { clamp(v, -1e15, 1e15) } else { 0.0 }
+    let parts: i64 = if near.abs() < 1e6 { unit } else { 100 }
+    push_scaled(mut out, (near.to_f64() * parts.to_f64()).round().to_i64(), parts)
+    out.push_byte(' ')
+}
+
+fn push_reals(mut out: std.bytes.Bytes, numbers: [f32]) {
+    out.push_byte('[')
+    for v in numbers { push_real(mut out, v) }
+    out.push_byte(']')
+}
+
+fn push_reals_of(mut out: std.bytes.Bytes, m: Matrix) {
+    for v in [m.a, m.b, m.c, m.d, m.e, m.f] { push_close(mut out, v, 100000000) }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Items
+
+/// Draws the item `first` and those after it. `m`: from their space to that of the page, the mask or the pattern they are in.
+fn Painting.draw_items(p: Painting, first: u32, m: Matrix, fonts: Fonts, mut f: PdfFile, mut to: Leaf) needs { std.sys.Fs } fails { Fail } {
+    let i = first
+    while i != NOWHERE {
+        p.draw_item(i, m, fonts, mut f, mut to)?
+        i = p.items[i].next
+    }
+}
+
+fn Painting.draw_item(p: Painting, i: u32, m: Matrix, fonts: Fonts, mut f: PdfFile, mut to: Leaf) needs { std.sys.Fs } fails { Fail } {
+    let item = p.items[i]
+    match item.kind {
+        .Path => p.draw_path(item, m, fonts, mut f, mut to)?
+        .Picture => p.draw_picture(item, mut f, mut to)?
+        .Text => p.draw_text(item, m, fonts, mut f, mut to)?
+        .Group if item.effects > 0 => p.draw_painted(item, mut f, mut to)
+        .Group => p.draw_group(item, m, fonts, mut f, mut to)?
+    }
+}
+
+fn Painting.draw_group(p: Painting, g: Item, m: Matrix, fonts: Fonts, mut f: PdfFile, mut to: Leaf) needs { std.sys.Fs } fails { Fail } {
+    // A group whose clip or isolation changes nothing of how what it holds blends needs no form.
+    let apart = g.opacity != 1.0 || g.blend != .Normal || g.mask != NOWHERE || ((g.isolated || g.clip != NOWHERE) && p.blends(g.first))
+    if !apart && g.clip == NOWHERE && g.m.is_same() { return p.draw_items(g.first, m, fonts, mut f, mut to)? }
+    let box = p.box_of(g.first, SAME)
+    if box[0] > box[2] { return }
+    to.ops.push_str("q ")
+    to.move_to_space(g.m)
+    let own = m.times(g.m)
+    if apart {
+        let inside = Leaf.inside(own)
+        p.draw_clipped(g, own, box, fonts, mut f, mut inside)?
+        let form = f.form(inside, own.box(box), f.srgb)
+        if g.opacity != 1.0 || g.blend != .Normal { to.set_state(f.state("${alpha_state(g.opacity)}/BM/${pdf_blend_name(g.blend)}")) }
+        if g.mask != NOWHERE { to.set_state(p.mask_state(g.mask, fonts, mut f)?) }
+        to.draw_in_place(form, own)
+    } else {
+        p.draw_clipped(g, own, box, fonts, mut f, mut to)?
+    }
+    to.ops.push_str("Q\n")
+}
+
+/// Draws what a group holds, in its space, through its clip.
+fn Painting.draw_clipped(p: Painting, g: Item, m: Matrix, box: [f32; 4], fonts: Fonts, mut f: PdfFile, mut to: Leaf) needs { std.sys.Fs } fails { Fail } {
+    let by_state = g.clip != NOWHERE && p.set_clip(g.clip, fonts, mut f, mut to)?
+    p.draw_held(g.first, m, by_state, box, fonts, mut f, mut to)?
+}
+
+/// Draws the items from `first` on: as a form when a state clips them, that what they draw may replace.
+fn Painting.draw_held(p: Painting, first: u32, m: Matrix, by_state: bool, box: [f32; 4], fonts: Fonts, mut f: PdfFile, mut to: Leaf) needs { std.sys.Fs } fails { Fail } {
+    if !by_state { return p.draw_items(first, m, fonts, mut f, mut to)? }
+    let held = Leaf.inside(m)
+    p.draw_items(first, m, fonts, mut f, mut held)?
+    to.draw_in_place(f.form(held, m.box(box), f.srgb), m)
+}
+
+/// Whether something in the items from `first` on blends with what is below their group.
+fn Painting.blends(p: Painting, first: u32) -> bool {
+    let i = first
+    while i != NOWHERE {
+        let item = p.items[i]
+        if item.kind == .Group && (item.blend != .Normal || (item.opacity == 1.0 && item.mask == NOWHERE && item.effects == 0 && p.blends(item.first))) { return true }
+        i = item.next
+    }
+    false
+}
+
+fn alpha_state(opacity: f32) -> str {
+    let a = std.bytes.Bytes.new()
+    push_real(mut a, opacity)
+    let text = std.text.from_utf8_lossy(a)
+    "/ca $text/CA $text"
+}
+
+/// A blend mode as PDF names it: `color-dodge` is `ColorDodge`.
+fn pdf_blend_name(b: BlendMode) -> str {
+    let out = std.bytes.Bytes.new()
+    let up = true
+    for c in std.bytes.of_str(blend_name(b)) {
+        if c != '-' { out.push_byte(if up { c - 32 } else { c }) }
+        up = c == '-'
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+/// A group with effects: a picture, painted as the image exports paint it.
+fn Painting.draw_painted(p: Painting, g: Item, mut f: PdfFile, mut to: Leaf) {
+    let box = p.item_box(g, SAME)
+    let (w, h) = (box[2] - box[0], box[3] - box[1])
+    if !(w > 0.0 && h > 0.0) || !(w * h).is_finite() { return }
+    let scale = min(min(EFFECT_SCALE, (MOST_PAINTED / (w * h)).sqrt()), MOST_ACROSS / max(w, h))
+    let on = Pixels.new(max((w * scale).round(), 1.0).to_u64(), max((h * scale).round(), 1.0).to_u64())
+    let (sx, sy) = (on.w.to_f32() / w, on.h.to_f32() / h)
+    let painter = Painter.new(p, on.w, on.h)
+    painter.group(p, g, Matrix { a: sx, b: 0.0, c: 0.0, d: sy, e: 0.0 - box[0] * sx, f: 0.0 - box[1] * sy }.times(g.m), mut on)
+    to.ops.push_str("q ")
+    if g.blend != .Normal { to.set_state(f.state("/BM/${pdf_blend_name(g.blend)}")) }
+    to.move_to_space(Matrix { a: w, b: 0.0, c: 0.0, d: 0.0 - h, e: box[0], f: box[3] })
+    to.draw_form(f.picture(on))
+    to.ops.push_str("Q\n")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Where things are
+
+/// A box that holds what the items from `first` on draw, moved by `m`.
+fn Painting.box_of(p: Painting, first: u32, m: Matrix) -> [f32; 4] {
+    let box = NO_BOX
+    let i = first
+    while i != NOWHERE {
+        let item = p.items[i]
+        join_box(mut box, p.item_box(item, m))
+        i = item.next
+    }
+    box
+}
+
+fn Painting.item_box(p: Painting, item: Item, m: Matrix) -> [f32; 4] {
+    match item.kind {
+        .Picture => {
+            let size = p.pictures.get_view(item.picture.to_u64()) ?? return NO_BOX
+            m.box([0.0, 0.0, size.width.to_f32(), size.height.to_f32()])
+        }
+        .Path => {
+            if item.path.verbs == 0 { return NO_BOX }
+            let b = p.path_box(item.path, SAME)
+            // Corners reach farther than half the width of the line.
+            let far = if item.pen is .Some(pen) { pen.width * max(if pen.join is .Miter | .MiterClip { pen.miter } else { 1.0 }, 1.5) / 2.0 } else { 0.0 }
+            m.box([b[0] - far, b[1] - far, b[2] + far, b[3] + far])
+        }
+        .Group | .Text => {
+            let own = m.times(item.m)
+            if item.effects == 0 { return p.box_of(item.first, own) }
+            let box = NO_BOX
+            for e in item.effect..item.effect + item.effects {
+                let b = p.effects[e].box
+                join_box(mut box, own.box([b[0], b[1], b[0] + b[2], b[1] + b[3]]))
+            }
+            box
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shapes
+
+fn Painting.draw_path(p: Painting, item: Item, m: Matrix, fonts: Fonts, mut f: PdfFile, mut to: Leaf) needs { std.sys.Fs } fails { Fail } {
+    if item.path.verbs > 0 { p.draw_shape(item, m, [], fonts, mut f, mut to)? }
+}
+
+/// Fills and strokes the outline of `item`, in its order. `glyphs`: what shows the same shape as a text;
+/// its line stays an outline when it is filled too, or a reader would find each word twice.
+fn Painting.draw_shape(p: Painting, item: Item, m: Matrix, glyphs: [u8], fonts: Fonts, mut f: PdfFile, mut to: Leaf) needs { std.sys.Fs } fails { Fail } {
+    for stroked in [item.pen_first, !item.pen_first] {
+        if stroked {
+            let pen = item.pen ?? continue
+            to.ops.push_str("q ")
+            p.set_brush(pen.brush, pen.opacity, true, item, m, fonts, mut f, mut to)?
+            p.set_pen(pen, mut to)
+            if glyphs.len() > 0 && item.fill.is_none() {
+                to.ops.push_str("BT 1 Tr ")
+                to.ops.push_bytes(glyphs)
+                to.ops.push_str("ET Q\n")
+            } else {
+                p.push_outline(mut to.ops, item.path, SAME)
+                to.ops.push_str("S Q\n")
+            }
+            continue
+        }
+        let fill = item.fill ?? continue
+        // Every shape says its color: an opaque one changes nothing for the next.
+        let plain = p.brushes[fill.brush].kind == .Color && fill.opacity == 1.0
+        if !plain { to.ops.push_str("q ") }
+        p.set_brush(fill.brush, fill.opacity, false, item, m, fonts, mut f, mut to)?
+        if glyphs.len() > 0 {
+            to.ops.push_str("BT ")
+            to.ops.push_bytes(glyphs)
+            to.ops.push_str("ET\n")
+        } else {
+            p.push_outline(mut to.ops, item.path, SAME)
+            to.ops.push_str(if fill.evenodd { "f*\n" } else { "f\n" })
+        }
+        if !plain { to.ops.push_str("Q\n") }
+    }
+}
+
+/// An outline, moved by `m`. PDF has no quadratic curves.
+fn Painting.push_outline(p: Painting, mut out: std.bytes.Bytes, path: Contour, m: Matrix) {
+    let at = path.point
+    let (x, y) = (0.0f32, 0.0f32)
+    for i in path.verb..path.verb + path.verbs {
+        let verb = p.verbs[i]
+        if verb == CLOSE {
+            out.push_str("h\n")
+            continue
+        }
+        let end = at + verb_points(verb) * 2
+        if verb == QUAD {
+            let (qx, qy) = (m.x(p.points[at], p.points[at + 1]), m.y(p.points[at], p.points[at + 1]))
+            let (ex, ey) = (m.x(p.points[at + 2], p.points[at + 3]), m.y(p.points[at + 2], p.points[at + 3]))
+            for v in [(x + qx * 2.0) / 3.0, (y + qy * 2.0) / 3.0, (ex + qx * 2.0) / 3.0, (ey + qy * 2.0) / 3.0, ex, ey] { push_real(mut out, v) }
+        } else {
+            for k in 0..verb_points(verb) {
+                let (px, py) = (p.points[at + k * 2], p.points[at + k * 2 + 1])
+                push_real(mut out, m.x(px, py))
+                push_real(mut out, m.y(px, py))
+            }
+        }
+        out.push_str(if verb == MOVE { "m\n" } else if verb == LINE { "l\n" } else { "c\n" })
+        at = end
+        x = m.x(p.points[end - 2], p.points[end - 1])
+        y = m.y(p.points[end - 2], p.points[end - 1])
+    }
+}
+
+fn Painting.set_pen(p: Painting, pen: Pen, mut to: Leaf) {
+    push_real(mut to.ops, pen.width)
+    to.ops.push_str("w ")
+    if pen.cap != .Butt { to.ops.push_str(if pen.cap == .Round { "1 J " } else { "2 J " }) }
+    match pen.join {
+        .Round => to.ops.push_str("1 j ")
+        .Bevel => to.ops.push_str("2 j ")
+        // PDF has no clipped miters.
+        .Miter | .MiterClip => {
+            push_real(mut to.ops, pen.miter)
+            to.ops.push_str("M ")
+        }
+    }
+    if pen.dashes == 0 { return }
+    let dashes = p.dashes.view_of()[pen.dash..pen.dash + pen.dashes]
+    push_reals(mut to.ops, dashes)
+    // It starts at a place of the pattern, never before.
+    let whole: f32 = 0.0
+    for d in dashes { whole += d }
+    let start = pen.offset % (whole * 2.0)
+    push_real(mut to.ops, if start < 0.0 { start + whole * 2.0 } else { start })
+    to.ops.push_str("d ")
+}
+
+/// Sets what fills, or strokes, the shape of `item`.
+fn Painting.set_brush(p: Painting, brush: u32, opacity: f32, stroked: bool, item: Item, m: Matrix, fonts: Fonts, mut f: PdfFile, mut to: Leaf) needs { std.sys.Fs } fails { Fail } {
+    let b = p.brushes[brush]
+    if b.kind == .Color {
+        if opacity != 1.0 { to.set_state(f.state(alpha_state(opacity))) }
+        for c in [b.color.r, b.color.g, b.color.b] { push_real(mut to.ops, c.to_f32() / 255.0) }
+        to.ops.push_str(if stroked { "RG\n" } else { "rg\n" })
+        return
+    }
+    let box = if b.kind == .Pattern || b.spread == .Pad { NO_BOX } else { p.item_box(item, SAME) }
+    if b.kind != .Pattern {
+        if opacity != 1.0 { to.set_state(f.state(alpha_state(opacity))) }
+        if p.stops.view_of()[b.stop..b.stop + b.stops].any({ s => s.color.a < 1.0 }) { to.set_state(p.fading(brush, item, box, mut f)) }
+    }
+    // Shapes of one space share a pattern: tiles that hold tiles would be written ever more times.
+    let key = std.bytes.Bytes.new()
+    key.push_str("$brush $opacity ")
+    for v in box { push_real(mut key, v) }
+    push_reals_of(mut key, m)
+    let name = std.text.from_utf8_lossy(key)
+    let pattern = f.states.lookup(name) ?? 0
+    if pattern == 0 {
+        pattern = if b.kind == .Pattern { p.tiles(b, opacity, m, fonts, mut f)? } else { p.gradient(brush, box, m, mut f) }
+        f.states.insert(move name, pattern)
+    }
+    to.ops.push_str(if stroked { "/Pattern CS " } else { "/Pattern cs " })
+    to.name(USE_PATTERN, pattern)
+    to.ops.push_str(if stroked { "SCN\n" } else { "scn\n" })
+}
+
+fn Painting.gradient(p: Painting, brush: u32, box: [f32; 4], m: Matrix, mut f: PdfFile) -> u64 {
+    let d = std.bytes.Bytes.new()
+    d.push_str("<</PatternType 2/Shading ${p.shading(brush, false, box, mut f)} 0 R/Matrix[")
+    push_reals_of(mut d, m.times(p.brushes[brush].m))
+    d.push_str("]>>")
+    let object = f.object()
+    f.write(object, d)
+    object
+}
+
+/// A pattern as tiles of the page. Its opacity is that of a whole tile, not of each shape in it.
+fn Painting.tiles(p: Painting, b: Brush, opacity: f32, m: Matrix, fonts: Fonts, mut f: PdfFile) -> u64 needs { std.sys.Fs } fails { Fail } {
+    let box: [f32; 4] = [0.0, 0.0, b.tile[2], b.tile[3]]
+    let tile = Leaf.new()
+    p.draw_items(b.item, SAME, fonts, mut f, mut tile)?
+    if opacity != 1.0 {
+        let form = f.form(tile, box, f.srgb)
+        tile = Leaf.new()
+        tile.set_state(f.state(alpha_state(opacity)))
+        tile.draw_form(form)
+    }
+    let d = std.bytes.Bytes.new()
+    d.push_str("/PatternType 1/PaintType 1/TilingType 1/BBox")
+    push_reals(mut d, box)
+    d.push_str("/XStep ")
+    push_real(mut d, b.tile[2])
+    d.push_str("/YStep ")
+    push_real(mut d, b.tile[3])
+    d.push_str("/Matrix[")
+    push_reals_of(mut d, m.times(b.m).times(shift(b.tile[0], b.tile[1])))
+    d.push_byte(']')
+    f.push_resources(mut d, tile)
+    let object = f.object()
+    f.write_stream(object, d, tile.ops)
+    object
+}
+
+/// The state that gives a gradient the alpha of its stops, over the shape of `item`.
+fn Painting.fading(p: Painting, brush: u32, item: Item, box: [f32; 4], mut f: PdfFile) -> u64 {
+    if f.gray == 0 {
+        f.gray = f.object()
+        f.write_stream(f.gray, "/N 1", std.enc.base64_decode_vec(GRAY_PROFILE, .Standard) catch { std.Malformed => Vec.new<u8>() })
+    }
+    let whole = p.item_box(item, SAME)
+    let leaf = Leaf.inside(f.mask_space(whole).times(p.brushes[brush].m))
+    leaf.name(USE_SHADING, p.shading(brush, true, box, mut f))
+    leaf.ops.push_str("sh")
+    f.veil(leaf, whole, f.gray, false)
+}
+
+/// The colors of a gradient over the plane, or its alpha. `box`: what it must cover when it repeats.
+fn Painting.shading(p: Painting, brush: u32, alpha: bool, box: [f32; 4], mut f: PdfFile) -> u64 {
+    let b = p.brushes[brush]
+    let place = brush.to_u64() * 2 + if alpha { 1 } else { 0 }
+    if f.shadings[place] != 0 { return f.shadings[place] }
+    let (first, last) = b.turns(box)
+    let (dx, dy) = (b.x2 - b.x1, b.y2 - b.y1)
+    let (x1, y1) = (b.x1 + dx * first, b.y1 + dy * first)
+    let (x2, y2) = (b.x1 + dx * last, b.y1 + dy * last)
+    let d = std.bytes.Bytes.new()
+    d.push_str("<</ShadingType ${if b.kind == .Linear { "2" } else { "3" }}/ColorSpace[/ICCBased ${if alpha { f.gray } else { f.srgb }} 0 R]/Coords")
+    if b.kind == .Linear { push_reals(mut d, [x1, y1, x2, y2]) } else { push_reals(mut d, [x1, y1, 0.0, x2, y2, b.r * last]) }
+    d.push_str("/Domain")
+    push_reals(mut d, [first, last])
+    d.push_str("/Extend[true true]/Function")
+    p.push_ramp(mut d, b, alpha, first, last)
+    d.push_str(">>")
+    let object = f.object()
+    f.write(object, d)
+    if b.spread == .Pad { f.shadings[place] = object }
+    object
+}
+
+/// From which turn to which one a gradient goes to cover `box`: 0 to 1 when it does not repeat.
+fn Brush.turns(b: Brush, box: [f32; 4]) -> (f32, f32) {
+    let back = b.m.back() ?? return (0.0, 1.0)
+    if b.spread == .Pad || box[0] > box[2] { return (0.0, 1.0) }
+    let c = back.box(box)
+    let (dx, dy) = (b.x2 - b.x1, b.y2 - b.y1)
+    let far = [0.0f32, 1.0]
+    for (x, y) in [(c[0], c[1]), (c[2], c[1]), (c[0], c[3]), (c[2], c[3])] {
+        let t = if b.kind == .Linear {
+            ((x - b.x1) * dx + (y - b.y1) * dy) / (dx * dx + dy * dy)
+        } else {
+            // The circles grow at least so much a turn on every side.
+            (x - b.x1).hypot(y - b.y1) / max(b.r - dx.hypot(dy), b.r / 100.0)
+        }
+        if t.is_finite() { far = [min(far[0], t.floor()), max(far[1], t.ceil())] }
+    }
+    (max(far[0], 0.0 - MOST_REPEATS), min(far[1], MOST_REPEATS))
+}
+
+/// The function from a place along a gradient to its color, or its alpha.
+fn Painting.push_ramp(p: Painting, mut d: std.bytes.Bytes, b: Brush, alpha: bool, first: f32, last: f32) {
+    let stops = p.stops.view_of()[b.stop..b.stop + b.stops]
+    if stops.len() == 0 { stops = [GradStop { pos: 0.0, color: BLACK }] }
+    // The places in millionths, as they are written, with the color on each side of a turn.
+    let points: Vec<(i64, Color)> = []
+    for turn in first.to_i64()..last.to_i64() {
+        let back = b.spread == .Reflect && turn % 2 != 0
+        let n = stops.len()
+        for i in 0..n + 2 {
+            let k = if back { n + 1 - i } else { i }
+            let s = stops[std.num.min(if k == 0 { 0 } else { k - 1 }, n - 1)]
+            let pos = if k == 0 { 0.0 } else if k == n + 1 { 1.0 } else { clamp(s.pos, 0.0, 1.0) }
+            let along = (pos.to_f64() * 1e6).round().to_i64()
+            points.push((turn * 1000000 + if back { 1000000 - along } else { along }, s.color))
+        }
+    }
+    let (functions, bounds, encode) = (std.bytes.Bytes.new(), std.bytes.Bytes.new(), std.bytes.Bytes.new())
+    for k in 1..points.len() {
+        let (from, to) = (points[k - 1], points[k])
+        if from.0 >= to.0 { continue }
+        if encode.len() > 0 {
+            push_scaled(mut bounds, from.0, 1000000)
+            bounds.push_byte(' ')
+        }
+        functions.push_str("<</FunctionType 2/Domain[0 1]/N 1/C0")
+        push_reals(mut functions, from.1.parts(alpha))
+        functions.push_str("/C1")
+        push_reals(mut functions, to.1.parts(alpha))
+        functions.push_str(">>")
+        encode.push_str("0 1 ")
+    }
+    if encode.len() == 4 && first == 0.0 {
+        d.push_bytes(functions)
+        return
+    }
+    d.push_str("<</FunctionType 3/Domain")
+    push_reals(mut d, [first, last])
+    d.push_str("/Functions[")
+    d.push_bytes(functions)
+    d.push_str("]/Bounds[")
+    d.push_bytes(bounds)
+    d.push_str("]/Encode[")
+    d.push_bytes(encode)
+    d.push_str("]>>")
+}
+
+/// What a function gives of a color: its red, green and blue, or its alpha.
+fn Color.parts(c: Color, alpha: bool) -> Vec<f32> {
+    if alpha { [c.a] } else { [c.r.to_f32() / 255.0, c.g.to_f32() / 255.0, c.b.to_f32() / 255.0] }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Clips and masks
+
+/// Clips what comes next. True when it is by a state, that another state replaces: what a PDF
+/// clips by a path is one shape only, or shapes apart from each other.
+fn Painting.set_clip(p: Painting, clip: u32, fonts: Fonts, mut f: PdfFile, mut to: Leaf) -> bool needs { std.sys.Fs } fails { Fail } {
+    let i = clip
+    while i != NOWHERE {
+        let c = p.clips[i]
+        let shapes: Vec<(Contour, Matrix, bool)> = []
+        if !p.clip_shapes(c.first, c.m, mut shapes) || !p.are_apart(shapes) {
+            to.set_state(p.clip_state(i, fonts, mut f)?)
+            return true
+        }
+        // Without a shape, everything is hidden.
+        if shapes.len() == 0 { to.ops.push_str("0 0 m\n") }
+        for (path, m, _) in shapes { p.push_outline(mut to.ops, path, m) }
+        to.ops.push_str(if shapes.any({ s => s.2 }) { "W* n\n" } else { "W n\n" })
+        i = c.clip
+    }
+    false
+}
+
+/// The shapes of a clip, with their transforms and whether they are even-odd; false when one is clipped itself.
+fn Painting.clip_shapes(p: Painting, first: u32, m: Matrix, mut shapes: Vec<(Contour, Matrix, bool)>) -> bool {
+    let i = first
+    while i != NOWHERE {
+        let item = p.items[i]
+        if item.kind == .Path {
+            if item.fill is .Some(fill) { shapes.push((item.path, m, fill.evenodd)) }
+        } else if item.kind != .Picture {
+            if item.clip != NOWHERE || !p.clip_shapes(item.first, m.times(item.m), mut shapes) { return false }
+        }
+        i = item.next
+    }
+    true
+}
+
+/// Whether shapes clip as one path: one of them, or some of the same rule that do not touch.
+fn Painting.are_apart(p: Painting, shapes: Vec<(Contour, Matrix, bool)>) -> bool {
+    if shapes.len() < 2 { return true }
+    if shapes.len() > 64 { return false }
+    let boxes: Vec<[f32; 4]> = []
+    for (path, m, evenodd) in shapes {
+        let b = p.path_box(path, m)
+        if evenodd != shapes[0].2 || boxes.any({ o => b[0] < o[2] && o[0] < b[2] && b[1] < o[3] && o[1] < b[3] }) { return false }
+        boxes.push(b)
+    }
+    true
+}
+
+/// The state that clips by the alpha of what a clip holds.
+fn Painting.clip_state(p: Painting, clip: u32, fonts: Fonts, mut f: PdfFile) -> u64 needs { std.sys.Fs } fails { Fail } {
+    if f.clips[clip] != 0 { return f.clips[clip] }
+    let c = p.clips[clip]
+    let box = p.box_of(c.first, c.m)
+    if box[0] > box[2] { box = [0.0, 0.0, 1.0, 1.0] }
+    let m = f.mask_space(box)
+    let inside = Leaf.inside(m)
+    let by_state = c.clip != NOWHERE && p.set_clip(c.clip, fonts, mut f, mut inside)?
+    inside.move_to_space(c.m)
+    p.draw_held(c.first, m.times(c.m), by_state, p.box_of(c.first, SAME), fonts, mut f, mut inside)?
+    f.clips[clip] = f.veil(inside, box, f.srgb, true)
+    f.clips[clip]
+}
+
+fn Painting.mask_state(p: Painting, mask: u32, fonts: Fonts, mut f: PdfFile) -> u64 needs { std.sys.Fs } fails { Fail } {
+    if f.masks[mask] != 0 { return f.masks[mask] }
+    let v = p.masks[mask]
+    let box: [f32; 4] = [v.box[0], v.box[1], v.box[0] + v.box[2], v.box[1] + v.box[3]]
+    let m = f.mask_space(box)
+    let inside = Leaf.inside(m)
+    // Some readers do not clip to the box of a form.
+    for n in v.box { push_real(mut inside.ops, n) }
+    inside.ops.push_str("re W n\n")
+    let by_state = v.mask != NOWHERE
+    if by_state { inside.set_state(p.mask_state(v.mask, fonts, mut f)?) }
+    p.draw_held(v.first, m, by_state, box, fonts, mut f, mut inside)?
+    f.masks[mask] = f.veil(inside, box, f.srgb, v.alpha)
+    f.masks[mask]
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pictures
+
+fn Painting.draw_picture(p: Painting, item: Item, mut f: PdfFile, mut to: Leaf) fails { Fail } {
+    let i = item.picture
+    if f.pictures[i] == 0 { f.pictures[i] = f.picture_file(p.pictures[i].data)? }
+    let (w, h) = (p.pictures[i].width.to_f32(), p.pictures[i].height.to_f32())
+    to.ops.push_str("q ")
+    to.move_to_space(Matrix { a: w, b: 0.0, c: 0.0, d: 0.0 - h, e: 0.0, f: h })
+    to.draw_form(f.pictures[i])
+    to.ops.push_str("Q\n")
+}
+
+/// A picture of a file: a JPEG as it is, the pixels of another. Those of four colors, that Adobe writes
+/// inverted, are read as the image exports read them.
+fn PdfFile.picture_file(mut f: PdfFile, data: [u8]) -> u64 fails { Fail } {
+    if jpeg_size(data) is .Some((w, h, gray)) {
+        let object = f.object()
+        f.write_packed(object, "${picture_says(w, h)}/ColorSpace/Device${if gray { "Gray" } else { "RGB" }}/Filter/DCTDecode", data)
+        return object
+    }
+    f.picture(read_pixels(data) catch { BadImage => fail Fail { why: "pdf: an image of the drawing cannot be read" } })
+}
+
+fn picture_says(w: u64, h: u64) -> str { "/Type/XObject/Subtype/Image/Width $w/Height $h/BitsPerComponent 8" }
+
+/// The width and the height of a JPEG file, and whether it is gray; none when it is neither gray nor in three colors.
+fn jpeg_size(data: [u8]) -> Option<(u64, u64, bool)> {
+    if be16(data, 0) != 0xFFD8 { return .None }
+    let at: u64 = 2
+    while at + 9 < data.len() {
+        if data[at] != 0xFF { return .None }
+        let kind = data[at + 1]
+        // Markers that start a frame: all of C0 to CF but the tables (C4), JPG (C8) and DAC (CC).
+        if kind >= 0xC0 && kind <= 0xCF && kind != 0xC4 && kind != 0xC8 && kind != 0xCC {
+            let channels = data[at + 9]
+            return if channels is 1 | 3 { .Some((be16(data, at + 7).to_u64(), be16(data, at + 5).to_u64(), channels == 1)) } else { .None }
+        }
+        // Bytes that fill, and markers alone.
+        at += if kind == 0xFF { 1 } else if kind == 1 || (kind >= 0xD0 && kind <= 0xD8) { 2 } else { be16(data, at + 2).to_u64() + 2 }
+    }
+    .None
+}
+
+/// Pixels as a picture: their colors, in rows told from the one above as PNG files do, and their
+/// alpha when some show through.
+fn PdfFile.picture(mut f: PdfFile, pixels: Pixels) -> u64 {
+    let (w, h) = (pixels.w, pixels.h)
+    let about = std.bytes.Bytes.new()
+    about.push_str(picture_says(w, h))
+    if !pixels.opaque() {
+        let mask = f.object()
+        f.write_stream(mask, "${picture_says(w, h)}/ColorSpace/DeviceGray", alphas(pixels.rgba))
+        about.push_str("/SMask $mask 0 R")
+    }
+    about.push_str("/ColorSpace/DeviceRGB/DecodeParms<</Predictor 15/Colors 3/Columns $w>>")
+    let object = f.object()
+    f.write_stream(object, about, pixels.filtered(true))
+    object
+}

@@ -196,13 +196,14 @@ fn Server.report(mut s: Server, i: u64, ids: Vec<str>, view: View, warnings: Vec
     }
     let images: Vec<Part> = []
     let failed: Vec<str> = []
+    let copies = s.store.copies_dir(s.store.open[i].id)
     let sc = s.store.open[i].scene(mut s.studio)
     for n in 0..tops.len() {
         let render = view.render && n < 4
-        match try s.store.open[i].draw(mut s.studio, mut sc, tops[n]) {
+        match try s.store.open[i].draw(mut s.studio, mut sc, tops[n], copies) {
             .Ok(r) => {
                 warnings.append_move(warnings_for(r.warnings, touched))
-                if render { match try s.png(r, auto_scale(r.area)) {
+                if render { match try s.studio.g.texts.fonts.encode(r.svg, "png", auto_scale(r.area)) {
                     .Ok(png) => images.push(Part.Image(png.clone()))
                     .Err(e) => failed.push("render failed for ${tops[n]}: ${e.why}")
                 } }
@@ -613,7 +614,7 @@ fn Server.past_the_page(mut s: Server, i: u64, id: str, mut edges: Map<u64, f32>
 
 fn Open.right_edge(mut m: Open, mut st: Studio, at: u64) -> f32 needs { std.sys.Fs } {
     let sc = st.scene(mut m.d, m.p, m.assets)
-    let r = st.draw_page(mut sc, mut m.d, m.p, at, 0.0, "")
+    let r = st.draw_page(mut sc, mut m.d, m.p, at, "", 0.0, "")
     sc.done(mut m.d)
     r.area.x + r.area.w
 }

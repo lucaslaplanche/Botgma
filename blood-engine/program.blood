@@ -1,6 +1,6 @@
 namespace engine
 
-struct BadUsage {}
+pub struct BadUsage {}
 
 /// The `botgma` command ([[run_command]]), and what the comparisons with the Rust engine run:
 /// - `draw <maquette folder> <project> <fonts folder> <icon set> <out folder> [runs]`
@@ -8,9 +8,11 @@ struct BadUsage {}
 /// - `store [<machine folder> <folder of projects>]` answers commands ([[serve]]);
 /// - `ask <maquette folder> <project> <fonts folder> <icon set>` answers commands on one maquette
 ///   ([[Engine.answer]]);
-/// - `figma <machine folder> <folder of projects> <icon set>` imports files ([[serve_figma]]).
-pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail, BadUsage, std.sys.IoError } {
-    let args = std.os.args()
+/// - `figma <machine folder> <folder of projects> <icon set>` imports files ([[serve_figma]]);
+/// - `app <machine folder> <folder of projects> <resources>` answers what the app asks
+///   ([[serve_app]]);
+/// - `images <fonts folder>` makes images of drawings ([[serve_images]]).
+pub fn run_program(args: Vec<str>) needs { JsHost, std.os.Libc, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fail, BadUsage, std.sys.IoError } {
     match if args.len() == 0 { "" } else { args[0].clone() } {
         "draw" => draw_pages(args)?
         "store" => serve(if args.len() == 3 { Store.open_at(args[1], args[2], std.sys.Env.var("HOME") ?? "") } else { machine_store() })?
@@ -22,7 +24,9 @@ pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, s
             let st = Studio.open([std.path.join(args[1], "fonts")], args[3])?
             serve_figma(Store.open_at(args[1], args[2], std.sys.Env.var("HOME") ?? ""), move st)?
         }
-        _ => provide { JsHost, std.os.Libc } { run_command(args)? }
+        "app" if args.len() == 4 => serve_app(Store.open_at(args[1], args[2], std.sys.Env.var("HOME") ?? ""), args[3])?
+        "images" if args.len() == 2 => serve_images(args[1])?
+        _ => run_command(args)?
     }
 }
 
@@ -30,7 +34,7 @@ pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, s
 /// long it took. Each page is written to `<out folder>/<page>.txt`: its box, its titles, its parts.
 fn draw_pages(args: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Fail, BadUsage, std.sys.IoError } {
     if args.len() < 6 {
-        std.sys.Stdio.eprintln("usage: engine draw <maquette folder> <project> <fonts folder> <icon set> <out folder> [runs]")
+        std.sys.Stdio.eprintln("usage: botgma draw <maquette folder> <project> <fonts folder> <icon set> <out folder> [runs]")
         fail BadUsage {}
     }
     let runs = if args.len() > 6 { std.num.parse_u64(args[6]) catch { std.Malformed | std.Overflow => 1 } } else { 1 }

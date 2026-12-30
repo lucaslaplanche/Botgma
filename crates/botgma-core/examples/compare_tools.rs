@@ -14,8 +14,9 @@
 mod made_up;
 
 use made_up::{Fallible, Maker, Random, difference, properties, short, without_times, write_maquette};
+use base64::Engine;
 use serde_json::{Map, Value, json};
-use std::{fs, io::{BufRead, BufReader, Write}, path::{Path, PathBuf}, process::{Child, ChildStdin, ChildStdout, Command, Stdio}};
+use std::{fs, io::{BufRead, BufReader, Write}, os::unix::fs::PermissionsExt, path::{Path, PathBuf}, process::{Child, ChildStdin, ChildStdout, Command, Stdio}};
 
 /// Messages of a made-up session.
 const CALLS: usize = 40;
@@ -74,6 +75,7 @@ const COMMANDS: &[&[&str]] = &[
     &["tokens", "drawn", "--format"], &["tokens", "drawn", "--format", "tw3"], &["tokens", "nowhere"], &["hook"], &["hook", "install"], &["hook", "install"], &["hook", "install", "--stop"],
     &["import"], &["import", "IMPORT"], &["import", "IMPORT", "--name", "Third"], &["import", "ROOT/none.fig"], &["import-figma"], &["import-figma", "local", "--from-file", "IMPORT", "--name", "Fourth", "--detach", "--what"],
     &["import-figma", "https://www.figma.com/design/KEY/Name"], &["figma-token"], &["fig-dump"], &["fig-dump", "ROOT/none.fig"],
+    &["render"], &["render", "drawn", "--id", "p1x1"], &["render", "drawn", "--id", "nope"], &["render", "drawn", "--page", "p2", "--scale", "0.2", "-o", "ROOT/home/drawing.webp"], &["render", "nowhere"],
 ];
 
 /// The same for `search`.
@@ -200,7 +202,11 @@ impl Side {
         if line.is_empty() {
             return Err(format!("the server stopped ({}) at {}", self.child.wait()?, short(&sent, 0)).into());
         }
-        let answer: Value = serde_json::from_str(&line).map_err(|e| format!("{e} in {line}"))?;
+        let mut answer: Value = serde_json::from_str(&line).map_err(|e| format!("{e} in {line}"))?;
+        for part in answer["result"]["content"].as_array_mut().into_iter().flatten().filter(|p| p["type"] == "image") {
+            let bytes = base64::engine::general_purpose::STANDARD.decode(part["data"].as_str().unwrap_or_default())?;
+            part["data"] = json!(drawing(&bytes));
+        }
         Ok(self.plain(&sorted(&answer).to_string()))
     }
 
@@ -208,7 +214,7 @@ impl Side {
         without_times(&s.replace(&*self.root.to_string_lossy(), "ROOT").replace(&self.program, "PROGRAM"))
     }
 
-    /// Every file but the locks and the made-up maquette's own images: its path, its content.
+    /// Every file but the locks and the made-up maquette's own images: its path, who can read it, its content.
     fn files(&self) -> Fallible<Vec<(String, String)>> {
         let mut out = vec![];
         let mut folders = vec![self.root.clone()];
@@ -217,13 +223,17 @@ impl Side {
                 let path = e?.path();
                 let name = path.strip_prefix(&self.root)?.to_string_lossy().into_owned();
                 if path.is_dir() && !path.is_symlink() {
-                    if name != "machine/locks" {
+                    // The smaller copies of images are named after the time of the original.
+                    if name != "machine/locks" && name != "machine/thumbs" {
                         folders.push(path);
                     }
                 } else {
                     let bytes = fs::read(&path).unwrap_or_default();
-                    let text = serde_json::from_slice::<Value>(&bytes).map_or_else(|_| String::from_utf8_lossy(&bytes).into_owned(), |v| v.to_string());
-                    out.push((name, self.plain(&text)));
+                    // An export may be written over `project.md` too.
+                    let exported = name.contains("/exports/") || name.contains("/drawing.") || (name.ends_with(".md") && [&b"<svg"[..], b"%PDF", b"RIFF", b"\x89PNG"].iter().any(|start| bytes.starts_with(start)));
+                    let text = if exported { drawing(&bytes) } else { serde_json::from_slice::<Value>(&bytes).map_or_else(|_| String::from_utf8_lossy(&bytes).into_owned(), |v| v.to_string()) };
+                    let mode = path.symlink_metadata()?.permissions().mode() & 0o777;
+                    out.push((name, format!("{mode:o} {}", self.plain(&text))));
                 }
             }
         }
@@ -237,6 +247,16 @@ impl Drop for Side {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// What an image or a file of a drawing is, its size; any other file is itself. The two engines
+/// draw the same picture (`compare_images` checks it), not the same bytes.
+fn drawing(bytes: &[u8]) -> String {
+    if let (Ok(kind), Ok(size)) = (imagesize::image_type(bytes), imagesize::blob_size(bytes)) {
+        return format!("{kind:?} {}×{}", size.width, size.height);
+    }
+    let text = String::from_utf8_lossy(bytes);
+    if text.starts_with("%PDF-") || text.starts_with("<svg") { text[..4].to_string() } else { text.into_owned() }
 }
 
 /// Gives an id to the layers without one: the tools leave none in a maquette.
@@ -597,8 +617,9 @@ impl Session {
         let number = json!(self.random.below(6));
         let small = json!(self.random.below(400) as f64 / 2.0);
         let text = json!(self.random.text(8));
+        let scale = self.random.of(&json!([0.5, 0.31, 2, 0.05]));
         let (layer, page, name) = (self.layer(), self.page(), self.name());
-        match self.random.below(66) {
+        match self.random.below(72) {
             0..=4 => {
                 let json = self.random.one_in(5);
                 let args = match self.random.below(5) {
@@ -620,7 +641,7 @@ impl Session {
             }
             16..=23 => {
                 let updates: Value = (0..1 + self.random.below(4)).map(|_| { let id = self.layer(); self.patch(id) }).collect();
-                ("update", self.with(json!({"updates": updates}), &[("outline", json!(true))]))
+                ("update", self.with(json!({"updates": updates}), &[("outline", json!(true)), ("render", json!(true))]))
             }
             24 | 25 => ("delete", json!({"ids": self.ids()})),
             26 | 27 => {
@@ -705,6 +726,17 @@ impl Session {
                 let format = self.random.of(&json!(["tailwind", "css", "json", "tw3"]));
                 let path = self.random.of(&json!(["ROOT/home/out", "ROOT/home/out/theme.css", "ROOT/ws/drawn/botgma/exports/../project.md", "ROOT/ws/drawn/botgma/exports/mine.css", "ROOT/ws", ""]));
                 ("export_tokens", self.with(json!({}), &[("format", format), ("path", path.clone()), ("path", path), ("overwrite", json!(true))]))
+            }
+            65..=68 => {
+                let what = self.random.of(&json!([{"id": layer.clone()}, {"id": layer}, {"page": page}, {}]));
+                let mode = self.random.of(&json!(["dark", "Light", "nope"]));
+                ("render", self.with(what, &[("scale", scale), ("scale", json!(1)), ("mode", mode), ("background", json!("#fff")), ("force", json!(true))]))
+            }
+            69 | 70 => {
+                let what = self.random.of(&json!([{"id": layer.clone(), "scale": scale}, {"id": layer, "scale": 1}, {"page": page, "scale": scale}]));
+                let format = self.random.of(&json!(["png", "webp", "svg", "pdf", "PNG", "gif"]));
+                let path = self.random.of(&json!(["ROOT/home/out/drawing.PNG", "ROOT/ws/drawn/botgma/exports/mine.svg", "ROOT/ws/drawn/botgma/project.md", "ROOT/home/drawing.pdf", ""]));
+                ("export", self.with(what, &[("format", format), ("path", path.clone()), ("path", path), ("overwrite", json!(true)), ("mode", json!("dark"))]))
             }
             _ => ("projects", {
                 let folder = self.random.of(&json!(["ROOT/ws/other", "ROOT/home/app", "", "relative"]));

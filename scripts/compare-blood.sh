@@ -12,12 +12,16 @@
 #   scripts/compare-blood.sh code [random <count> [first seed] | maquette <project>/botgma [runs] | cases]
 # Their Figma imports (crates/botgma-core/examples/compare_figma.rs):
 #   scripts/compare-blood.sh figma [fig|rest|broken <count> [first seed] | file <path> | time [layers]]
+# What the app asks of them (crates/botgma-core/examples/compare_app):
+#   scripts/compare-blood.sh app [random <count> [first seed] | maquette <project>/botgma]
+# The pixels of their images (crates/botgma-core/examples/compare_images.rs):
+#   scripts/compare-blood.sh images [random <count> [first seed] | maquette <project>/botgma | files <svg>...]
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$root/target/blood"
 mkdir -p "$out"
 # The Claude Code hook is known by the name of its program.
-(cd "$root/blood-engine" && blood build engine.main --release -o "$out/botgma")
+(cd "$root" && blood build botgma.main --release -o "$out/botgma")
 example=compare_blood default=(random 100) servers=("$out/botgma")
 case "${1:-}" in
   store)
@@ -31,9 +35,13 @@ case "${1:-}" in
   figma)
     default=(fig 100)
     ;;
+  app)
+    "$root/scripts/blood-resources.sh" "$out/resources"
+    servers=("$out/botgma" "$out/resources")
+    ;;
 esac
 case "${1:-}" in
-  store | tools | code | figma)
+  store | tools | code | figma | app | images)
     example="compare_$1"
     shift
     ;;

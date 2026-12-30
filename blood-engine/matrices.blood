@@ -1,0 +1,69 @@
+namespace engine
+
+// Transforms as `tiny-skia` joins them: plain where nothing turns, in double precision otherwise.
+// What is drawn falls on the same pixels only when its transform is the same to the last bit.
+
+@inline
+fn Matrix.turns(m: Matrix) -> bool { m.b != 0.0 || m.c != 0.0 }
+
+@inline
+fn Matrix.has_scale(m: Matrix) -> bool { m.a != 1.0 || m.d != 1.0 }
+
+@inline
+fn Matrix.is_same(m: Matrix) -> bool { !m.turns() && !m.has_scale() && m.e == 0.0 && m.f == 0.0 }
+
+/// `n`, then `m`.
+fn Matrix.after(m: Matrix, n: Matrix) -> Matrix {
+    if m.is_same() { return n }
+    if n.is_same() { return m }
+    if !m.turns() && !n.turns() {
+        return Matrix { a: m.a * n.a, b: 0.0, c: 0.0, d: m.d * n.d, e: m.a * n.e + m.e, f: m.d * n.f + m.f }
+    }
+    Matrix {
+        a: cross_sum(m.a, n.a, m.c, n.b), b: cross_sum(m.b, n.a, m.d, n.b)
+        c: cross_sum(m.a, n.c, m.c, n.d), d: cross_sum(m.b, n.c, m.d, n.d)
+        e: cross_sum(m.a, n.e, m.c, n.f) + m.e, f: cross_sum(m.b, n.e, m.d, n.f) + m.f
+    }
+}
+
+fn cross_sum(a: f32, b: f32, c: f32, d: f32) -> f32 { (a.to_f64() * b.to_f64() + c.to_f64() * d.to_f64()).to_f32() }
+
+fn scaling(x: f32, y: f32) -> Matrix { Matrix { a: x, d: y, ..SAME } }
+
+/// The way back; none when `m` flattens nearly everything.
+fn Matrix.undo(m: Matrix) -> Option<Matrix> {
+    if !m.turns() {
+        if !m.has_scale() { return .Some(shift(0.0 - m.e, 0.0 - m.f)) }
+        let (x, y) = (1.0 / m.a, 1.0 / m.d)
+        return finite_matrix(Matrix { a: x, b: 0.0, c: 0.0, d: y, e: (0.0 - m.e) * x, f: (0.0 - m.f) * y })
+    }
+    let (a, b, c, d, e, f) = (m.a.to_f64(), m.b.to_f64(), m.c.to_f64(), m.d.to_f64(), m.e.to_f64(), m.f.to_f64())
+    let det = a * d - c * b
+    if det.to_f32().abs() <= TINY * TINY * TINY { return .None }
+    let k = 1.0 / det
+    finite_matrix(Matrix {
+        a: (d * k).to_f32(), b: ((0.0 - b) * k).to_f32(), c: ((0.0 - c) * k).to_f32(), d: (a * k).to_f32()
+        e: ((c * f - d * e) * k).to_f32(), f: ((b * e - a * f) * k).to_f32()
+    })
+}
+
+fn finite_matrix(m: Matrix) -> Option<Matrix> {
+    if (m.a + m.b + m.c + m.d + m.e + m.f).is_finite() { .Some(m) } else { .None }
+}
+
+/// How much longer it makes things, across and down.
+fn Matrix.stretches(m: Matrix) -> (f32, f32) { ((m.a * m.a + m.c * m.c).sqrt(), (m.b * m.b + m.d * m.d).sqrt()) }
+
+/// Where a point goes, as `tiny-skia` rounds it.
+@inline(always)
+fn Matrix.to(m: Matrix, q: Pt) -> Pt { Pt { x: q.x * m.a + q.y * m.c + m.e, y: q.x * m.b + q.y * m.d + m.f } }
+
+/// Moves points.
+fn Matrix.move_all(m: Matrix, mut points: [Pt]) {
+    if m.is_same() { return }
+    if m.turns() {
+        for i in 0..points.len { points[i] = m.to(points[i]) }
+    } else {
+        for i in 0..points.len { points[i] = Pt { x: points[i].x * m.a + m.e, y: points[i].y * m.d + m.f } }
+    }
+}

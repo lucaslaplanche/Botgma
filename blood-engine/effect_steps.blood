@@ -1,0 +1,400 @@
+namespace engine
+
+// The steps of a filter, but for blurs, lights and noise.
+
+/// Most products a convolution makes: a kernel can hold anything.
+const MOST_PRODUCTS: u64 = 8589934592
+
+/// Runs a step on what it reads.
+fn Painting.run_step(p: Painting, s: EffectStep, mut f: Filtering) -> Film {
+    match s.kind {
+        .Blur => f.blurred(f.take(s.a), s.n[0], s.n[1], s.linear)
+        .Offset => f.moved(f.take(s.a), s.n[0], s.n[1])
+        .Flood => f.film(FilmKind.Flat, [], flood_color(s.color), false)
+        .Composite => f.composite(s)
+        .Merge => f.merge(p.sources[s.source..s.source + s.sources], s.linear)
+        .Blend => {
+            let above = f.take_colors(s.a, s.linear)
+            let below = f.take_colors(s.b, s.linear)
+            lay_layer(mut below, 0, above, 0, f.w * f.h, 1.0, s.blend)
+            f.film(FilmKind.Full, below, 0, s.linear)
+        }
+        .Matrix => {
+            let m = p.numbers[s.number..s.number + s.numbers]
+            f.mapped(s, { px => by_matrix(px, m) })
+        }
+        .Transfer => {
+            let tables = p.transfers(s)
+            f.mapped(s, { px => by_tables(px, tables) })
+        }
+        .Morph => f.morphed(s)
+        .Tile => f.tiled(f.take(s.a))
+        .Picture => {
+            let to = Pixels.new(f.w, f.h)
+            let zone = f.m.zone_of(s.box)
+            p.paint_items(s.item, Matrix { a: f.sx, b: 0.0, c: 0.0, d: f.sy, e: zone.x.to_f32(), f: zone.y.to_f32() }, mut to)
+            f.film(FilmKind.Full, std.mem.take(mut to.rgba), 0, false)
+        }
+        .DropShadow => f.shadowed(s)
+        .Turbulence => f.film(FilmKind.Full, f.noise(s), 0, s.linear)
+        .Displace => f.displaced(s)
+        .Convolve => f.convolved(s, p.numbers[s.number..s.number + s.numbers])
+        .Light => f.film(FilmKind.Full, f.lit_by(s), 0, s.linear)
+    }
+}
+
+fn flood_color(c: Color) -> u32 {
+    times_pixel(packed(c.r, c.g, c.b, 255), (c.a * 255.0 + 0.5).to_u32())
+}
+
+/// Changes every pixel by the same rule, in the colors of the step.
+fn Filtering.mapped(mut f: Filtering, s: EffectStep, rule: |u32| -> u32) -> Film {
+    let film = f.take(s.a)
+    film.to_space(s.linear)
+    film.map(rule)
+    film.zone = f.whole
+    film
+}
+
+fn Filtering.blurred(f: Filtering, move film: Film, x: f32, y: f32, linear: bool) -> Film {
+    let (dx, dy) = (x * f.sx, y * f.sy)
+    if !(dx > 0.0) && !(dy > 0.0) { return film }
+    film.to_space(linear)
+    // The alpha of black is all there is to blur.
+    if film.kind != FilmKind.Shade || film.color != OPAQUE_BLACK { film = f.film(FilmKind.Full, film.to_colors(linear, f.w * f.h), 0, linear) }
+    blur(mut film.px, f.w, if film.kind == FilmKind.Full { 4 } else { 1 }, dx, dy)
+    film.zone = f.whole
+    film
+}
+
+fn Filtering.moved(f: Filtering, move film: Film, x: f32, y: f32) -> Film {
+    let (dx, dy) = (x * f.sx, y * f.sy)
+    if dx == 0.0 && dy == 0.0 { return film }
+    let (color, linear, shade, zone) = (film.color, film.linear, film.kind == FilmKind.Shade, film.zone)
+    let from = if shade { std.mem.take(mut film.px) } else { film.to_colors(linear, f.w * f.h) }
+    let step = if shade { 1 } else { 4 }
+    let px: Vec<u8> = Vec.filled(from.len(), 0)
+    f.each_moved_row(dx, dy) { to, at, n => px.copy_from_slice(to * step, from, at * step, n * step) }
+    let moved = f.film(if shade { FilmKind.Shade } else { FilmKind.Full }, px, color, linear)
+    moved.zone = zone
+    moved
+}
+
+/// The rows of a film moved by (dx, dy), whole pixels only: where one goes, where it was, its pixels.
+/// `tiny-skia` rounds what is under zero wrongly: a film moved left or up shows its last column or row twice.
+fn Filtering.each_moved_row(f: Filtering, dx: f32, dy: f32, row: |u64, u64, u64| -> ()) {
+    let (w, h) = (f.w.to_i64(), f.h.to_i64())
+    let (dx, dy) = (std.num.clamp(dx.to_i64(), -1 - w, w), std.num.clamp(dy.to_i64(), -1 - h, h))
+    let (left, right) = (std.num.max(dx, 0), std.num.clamp(w + dx, 0, w))
+    for y in std.num.max(dy, 0)..std.num.clamp(if dy < 0 { h + dy + 1 } else { h }, 0, h) {
+        let from = std.num.min(y - dy, h - 1) * w
+        if right > left { row((y * w + left).to_u64(), (from + left - dx).to_u64(), (right - left).to_u64()) }
+        if dx < 0 && w + dx >= 0 { row((y * w + w + dx).to_u64(), (from + w - 1).to_u64(), 1) }
+    }
+}
+
+/// Lays sources on each other, the first one below.
+fn Filtering.merge(mut f: Filtering, sources: [Source], linear: bool) -> Film {
+    let n = f.w * f.h
+    let below: Vec<u8> = if sources.len() == 0 { Vec.filled(n * 4, 0) } else { f.take_colors(sources[0], linear) }
+    for s in sources[std.num.min(sources.len(), 1)..sources.len()] { lay_layer(mut below, 0, f.take_colors(s, linear), 0, n, 1.0, BlendMode.Normal) }
+    f.film(FilmKind.Full, below, 0, linear)
+}
+
+fn Filtering.composite(mut f: Filtering, s: EffectStep) -> Film {
+    let above = f.take(s.a)
+    let below = f.take(s.b)
+    if s.joined == Joined.In && above.kind == FilmKind.Flat && below.kind == FilmKind.Shade {
+        // A color in a shadow: how a shadow gets its color.
+        above.to_space(s.linear)
+        let seen = below.color >> 24
+        if seen < 255 {
+            for i in 0..below.px.len() { below.px[i] = times(below.px[i].to_u32(), seen).to_u8() }
+        }
+        return f.film(FilmKind.Shade, std.mem.take(mut below.px), above.color, s.linear)
+    }
+    let n = f.w * f.h
+    let (up, px) = (above.to_colors(s.linear, n), below.to_colors(s.linear, n))
+    match s.joined {
+        .Over => lay_layer(mut px, 0, up, 0, n, 1.0, BlendMode.Normal)
+        .Arithmetic => each_pair(up, mut px) { a, b => by_arithmetic(a, b, s.n) }
+        .In => each_pair(up, mut px) { a, b => times_pixel(a, b >> 24) }
+        .Out => each_pair(up, mut px) { a, b => times_pixel(a, 255 - (b >> 24)) }
+        .Atop => each_pair(up, mut px) { a, b => shared_pixel(a, b >> 24, b, 255 - (a >> 24)) }
+        .Xor => each_pair(up, mut px) { a, b => shared_pixel(a, 255 - (b >> 24), b, 255 - (a >> 24)) }
+    }
+    f.film(FilmKind.Full, px, 0, s.linear)
+}
+
+/// Makes a pixel of `px` from the one of `up` and itself.
+@inline
+fn each_pair(up: [u8], mut px: [u8], join: |u32, u32| -> u32) {
+    for i in 0..px.len() / 4 {
+        std.bytes.store_u32_le_slice(mut px, i * 4, join(std.bytes.load_u32_le(up, i * 4), std.bytes.load_u32_le(px, i * 4)))
+    }
+}
+
+/// `(p · j + q · k) / 255` on each channel, rounded.
+@inline
+fn shared_pixel(p: u32, j: u32, q: u32, k: u32) -> u32 {
+    let out: u32 = 0
+    for c in 0..4u32 {
+        let n = ((p >> (c * 8)) & 255) * j + ((q >> (c * 8)) & 255) * k + 128
+        out |= std.num.min((n + (n >> 8)) >> 8, 255) << (c * 8)
+    }
+    out
+}
+
+fn by_arithmetic(p: u32, q: u32, k: [f32; 14]) -> u32 {
+    let a = mixed_channel(p, q, 24, k, 1.0)
+    if a <= 0.0 { return 0 }
+    let out = (a * 255.0).to_u32() << 24
+    for shift in [0u32, 8, 16] { out |= (mixed_channel(p, q, shift, k, a) * 255.0).to_u32() << shift }
+    out
+}
+
+@inline
+fn mixed_channel(p: u32, q: u32, shift: u32, k: [f32; 14], most: f32) -> f32 {
+    let (a, b) = (((p >> shift) & 255).to_f32() / 255.0, ((q >> shift) & 255).to_f32() / 255.0)
+    max(min(k[0] * a * b + k[1] * a + k[2] * b + k[3], most), 0.0)
+}
+
+fn by_matrix(p: u32, m: [f32]) -> u32 {
+    if m.len() < 20 { return p }
+    let c = parted(p)
+    let (r, g, b, a) = (c[0].to_f32() / 255.0, c[1].to_f32() / 255.0, c[2].to_f32() / 255.0, c[3].to_f32() / 255.0)
+    let out = [0u8; 4]
+    for i in 0..4 {
+        out[i] = to_byte(r * m[i * 5] + g * m[i * 5 + 1] + b * m[i * 5 + 2] + a * m[i * 5 + 3] + m[i * 5 + 4])
+    }
+    // `a / 255 · 255` can fall under `a`: an alpha that is kept is kept as it is.
+    if m[15] == 0.0 && m[16] == 0.0 && m[17] == 0.0 && m[18] == 1.0 && m[19] == 0.0 { out[3] = c[3] }
+    joined(out[0], out[1], out[2], out[3])
+}
+
+/// 0 to 1, as a byte: cut, not rounded.
+@inline
+fn to_byte(v: f32) -> u8 { (max(min(v, 1.0), 0.0) * 255.0).to_u8() }
+
+/// What each value of each channel becomes.
+fn Painting.transfers(p: Painting, s: EffectStep) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(1024)
+    let (at, end) = (s.number, s.number + s.numbers)
+    for _ in 0..4 {
+        let kind = if at + 1 < end { p.numbers[at].to_u64() } else { 0 }
+        let count = if at + 1 < end { std.num.min(p.numbers[at + 1].to_u64(), end - at - 2) } else { 0 }
+        let v = p.numbers[std.num.min(at + 2, end)..std.num.min(at + 2, end) + count]
+        for c in 0..256 { out.push(transferred(kind, v, c.to_u8())) }
+        at = std.num.min(at + 2, end) + count
+    }
+    out
+}
+
+fn transferred(kind: u64, v: [f32], byte: u8) -> u8 {
+    let c = byte.to_f32() / 255.0
+    let n = v.len()
+    match kind {
+        1 | 2 if n == 0 => return byte
+        1 => {
+            let parts = (n - 1).to_f32()
+            let k = (c * parts).to_u64()
+            if k >= n - 1 { to_byte(v[n - 1]) } else { to_byte(v[k] + (c - k.to_f32() / parts) * parts * (v[k + 1] - v[k])) }
+        }
+        2 => to_byte(v[std.num.min((c * n.to_f32()).to_u64(), n - 1)])
+        3 if n >= 2 => to_byte(v[0] * c + v[1])
+        4 if n >= 3 => to_byte(v[0] * std.f32.pow(c, v[1]) + v[2])
+        _ => byte
+    }
+}
+
+fn by_tables(p: u32, tables: Vec<u8>) -> u32 {
+    let c = parted(p)
+    joined(tables[c[0].to_u64()], tables[256 + c[1].to_u64()], tables[512 + c[2].to_u64()], tables[768 + c[3].to_u64()])
+}
+
+/// The lightest (or the darkest) around each pixel, a channel at a time.
+fn Filtering.morphed(mut f: Filtering, s: EffectStep) -> Film {
+    let film = f.take(s.a)
+    film.to_space(s.linear)
+    film.zone = f.whole
+    let (rx, ry) = (s.n[0] * f.sx, s.n[1] * f.sy)
+    if !(rx > 0.0) || !(ry > 0.0) { return f.film(FilmKind.Flat, [], 0, s.linear) }
+    if film.kind == FilmKind.Flat { return film }
+    let step = if film.kind == FilmKind.Full { 4 } else { 1 }
+    let size = f.w * step
+    let (columns, rows) = (std.num.min(rx.ceil().to_u32().to_u64() * 2, f.w), std.num.min(ry.ceil().to_u32().to_u64() * 2, f.h))
+    // What is out of the film counts for nothing.
+    let nothing: u8 = if s.on { 0 } else { 255 }
+    let (left, top) = (columns / 2 * step, rows / 2 * size)
+    let line: Vec<u8> = Vec.filled(left + size, nothing)
+    let tall: Vec<u8> = Vec.filled(top + film.px.len(), nothing)
+    for y in 0..f.h {
+        std.slice.fill(mut line[0..left], nothing)
+        line.copy_from_slice(left, film.px, y * size, size)
+        widest(mut line, step, columns, s.on)
+        tall.copy_from_slice(top + y * size, line, 0, size)
+    }
+    widest(mut tall, size, rows, s.on)
+    tall.resize_u8(film.px.len(), 0)
+    film.px = tall
+    film
+}
+
+/// Each byte becomes the highest (or the lowest) of `count` of them, `step` apart, from it on:
+/// of 1, then of 2, of 4…
+fn widest(mut line: [u8], step: u64, count: u64, highest: bool) {
+    let have: u64 = 1
+    while have < count {
+        let more = std.num.min(have, count - have)
+        join_ahead(mut line, more * step, highest)
+        have += more
+    }
+}
+
+fn join_ahead(mut line: [u8], ahead: u64, highest: bool) {
+    let i: u64 = 0
+    while i + ahead + 16 <= line.len() {
+        let (a, b) = (std.simd.u8x16.load(line, i), std.simd.u8x16.load(line, i + ahead))
+        std.simd.u8x16.store(if highest { a.max(b) } else { a.min(b) }, mut line, i)
+        i += 16
+    }
+    while i + ahead < line.len() {
+        if (line[i + ahead] > line[i]) == highest { line[i] = line[i + ahead] }
+        i += 1
+    }
+}
+
+/// The place of `at` in a circle of `size`.
+@inline
+fn in_circle(at: i64, size: i64) -> i64 {
+    let k = at % size
+    if k < 0 { k + size } else { k }
+}
+
+/// Repeats the zone of a film: what is in the region of it, from where the zone starts. `resvg` takes its colors for RGB ones, whatever they are.
+fn Filtering.tiled(f: Filtering, move film: Film) -> Film {
+    let zone = film.zone
+    let x0 = std.num.clamp(zone.x, 0, f.w.to_i64())
+    let y0 = std.num.clamp(zone.y, 0, f.h.to_i64())
+    let (w, h) = (std.num.clamp(zone.x + zone.w, 0, f.w.to_i64()) - x0, std.num.clamp(zone.y + zone.h, 0, f.h.to_i64()) - y0)
+    if w <= 0 || h <= 0 { return f.film(FilmKind.Flat, [], 0, false) }
+    let linear = film.linear
+    let from = film.to_colors(linear, f.w * f.h)
+    let px: Vec<u8> = Vec.with_capacity(from.len())
+    for y in 0..f.h {
+        let row = ((y0 + in_circle(y.to_i64() - zone.y, h)) * f.w.to_i64() + x0).to_u64()
+        for x in 0..f.w {
+            let at = (row + in_circle(x.to_i64() - zone.x, w).to_u64()) * 4
+            px.push_bytes(from[at..at + 4])
+        }
+    }
+    f.film(FilmKind.Full, px, 0, false)
+}
+
+fn Filtering.shadowed(mut f: Filtering, s: EffectStep) -> Film {
+    let n = f.w * f.h
+    let above = f.take_colors(s.a, s.linear)
+    let shade = alphas(above)
+    let (dx, dy) = (s.n[2] * f.sx, s.n[3] * f.sy)
+    if dx > 0.0 || dy > 0.0 { blur(mut shade, f.w, 1, dx, dy) }
+    let table = shadow_table(s.color, s.linear)
+    let px: Vec<u8> = Vec.filled(n * 4, 0)
+    f.each_moved_row(s.n[0] * f.sx, s.n[1] * f.sy) { to, at, n =>
+        for i in 0..n { std.bytes.store_u32_le_slice(mut px, (to + i) * 4, table[shade[at + i].to_u64()]) }
+    }
+    lay_layer(mut px, 0, above, 0, n, 1.0, BlendMode.Normal)
+    f.film(FilmKind.Full, px, 0, s.linear)
+}
+
+/// The color of a shadow for each alpha. `resvg` turns it from linear RGB even when it is not.
+fn shadow_table(c: Color, linear: bool) -> [u32; 256] {
+    let seen = (c.a * 255.0 + 0.5).to_u8().to_f32() / 255.0
+    let table = if linear { TO_LINEAR } else { FROM_LINEAR }
+    let out = [0u32; 256]
+    for i in 0..256 {
+        let a = seen * (i.to_f32() / 255.0)
+        let p = packed(
+            (c.r.to_f32() / 255.0 * a * 255.0 + 0.5).to_u8(), (c.g.to_f32() / 255.0 * a * 255.0 + 0.5).to_u8()
+            (c.b.to_f32() / 255.0 * a * 255.0 + 0.5).to_u8(), (a * 255.0 + 0.5).to_u8()
+        )
+        out[i] = through(p, table)
+    }
+    out
+}
+
+/// Each pixel comes from where the second source says.
+fn Filtering.displaced(mut f: Filtering, s: EffectStep) -> Film {
+    let from = f.take_colors(s.a, s.linear)
+    let map = f.take_colors(s.b, s.linear)
+    let (cx, cy) = (std.num.min(s.channels[0].to_u64(), 3), std.num.min(s.channels[1].to_u64(), 3))
+    // Scaled twice by the filter's scale, as `resvg` does.
+    let (kx, ky) = (s.n[0] * f.sx * s.n[0], s.n[0] * f.sy * s.n[0])
+    let px: Vec<u8> = Vec.filled(from.len(), 0)
+    let (w, h) = (f.w.to_i64(), f.h.to_i64())
+    for y in 0..f.h {
+        for x in 0..f.w {
+            let at = (y * f.w + x) * 4
+            let ox = (x.to_f32() + (map[at + cx].to_f32() / 255.0 - 0.5) * kx).round().to_i32().to_i64()
+            let oy = (y.to_f32() + (map[at + cy].to_f32() / 255.0 - 0.5) * ky).round().to_i32().to_i64()
+            if ox < 0 || ox >= w || oy < 0 || oy >= h { continue }
+            std.bytes.store_u32_le_slice(mut px, at, std.bytes.load_u32_le(from, (oy * w + ox).to_u64() * 4))
+        }
+    }
+    f.film(FilmKind.Full, px, 0, s.linear)
+}
+
+/// Each pixel is a sum of those around it, by the numbers of the kernel, turned half a turn.
+fn Filtering.convolved(mut f: Filtering, s: EffectStep, kernel: [f32]) -> Film {
+    let from = f.take_colors(s.a, s.linear)
+    let (columns, rows) = (s.n[0].to_u32().to_u64(), s.n[1].to_u32().to_u64())
+    if columns * rows == 0 || columns * rows != kernel.len() || columns * rows > MOST_PRODUCTS / (f.w * f.h) { return f.film(FilmKind.Flat, [], 0, s.linear) }
+    if s.on {
+        for i in 0..f.w * f.h {
+            let c = parted(std.bytes.load_u32_le(from, i * 4))
+            std.bytes.store_u32_le_slice(mut from, i * 4, packed(c[0], c[1], c[2], c[3]))
+        }
+    }
+    let (left, top) = (s.n[2].to_u32().to_i64(), s.n[3].to_u32().to_i64())
+    // Where the column `k` of the kernel reads for `x`, at `x + k`.
+    let places: Vec<u64> = Vec.with_capacity(f.w + columns)
+    for at in 0..f.w + columns { places.push(edge_place(at.to_i64() - left, f.w, s.edge)) }
+    let px: Vec<u8> = Vec.filled(from.len(), 0)
+    for y in 0..f.h {
+        for x in 0..f.w {
+            let sum = all4(0.0)
+            for j in 0..rows {
+                let row = edge_place(y.to_i64() - top + j.to_i64(), f.h, s.edge)
+                if row == std.u64.MAX { continue }
+                for k in 0..columns {
+                    let column = places[x + k]
+                    if column == std.u64.MAX { continue }
+                    let p = std.bytes.load_u32_le(from, (row * f.w + column) * 4)
+                    sum = sum + channels_of(p) / all4(255.0) * all4(kernel[kernel.len() - 1 - (j * columns + k)])
+                }
+            }
+            let at = (y * f.w + x) * 4
+            std.bytes.store_u32_le_slice(mut px, at, summed(sum, s, from[at + 3]))
+        }
+    }
+    f.film(FilmKind.Full, px, 0, s.linear)
+}
+
+/// The place read for `at` in a row of `size`, the greatest number for none.
+fn edge_place(at: i64, size: u64, edge: EdgeMode) -> u64 {
+    if at >= 0 && at < size.to_i64() { return at.to_u64() }
+    match edge {
+        .None => std.u64.MAX
+        .Duplicate => if at < 0 { 0 } else { size - 1 }
+        .Wrap => in_circle(at, size.to_i64()).to_u64()
+    }
+}
+
+/// The pixel of a sum: `s.n[4]` divides it, `s.n[5]` is added.
+fn summed(sum: simd<f32, 4>, s: EffectStep, alpha: u8) -> u32 {
+    let a = if s.on { alpha.to_f32() / 255.0 } else { sum.lane(3) / s.n[4] + s.n[5] }
+    let seen = max(min(a, 1.0), 0.0)
+    let v = sum / all4(s.n[4]) + all4(s.n[5] * a)
+    v = if s.on { v.min(all4(1.0)).max(all4(0.0)) * all4(seen) } else { v.min(all4(seen)).max(all4(0.0)) }
+    let c = (v * all4(255.0) + all4(0.5)).to_u32()
+    c.lane(0) | (c.lane(1) << 8) | (c.lane(2) << 16) | ((seen * 255.0 + 0.5).to_u32() << 24)
+}

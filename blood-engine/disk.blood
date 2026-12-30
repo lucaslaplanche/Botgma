@@ -98,6 +98,15 @@ fn write_in_place(path: str, data: [u8], mode: u32) needs { std.sys.Fs } fails {
     } }
 }
 
+/// Writes over a file where it is: what the user exports, which a link may lead to and whose mode is kept.
+fn write_file(path: str, data: [u8]) needs { std.sys.Fs } fails { Fail } {
+    try {
+        let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path), .Truncate, SHARED)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, data)?
+    } catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+}
+
 /// Writes a file that must not be there yet; `keep`: it is on the disk itself on return, not only
 /// in the system's memory.
 fn write_new(path: str, data: [u8], mode: u32, keep: bool) needs { std.sys.Fs } fails { std.sys.IoError } {

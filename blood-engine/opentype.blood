@@ -1,0 +1,1174 @@
+namespace engine
+
+// The `GSUB` and `GPOS` tables of fonts: which lookups a text goes through (a plan), and what each
+// does to its glyphs. As `rustybuzz` does it. Offsets that lead nowhere read as zeros.
+
+/// How a script is shaped. `Bare`: by a `morx` table alone, in a script
+/// that has a manner of its own without it.
+@derive(Copy, Eq)
+enum Manner { Plain, Bare, Arabic, Hebrew, Thai, Hangul }
+
+/// A lookup to apply to the letters that have one of the features of `mask`.
+@derive(Copy)
+struct LookupStep { stage: u32, lookup: u32, mask: u32, zwnj: bool, zwj: bool, random: bool, digest: u64 }
+
+/// How texts of a script in a direction are shaped by a font.
+struct GlyphPlan {
+    script: u32
+    backward: bool
+    caps: bool
+    kerning: bool
+    manner: Manner
+    substitutions: Vec<LookupStep>
+    positions: Vec<LookupStep>
+    /// The features every letter takes, then those of fractions, of what is mirrored, of kerning,
+    /// and of each Arabic form.
+    whole: u32
+    fraction: u32
+    above: u32
+    below: u32
+    mirror: u32
+    kerned: u32
+    forms: [u32; 8]
+    morx: bool
+    gpos: bool
+    kerx: bool
+    kern: bool
+    /// Marks take no width: before places are given (`early`) or after.
+    zero_marks: bool
+    early: bool
+    adjust: bool
+    fallback_marks: bool
+    /// The font places marks.
+    places_marks: bool
+    /// The features on in each chain of `morx`.
+    chains: Vec<u32>
+}
+
+/// The mask of the features every letter takes.
+const ALL_LETTERS: u32 = 0x80000000
+/// The first bit of the others.
+const FIRST_BIT: u32 = 4
+
+// How a feature is asked for.
+const WHOLE: u32 = 1
+/// Its mask is kept even when the font lacks it.
+const SPARE: u32 = 2
+/// Joiners are not skipped when matching.
+const NO_ZWNJ: u32 = 4
+const NO_ZWJ: u32 = 8
+const RANDOM: u32 = 16
+
+/// A feature asked for: `most` its highest value, `first` the one letters start with.
+@derive(Copy)
+struct Wish { tag: u32, order: u32, how: u32, most: u32, first: u32, stage: u32 }
+
+/// A feature the font has: where it is in both tables ([[NOWHERE]]: not there), and its bits.
+@derive(Copy)
+struct Feature { tag: u32, sub: u32, pos: u32, stage: u32, how: u32, mask: u32, one: u32 }
+
+const COMMON_FEATURES: [str; 7] = ["abvm", "blwm", "ccmp", "locl", "mark", "mkmk", "rlig"]
+const LINE_FEATURES: [str; 7] = ["calt", "clig", "curs", "dist", "kern", "liga", "rclt"]
+const FORMS: [str; 7] = ["isol", "fina", "fin2", "fin3", "medi", "med2", "init"]
+
+@inline
+fn tag_of(name: str) -> u32 { be32(name, 0) }
+
+/// The plan for a script (0: none), made the first time.
+fn Typeface.plan(mut t: Typeface, script: u32, backward: bool, caps: bool, kerning: bool) -> u64 {
+    for i in 0..t.plans.len() {
+        let p = t.plans.get_view(i) ?? break
+        if p.script == script && p.backward == backward && p.caps == caps && p.kerning == kerning { return i }
+    }
+    let made = t.make_plan(script, backward, caps, kerning)
+    t.plans.push(made)
+    t.plans.len() - 1
+}
+
+fn Typeface.make_plan(t: Typeface, script: u32, backward: bool, caps: bool, kerning: bool) -> GlyphPlan {
+    let sub = language(t.gsub, script)
+    let pos = language(t.gpos, script)
+    let morx = t.morx.len() > 0
+    let complex = is_complex(script, sub.tag)
+    let manner: Manner = if complex { .Plain } else { manner_of(script, sub.tag) }
+    let marks = manner != .Thai && manner != .Hangul && !complex
+    let bare = morx && (complex || manner != .Plain)
+    let zero_marks = !bare && manner != .Hangul && !(complex && keeps_marks(script, sub.tag))
+    if bare { manner = .Bare }
+    let late = find_feature(t.gsub, sub.at, tag_of("rclt")) == NOWHERE && find_feature(t.gpos, pos.at, tag_of("rclt")) == NOWHERE
+    let wishes = wanted_features(manner, script, backward, caps, kerning, late)
+    let found: Vec<Feature> = []
+    let whole = give_bits(t, wishes, sub.at, pos.at, mut found)
+    let kerned = feature_mask(found, "kern")
+    let has_gpos = t.gpos.len() > 0 && !(manner == .Hebrew && pos.tag != tag_of("hebr"))
+    let kerx = t.kerx.len() > 0 && !(!morx && t.gsub.len() > 0 && has_gpos)
+    let gpos = !kerx && has_gpos
+    let kern = false
+    if !kerx && !(gpos && has_position(found, "kern")) {
+        if t.kerx.len() > 0 { kerx = true } else { kern = t.kern.len() > 0 }
+    }
+    let traits = t.kern_traits()
+    let adjust = !gpos && !kerx && !(kern && traits.1)
+    let forms: [u32; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
+    if manner == .Arabic { for i in 0..FORMS.len() { forms[i] = one_mask(found, FORMS[i]) } }
+    GlyphPlan {
+        script, backward, caps, kerning, manner
+        substitutions: lookup_steps(t.gsub, sub.at, found, false), positions: lookup_steps(t.gpos, pos.at, found, true)
+        whole, fraction: one_mask(found, "frac"), above: one_mask(found, "numr"), below: one_mask(found, "dnom")
+        mirror: one_mask(found, "rtlm"), kerned, forms, morx, gpos, kerx, kern
+        zero_marks: zero_marks && !kerx && !(kern && traits.0), early: complex, adjust: adjust && !morx, fallback_marks: adjust && marks
+        places_marks: one_mask(found, "mark") != 0, chains: t.morx_flags(caps)
+    }
+}
+
+fn manner_of(script: u32, chosen: u32) -> Manner {
+    if script == ARAB || (script == tag_of("Syrc") && chosen != tag_of("DFLT")) { return .Arabic }
+    if script == HEBR { return .Hebrew }
+    if script == tag_of("Thai") || script == tag_of("Laoo") { return .Thai }
+    if script == tag_of("Hang") { .Hangul } else { .Plain }
+}
+
+/// The scripts whose letters move around: shaped here like others.
+const COMPLEX_SCRIPTS: str = "BengDevaGujrGuruKndaMlymOryaTamlTeluKhmrMymrTibtMongSinhBuhdHanoTglgTagbLimbTaleBugiKharSyloTfngBaliNkooPhagChamKaliLepcRjngSaurSundEgypJavaKthiMteiLanaTavtBatkBrahMandCakmPlrdShrdTakrDuplGranKhojSindMahjManiModiHmngPhlpSiddTirhAhomMultAdlmBhksMarcNewaGonmSoyoZanbDogrGongRohgMakaMedfSogoSogdElymNandHmnpWchoChrsDiakKitsYeziCpmnOugrTnsaTotoVithKawiNagmGaraGukhKraiOnaoSunuTodrTutg"
+
+fn is_complex(script: u32, chosen: u32) -> bool {
+    if chosen == tag_of("DFLT") || chosen == tag_of("latn") { return script == tag_of("Khmr") }
+    if script == tag_of("Mymr") && chosen == tag_of("mymr") { return false }
+    for i in 0..COMPLEX_SCRIPTS.len() / 4 { if be32(COMPLEX_SCRIPTS, i * 4) == script { return true } }
+    false
+}
+
+/// Indian scripts (the first nine) and Khmer leave marks their width.
+fn keeps_marks(script: u32, chosen: u32) -> bool {
+    if script == tag_of("Khmr") { return true }
+    for i in 0..9 { if be32(COMPLEX_SCRIPTS, i * 4) == script { return chosen & 0xFF != 0x33 } }
+    false
+}
+
+fn wish(mut list: Vec<Wish>, name: str, stage: u32, how: u32, value: u32) {
+    list.push(Wish { tag: tag_of(name), order: list.len().to_u32(), how, most: value, first: if how & WHOLE != 0 { value } else { 0 }, stage })
+}
+
+/// The features a text asks for, by tag. Those of Arabic forms come one after the other.
+fn wanted_features(manner: Manner, script: u32, backward: bool, caps: bool, kerning: bool, late: bool) -> Vec<Wish> {
+    let list: Vec<Wish> = []
+    wish(mut list, "rvrn", 0, WHOLE, 1)
+    let stage: u32 = 1
+    if backward {
+        wish(mut list, "rtla", stage, WHOLE, 1)
+        wish(mut list, "rtlm", stage, 0, 1)
+    } else {
+        wish(mut list, "ltra", stage, WHOLE, 1)
+        wish(mut list, "ltrm", stage, WHOLE, 1)
+    }
+    for name in ["frac", "numr", "dnom"] { wish(mut list, name, stage, 0, 1) }
+    wish(mut list, "rand", stage, WHOLE | RANDOM, 255)
+    for name in ["Harf", "HARF", "Buzz", "BUZZ"] { wish(mut list, name, stage, WHOLE, 1) }
+    if manner == .Arabic {
+        wish(mut list, "ccmp", stage + 1, WHOLE | NO_ZWJ, 1)
+        wish(mut list, "locl", stage + 1, WHOLE | NO_ZWJ, 1)
+        stage = 3
+        for i in 0..FORMS.len() {
+            wish(mut list, FORMS[i], stage, NO_ZWJ | (if script == ARAB && i != 2 && i != 3 && i != 5 { SPARE } else { 0 }), 1)
+            stage += 1
+        }
+        wish(mut list, "rlig", stage, WHOLE | NO_ZWJ | SPARE, 1)
+        if script == ARAB { stage += 1 }
+        wish(mut list, "calt", stage, WHOLE | NO_ZWJ, 1)
+        // https://github.com/harfbuzz/harfbuzz/issues/1573
+        if late { stage += 1 }
+        for name in ["liga", "clig", "mset"] { wish(mut list, name, stage, WHOLE | NO_ZWJ, 1) }
+    }
+    for name in COMMON_FEATURES { wish(mut list, name, stage, if name.starts_with("m") { WHOLE | NO_ZWNJ | NO_ZWJ } else { WHOLE }, 1) }
+    for name in LINE_FEATURES { wish(mut list, name, stage, if eq(name, "kern") { WHOLE | SPARE } else { WHOLE }, 1) }
+    if caps { wish(mut list, "smcp", stage, WHOLE, 1) }
+    if !kerning { wish(mut list, "kern", stage, WHOLE, 0) }
+    if manner == .Hangul { wish(mut list, "calt", stage, WHOLE, 0) }
+    list.sort_by { a, b => if a.tag == b.tag { a.order.cmp(b.order) } else { a.tag.cmp(b.tag) } }
+    let out: Vec<Wish> = []
+    for w in list {
+        let last = out.len()
+        if last == 0 || out[last - 1].tag != w.tag {
+            out.push(w)
+            continue
+        }
+        let old = out[last - 1]
+        // The last one asked for every letter counts.
+        out[last - 1] = if w.how & WHOLE != 0 {
+            Wish { how: old.how | (w.how & (WHOLE | SPARE)), most: w.most, first: w.first, stage: std.num.min(old.stage, w.stage), ..old }
+        } else {
+            Wish { how: (old.how | (w.how & SPARE)) & (NO_ZWNJ | NO_ZWJ | SPARE | RANDOM), most: std.num.max(old.most, w.most), stage: std.num.min(old.stage, w.stage), ..old }
+        }
+    }
+    out
+}
+
+/// Gives their bits to the features the font has; the mask every letter starts with.
+fn give_bits(t: Typeface, wishes: Vec<Wish>, sub: u64, pos: u64, mut found: Vec<Feature>) -> u32 {
+    let next = FIRST_BIT
+    let whole = ALL_LETTERS
+    for w in wishes {
+        if w.most == 0 { continue }
+        let everywhere = w.how & WHOLE != 0 && w.most == 1
+        let bits: u32 = if everywhere { 0 } else if w.most == 1 { 1 } else { 8 }
+        if next + bits >= 31 { continue }
+        let f = Feature {
+            tag: w.tag, sub: find_feature(t.gsub, sub, w.tag), pos: find_feature(t.gpos, pos, w.tag), stage: w.stage, how: w.how
+            mask: ALL_LETTERS, one: ALL_LETTERS
+        }
+        if f.sub == NOWHERE && f.pos == NOWHERE && w.how & SPARE == 0 { continue }
+        if !everywhere {
+            f.mask = ((1 << bits) - 1) << next
+            f.one = 1 << next
+            whole |= (w.first << next) & f.mask
+            next += bits
+        }
+        found.push(f)
+    }
+    whole
+}
+
+fn one_mask(found: Vec<Feature>, name: str) -> u32 {
+    for f in found { if f.tag == tag_of(name) { return f.one } }
+    0
+}
+
+fn feature_mask(found: Vec<Feature>, name: str) -> u32 {
+    for f in found { if f.tag == tag_of(name) { return f.mask } }
+    0
+}
+
+/// Whether the font places glyphs with a feature.
+fn has_position(found: Vec<Feature>, name: str) -> bool {
+    for f in found { if f.tag == tag_of(name) { return f.pos != NOWHERE } }
+    false
+}
+
+/// The lookups of the features found, by stage then in the order of the font.
+fn lookup_steps(s: [u8], sys: u64, found: Vec<Feature>, positions: bool) -> Vec<LookupStep> {
+    let all: Vec<LookupStep> = []
+    if sys == 0 { return all }
+    let required = be16(s, sys + 2)
+    if required != 0xFFFF {
+        let tag = be32(s, be16(s, 6).to_u64() + 2 + required.to_u64() * 6)
+        let stage: u32 = 0
+        for f in found { if f.tag == tag && !positions { stage = f.stage } }
+        add_lookups(s, required, LookupStep { stage, lookup: 0, mask: ALL_LETTERS, zwnj: true, zwj: true, random: false, digest: 0 }, mut all)
+    }
+    for f in found {
+        let step = LookupStep {
+            stage: if positions { 0 } else { f.stage }, lookup: 0, mask: f.mask
+            zwnj: f.how & NO_ZWNJ == 0, zwj: f.how & NO_ZWJ == 0, random: f.how & RANDOM != 0, digest: 0
+        }
+        add_lookups(s, if positions { f.pos } else { f.sub }, step, mut all)
+    }
+    all.sort_by { a, b => if a.stage == b.stage { a.lookup.cmp(b.lookup) } else { a.stage.cmp(b.stage) } }
+    let out: Vec<LookupStep> = []
+    for step in all {
+        let last = out.len()
+        if last > 0 && out[last - 1].stage == step.stage && out[last - 1].lookup == step.lookup {
+            let old = out[last - 1]
+            out[last - 1] = LookupStep { mask: old.mask | step.mask, zwnj: old.zwnj && step.zwnj, zwj: old.zwj && step.zwj, ..old }
+        } else {
+            out.push(LookupStep { digest: lookup_digest(s, step.lookup, positions), ..step })
+        }
+    }
+    out
+}
+
+fn add_lookups(s: [u8], feature: u32, step: LookupStep, mut out: Vec<LookupStep>) {
+    if feature == NOWHERE { return }
+    let list = be16(s, 6).to_u64()
+    let at = list + be16(s, list + 6 + feature.to_u64() * 6).to_u64()
+    let most = be16(s, be16(s, 8).to_u64())
+    for i in 0..be16(s, at + 2).to_u64() {
+        let lookup = be16(s, at + 4 + i * 2)
+        if lookup < most { out.push(LookupStep { lookup, ..step }) }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Scripts and features of a table
+
+/// The features of a script in a table: where they are (0: nowhere), and the tag it is under.
+@derive(Copy)
+struct LangSys { at: u64, tag: u32 }
+
+/// The features of a script, else those of any.
+fn language(s: [u8], script: u32) -> LangSys {
+    let list = be16(s, 4).to_u64()
+    if list == 0 { return LangSys { at: 0, tag: 0 } }
+    for tag in [script_tag(script, 3), script_tag(script, 2), script_tag(script, 1), tag_of("DFLT"), tag_of("dflt"), tag_of("latn")] {
+        if tag == 0 { continue }
+        for i in 0..be16(s, list).to_u64() {
+            if be32(s, list + 2 + i * 6) != tag { continue }
+            let at = list + be16(s, list + 6 + i * 6).to_u64()
+            let usual = be16(s, at).to_u64()
+            for k in 0..be16(s, at + 2).to_u64() { if be32(s, at + 4 + k * 6) == tag_of("dflt") { usual = be16(s, at + 8 + k * 6).to_u64() } }
+            return LangSys { at: if usual == 0 { 0 } else { at + usual }, tag }
+        }
+    }
+    LangSys { at: 0, tag: 0 }
+}
+
+/// The tag of a script in fonts: its third, second or first one, 0 when it has none.
+fn script_tag(script: u32, version: u32) -> u32 {
+    if script == 0 { return 0 }
+    if version > 1 {
+        let names = "BengbngDevadevGujrgjrGurugurKndakndMlymmlmOryaoryTamltmlTelutelMymrmym"
+        for i in 0..names.len() / 7 {
+            if be32(names, i * 7) == script {
+                // Myanmar has no third one.
+                if version == 3 && script == tag_of("Mymr") { return 0 }
+                return (be24(names, i * 7 + 4) << 8) | (48 + version)
+            }
+        }
+        return 0
+    }
+    if script == tag_of("Hira") { return tag_of("kana") }
+    if script == tag_of("Laoo") { return tag_of("lao ") }
+    if script == tag_of("Yiii") { return tag_of("yi  ") }
+    if script == tag_of("Nkoo") { return tag_of("nko ") }
+    if script == tag_of("Vaii") { return tag_of("vai ") }
+    script | 0x20000000
+}
+
+/// The place of a feature in the list of its table.
+fn find_feature(s: [u8], sys: u64, tag: u32) -> u32 {
+    if sys == 0 { return NOWHERE }
+    let list = be16(s, 6).to_u64()
+    let count = be16(s, list)
+    for i in 0..be16(s, sys + 4).to_u64() {
+        let f = be16(s, sys + 6 + i * 2)
+        if f < count && be32(s, list + 2 + f.to_u64() * 6) == tag { return f }
+    }
+    NOWHERE
+}
+
+// ---------------------------------------------------------------------------------------------
+// Glyphs in tables
+
+/// The place of a glyph in a coverage, [[NOWHERE]] when it is not in.
+fn covered(s: [u8], at: u64, g: u32) -> u32 {
+    let format = be16(s, at)
+    let low: u64 = 0
+    let high = be16(s, at + 2).to_u64()
+    if format != 1 && format != 2 { return NOWHERE }
+    let size: u64 = if format == 1 { 2 } else { 6 }
+    if at + 4 + high * size > s.len() { return NOWHERE }
+    while low < high {
+        let mid = (low + high) / 2
+        let row = at + 4 + mid * size
+        let first = be16(s, row)
+        if g < first {
+            high = mid
+        } else if format == 1 {
+            if g == first { return mid.to_u32() }
+            low = mid + 1
+        } else if g > be16(s, row + 2) {
+            low = mid + 1
+        } else {
+            return be16(s, row + 4) + g - first
+        }
+    }
+    NOWHERE
+}
+
+/// The class of a glyph, 0 for those without one.
+fn class_of(s: [u8], at: u64, g: u32) -> u32 {
+    if at == 0 { return 0 }
+    let format = be16(s, at)
+    if format == 1 {
+        let first = be16(s, at + 2)
+        return if g >= first && g - first < be16(s, at + 4) { be16(s, at + 6 + (g - first).to_u64() * 2) } else { 0 }
+    }
+    if format != 2 { return 0 }
+    let low: u64 = 0
+    let high = be16(s, at + 2).to_u64()
+    while low < high {
+        let mid = (low + high) / 2
+        let row = at + 4 + mid * 6
+        if g < be16(s, row) { high = mid } else if g > be16(s, row + 2) { low = mid + 1 } else { return be16(s, row + 4) }
+    }
+    0
+}
+
+/// `at` moved by the offset written at `from`, 0 when it is none.
+@inline
+fn offset_from(s: [u8], at: u64, from: u64) -> u64 {
+    let by = be16(s, from).to_u64()
+    if by == 0 { 0 } else { at + by }
+}
+
+/// The class of a glyph as a letter has it: a letter, a ligature or a mark and its own class.
+fn Typeface.kind(t: Typeface, g: u32) -> u32 {
+    match class_of(t.gdef, be16(t.gdef, 4).to_u64(), g) {
+        1 => KIND_BASE
+        2 => KIND_LIGATURE
+        3 => KIND_MARK | ((class_of(t.gdef, be16(t.gdef, 10).to_u64(), g) & 0xFF) << 8)
+        _ => 0
+    }
+}
+
+/// Whether a glyph is in a set of marks.
+fn Typeface.in_mark_set(t: Typeface, g: u32, set: u32) -> bool {
+    let sets = be16(t.gdef, 12).to_u64()
+    if be16(t.gdef, 2) < 2 || sets == 0 || set >= be16(t.gdef, sets + 2) { return false }
+    let at = be32(t.gdef, sets + 4 + set.to_u64() * 4).to_u64()
+    at != 0 && covered(t.gdef, sets + at, g) != NOWHERE
+}
+
+@inline
+fn digest_bit(g: u32) -> u64 { 1u64 << (g & 63).to_u64() }
+
+/// The glyphs a lookup may start at: a bit of 64 each.
+fn lookup_digest(s: [u8], lookup: u32, positions: bool) -> u64 {
+    let at = lookup_at(s, lookup)
+    let out: u64 = 0
+    for i in 0..be16(s, at + 4).to_u64() {
+        let sub = subtable(s, at, i, positions)
+        let cover = sub.at + be16(s, sub.at + 2).to_u64()
+        if be16(s, sub.at) == 3 {
+            if sub.kind == CONTEXT { cover = sub.at + be16(s, sub.at + 6).to_u64() }
+            if sub.kind == CHAINED { cover = sub.at + be16(s, sub.at + 6 + be16(s, sub.at + 2).to_u64() * 2).to_u64() }
+        }
+        let format = be16(s, cover)
+        for k in 0..be16(s, cover + 2).to_u64() {
+            if out == std.u64.MAX { return out }
+            if format == 1 {
+                out |= digest_bit(be16(s, cover + 4 + k * 2))
+            } else {
+                let first = be16(s, cover + 4 + k * 6)
+                let last = be16(s, cover + 6 + k * 6)
+                if last >= first + 63 { return std.u64.MAX }
+                while first <= last {
+                    out |= digest_bit(first)
+                    first += 1
+                }
+            }
+        }
+    }
+    out
+}
+
+@inline
+fn lookup_at(s: [u8], lookup: u32) -> u64 {
+    let list = be16(s, 8).to_u64()
+    list + be16(s, list + 2 + lookup.to_u64() * 2).to_u64()
+}
+
+/// A part of a lookup: what it does (`CHANGE_ONE`…) and where it is.
+@derive(Copy)
+struct Subtable { kind: u32, at: u64 }
+
+// The kinds of lookups, both tables' numbers apart; contexts have one for both.
+const CHANGE_ONE: u32 = 1
+const CHANGE_TO_MANY: u32 = 2
+const CHANGE_TO_ANY: u32 = 3
+const CHANGE_MANY: u32 = 4
+const CHANGE_BACKWARD: u32 = 8
+const CONTEXT: u32 = 10
+const CHAINED: u32 = 11
+const PLACE_ONE: u32 = 21
+const PLACE_PAIR: u32 = 22
+const PLACE_CURSIVE: u32 = 23
+const PLACE_ON_BASE: u32 = 24
+const PLACE_ON_LIGATURE: u32 = 25
+const PLACE_ON_MARK: u32 = 26
+
+fn subtable(s: [u8], lookup: u64, i: u64, positions: bool) -> Subtable {
+    let kind = be16(s, lookup)
+    let at = lookup + be16(s, lookup + 6 + i * 2).to_u64()
+    if kind == (if positions { 9 } else { 7 }) {
+        kind = be16(s, at + 2)
+        at += be32(s, at + 4).to_u64()
+    }
+    if positions { kind = if kind == 7 { CONTEXT } else if kind == 8 { CHAINED } else { kind + 20 } } else if kind == 5 || kind == 6 { kind += 5 }
+    Subtable { kind, at }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Matching
+
+/// The lookup being applied.
+@derive(Copy)
+struct Lookup {
+    positions: bool
+    mask: u32
+    /// Its flags, and its set of marks in the high bits.
+    props: u32
+    zwnj: bool
+    zwj: bool
+    random: bool
+    seed: u64
+    depth: u32
+    /// The last letter a mark was on, and up to where it was looked for.
+    base: u64
+    searched: u64
+}
+
+const NO_BASE: u64 = 0xFFFFFFFFFFFFFFFF
+const NO_LOOK: Lookup = Lookup { positions: false, mask: 1, props: 0, zwnj: true, zwj: true, random: false, seed: 1, depth: 0, base: NO_BASE, searched: 0 }
+
+const IGNORES_MARKS: u32 = 0x08
+const IGNORES_ALL: u32 = 0x0E
+/// Lookups in lookups, and letters matched at once.
+const DEEPEST_LOOKUP: u32 = 64
+const LONGEST_MATCH: u64 = 64
+
+@derive(Copy, Eq)
+enum WantedKind { Any, Glyphs, Classes, Coverages }
+
+/// The letters a rule wants: `count` values from `list` on, glyphs, classes of the table at `base`,
+/// or offsets from `base` to coverages.
+@derive(Copy)
+struct Wanted { kind: WantedKind, base: u64, list: u64, count: u64 }
+
+const ANY: Wanted = Wanted { kind: .Any, base: 0, list: 0, count: 0 }
+
+fn wants(s: [u8], w: Wanted, k: u64, g: u32) -> bool {
+    let value = be16(s, w.list + k * 2)
+    match w.kind {
+        .Any => true
+        .Glyphs => value == g
+        .Classes => class_of(s, w.base, g) == value
+        .Coverages => covered(s, w.base + value.to_u64(), g) != NOWHERE
+    }
+}
+
+fn Typeface.layout(t: Typeface, positions: bool) -> [u8] from { t } { if positions { t.gpos.view_of() } else { t.gsub.view_of() } }
+
+/// Whether a lookup sees a glyph.
+fn Typeface.sees(t: Typeface, l: Letter, props: u32) -> bool {
+    if l.kind & props & IGNORES_ALL != 0 { return false }
+    if l.kind & KIND_MARK == 0 { return true }
+    if props & 0x10 != 0 { return t.in_mark_set(l.c, props >> 16) }
+    props & 0xFF00 == 0 || props & 0xFF00 == l.kind & 0xFF00
+}
+
+/// The next letter a lookup sees from `from` (the one before when `back`) if it is letter `k` of
+/// what is wanted, [[NO_BASE]] otherwise. `around`: it is around what the lookup changes.
+fn Typeface.step(t: Typeface, r: Letters, from: u64, back: bool, around: bool, props: u32, w: Wanted, k: u64) -> u64 {
+    let mask = if around { std.u32.MAX } else { r.look.mask }
+    let zwnj = r.look.positions || (around && r.look.zwnj)
+    let zwj = around || r.look.zwj
+    let i = from
+    loop {
+        if back {
+            if i == 0 { return NO_BASE }
+            i -= 1
+        } else {
+            i += 1
+            if i >= r.list.len() { return NO_BASE }
+        }
+        let l = if back && r.writing { r.out[i] } else { r.list[i] }
+        if !t.sees(l, props) { continue }
+        let maybe = is_skippable(l) && (zwnj || l.flags & NON_JOINER == 0) && (zwj || l.flags & JOINER == 0) && (r.look.positions || l.flags & HIDDEN == 0)
+        if l.mask & mask != 0 && !(maybe && w.kind == .Any) && wants(t.layout(r.look.positions), w, k, l.c) { return i }
+        if !maybe { return NO_BASE }
+    }
+}
+
+/// Letters matched: their places in the list, where they end, and how many parts they have.
+struct Matched { at: Vec<u64>, end: u64, parts: u32 }
+
+/// Matches the letters after the current one.
+fn Typeface.match_input(t: Typeface, r: Letters, w: Wanted) -> Option<Matched> {
+    if w.count + 1 > LONGEST_MATCH { return .None }
+    let out = Matched { at: [], end: r.at + 1, parts: 0 }
+    let first = r.list[r.at]
+    let last = r.at
+    // Whether marks of other parts of the ligature the first one is on may be skipped: not known yet.
+    let known = false
+    for k in 0..w.count {
+        last = t.step(r, last, false, false, r.look.props, w, k)
+        if last == NO_BASE { return .None }
+        if k == 0 { out.at.push(r.at) }
+        out.at.push(last)
+        let l = r.list[last]
+        if lig_id(first) != 0 && lig_part(first) != 0 {
+            // Marks on one part of a ligature only go together.
+            if !known && (lig_id(first) != lig_id(l) || lig_part(first) != lig_part(l)) {
+                if !t.skips_ligature(r, lig_id(first)) { return .None }
+                known = true
+            }
+        } else if lig_id(l) != 0 && lig_part(l) != 0 && lig_id(l) != lig_id(first) {
+            return .None
+        }
+        out.parts += lig_parts(l)
+    }
+    if w.count == 0 { out.at.push(r.at) }
+    out.end = last + 1
+    out.parts += lig_parts(first)
+    .Some(out)
+}
+
+/// Whether the lookup does not see the ligature the current marks are on.
+fn Typeface.skips_ligature(t: Typeface, r: Letters, id: u32) -> bool {
+    let i = r.out.len()
+    while i > 0 {
+        i -= 1
+        let l = r.out[i]
+        if lig_id(l) != id { return false }
+        if lig_part(l) == 0 { return !t.sees(l, r.look.props) }
+    }
+    false
+}
+
+fn Typeface.match_around(t: Typeface, r: Letters, before: Wanted, after: Wanted, end: u64) -> bool {
+    let i = end - 1
+    for k in 0..after.count {
+        i = t.step(r, i, false, true, r.look.props, after, k)
+        if i == NO_BASE { return false }
+    }
+    i = r.done()
+    for k in 0..before.count {
+        i = t.step(r, i, true, true, r.look.props, before, k)
+        if i == NO_BASE { return false }
+    }
+    true
+}
+
+// ---------------------------------------------------------------------------------------------
+// Applying lookups
+
+fn Typeface.apply_steps(t: Typeface, steps: Vec<LookupStep>, positions: bool, mut r: Letters) {
+    let s = t.layout(positions)
+    let seed: u64 = 1
+    for step in steps {
+        if r.list.len() == 0 { return }
+        if !r.list.any({ l => l.mask & step.mask != 0 && digest_bit(l.c) & step.digest != 0 }) { continue }
+        let at = lookup_at(s, step.lookup)
+        r.look = Lookup { positions, mask: step.mask, props: lookup_props(s, at), zwnj: step.zwnj, zwj: step.zwj, random: step.random, seed, ..NO_LOOK }
+        if !positions && is_reverse(s, at) {
+            r.at = r.list.len()
+            while r.at > 0 {
+                r.at -= 1
+                let l = r.list[r.at]
+                if l.mask & step.mask != 0 && t.sees(l, r.look.props) { let _ = t.apply(mut r, at) }
+            }
+        } else {
+            if positions { r.at = 0 } else { r.begin() }
+            while r.at < r.list.len() {
+                let l = r.list[r.at]
+                if l.mask & step.mask == 0 || digest_bit(l.c) & step.digest == 0 || !t.sees(l, r.look.props) || !t.apply(mut r, at) { r.next() }
+            }
+            if !positions { r.end() }
+        }
+        seed = r.look.seed
+    }
+}
+
+fn lookup_props(s: [u8], at: u64) -> u32 {
+    let flags = be16(s, at + 2)
+    if flags & 0x10 != 0 { flags | (be16(s, at + 6 + be16(s, at + 4).to_u64() * 2) << 16) } else { flags }
+}
+
+fn is_reverse(s: [u8], at: u64) -> bool {
+    let count = be16(s, at + 4).to_u64()
+    for i in 0..count { if subtable(s, at, i, false).kind != CHANGE_BACKWARD { return false } }
+    count > 0
+}
+
+/// Applies the lookup at `at` to the current letter; false when nothing in it is for it.
+fn Typeface.apply(t: Typeface, mut r: Letters, at: u64) -> bool {
+    let s = t.layout(r.look.positions)
+    for i in 0..be16(s, at + 4).to_u64() {
+        let sub = subtable(s, at, i, r.look.positions)
+        let done = match sub.kind {
+            CONTEXT => t.apply_context(mut r, s, sub.at)
+            CHAINED => t.apply_chain(mut r, s, sub.at)
+            _ => {
+                let k = covered(s, sub.at + be16(s, sub.at + 2).to_u64(), r.list[r.at].c)
+                if k == NOWHERE { false } else if r.look.positions { t.place(mut r, s, sub, k) } else { t.substitute(mut r, s, sub, k) }
+            }
+        }
+        if done { return true }
+    }
+    false
+}
+
+/// Applies a lookup in another one.
+fn Typeface.recurse(t: Typeface, mut r: Letters, lookup: u32) -> bool {
+    let s = t.layout(r.look.positions)
+    if r.look.depth >= DEEPEST_LOOKUP || lookup >= be16(s, be16(s, 8).to_u64()) || r.at >= r.list.len() { return false }
+    r.budget -= 1
+    if r.budget < 0 { return false }
+    let props = r.look.props
+    let at = lookup_at(s, lookup)
+    r.look.depth += 1
+    r.look.props = lookup_props(s, at)
+    let done = t.apply(mut r, at)
+    r.look.props = props
+    r.look.depth -= 1
+    done
+}
+
+/// A rule that follows letters by glyph or class (1, 2), or by coverage (3).
+fn Typeface.apply_context(t: Typeface, mut r: Letters, s: [u8], at: u64) -> bool {
+    let g = r.list[r.at].c
+    let format = be16(s, at)
+    if format == 3 {
+        let count = be16(s, at + 2).to_u64()
+        if count == 0 || covered(s, at + be16(s, at + 6).to_u64(), g) == NOWHERE { return false }
+        let w = Wanted { kind: .Coverages, base: at, list: at + 8, count: count - 1 }
+        return t.apply_rule(mut r, w, ANY, ANY, at + 6 + count * 2, be16(s, at + 4).to_u64())
+    }
+    let k = covered(s, at + be16(s, at + 2).to_u64(), g)
+    if k == NOWHERE || (format != 1 && format != 2) { return false }
+    let classes = if format == 2 { offset_from(s, at, at + 4) } else { 0 }
+    if format == 2 { k = class_of(s, classes, g) }
+    let sets = if format == 2 { at + 6 } else { at + 4 }
+    let set = if k < be16(s, sets) { offset_from(s, at, sets + 2 + k.to_u64() * 2) } else { 0 }
+    if set == 0 { return false }
+    for i in 0..be16(s, set).to_u64() {
+        let rule = set + be16(s, set + 2 + i * 2).to_u64()
+        let count = be16(s, rule).to_u64()
+        if count == 0 { return false }
+        let w = Wanted { kind: if format == 2 { .Classes } else { .Glyphs }, base: classes, list: rule + 4, count: count - 1 }
+        if t.apply_rule(mut r, w, ANY, ANY, rule + 2 + count * 2, be16(s, rule + 2).to_u64()) { return true }
+    }
+    false
+}
+
+/// [[Typeface.apply_context]] with letters before and after.
+fn Typeface.apply_chain(t: Typeface, mut r: Letters, s: [u8], at: u64) -> bool {
+    let g = r.list[r.at].c
+    let format = be16(s, at)
+    if format == 3 {
+        let before = Wanted { kind: .Coverages, base: at, list: at + 4, count: be16(s, at + 2).to_u64() }
+        let input = before.list + before.count * 2
+        let count = be16(s, input).to_u64()
+        if count == 0 || covered(s, at + be16(s, input + 2).to_u64(), g) == NOWHERE { return false }
+        let next = input + 2 + count * 2
+        let after = Wanted { list: next + 2, count: be16(s, next).to_u64(), ..before }
+        let records = after.list + after.count * 2
+        return t.apply_rule(mut r, Wanted { list: input + 4, count: count - 1, ..before }, before, after, records + 2, be16(s, records).to_u64())
+    }
+    let k = covered(s, at + be16(s, at + 2).to_u64(), g)
+    if k == NOWHERE || (format != 1 && format != 2) { return false }
+    let kind: WantedKind = if format == 2 { .Classes } else { .Glyphs }
+    let classes = if format == 2 { offset_from(s, at, at + 6) } else { 0 }
+    if format == 2 { k = class_of(s, classes, g) }
+    let sets = if format == 2 { at + 10 } else { at + 4 }
+    let set = if k < be16(s, sets) { offset_from(s, at, sets + 2 + k.to_u64() * 2) } else { 0 }
+    if set == 0 { return false }
+    let before = Wanted { kind, base: if format == 2 { offset_from(s, at, at + 4) } else { 0 }, list: 0, count: 0 }
+    let after = Wanted { base: if format == 2 { offset_from(s, at, at + 8) } else { 0 }, ..before }
+    for i in 0..be16(s, set).to_u64() {
+        let rule = set + be16(s, set + 2 + i * 2).to_u64()
+        before = Wanted { list: rule + 2, count: be16(s, rule).to_u64(), ..before }
+        let input = before.list + before.count * 2
+        let count = be16(s, input).to_u64()
+        if count == 0 { return false }
+        let next = input + count * 2
+        after = Wanted { list: next + 2, count: be16(s, next).to_u64(), ..after }
+        let records = after.list + after.count * 2
+        let w = Wanted { kind, base: classes, list: input + 2, count: count - 1 }
+        if t.apply_rule(mut r, w, before, after, records + 2, be16(s, records).to_u64()) { return true }
+    }
+    false
+}
+
+/// Applies the `count` lookups written at `records` when the letters are those wanted.
+fn Typeface.apply_rule(t: Typeface, mut r: Letters, w: Wanted, before: Wanted, after: Wanted, records: u64, count: u64) -> bool {
+    let .Some(m) = t.match_input(r, w) else { return false }
+    if !t.match_around(r, before, after, m.end) { return false }
+    let s = t.layout(r.look.positions)
+    // From here on places count from the start of what is done, then to come.
+    let shift = r.done()
+    let spots: Vec<u64> = Vec.with_capacity(m.at.len())
+    for at in m.at { spots.push(at + shift - r.at) }
+    let end = (m.end + shift - r.at).to_i64()
+    for i in 0..count {
+        let k = be16(s, records + i * 4).to_u64()
+        let all = r.done() + r.list.len() - r.at
+        if k >= spots.len() || spots[k] >= all { continue }
+        r.go(spots[k])
+        if r.budget <= 0 { break }
+        if !t.recurse(mut r, be16(s, records + i * 4 + 2)) { continue }
+        let delta = (r.done() + r.list.len() - r.at).to_i64() - all.to_i64()
+        if delta == 0 { continue }
+        end += delta
+        if end < spots[k].to_i64() {
+            delta += spots[k].to_i64() - end
+            end = spots[k].to_i64()
+        }
+        // Letters that came or went after this one move the others.
+        let moved: Vec<u64> = spots[0..k + 1].to_vec()
+        if delta > 0 {
+            if delta + spots.len().to_i64() > LONGEST_MATCH.to_i64() { break }
+            for n in 0..delta.to_u64() { moved.push(spots[k] + n + 1) }
+        }
+        let gone = if delta < 0 { (0 - delta).to_u64() } else { 0 }
+        for n in k + 1 + gone..std.num.max(spots.len(), k + 1 + gone) { moved.push(std.num.max(spots[n].to_i64() + delta, 0).to_u64()) }
+        spots = moved
+    }
+    r.go(std.num.max(end, 0).to_u64())
+    true
+}
+
+// ---------------------------------------------------------------------------------------------
+// Substitutions
+
+/// Notes on the current letter that it becomes `glyph`.
+fn Typeface.mark_replaced(t: Typeface, mut r: Letters, glyph: u32, guess: u32, how: u32) {
+    let kind = r.list[r.at].kind | REPLACED | how
+    if how == LIGATED { kind &= ~MULTIPLIED }
+    let kept = kind & (REPLACED | LIGATED | MULTIPLIED)
+    if be16(t.gdef, 4) != 0 { kind = kept | t.kind(glyph) } else if guess != 0 { kind = kept | guess }
+    r.list[r.at].kind = kind
+}
+
+fn Typeface.replace_letter(t: Typeface, mut r: Letters, glyph: u32) {
+    t.mark_replaced(mut r, glyph, 0, 0)
+    r.replace(glyph)
+}
+
+fn Typeface.substitute(t: Typeface, mut r: Letters, s: [u8], sub: Subtable, k: u32) -> bool {
+    let at = sub.at
+    let row = at + 6 + k.to_u64() * 2
+    match sub.kind {
+        CHANGE_ONE => {
+            if be16(s, at) == 1 {
+                t.replace_letter(mut r, (r.list[r.at].c + be16(s, at + 4)) & 0xFFFF)
+                return true
+            }
+            if k >= be16(s, at + 4) { return false }
+            t.replace_letter(mut r, be16(s, row))
+            true
+        }
+        CHANGE_TO_MANY => k < be16(s, at + 4) && t.write_sequence(mut r, s, at + be16(s, row).to_u64())
+        CHANGE_TO_ANY => k < be16(s, at + 4) && t.choose(mut r, s, at + be16(s, row).to_u64())
+        CHANGE_MANY => {
+            if k >= be16(s, at + 4) { return false }
+            let set = at + be16(s, row).to_u64()
+            for i in 0..be16(s, set).to_u64() {
+                let ligature = set + be16(s, set + 2 + i * 2).to_u64()
+                let count = be16(s, ligature + 2).to_u64()
+                if count == 0 { return false }
+                if t.match_input(r, Wanted { kind: .Glyphs, base: 0, list: ligature + 4, count: count - 1 }) is .Some(m) {
+                    if count == 1 { t.replace_letter(mut r, be16(s, ligature)) } else { t.join(mut r, m, be16(s, ligature)) }
+                    return true
+                }
+            }
+            false
+        }
+        CHANGE_BACKWARD => {
+            let before = Wanted { kind: .Coverages, base: at, list: at + 6, count: be16(s, at + 4).to_u64() }
+            let next = before.list + before.count * 2
+            let after = Wanted { list: next + 2, count: be16(s, next).to_u64(), ..before }
+            let glyphs = after.list + after.count * 2
+            if r.look.depth > 0 || k >= be16(s, glyphs) || !t.match_around(r, before, after, r.at + 1) { return false }
+            let g = be16(s, glyphs + 2 + k.to_u64() * 2)
+            t.mark_replaced(mut r, g, 0, 0)
+            r.list[r.at].c = g
+            true
+        }
+        _ => false
+    }
+}
+
+/// The glyph becomes several, or none.
+fn Typeface.write_sequence(t: Typeface, mut r: Letters, s: [u8], at: u64) -> bool {
+    let count = be16(s, at).to_u64()
+    if count == 0 {
+        r.drop()
+        return true
+    }
+    if count == 1 {
+        t.replace_letter(mut r, be16(s, at + 2))
+        return true
+    }
+    let l = r.list[r.at]
+    for i in 0..count {
+        if lig_id(l) == 0 { r.list[r.at].lig = i.to_u32() & 15 }
+        let g = be16(s, at + 2 + i * 2)
+        t.mark_replaced(mut r, g, if l.kind & KIND_LIGATURE != 0 { KIND_BASE } else { 0 }, MULTIPLIED)
+        r.add(g)
+    }
+    r.at += 1
+    true
+}
+
+/// One of the glyphs that may stand for this one: the value of its feature, or any.
+fn Typeface.choose(t: Typeface, mut r: Letters, s: [u8], at: u64) -> bool {
+    let count = be16(s, at).to_u64()
+    let bit: u32 = 0
+    while bit < 31 && r.look.mask & (1 << bit) == 0 { bit += 1 }
+    let which = ((r.list[r.at].mask & r.look.mask) >> bit).to_u64()
+    if count == 0 { return false }
+    if which == 255 && r.look.random {
+        r.look.seed = r.look.seed * 48271 % 2147483647
+        which = r.look.seed % count + 1
+    }
+    if which == 0 || which > count { return false }
+    t.replace_letter(mut r, be16(s, at + which * 2))
+    true
+}
+
+/// Letters become one; the marks between them stay on the part they were on.
+fn Typeface.join(t: Typeface, mut r: Letters, m: Matched, glyph: u32) {
+    r.merge(r.at, m.end)
+    let first = r.list[r.at]
+    let marks = true
+    for i in 1..m.at.len() { if r.list[m.at[i]].kind & KIND_MARK == 0 { marks = false } }
+    let is_marks = marks && first.kind & KIND_MARK != 0
+    let is_ligature = !is_marks && !(marks && first.kind & KIND_BASE != 0)
+    let id: u32 = 0
+    let last_id = lig_id(first)
+    let last_parts = lig_parts(first)
+    let so_far = last_parts
+    if is_ligature {
+        id = r.ligatures % 7 + 1
+        r.ligatures = id
+        r.list[r.at].lig = (id << 5) | 0x10 | (m.parts & 15)
+        if first.cat == NONSPACING { r.list[r.at].cat = 0 }
+    }
+    t.mark_replaced(mut r, glyph, if is_ligature { KIND_LIGATURE } else { 0 }, LIGATED)
+    r.replace(glyph)
+    for i in 1..m.at.len() {
+        while r.at < m.at[i] {
+            if is_ligature { r.keep_on_part(r.at, id, so_far, last_parts) }
+            r.next()
+        }
+        last_id = lig_id(r.list[r.at])
+        last_parts = lig_parts(r.list[r.at])
+        so_far += last_parts
+        r.at += 1
+    }
+    if is_marks || last_id == 0 { return }
+    for i in r.at..r.list.len() {
+        if lig_id(r.list[i]) != last_id || lig_part(r.list[i]) == 0 { break }
+        r.keep_on_part(i, id, so_far, last_parts)
+    }
+}
+
+/// Puts a mark on a part of a new ligature: the one its letter became.
+fn Letters.keep_on_part(mut r: Letters, i: u64, id: u32, so_far: u32, last_parts: u32) {
+    let part = lig_part(r.list[i])
+    if part == 0 { part = last_parts }
+    r.list[i].lig = (id << 5) | ((so_far - last_parts + std.num.min(part, last_parts)) & 15)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Places
+
+/// The size of a value of `format`, and whether one says something.
+@inline
+fn value_size(format: u32) -> u64 {
+    let size: u64 = 0
+    let bits = format & 0xFF
+    while bits != 0 {
+        size += (bits & 1).to_u64() * 2
+        bits >>= 1
+    }
+    size
+}
+
+fn is_value(s: [u8], at: u64, format: u32) -> bool {
+    for i in 0..value_size(format) / 2 { if be16(s, at + i * 2) != 0 { return true } }
+    false
+}
+
+/// Moves a glyph by a value. What it says for other sizes and variations counts for nothing here.
+fn Letters.move_by(mut r: Letters, i: u64, s: [u8], at: u64, format: u32) {
+    let k = at
+    if format & 1 != 0 {
+        r.places[i].x += signed(be16(s, k))
+        k += 2
+    }
+    if format & 2 != 0 {
+        r.places[i].y += signed(be16(s, k))
+        k += 2
+    }
+    if format & 4 != 0 { r.places[i].advance += signed(be16(s, k)) }
+}
+
+fn Typeface.place(t: Typeface, mut r: Letters, s: [u8], sub: Subtable, k: u32) -> bool {
+    let at = sub.at
+    match sub.kind {
+        PLACE_ONE => {
+            let format = be16(s, at + 4)
+            if be16(s, at) != 1 && k >= be16(s, at + 6) { return false }
+            r.move_by(r.at, s, if be16(s, at) == 1 { at + 6 } else { at + 8 + k.to_u64() * value_size(format) }, format)
+            r.at += 1
+            true
+        }
+        PLACE_PAIR => t.place_pair(mut r, s, at, k)
+        PLACE_CURSIVE => t.place_cursive(mut r, s, at, k)
+        PLACE_ON_BASE => t.place_on_base(mut r, s, at, k, false)
+        PLACE_ON_LIGATURE => t.place_on_base(mut r, s, at, k, true)
+        PLACE_ON_MARK => t.place_on_mark(mut r, s, at, k)
+        _ => false
+    }
+}
+
+fn Typeface.place_pair(t: Typeface, mut r: Letters, s: [u8], at: u64, k: u32) -> bool {
+    let second = t.step(r, r.at, false, false, r.look.props, ANY, 0)
+    if second == NO_BASE { return false }
+    let g = r.list[second].c
+    let one = be16(s, at + 4)
+    let two = be16(s, at + 6)
+    let size = value_size(one) + value_size(two)
+    let value: u64 = 0
+    if be16(s, at) == 1 {
+        if k >= be16(s, at + 8) { return false }
+        let set = offset_from(s, at, at + 10 + k.to_u64() * 2)
+        if set == 0 { return false }
+        let low: u64 = 0
+        let high = be16(s, set).to_u64()
+        while low < high && value == 0 {
+            let mid = (low + high) / 2
+            let row = set + 2 + mid * (size + 2)
+            let other = be16(s, row)
+            if g == other { value = row + 2 } else if g < other { high = mid } else { low = mid + 1 }
+        }
+        if value == 0 { return false }
+    } else {
+        let a = class_of(s, offset_from(s, at, at + 8), r.list[r.at].c)
+        let b = class_of(s, offset_from(s, at, at + 10), g)
+        let wide = be16(s, at + 14)
+        if a >= be16(s, at + 12) || b >= wide { return false }
+        value = at + 16 + (a.to_u64() * wide.to_u64() + b.to_u64()) * size
+    }
+    r.move_by(r.at, s, value, one)
+    r.move_by(second, s, value + value_size(one), two)
+    r.at = if is_value(s, value + value_size(one), two) { second + 1 } else { second }
+    true
+}
+
+/// The point of an anchor at `at` of its table.
+fn anchor_point(s: [u8], at: u64) -> (i64, i64) { (signed(be16(s, at + 2)), signed(be16(s, at + 4))) }
+
+/// Glyphs joined by the point one is left at and the point the next is entered at.
+fn Typeface.place_cursive(t: Typeface, mut r: Letters, s: [u8], at: u64, k: u32) -> bool {
+    let count = be16(s, at + 4)
+    let enter = if k < count { offset_from(s, at, at + 6 + k.to_u64() * 4) } else { 0 }
+    if enter == 0 { return false }
+    let i = t.step(r, r.at, true, false, r.look.props, ANY, 0)
+    if i == NO_BASE { return false }
+    let before = covered(s, at + be16(s, at + 2).to_u64(), r.list[i].c)
+    let leave = if before < count { offset_from(s, at, at + 8 + before.to_u64() * 4) } else { 0 }
+    if leave == 0 { return false }
+    let from = anchor_point(s, leave)
+    let to = anchor_point(s, enter)
+    let j = r.at
+    if r.backward {
+        let d = from.0 + r.places[i].x
+        r.places[i].advance -= d
+        r.places[i].x -= d
+        r.places[j].advance = to.0 + r.places[j].x
+    } else {
+        r.places[i].advance = from.0 + r.places[i].x
+        let d = to.0 + r.places[j].x
+        r.places[j].advance -= d
+        r.places[j].x -= d
+    }
+    let last_leads = r.look.props & 1 != 0
+    let child = if last_leads { i } else { j }
+    let parent = if last_leads { j } else { i }
+    r.untie(child, parent)
+    r.places[child].tie = .Cursive
+    r.places[child].chain = parent.to_i64() - child.to_i64()
+    r.places[child].y = if last_leads { to.1 - from.1 } else { from.1 - to.1 }
+    r.attached = true
+    if r.places[parent].chain == 0 - r.places[child].chain {
+        r.places[parent].chain = 0
+        r.places[parent].y = 0
+    }
+    r.at += 1
+    true
+}
+
+/// What the letter at `from` was tied to is tied to it instead, up to `parent`.
+fn Letters.untie(mut r: Letters, from: u64, parent: u64) {
+    let i = from
+    let old = r.places[from]
+    if old.tie == .Cursive { r.places[from].chain = 0 }
+    while old.chain != 0 && old.tie == .Cursive {
+        let j = i.to_i64() + old.chain
+        if j == parent.to_i64() || j < 0 || j >= r.places.len().to_i64() { return }
+        i = j.to_u64()
+        let next = r.places[i]
+        r.places[i] = GlyphPlace { y: 0 - old.y, chain: 0 - old.chain, tie: .Cursive, ..next }
+        old = next
+    }
+}
+
+/// A mark on a letter, or on the part of a ligature it is for.
+fn Typeface.place_on_base(t: Typeface, mut r: Letters, s: [u8], at: u64, k: u32, ligature: bool) -> bool {
+    let cover = at + be16(s, at + 4).to_u64()
+    if r.look.searched > r.at {
+        r.look.searched = 0
+        r.look.base = NO_BASE
+    }
+    let j = r.at
+    while j > r.look.searched {
+        let l = r.list[j - 1]
+        // Of a glyph become several, the first one only.
+        let hidden = is_skippable(l) && (r.look.zwj || l.flags & JOINER == 0)
+        if t.sees(l, IGNORES_MARKS) && !hidden && l.mask & r.look.mask != 0 && (ligature || r.is_first(j - 1) || covered(s, cover, l.c) != NOWHERE) {
+            r.look.base = j - 1
+            break
+        }
+        j -= 1
+    }
+    r.look.searched = r.at
+    if r.look.base == NO_BASE { return false }
+    let base = r.look.base
+    let b = covered(s, cover, r.list[base].c)
+    if b == NOWHERE { return false }
+    let table = at + be16(s, at + 10).to_u64()
+    if !ligature { return r.tie_mark(s, at, k, table, b, base) }
+    if b >= be16(s, table) { return false }
+    let parts = table + be16(s, table + 2 + b.to_u64() * 2).to_u64()
+    let count = be16(s, parts)
+    if count == 0 { return false }
+    let mark = r.list[r.at]
+    let part = count
+    if lig_id(mark) != 0 && lig_id(mark) == lig_id(r.list[base]) && lig_part(mark) > 0 { part = std.num.min(lig_part(mark), count) }
+    r.tie_mark(s, at, k, parts, part - 1, base)
+}
+
+/// Whether a letter is the first glyph of those one became, or stands alone.
+fn Letters.is_first(r: Letters, i: u64) -> bool {
+    let l = r.list[i]
+    if l.kind & MULTIPLIED == 0 || lig_part(l) == 0 || i == 0 { return true }
+    let before = r.list[i - 1]
+    before.kind & KIND_MARK != 0 || before.kind & MULTIPLIED == 0 || lig_id(l) != lig_id(before) || lig_part(l) != lig_part(before) + 1
+}
+
+fn Typeface.place_on_mark(t: Typeface, mut r: Letters, s: [u8], at: u64, k: u32) -> bool {
+    let i = t.step(r, r.at, true, false, r.look.props & 0xFFFFFFF1, ANY, 0)
+    if i == NO_BASE || r.list[i].kind & KIND_MARK == 0 { return false }
+    let mark = r.list[r.at]
+    let below = r.list[i]
+    // Marks of one letter, or of one part of a ligature; or one of them is itself a ligature.
+    let together = if lig_id(mark) == lig_id(below) {
+        lig_id(mark) == 0 || lig_part(mark) == lig_part(below)
+    } else {
+        (lig_id(mark) > 0 && lig_part(mark) == 0) || (lig_id(below) > 0 && lig_part(below) == 0)
+    }
+    if !together { return false }
+    let b = covered(s, at + be16(s, at + 4).to_u64(), below.c)
+    b != NOWHERE && r.tie_mark(s, at, k, at + be16(s, at + 10).to_u64(), b, i)
+}
+
+/// Puts the current mark, `k` of its table, on row `row` of the anchors at `anchors`.
+fn Letters.tie_mark(mut r: Letters, s: [u8], at: u64, k: u32, anchors: u64, row: u32, base: u64) -> bool {
+    let classes = be16(s, at + 6)
+    let marks = at + be16(s, at + 8).to_u64()
+    if k >= be16(s, marks) { return false }
+    let class = be16(s, marks + 2 + k.to_u64() * 4)
+    let own = offset_from(s, marks, marks + 4 + k.to_u64() * 4)
+    if own == 0 || class >= classes || row >= be16(s, anchors) { return false }
+    let on = offset_from(s, anchors, anchors + 2 + (row.to_u64() * classes.to_u64() + class.to_u64()) * 2)
+    if on == 0 { return false }
+    let from = anchor_point(s, own)
+    let to = anchor_point(s, on)
+    r.places[r.at] = GlyphPlace { x: to.0 - from.0, y: to.1 - from.1, chain: base.to_i64() - r.at.to_i64(), tie: .Mark, ..r.places[r.at] }
+    r.attached = true
+    r.at += 1
+    true
+}

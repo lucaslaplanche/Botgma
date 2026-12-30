@@ -1,0 +1,62 @@
+namespace engine
+
+// The images and files made of a drawing. The Rust engine's `render::encode`.
+
+/// The export formats, also the file extensions.
+const FORMATS: [str; 4] = ["png", "webp", "svg", "pdf"]
+
+fn need_format(format: str) fails { Fail } { if !FORMATS.any({ f => f == format }) { fail Fail { why: "unknown format '$format': png, webp, svg or pdf" } } }
+
+/// Most pixels of an image drawn (120 Mpx, 480 MB of RGBA).
+const MAX_PIXELS: f32 = 120000000.0
+
+/// A drawing (`svg` in raster mode) in `format`, also its file extension.
+fn Fonts.encode(mut fonts: Fonts, svg: [u8], format: str, scale: f32) -> Vec<u8> needs { std.sys.Fs } fails { Fail } {
+    need_format(format)?
+    match format {
+        "svg" => read_painting(svg, mut fonts, .None)?.svg()
+        "pdf" => read_painting(svg, mut fonts, .None)?.pdf(fonts)?
+        "webp" => fonts.pixels(svg, scale)?.webp()?
+        _ => fonts.pixels(svg, scale)?.png()
+    }
+}
+
+fn Fonts.pixels(mut fonts: Fonts, svg: [u8], asked: f32) -> Pixels needs { std.sys.Fs } fails { Fail } {
+    let p = read_painting(svg, mut fonts, .Some(asked))?
+    // A large page at a high scale takes the largest scale that fits, rather than failing.
+    let scale = min(asked, (MAX_PIXELS / max(p.width * p.height, 1.0)).sqrt())
+    let (w, h) = (max((p.width * scale).ceil(), 1.0), max((p.height * scale).ceil(), 1.0))
+    // A drawing far longer than wide: a pixel across is already too many.
+    if !(w * h <= MAX_PIXELS * 1.01) { fail Fail { why: "too large to draw: ${plain32(p.width.to_f64())}×${plain32(p.height.to_f64())}" } }
+    let to = Pixels.new(w.to_u64(), h.to_u64())
+    p.paint(Matrix { a: scale, b: 0.0, c: 0.0, d: scale, e: 0.0, f: 0.0 }, mut to)
+    to
+}
+
+/// Answers lines `<svg file> <format> <scale> <file to write>`, tabs between them, with the
+/// milliseconds taken, or why there is no file. The format `rgba` is the pixels themselves.
+fn serve_images(fonts_dir: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let fonts = Fonts.load([fonts_dir.clone()])
+    answer_lines() { line =>
+        let out = std.bytes.Bytes.new()
+        out.push_str(fonts.make_image(std.text.from_utf8_lossy(line)) catch { Fail { why } => "error: $why" })
+        out
+    }?
+}
+
+fn Fonts.make_image(mut fonts: Fonts, line: str) -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let parts = line.split("\t")
+    if parts.len() != 4 { fail Fail { why: "4 parts expected" } }
+    let src = std.sys.Fs.read(parts[0]) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    let scale = finite(std.bytes.of_str(parts[2])) ?? 1.0
+    let start = std.sys.Clock.now()
+    let made: Vec<u8> = if parts[1] == "rgba" {
+        let p = fonts.pixels(src, scale)?
+        p.rgba
+    } else {
+        fonts.encode(src, parts[1], scale)?
+    }
+    let took = ms(start)
+    write_file(parts[3], made)?
+    "$took"
+}

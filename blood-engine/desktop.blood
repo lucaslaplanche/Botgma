@@ -1,0 +1,66 @@
+namespace engine
+
+// What the app calls (`blood-app/`): the page's requests, its commands, the live updates, the inbox
+// and the app's own updates. Each value belongs to the thread that opened it; what they share is the
+// maquettes' files, as with the `botgma` commands of agents.
+
+/// Opens the maquettes of this machine for the page's requests (`app://main/…`), answered by
+/// [[Viewer.request]]. `resources`: the folder of the page, its fonts and the icon set.
+pub fn open_viewer(resources: str) -> Viewer needs { std.sys.Clock, std.sys.Env, std.sys.Fs } fails { Fail } {
+    let v = Viewer.open(machine_store(), resources)
+    v.ready() catch { Fail { why } => {
+        v.close()
+        fail Fail { why }
+    } }
+    v
+}
+
+pub fn Viewer.close(move v: Viewer) needs { std.sys.Fs } {
+    let Viewer { store, .. } = move v
+    store.close()
+}
+
+/// Runs a command of the page, its arguments a JSON object. `dirs`: where the commands of the agent
+/// apps are looked for ([[search_dirs]]).
+pub fn run_page_command(name: str, args: str, resources: str, dirs: Vec<str>) -> Response needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let store = machine_store()
+    if is_for_agents(name) {
+        let a = Agents { store, dirs: .Some(dirs.clone()) }
+        let r = a.call(name, std.bytes.of_str(args))
+        a.store.close()
+        return r
+    }
+    let v = Viewer.open(store, resources)
+    let r = v.call(name, std.bytes.of_str(args))
+    v.close()
+    r
+}
+
+/// The live updates of the page.
+pub struct Live { store: Store, changes: Changes }
+
+pub fn open_live() -> Live needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    let store = machine_store()
+    let changes = Changes.new(mut store)
+    Live { store, changes }
+}
+
+/// What changed since the last look, as a JSON list of messages to the page; "" for nothing.
+pub fn Live.look(mut l: Live) -> str needs { std.sys.Fs } {
+    if l.changes.poll(mut l.store) is .Some(events) { std.text.from_utf8_lossy(events) } else { "" }
+}
+
+pub fn Live.close(move l: Live) needs { std.sys.Fs } {
+    let Live { store, .. } = move l
+    store.close()
+}
+
+/// Imports the .fig files left in the inbox. The fonts are read only when there is one.
+pub fn import_left_files(resources: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let store = machine_store()
+    if list_dir(std.path.join(store.root, "inbox")).any({ e => is_figma_file(e.name) }) {
+        // Without the icon set nothing is imported: the files wait there.
+        if (try Studio.open(store.font_dirs(), std.path.join(resources, "lucide-icons.tsv"))) is .Ok(st) { store.import_inbox(mut st) }
+    }
+    store.close()
+}

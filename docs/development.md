@@ -5,9 +5,7 @@
 | `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, code-to-maquette links (`sync.rs`: `source` props, the Claude Code hook), the app's viewer page (`viewer.html`), its bridge to the app (`bridge.js`: commands, live events, file drops) and its routes (`viewer.rs`) |
 | `crates/botgma-cli` | `botgma` binary: CLI (with `botgma hook`, run by Claude Code after each edit, and `botgma fig-dump`, a .fig file's decoded message as JSON to debug the import), skills built in from `skills/` (`skills.rs`, served by the `skills` tool and as MCP prompts), MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the JavaScript sandbox of code mode, the default; `--tools` serves `schema.rs`'s tools one by one) |
 | `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`), sending notes to the agent apps installed (`agent_apps.rs`: T3 Code through its `t3` command, Claude Code and Codex in a terminal) |
-| `crates/botgma-ffi` | `botgma-core` behind a C ABI, for the Blood shell: the viewer's routes, the page's commands on maquettes (`commands.rs`), live events |
-| `blood-app` | Trial desktop app for macOS whose shell is written in [Blood](https://github.com/anomalyco/blood) ([The Blood shell](#the-blood-shell)) |
-| `blood-engine` | Trial of the engine in Blood: display and store ([The Blood engine](#the-blood-engine)) |
+| `blood-app`, `blood-cli`, `blood-engine` | Trial of the whole tool for macOS in [Blood](https://github.com/anomalyco/blood), without Rust: [the app](#the-blood-app), the `botgma` command and [the engine](#the-blood-engine) under both. One Blood workspace (`workspace.blood`) |
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
 The app's own maquette is in `botgma/` (open this repository's folder in Botgma): its screens
@@ -51,20 +49,20 @@ asks the room they take (`window_chrome`) to place its bars, and reports the emp
 top edge (`drag_regions`): the app lays transparent `.window_drag()` views over the web view
 there, which move and zoom the window.
 
-## The Blood shell
+## The Blood app
 
-`blood-app/` is a trial of the desktop shell in Blood 0.0.28, a language whose versions break one
-another before 1.0. It shows the same page over the same engine as `botgma-app`, and is not
-released. Blood calls AppKit, WebKit and the Objective-C runtime itself: there is no Objective-C
-or Swift file.
+`blood-app/` is a trial of the desktop app in Blood 0.0.28, a language whose versions break one
+another before 1.0. It shows the same page as `botgma-app`, over the engine of `blood-engine/`,
+and is not released. Blood calls AppKit, WebKit and the Objective-C runtime itself: there is no
+Objective-C or Swift file.
 
 | File | Role |
 | --- | --- |
-| `main.blood` | Start: the engine, the menus, the window |
-| `shell.blood` | The Objective-C object behind the page's requests and commands, the menus, the dialogs, the clipboard and the live updates |
+| `main.blood` | Start: the menus, the window |
+| `shell.blood` | The Objective-C object behind the page's requests and commands, the menus, the dialogs, the clipboard, the live updates and the app's own updates. A thread answers the page's requests in turn with one viewer; each command, the live updates and the inbox have their own |
 | `window.blood`, `menus.blood` | The window without a title bar and its drag views; the menu bar |
 | `page.blood`, `drops.blood` | The page's messages as values; dropped files. Tested by `mise run blood-test` |
-| `engine.blood`, `mac.blood` | What Blood calls: `botgma-ffi`, and the system |
+| `mac.blood` | What Blood calls of the system |
 | `smoke.blood` | A second entry that runs part of the page's commands in the real app and writes what they answered in a note; run it with `BOTGMA_DATA` on a copy of a maquette, never yours |
 
 ```sh
@@ -72,16 +70,22 @@ mise run blood-test               # this one and the engine; needs Blood in ~/.b
 mise run blood-app                # "Botgma Blood.app", next to Botgma.app
 ```
 
-A symbol, class or selector that Blood calls must be listed in `package.blood`. The shell has no
-updater and does not send notes to agent apps; it needs macOS 15. The CI does not build it.
+A symbol, class or selector that Blood calls must be listed in `package.blood`. The app needs
+macOS 15. It installs no update: the published ones are Botgma.app's, which it would become. The CI
+does not build it.
+
+An error that Blood does not let a program catch (an overflow, an index out of a list) ends the
+app, where `botgma-app` answers the page with the error (`guarded`).
 
 ## The Blood engine
 
-`blood-engine/` is the `botgma` command in Blood, without what makes images: the same answers as the
-Rust one, the same files on disk and the same locks, so both can change one maquette at the same
-time, and the same SVG for a page as `render::page_parts` of `botgma-core`, character for character.
-The app does not use it. It reads its texts, icons and skills in a folder that
-`scripts/blood-resources.sh` puts together: `resources` beside the program, or `BOTGMA_RESOURCES`.
+`blood-engine/` does what `botgma-core`, the `botgma` command and the app's updater and notes to
+agent apps do: the same answers, the same files on disk and the same locks, so both can change one
+maquette at the same time, and the same SVG for a page as `render::page_parts`, character for
+character. PNG, WebP and PDF files come from its own painter, whose pixels are those of `resvg` but
+for a few. `blood-cli/` is the command. Texts, icons, skills and the page are files of a
+folder that `scripts/blood-resources.sh` puts together: `BOTGMA_RESOURCES`, `Resources/engine` in
+the app, or `resources` beside the program.
 
 | File | Role |
 | --- | --- |
@@ -106,7 +110,17 @@ The app does not use it. It reads its texts, icons and skills in a folder that
 | `figma.blood`, `figma_convert.blood`, `figma_link.blood`, `figma_values.blood`, `figma_api.blood`, `inbox.blood` | The Figma import: its passes, layers, instances and values; the REST API; files dropped in the inbox |
 | `fig.blood`, `kiwi.blood`, `unpack.blood`, `object.blood` | Reading a `.fig`: its layers, its binary format, the zip around it; a JSON object made field by field |
 | `web.blood` | Downloads, by the system's `curl` |
-| `cli.blood`, `main.blood` | The `botgma` command; the program, and what the comparisons run |
+| `reading.blood`, `svg_*.blood`, `painting.blood` | An SVG document read as a painting (what `usvg` does): its tree, styles, shapes, paints, effects, images, texts |
+| `letters.blood`, `font_choice.blood`, `typefaces.blood`, `cff.blood`, `shaping.blood`, `opentype.blood`, `aat.blood`, `scripts.blood`, `unicode.blood`, `text_path.blood` | Texts as outlines: the fonts, their glyphs placed as OpenType says, the shape of each (`rustybuzz`, `ttf-parser`) |
+| `paint.blood`, `coverage.blood`, `track.blood`, `curves.blood`, `clipping.blood`, `stroke.blood`, `dash.blood`, `hairline.blood`, `matrices.blood`, `extents.blood`, `dye.blood`, `texture.blood`, `blend.blood`, `cutout.blood` | A painting on pixels (`resvg`, `tiny-skia`): paths and strokes, colors and pictures, layers and masks |
+| `effects.blood`, `effect_steps.blood`, `blurs.blood`, `lights.blood`, `noise.blood` | Filters on pixels |
+| `pictures.blood`, `encoders.blood` | Image files read, by Blood's own package `image`; PNG and WebP written |
+| `pdf.blood`, `pdf_fonts.blood`, `svg_file.blood` | A painting as a PDF, its fonts cut to the glyphs used; as an SVG file |
+| `images.blood`, `render_tools.blood` | The images and files made of a drawing, for the agents and for the user |
+| `viewer.blood`, `page_commands.blood`, `changes.blood` | The app: the routes of its page, its commands on maquettes, what changed on disk |
+| `agent_apps.blood`, `updater.blood` | Notes sent to T3 Code, Claude Code and Codex; the signed updates of the app |
+| `desktop.blood` | What the app calls of all this |
+| `cli.blood`, `program.blood` | The `botgma` command; the program, and what the comparisons run |
 | `commands.blood` | The store behind one JSON command a line |
 
 ```sh
@@ -122,12 +136,15 @@ mise run blood-compare tools commands 2        # the terminal, the inbox, import
 mise run blood-compare code random 100         # the code and tokens of made-up maquettes
 mise run blood-compare code maquette botgma    # of a real one
 mise run blood-compare figma fig 100           # made-up .fig files (`rest`: answers of the API; `broken`: cut ones)
+mise run blood-compare app random 100          # what the app asks: the page's routes, commands and live events
+mise run blood-compare images random 100       # the pixels of the images of made-up maquettes
 ```
 
-What it leaves out: the Library view, `<style>` sheets in an `svg` layer (dropped, where the Rust engine applies them),
-the natural size of an image that is not PNG, JPEG, GIF, WebP or SVG, and variable fonts whose
-widths are only in their `gvar` table or that use version 2 of `avar`. Numbers too large for a
-drawing come out as 0 on purpose, rather than `NaN` or `inf`.
+What it leaves out: `<style>` sheets in an `svg` layer (dropped, where the Rust engine applies
+them), the natural size of an image that is not PNG, JPEG, GIF, WebP or SVG, variable fonts whose
+widths are only in their `gvar` table or that use version 2 of `avar`, and, in images and files, the
+reordering of Indic, Khmer and Myanmar letters. Numbers too large for a drawing come out as 0 on
+purpose, rather than `NaN` or `inf`.
 
 ## How the app stays live
 

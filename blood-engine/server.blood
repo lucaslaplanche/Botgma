@@ -6,7 +6,7 @@ namespace engine
 // `export_tools.blood`.
 
 /// Part of an answer.
-enum Part { Text(str), Image(std.bytes.Bytes) }
+enum Part { Text(str), Image(Vec<u8>) }
 
 /// What a tool answers; `data` says it again as fields for code mode's scripts (none for no
 /// field), in the document of the call.
@@ -263,7 +263,7 @@ fn Server.saved(mut s: Server, i: u64, before: Project, text: str) -> Answer nee
 fn Server.open_in_app(mut s: Server, i: u64) needs { std.sys.Clock, std.sys.Fs } {
     let id = s.store.open[i].id.clone()
     let first = if s.store.open[i].p.pages.len() > 0 { s.store.open[i].p.pages[0].id.clone() } else { "" }
-    s.store.set_active(id, first)
+    s.store.set_active(id, .Some(first.clone()))
     if first != "" { s.store.work_on(id, first) }
     let d = Doc.new()
     let project = d.new_str(id)
@@ -342,6 +342,7 @@ fn Server.run_tool(mut s: Server, tool: str, mut c: Call) -> Answer needs { std.
         "reference" => s.tool_reference(c)?
         "code" => s.tool_code(c)?
         "import_figma" => s.tool_import_figma(c)?
+        "render" | "export" => s.tool_image(tool, c)?
         "export_tokens" => s.tool_export_tokens(c)?
         _ => fail Fail { why: "unknown tool '$tool'" }
     }

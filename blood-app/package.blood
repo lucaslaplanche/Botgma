@@ -1,9 +1,9 @@
-/// Botgma's desktop shell for macOS, over the Rust engine `scripts/bundle-blood.sh` puts in `vendor/lib`.
+/// Botgma's desktop shell for macOS, over the engine of `blood-engine/`.
 Package {
     name: "app"
     entry: "app.main"
-    caps: [.Env, .Fs]
-    deps: [Dep { name: "objc", source: .Blood, allow_ffi: true }]
+    caps: [.Clock, .Env, .Fs, .Process, .Random, .Stdio]
+    deps: [Dep { name: "engine", caps: [.Clock, .Env, .Fs, .Process, .Random, .Stdio], allow_ffi: true }, Dep { name: "objc", source: .Blood, allow_ffi: true }]
     ffi: Ffi {
         symbols: [
             "botgma_*",
@@ -13,6 +13,7 @@ Package {
             "NSAlert",
             "NSApplication",
             "NSBundle",
+            "NSCondition",
             "NSData",
             "NSHTTPURLResponse",
             "NSInvocationOperation",
@@ -29,6 +30,7 @@ Package {
             "NSProcessInfo",
             "NSSavePanel",
             "NSString",
+            "NSThread",
             "NSURL",
             "NSURLRequest",
             "NSUUID",
@@ -116,7 +118,6 @@ Package {
             "openURL:",
             "path",
             "performSelector:withObject:afterDelay:",
-            "performSelectorInBackground:withObject:",
             "performSelectorOnMainThread:withObject:waitUntilDone:",
             "performWindowDragWithEvent:",
             "processIdentifier",
@@ -155,6 +156,7 @@ Package {
             "setObject:forKey:",
             "setQualityOfService:",
             "setReleasedWhenClosed:",
+            "setStackSize:",
             "setString:forType:",
             "setSubmenu:",
             "setTarget:",
@@ -167,6 +169,7 @@ Package {
             "sharedWorkspace",
             "standardUserDefaults",
             "standardWindowButton:",
+            "start",
             "stringForKey:",
             "styleMask",
             "superview",
@@ -178,11 +181,19 @@ Package {
             "window",
             "writeToURL:atomically:",
             "zoom:",
+            "bundleIdentifier",
+            "dockTile",
+            "lock",
+            "unlock",
+            "wait",
+            "signal",
+            "removeObjectAtIndex:",
+            "setBadgeLabel:",
+            "terminate:",
+            "pthread_set_qos_class_self_np",
         ]
         macos: Link {
-            libs: ["botgma_ffi", "c++", "iconv"]
-            ld_flags: ["-Lvendor/lib"]
-            frameworks: ["AppKit", "WebKit", "Foundation", "UniformTypeIdentifiers", "Security", "CoreFoundation", "SystemConfiguration", "CoreText", "CoreGraphics"]
+            frameworks: ["AppKit", "WebKit", "Foundation", "UniformTypeIdentifiers"]
         }
     }
 }

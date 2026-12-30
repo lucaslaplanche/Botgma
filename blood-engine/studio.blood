@@ -12,8 +12,17 @@ struct Scene { b: Builder, end: Mark }
 
 /// `fonts` are the font folders besides the system's, `icons` the file of the icon set.
 fn Studio.open(fonts: Vec<str>, icons: str) -> Studio needs { std.sys.Env, std.sys.Fs } fails { Fail } {
-    let files = Files.open("", icons) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot read $icons: ${io_text(kind)}" } }
-    Studio { g: Layout { tree: Tree.new(), texts: Texts.new(Fonts.load(fonts)), files, kids: [], open: [], known: [], known_of: [], block_of: [], warnings: Warnings.new() } }
+    let files = icon_files(icons)?
+    Studio.new(Fonts.load(fonts), move files)
+}
+
+fn Studio.new(move fonts: Fonts, move files: Files) -> Studio {
+    Studio { g: Layout { tree: Tree.new(), texts: Texts.new(move fonts), files, kids: [], open: [], known: [], known_of: [], block_of: [], warnings: Warnings.new() } }
+}
+
+/// The images of no maquette yet, and the icon set of the file `icons`.
+fn icon_files(icons: str) -> Files needs { std.sys.Fs } fails { Fail } {
+    Files.open("", icons) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot read $icons: ${io_text(kind)}" } }
 }
 
 /// Starts drawing maquette `p`, whose images are in the folder `assets`.
@@ -223,11 +232,11 @@ fn Open.scene(mut m: Open, mut st: Studio) -> Scene { st.scene(mut m.d, m.p, m.a
 /// A drawing as an SVG document, its box on the page, and what is wrong in it.
 struct Rendered { svg: std.bytes.Bytes, area: Box, warnings: Vec<str> }
 
-/// Layer `id` and what it holds, cropped to its box.
-fn Studio.draw_layer(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, id: str, background: str) -> Rendered needs { std.sys.Fs } fails { Fail } {
+/// Layer `id` and what it holds, cropped to its box, its images as files ([[Emitter.use_files]]).
+fn Studio.draw_layer(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, id: str, copies: str, background: str) -> Rendered needs { std.sys.Fs } fails { Fail } {
     let at = st.page_holding(mut d, p, id) ?? fail Fail { why: "node '$id' not found" }
     let laid = st.lay_out_layer(mut sc, mut d, p, at, id)
-    st.draw_found(d, p.id, laid, id, background)?
+    st.draw_found(d, p.id, laid, id, .Some(copies.clone()), background)?
 }
 
 /// The boxes to draw layer `id` of page `at` from.
@@ -242,12 +251,14 @@ fn Studio.lay_out_layer(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, a
 }
 
 /// [[Studio.draw_layer]] in this maquette, over nothing.
-fn Open.draw(mut m: Open, mut st: Studio, mut sc: Scene, id: str) -> Rendered needs { std.sys.Fs } fails { Fail } { st.draw_layer(mut sc, mut m.d, m.p, id, "")? }
+fn Open.draw(mut m: Open, mut st: Studio, mut sc: Scene, id: str, copies: str) -> Rendered needs { std.sys.Fs } fails { Fail } { st.draw_layer(mut sc, mut m.d, m.p, id, copies, "")? }
 
-/// Layer `id` of the tree laid out as `laid`.
-fn Studio.draw_found(mut st: Studio, d: Doc, project: str, laid: Laid, id: str, background: str) -> Rendered needs { std.sys.Fs } fails { Fail } {
+/// Layer `id` of the tree laid out as `laid`; `copies`: its images are files, whose smaller copies
+/// are in this folder.
+fn Studio.draw_found(mut st: Studio, d: Doc, project: str, laid: Laid, id: str, copies: Option<str>, background: str) -> Rendered needs { std.sys.Fs } fails { Fail } {
     let f = st.g.find(d, laid, id, 0.0, 0.0) ?? fail Fail { why: "node '$id' is not rendered (hidden or inside a hidden parent?)" }
     let pen = Emitter.new(project, laid)
+    if copies is .Some(folder) { pen.use_files(st.g.files.dir, folder) }
     st.g.push_above(laid, f.l.node, mut pen.above)
     // The layer is drawn in its parent, itself at its place on the page.
     pen.out.push_str("<g transform=\"translate(")
@@ -261,10 +272,11 @@ fn Studio.draw_found(mut st: Studio, d: Doc, project: str, laid: Laid, id: str, 
     Rendered { svg: pen.document(area, background), area, warnings: st.g.said() }
 }
 
-/// Page `at` with `pad` around it.
-fn Studio.draw_page(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, at: u64, pad: f32, background: str) -> Rendered needs { std.sys.Fs } {
+/// Page `at` with `pad` around it, its images as files.
+fn Studio.draw_page(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, at: u64, copies: str, pad: f32, background: str) -> Rendered needs { std.sys.Fs } {
     let laid = st.lay_out_page(mut sc, mut d, p, at)
     let pen = Emitter.new(p.id, laid)
+    pen.use_files(st.g.files.dir, copies)
     pen.emit(mut st.g, d, laid, 0.0, 0.0)
     let b = st.g.page_bounds(d, laid)
     let area = Box { x: b[0] - pad, y: b[1] - pad, w: max(b[2], 1.0) + pad * 2.0, h: max(b[3], 1.0) + pad * 2.0 }

@@ -28,8 +28,11 @@ struct Emitter {
     /// Whether texts are bars too, shown instead of them when the page is small on the screen.
     bars: bool
     root: Laid
-    /// Where the images of the maquette are served.
+    /// Where the images of the maquette are: served to the page, or files ([[Emitter.use_files]]).
     assets: str
+    files: bool
+    /// The folder of the smaller copies of these files, percent-encoded.
+    copies: str
     /// The layer whose backdrop is being drawn: what comes before it, and nothing after.
     stop_at: V
     stopped: bool
@@ -54,8 +57,18 @@ fn Emitter.new(project: [u8], root: Laid) -> Emitter {
     assets.push_byte('/')
     Emitter {
         out: std.bytes.Bytes.new(), defs: std.bytes.Bytes.new(), paths: std.bytes.Bytes.new(), counter: 0, prefix: "m", bars: false, root
-        assets: std.text.from_utf8_lossy(assets), stop_at: V.none(), stopped: false, depth: 0, turned: 0, cull: .None, keep: [], above: [], inks: []
+        assets: std.text.from_utf8_lossy(assets), files: false, copies: "", stop_at: V.none(), stopped: false, depth: 0, turned: 0, cull: .None, keep: [], above: [], inks: []
     }
+}
+
+/// Names the images by their files in `folder`, for an image or a file made of the drawing; their
+/// smaller copies are in `copies`.
+fn Emitter.use_files(mut e: Emitter, folder: str, copies: str) {
+    e.files = true
+    e.assets = "$folder/"
+    let out = std.bytes.Bytes.new()
+    push_percent_encoded(mut out, copies)
+    e.copies = std.text.from_utf8_lossy(out)
 }
 
 /// Starts another drawing, whose ids start with `prefix`: several can share one document.
@@ -181,8 +194,13 @@ fn Emitter.open_filter(mut e: Emitter, id: Id, pad: f32, w: f32, h: f32) {
 // ---------------------------------------------------------------------------------------------
 // Definitions
 
-/// Where the page finds an image of the maquette; [[Files]] says whether there is such a file.
+/// Where an image of the maquette is; [[Files]] says whether there is such a file.
 fn Emitter.push_href(e: Emitter, mut out: std.bytes.Bytes, src: [u8]) {
+    if e.files {
+        push_escaped(mut out, e.assets)
+        push_escaped(mut out, asset_file(src))
+        return
+    }
     out.push_str(e.assets)
     push_percent_encoded(mut out, asset_file(src))
 }
@@ -965,7 +983,16 @@ fn Emitter.image(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid, shape:
     e.out.push_str("><image href=\"")
     e.push_href(mut e.out, d.str(src))
     // An image starts at the smallest width; the page asks for a wider one as it zooms in.
-    if !is_svg_file(file) { e.out.push_str("?w=256") }
+    if !e.files && !is_svg_file(file) { e.out.push_str("?w=256") }
+    if e.files && is_resizable(file) {
+        // Its box and its copies: the renderer takes one as wide as it draws it ([[Pictures]]).
+        e.out.push_str("#w=")
+        push_plain(mut e.out, l.w.ceil())
+        e.out.push_str("&amp;h=")
+        push_plain(mut e.out, l.h.ceil())
+        e.out.push_str("&amp;c=")
+        e.out.push_str(e.copies)
+    }
     e.out.push_byte('"')
     push_attr_num(mut e.out, "width", l.w)
     push_attr_num(mut e.out, "height", l.h)

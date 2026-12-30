@@ -1,0 +1,151 @@
+namespace engine
+
+// The images of a maquette given to the agents, and the files they and the user export. The Rust
+// command's `mcp/tools.rs` and `render::export`.
+
+/// What is around the layers of a page.
+const CANVAS: str = "#e8e9ea"
+const PAGE_MARGIN: f32 = 40.0
+
+/// Below this scale an image of a page is unreadable: the agent gets its screens instead.
+const MIN_PAGE_SCALE: f32 = 0.4
+
+/// The scale of the exports made of pixels: sharp on any screen, and on a zoomed-in look.
+const EXPORT_SCALE: f32 = 3.0
+
+/// Where smaller copies of the images of `project` are kept on this machine.
+fn Store.copies_dir(s: Store, project: str) -> str { std.path.join(s.root, "thumbs/images/$project") }
+
+/// Shows the maquette in the mode `mode` (light, dark…) of each collection that has one, like the
+/// theme of the app; the maquette as it was, to put back.
+fn Open.enter_mode(mut m: Open, mode: str) -> Project {
+    let own = m.p.clone()
+    if mode == "" { return own }
+    let chosen: Vec<(str, V)> = []
+    for i in 0..m.d.count(m.p.variables) {
+        let c = m.d.at(m.p.variables, i)
+        for one in m.d.items_in(c, "modes") { if eq_fold(m.d.str(one), mode) {
+            chosen.push((m.d.word(c, K_NAME), one))
+            break
+        } }
+    }
+    if chosen.len() == 0 { return own }
+    for at in 0..m.p.pages.len() {
+        let modes = m.d.fields(m.p.pages[at].modes)
+        for c in chosen { m.d.put(mut modes, c.0, c.1) }
+        m.p.pages[at].modes = m.d.built(move modes)
+    }
+    own
+}
+
+/// `render` and `export`, in the mode of the call.
+fn Server.tool_image(mut s: Server, tool: str, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let end = s.store.open[i].d.mark()
+    let own = s.store.open[i].enter_mode(c.text("mode"))
+    let out = if tool == "export" { try s.export(i, c) } else { try s.render(i, c) }
+    s.store.open[i].p = own
+    s.store.open[i].d.reset(end)
+    out?
+}
+
+/// The image of a layer or of a page, unless the agent already has it.
+fn Server.render(mut s: Server, i: u64, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let asked = c.number("scale")
+    let copies = s.store.copies_dir(s.store.open[i].id)
+    let (target, r) = if c.text("id") != "" {
+        let target = c.text("id")
+        // A layer that is not there is not found, not taken for a hidden one.
+        let _ = s.store.open[i].p.page_of_layer(s.store.open[i].d, target)?
+        let r = s.store.open[i].picture(mut s.studio, target, copies, c.text("background"))?
+        let about: Set<str> = Set.new()
+        let root = root_id(target)
+        let _ = about.insert(root.clone())
+        let v = s.store.open[i].p.find(s.store.open[i].d, root)
+        s.store.open[i].d.add_ids(s.store.open[i].d.get(v, K_CHILDREN), mut about)
+        r.warnings = warnings_for(r.warnings, about)
+        (target, r)
+    } else {
+        let at = s.page_of_call(c, i)?
+        let r = s.store.open[i].page_picture(mut s.studio, at, copies, PAGE_MARGIN, true)
+        let fit = auto_scale(r.area)
+        if asked is .None && fit < MIN_PAGE_SCALE {
+            // A whole page that small is a blur: list what can be rendered instead.
+            let screens = s.studio.outline(mut s.store.open[i], at, "", 2, false)?
+            let hundredths = (fit * 100.0).round().to_u64()
+            return said("page \"${s.store.open[i].p.pages[at].name}\" is ${size_text(r.area)}: a render at 0.${if hundredths < 10 { "0" } else { "" }}$hundredths× would be unreadable. Render one screen or section with `id` (or pass `scale` to force it):\n$screens")
+        }
+        (s.store.open[i].p.pages[at].id.clone(), r)
+    }
+    let scale = if asked is .Some(n) { n.to_f32() } else { auto_scale(r.area) }
+    let png = s.studio.g.texts.fonts.encode(r.svg, "png", scale)?
+    let text = "${size_text(r.area)} at ${plain32((scale * 100.0).round().to_f64() / 100.0)}x"
+    let what = "${s.store.project_dir(s.store.open[i].id)}|$target|$scale|${c.text("background")}|${c.text("mode")}"
+    let print = std.hash.fnv1a(png)
+    if s.sent.lookup(what) == .Some(print) && !c.is_true("force") {
+        return said(with_warnings("$text, unchanged since you last rendered it in this session: no image sent (`force: true` sends it)", r.warnings))
+    }
+    s.pending.push((what, print))
+    Answer { parts: [Part.Image(png), Part.Text(with_warnings(text, r.warnings))], data: V.none() }
+}
+
+/// Writes a layer or a page as a PNG, WebP, SVG or PDF file.
+fn Server.export(mut s: Server, i: u64, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let (id, project) = (c.text("id"), s.store.open[i].id.clone())
+    let format = c.given("format") ?? format_of(c.text("path")) ?? "png"
+    let at = if id == "" { s.page_of_call(c, i)? } else { 0 }
+    let scale = if c.number("scale") is .Some(n) { n.to_f32() } else { EXPORT_SCALE }
+    need_format(format)?
+    let copies = s.store.copies_dir(project)
+    let r = if id != "" { s.store.open[i].picture(mut s.studio, id, copies, "")? } else { s.store.open[i].page_picture(mut s.studio, at, copies, 0.0, false) }
+    let made = s.studio.g.texts.fonts.encode(r.svg, format, scale)?
+    let path = s.store.expanded(c.text("path"))
+    if path == "" { path = std.path.join(s.store.exports_dir(project), "${if id == "" { "page" } else { id.replace("/", "_") }}.$format") }
+    s.store.may_write(project, path, c)?
+    make_dirs(folder_of(path)) catch { Fail => () }
+    write_file(path, made)?
+    said("exported $path")
+}
+
+/// The width and height of an image as the agent reads them.
+fn size_text(area: Box) -> str { "${plain32(area.w.round().to_f64())}×${plain32(area.h.round().to_f64())}" }
+
+/// The export format a file path asks for: its extension, in lowercase.
+fn format_of(path: str) -> Option<str> { if (try std.path.extension(path)) is .Ok(e) { .Some(lowercase(e)) } else { .None } }
+
+/// Layer `id`, drawn to make an image or a file of it.
+fn Open.picture(mut m: Open, mut st: Studio, id: str, copies: str, background: str) -> Rendered needs { std.sys.Fs } fails { Fail } {
+    let sc = m.scene(mut st)
+    let out = try st.draw_layer(mut sc, mut m.d, m.p, id, copies, background)
+    sc.done(mut m.d)
+    out?
+}
+
+/// Page `at` with `pad` around it, over its background; without one, over the canvas's when
+/// `canvas`, else over nothing.
+fn Open.page_picture(mut m: Open, mut st: Studio, at: u64, copies: str, pad: f32, canvas: bool) -> Rendered needs { std.sys.Fs } {
+    let own = m.p.pages[at].background
+    let background = if own.is_some() { m.d.text_of(own) } else if canvas { CANVAS } else { "" }
+    let sc = m.scene(mut st)
+    let out = st.draw_page(mut sc, mut m.d, m.p, at, copies, pad, background)
+    sc.done(mut m.d)
+    out
+}
+
+/// `botgma render <project>`: the file written, in the format its name asks for.
+fn Store.render_command(mut s: Store, project: str, args: Vec<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let i = s.load(project)?
+    let st = s.open_studio()?
+    let copies = s.copies_dir(s.open[i].id)
+    let r = if option(args, "--id") is .Some(id) { s.open[i].picture(mut st, id, copies, "")? } else {
+        let at = s.open[i].p.page_index(s.open[i].d, option(args, "--page") ?? "")?
+        s.open[i].page_picture(mut st, at, copies, PAGE_MARGIN, true)
+    }
+    for w in r.warnings { std.sys.Stdio.eprintln("warning: $w") }
+    let path = option(args, "-o") ?? "${s.open[i].id}.png"
+    // The format the file name asks for (a PNG without an extension).
+    let scale = finite(std.bytes.of_str(option(args, "--scale") ?? "")) ?? 2.0
+    let made = st.g.texts.fonts.encode(r.svg, format_of(path) ?? "png", scale)?
+    write_file(path, made)?
+    path
+}

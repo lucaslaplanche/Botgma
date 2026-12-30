@@ -15,6 +15,8 @@ pub extern service Mac {
     fn set_state(o: Obj, key: objc.ObjcSel, value: Option<Obj>, policy: u64) = "objc_setAssociatedObject"
     fn get_state(o: Obj, key: objc.ObjcSel) -> Option<Obj> = "objc_getAssociatedObject"
     fn sleep_us(us: u32) -> i32 = "usleep"
+    /// Of the calling thread.
+    fn set_priority(quality: u32, relative: i32) -> i32 = "pthread_set_qos_class_self_np"
 
     @objc_class("NSObject") fn object() -> objc.ObjcClass
     @objc_class("NSString") fn string() -> objc.ObjcClass
@@ -28,6 +30,8 @@ pub extern service Mac {
     @objc_class("NSHTTPURLResponse") fn http_response() -> objc.ObjcClass
     @objc_class("NSOperationQueue") fn queue() -> objc.ObjcClass
     @objc_class("NSInvocationOperation") fn operation() -> objc.ObjcClass
+    @objc_class("NSThread") fn thread() -> objc.ObjcClass
+    @objc_class("NSCondition") fn condition() -> objc.ObjcClass
     @objc_class("NSUUID") fn uuid() -> objc.ObjcClass
     @objc_class("NSProcessInfo") fn process_info() -> objc.ObjcClass
     @objc_class("NSBundle") fn bundle() -> objc.ObjcClass
@@ -54,12 +58,11 @@ pub extern service Mac {
     @objc("isKindOfClass:") fn is_a(o: Obj, c: objc.ObjcClass) -> bool
     @objc("performSelector:withObject:afterDelay:") fn perform_later(o: Obj, sel: objc.ObjcSel, arg: Obj, seconds: f64)
     @objc("performSelectorOnMainThread:withObject:waitUntilDone:") fn perform_on_main(o: Obj, sel: objc.ObjcSel, arg: Obj, wait: bool)
-    @objc("performSelectorInBackground:withObject:") fn perform_on_thread(o: Obj, sel: objc.ObjcSel, arg: Obj)
+    @objc("setStackSize:") fn set_stack_size(thread: Obj, bytes: u64)
+    @objc("start") fn start(thread: Obj)
     @objc("initWithBytes:length:encoding:") fn init_string(s: Obj, bytes: [u8], encoding: u64) -> Option<Obj>
-    @objc("initWithBytes:length:encoding:") fn init_string_at(s: Obj, bytes: std.ffi.Ptr<u8>, len: u64, encoding: u64) -> Option<Obj>
     @objc("UTF8String") fn utf8(s: Obj) -> Option<str>
     @objc("UUIDString") fn uuid_string(u: Obj) -> Obj
-    @objc("dataWithBytes:length:") fn data_at(c: objc.ObjcClass, bytes: std.ffi.Ptr<u8>, len: u64) -> Obj
     @objc("dataWithBytes:length:") fn data_of(c: objc.ObjcClass, bytes: [u8]) -> Obj
     @objc("length") fn length(o: Obj) -> u64
     @objc("getBytes:length:") fn copy_bytes(d: Obj, mut into: [u8])
@@ -70,6 +73,7 @@ pub extern service Mac {
     @objc("removeObject:") fn remove(collection: Obj, o: Obj)
     @objc("containsObject:") fn has(collection: Obj, o: Obj) -> bool
     @objc("count") fn count(a: Obj) -> u64
+    @objc("removeObjectAtIndex:") fn remove_at(a: Obj, i: u64)
     @objc("objectAtIndex:") fn at(a: Obj, i: u64) -> Obj
     @objc("setObject:forKey:") fn put(d: Obj, value: Obj, key: Obj)
     @objc("URLWithString:") fn url_of(c: objc.ObjcClass, s: Obj) -> Option<Obj>
@@ -80,11 +84,16 @@ pub extern service Mac {
     @objc("processIdentifier") fn pid(p: Obj) -> u32
     @objc("mainBundle") fn main_bundle(c: objc.ObjcClass) -> Obj
     @objc("executablePath") fn executable(b: Obj) -> Option<Obj>
+    @objc("bundleIdentifier") fn identifier(b: Obj) -> Option<Obj>
     @objc("standardUserDefaults") fn user_defaults(c: objc.ObjcClass) -> Obj
     @objc("stringForKey:") fn default_text(d: Obj, key: Obj) -> Option<Obj>
     @objc("setQualityOfService:") fn set_quality(o: Obj, quality: i64)
-    @objc("initWithTarget:selector:object:") fn init_operation(o: Obj, target: Obj, sel: objc.ObjcSel, arg: Obj) -> Obj
+    @objc("initWithTarget:selector:object:") fn init_target(o: Obj, target: Obj, sel: objc.ObjcSel, arg: Obj) -> Obj
     @objc("setMaxConcurrentOperationCount:") fn set_max_operations(queue: Obj, n: i64)
+    @objc("lock") fn lock(c: Obj)
+    @objc("unlock") fn unlock(c: Obj)
+    @objc("wait") fn wait(c: Obj)
+    @objc("signal") fn signal(c: Obj)
     @objc("addOperation:") fn add_operation(queue: Obj, operation: Obj)
 
     // Requests of the page.
@@ -123,6 +132,9 @@ pub extern service Mac {
     @objc("setDelegate:") fn set_delegate(o: Obj, delegate: Obj)
     @objc("delegate") fn delegate(o: Obj) -> Option<Obj>
     @objc("run") fn run(app: Obj)
+    @objc("terminate:") fn terminate(app: Obj, sender: Option<Obj>)
+    @objc("dockTile") fn dock_tile(app: Obj) -> Obj
+    @objc("setBadgeLabel:") fn set_badge(tile: Obj, label: Obj)
     @objc("initWithContentRect:styleMask:backing:defer:") fn init_window(w: Obj, move frame: objc.CgRect, style: u64, backing: u64, lazy: bool) -> Obj
     @objc("setTitle:") fn set_title(o: Obj, title: Obj)
     @objc("setTitlebarAppearsTransparent:") fn set_clear_title_bar(w: Obj, on: bool)
@@ -222,13 +234,8 @@ pub fn text(s: str) -> Obj needs { Mac } {
     }
 }
 
-/// An `NSString` of `len` UTF-8 bytes at `at`; an empty one when they are not UTF-8.
-pub fn text_at(at: std.ffi.Ptr<u8>, len: u64) -> Obj needs { Mac } {
-    match Mac.init_string_at(Mac.alloc(Mac.string()), at, len, UTF8) {
-        .Some(o) => Mac.autorelease(o)
-        .None => text("")
-    }
-}
+/// An `NSData` holding a copy of `bytes`.
+pub fn data(bytes: [u8]) -> Obj needs { Mac } { Mac.data_of(Mac.data(), bytes) }
 
 pub fn str_of(s: Obj) -> str needs { Mac } { Mac.utf8(s) ?? "" }
 

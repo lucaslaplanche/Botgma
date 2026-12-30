@@ -1,0 +1,409 @@
+namespace engine
+
+// What fills and strokes: colors, gradients and patterns, read once and then placed on each shape
+// they paint. What `usvg/src/parser/paint_server.rs` and `style.rs` do for the Rust engine.
+
+@derive(Copy, Eq)
+enum ServerKind {
+    /// Paints nothing: what it asks for cannot be done.
+    None,
+    Color, Gradient, Pattern,
+}
+
+/// A gradient or a pattern, as its element says.
+@derive(Copy)
+struct PaintServer {
+    kind: ServerKind
+    brush: Brush
+    /// Of a gradient that is one color.
+    opacity: f32
+    /// Whether its numbers are parts of the box of what it paints, and those of what a pattern holds.
+    by_box: bool
+    content_by_box: bool
+    view: Option<[f32; 4]>
+    aspect: Aspect
+    /// Its brush, when it is the same for every shape.
+    placed: u32
+}
+
+/// A brush that is a server for now: its box is not known yet ([[Fill.brush]], [[Pen.brush]]).
+const HELD: u32 = 0x80000000
+
+/// A held brush that is placed by the `use` around it, not by what it paints.
+const OF_USE: u32 = 0x40000000
+
+const PLAIN_BRUSH: Brush = Brush {
+    kind: .Color, color: BLACK, m: SAME, spread: .Pad, x1: 0.0, y1: 0.0, x2: 0.0, y2: 0.0, r: 0.0, stop: 0, stops: 0
+    tile: [0.0, 0.0, 0.0, 0.0], item: NOWHERE
+}
+
+/// Whether a brush is placed by the end of a `use`.
+fn waits_for_use(brush: u32) -> bool { brush >= HELD && brush & OF_USE != 0 }
+
+fn Reader.color_brush(mut r: Reader, c: Color) -> u32 {
+    let key = (c.r.to_u32() << 16) | (c.g.to_u32() << 8) | c.b.to_u32()
+    if r.colors.lookup(key) is .Some(known) { return known }
+    let id = r.p.brushes.len().to_u32()
+    r.p.brushes.push(Brush { color: Color { a: 1.0, ..c }, ..PLAIN_BRUSH })
+    r.colors.insert(key, id)
+    id
+}
+
+/// The fill of an element; `room`: its shape has a size.
+fn Reader.fill(mut r: Reader, n: u32, room: bool, s: Setting) -> Option<Fill> needs { std.sys.Fs } fails { Fail } {
+    if s.clip { return .Some(Fill { brush: r.color_brush(BLACK), opacity: 1.0, evenodd: eq(r.d.styled(n, .ClipRule), "evenodd") }) }
+    let (brush, opacity) = r.ink(n, .Fill, room, s)? ?? return .None
+    .Some(Fill { brush, opacity: opacity * r.styled_opacity(n, .FillOpacity), evenodd: eq(r.d.styled(n, .FillRule), "evenodd") })
+}
+
+fn Reader.pen(mut r: Reader, n: u32, room: bool, s: Setting) -> Option<Pen> needs { std.sys.Fs } fails { Fail } {
+    if s.clip { return .None }
+    let (brush, opacity) = r.ink(n, .Stroke, room, s)? ?? return .None
+    let width = r.styled_length(n, .StrokeWidth, s, 1.0)
+    if !is_length(width) { return .None }
+    let miter = svg_number(r.d.styled(n, .StrokeMiterlimit)) ?? 4.0
+    let cap = r.d.styled(n, .StrokeLinecap)
+    let join = r.d.styled(n, .StrokeLinejoin)
+    let (dash, dashes) = r.dashes(n, s)
+    .Some(Pen {
+        brush, opacity: opacity * r.styled_opacity(n, .StrokeOpacity), width, miter: max(miter, 1.0)
+        cap: if eq(cap, "round") { .Round } else if eq(cap, "square") { .Square } else { .Butt }
+        join: if eq(join, "round") { .Round } else if eq(join, "bevel") { .Bevel } else if eq(join, "miter-clip") { .MiterClip } else { .Miter }
+        dash, dashes, offset: r.styled_length(n, .StrokeDashoffset, s, 0.0)
+    })
+}
+
+fn Reader.styled_opacity(r: Reader, n: u32, name: Att) -> f32 { r.d.opacity(r.d.holder(n, name) ?? return 1.0, name) }
+
+/// An inherited length, in the units of the element that gives it.
+fn Reader.styled_length(r: Reader, n: u32, name: Att, s: Setting, other: f32) -> f32 {
+    let holder = r.d.holder(n, name) ?? return other
+    r.convert(r.d.length_attr(holder, name) ?? return other, holder, name, s)
+}
+
+/// Adds the dashes of a stroke, an even number of them; none for a full line.
+fn Reader.dashes(mut r: Reader, n: u32, s: Setting) -> (u64, u64) {
+    let holder = r.d.holder(n, .StrokeDasharray) ?? return (0, 0)
+    let list = svg_lengths(r.d.attr(holder, .StrokeDasharray) ?? b"")
+    let start = r.p.dashes.len()
+    let sum: f32 = 0.0
+    let bad = false
+    for _ in 0..1 + list.len() % 2 {
+        for l in list {
+            let x = r.convert(l, holder, .StrokeDasharray, s)
+            if !(x >= 0.0) { bad = true }
+            sum += x
+            r.p.dashes.push(x)
+        }
+    }
+    if !bad && sum > 0.0 && sum.is_finite() { return (start, r.p.dashes.len() - start) }
+    r.p.dashes.truncate(start)
+    (0, 0)
+}
+
+@derive(Copy, Eq)
+enum InkKind { None, Current, Color, Link, OfFill, OfStroke }
+
+/// A paint as it is written: the element it links to ([[NOWHERE]]: unknown), then the kind and
+/// the color of what stands for it.
+@derive(Copy)
+struct SvgInk { kind: InkKind, color: Color, link: u32, other: InkKind }
+
+fn SvgDoc.read_ink(d: SvgDoc, s: [u8]) -> Option<SvgInk> {
+    let t = trim(s)
+    let none = SvgInk { kind: .None, color: BLACK, link: NOWHERE, other: .None }
+    if eq(t, "none") || eq(t, "inherit") { return .Some(none) }
+    if eq(t, "currentColor") { return .Some(SvgInk { kind: .Current, ..none }) }
+    if eq(t, "context-fill") { return .Some(SvgInk { kind: .OfFill, ..none }) }
+    if eq(t, "context-stroke") { return .Some(SvgInk { kind: .OfStroke, ..none }) }
+    if !starts(t, "url(") { return .Some(SvgInk { kind: .Color, color: svg_color(t) ?? return .None, ..none }) }
+    let at: u64 = 0
+    let id = url_id_at(t, mut at) ?? return .None
+    let out = SvgInk { kind: .Link, link: d.ids.lookup_bytes(id) ?? NOWHERE, ..none }
+    skip_blank(t, mut at)
+    let rest = t[at..t.len()]
+    if rest.len() == 0 || eq(rest, "none") { return .Some(out) }
+    if eq(rest, "currentColor") { return .Some(SvgInk { other: .Current, ..out }) }
+    .Some(SvgInk { other: .Color, color: svg_color(rest) ?? return .None, ..out })
+}
+
+/// The brush a fill or a stroke asks for, and its opacity.
+fn Reader.ink(mut r: Reader, n: u32, name: Att, room: bool, s: Setting) -> Option<(u32, f32)> needs { std.sys.Fs } fails { Fail } {
+    let plain = (r.color_brush(BLACK), 1.0f32)
+    let holder = r.d.holder(n, name) ?? return if name == .Fill { .Some(plain) } else { .None }
+    let value = r.d.attr(holder, name) ?? return .None
+    let ink = r.d.read_ink(value) ?? return if name == .Fill { .Some(plain) } else { .None }
+    match ink.kind {
+        .OfFill => {
+            let f = s.fill ?? return .None
+            return r.ink_around(f.brush, s)
+        }
+        .OfStroke => {
+            let l = s.pen ?? return .None
+            return r.ink_around(l.brush, s)
+        }
+        .Link => {
+            if ink.link == NOWHERE { return r.flat_ink(holder, ink.other, ink.color) }
+            let tag = r.d.nodes[ink.link.to_u64()].tag
+            // A pattern cannot paint what it holds.
+            if (tag != .LinearGradient && tag != .RadialGradient && tag != .Pattern) || r.busy.contains(ink.link) { return .None }
+            let id = r.server(ink.link, s)?
+            let v = r.servers[id.to_u64()]
+            if v.kind == .Color { return .Some((r.color_brush(v.brush.color), v.opacity)) }
+            if v.kind == .None || (!room && v.by_box) { return r.flat_ink(holder, ink.other, ink.color) }
+            .Some((HELD | id, 1.0))
+        }
+        _ => r.flat_ink(holder, ink.kind, ink.color)
+    }
+}
+
+fn Reader.flat_ink(mut r: Reader, n: u32, kind: InkKind, given: Color) -> Option<(u32, f32)> {
+    if kind == .None { return .None }
+    let c = if kind == .Current { svg_color(r.d.styled(n, .Color)) ?? BLACK } else { given }
+    .Some((r.color_brush(c), c.a))
+}
+
+/// A paint of the `use` around, or of the shape a marker is on.
+fn Reader.ink_around(mut r: Reader, brush: u32, s: Setting) -> Option<(u32, f32)> {
+    if brush < HELD { return .Some((brush, 1.0)) }
+    if s.context == .Use { return .Some((brush | OF_USE, 1.0)) }
+    .Some((r.place(brush, s.shape_box, .Some((s.shape_m, s.m))) ?? return .None, 1.0))
+}
+
+/// Places the held paints of new items and spans in `b`, or keeps them for the end of the `use`
+/// around when they are its own.
+fn Reader.settle(mut r: Reader, w: Waiting, b: [f32; 4]) {
+    if r.place_all(w, b, .None) { r.waiting.push(w) }
+}
+
+/// Places the paints that waited for the end of a `use`, whose content is at `m` and in `b`.
+fn Reader.settle_waiting(mut r: Reader, r#from: u64, m: Matrix, b: [f32; 4]) {
+    for i in r#from..r.waiting.len() {
+        let w = r.waiting[i]
+        let _ = r.place_all(w, b, .Some((m, w.m)))
+    }
+    r.waiting.truncate(r#from)
+}
+
+/// Places the held paints of items and spans; true when some wait for a `use`.
+fn Reader.place_all(mut r: Reader, w: Waiting, b: [f32; 4], around: Option<(Matrix, Matrix)>) -> bool {
+    let waits = false
+    for i in w.items.0..w.items.1 {
+        let item = r.p.items[i]
+        if item.kind != .Path { continue }
+        r.p.items[i].fill = r.placed_fill(item.fill, b, around, mut waits)
+        r.p.items[i].pen = r.placed_pen(item.pen, b, around, mut waits)
+    }
+    for i in w.spans.0..w.spans.1 {
+        let span = r.p.spans[i]
+        r.p.spans[i].fill = r.placed_fill(span.fill, b, around, mut waits)
+        r.p.spans[i].pen = r.placed_pen(span.pen, b, around, mut waits)
+    }
+    waits
+}
+
+fn Reader.placed_fill(mut r: Reader, fill: Option<Fill>, b: [f32; 4], around: Option<(Matrix, Matrix)>, mut waits: bool) -> Option<Fill> {
+    let f = fill ?? return .None
+    if f.brush < HELD { return fill }
+    if around is .None && waits_for_use(f.brush) {
+        waits = true
+        return fill
+    }
+    .Some(Fill { brush: r.place(f.brush, b, around) ?? return .None, ..f })
+}
+
+fn Reader.placed_pen(mut r: Reader, pen: Option<Pen>, b: [f32; 4], around: Option<(Matrix, Matrix)>, mut waits: bool) -> Option<Pen> {
+    let l = pen ?? return .None
+    if l.brush < HELD { return pen }
+    if around is .None && waits_for_use(l.brush) {
+        waits = true
+        return pen
+    }
+    .Some(Pen { brush: r.place(l.brush, b, around) ?? return .None, ..l })
+}
+
+/// The brush of a held one for what is in `b`; none when `b` has no size and it matters.
+/// `around`: the place of what the paint was given to, and that of what it paints.
+fn Reader.place(mut r: Reader, held: u32, b: [f32; 4], around: Option<(Matrix, Matrix)>) -> Option<u32> {
+    let id = (held & (OF_USE - 1)).to_u64()
+    let v = r.servers[id]
+    let boxed = v.by_box || v.content_by_box
+    if boxed && !is_solid(b) { return .None }
+    if !boxed && around is .None && v.placed != NOWHERE { return .Some(v.placed) }
+    let brush = v.brush
+    if v.kind == .Pattern {
+        if v.by_box { brush.tile = in_box(brush.tile, b) }
+        let m: Option<Matrix> = .None
+        if v.view is .Some(view) { m = .Some(v.aspect.fit(view, brush.tile[2], brush.tile[3])) } else if v.content_by_box { m = .Some(scaling(b[2] - b[0], b[3] - b[1])) }
+        if m is .Some(to_tile) {
+            let inside = EMPTY_CHAIN
+            brush.item = r.wrap(mut inside, Chain { first: brush.item, last: NOWHERE }, to_tile)
+        }
+    } else if v.by_box {
+        brush.m = from_unit(b).times(brush.m)
+    }
+    if around is .Some((given, here)) {
+        if given.back() is .Some(back) { if back.times(here).back() is .Some(m) { brush.m = m.times(brush.m) } }
+    }
+    let at = r.p.brushes.len().to_u32()
+    r.p.brushes.push(brush)
+    if !boxed && around is .None { r.servers[id].placed = at }
+    .Some(at)
+}
+
+/// The server of a gradient or a pattern, as its place in [[Reader.servers]].
+fn Reader.server(mut r: Reader, n: u32, s: Setting) -> u32 needs { std.sys.Fs } fails { Fail } {
+    if r.served.lookup(n) is .Some(known) { return known }
+    let v = if r.d.nodes[n.to_u64()].tag == .Pattern { r.pattern(n, s)? } else { r.gradient(n, s) }
+    let id = r.servers.len().to_u32()
+    r.servers.push(v)
+    r.served.insert(n, id)
+    id
+}
+
+const NO_SERVER: PaintServer = PaintServer {
+    kind: .None, brush: PLAIN_BRUSH, opacity: 1.0, by_box: false, content_by_box: false, view: .None
+    aspect: Aspect { x: 0.5, y: 0.5, stretched: false, slice: false }, placed: NOWHERE
+}
+
+/// The element that gives an attribute: `n`, or the first one it links to that has it.
+fn SvgDoc.giver(d: SvgDoc, n: u32, name: Att) -> u32 {
+    let tag = d.nodes[n.to_u64()].tag
+    // Coordinates only come from an element of the same kind.
+    let any = tag != .Pattern && tag != .Filter && (name == .GradientUnits || name == .SpreadMethod)
+    let at = n
+    for _ in 0..d.nodes.len() {
+        if d.find_attr(at, name) is .Some(_) { return at }
+        at = d.linked(at, .Href) ?? return n
+        let t = d.nodes[at.to_u64()].tag
+        if at == n || !(t == tag || (any && (t == .LinearGradient || t == .RadialGradient))) { return n }
+    }
+    n
+}
+
+/// Whether an element, or one it links to, says its numbers are in the units of the drawing.
+fn SvgDoc.by_box(d: SvgDoc, n: u32, name: Att, other: bool) -> bool {
+    let v = d.attr(d.giver(n, name), name) ?? return other
+    if eq(v, "objectBoundingBox") { true } else if eq(v, "userSpaceOnUse") { false } else { other }
+}
+
+fn Reader.given(r: Reader, n: u32, name: Att, by_box: bool, s: Setting, other: SvgLength) -> f32 {
+    r.measure(r.d.giver(n, name), name, by_box, s, other)
+}
+
+/// A paint of one color.
+fn plain_server(c: Color) -> PaintServer { PaintServer { kind: .Color, opacity: c.a, brush: Brush { color: c, ..PLAIN_BRUSH }, ..NO_SERVER } }
+
+fn Reader.gradient(mut r: Reader, n: u32, s: Setting) -> PaintServer {
+    // The element that has the stops.
+    let at = n
+    for i in 0..r.d.nodes.len() {
+        if r.has_stops(at) { break }
+        at = r.d.linked(at, .Href) ?? return NO_SERVER
+        let tag = r.d.nodes[at.to_u64()].tag
+        if at == n || i + 1 == r.d.nodes.len() || (tag != .LinearGradient && tag != .RadialGradient) { return NO_SERVER }
+    }
+    let first = r.p.stops.len()
+    r.add_stops(at)
+    let count = r.p.stops.len() - first
+    if count == 0 { return NO_SERVER }
+    if count == 1 { return plain_server(r.p.stops[first].color) }
+    let by_box = r.d.by_box(n, .GradientUnits, true)
+    let spread = r.d.attr(r.d.giver(n, .SpreadMethod), .SpreadMethod) ?? b""
+    let brush = Brush {
+        kind: .Linear, m: r.transform(n, .GradientTransform, s), stop: first, stops: count
+        spread: if eq(spread, "reflect") { .Reflect } else if eq(spread, "repeat") { .Repeat } else { .Pad }, ..PLAIN_BRUSH
+    }
+    if r.d.nodes[n.to_u64()].tag == .LinearGradient {
+        brush.x1 = r.given(n, .X1, by_box, s, ZERO_LENGTH)
+        brush.y1 = r.given(n, .Y1, by_box, s, ZERO_LENGTH)
+        brush.x2 = r.given(n, .X2, by_box, s, in_percent(100.0))
+        brush.y2 = r.given(n, .Y2, by_box, s, ZERO_LENGTH)
+        return PaintServer { kind: .Gradient, brush, by_box, ..NO_SERVER }
+    }
+    brush.kind = .Radial
+    brush.r = r.given(n, .R, by_box, s, in_percent(50.0))
+    // Without a radius, all is the color of the last stop.
+    if !is_length(brush.r) { return plain_server(r.p.stops[first + count - 1].color) }
+    brush.x2 = r.given(n, .Cx, by_box, s, in_percent(50.0))
+    brush.y2 = r.given(n, .Cy, by_box, s, in_percent(50.0))
+    brush.x1 = r.given(n, .Fx, by_box, s, SvgLength { n: brush.x2, unit: .None })
+    brush.y1 = r.given(n, .Fy, by_box, s, SvgLength { n: brush.y2, unit: .None })
+    PaintServer { kind: .Gradient, brush, by_box, ..NO_SERVER }
+}
+
+fn Reader.has_stops(r: Reader, n: u32) -> bool {
+    let child = r.d.nodes[n.to_u64()].first
+    while child != NOWHERE {
+        if r.d.nodes[child.to_u64()].tag == .Stop { return true }
+        child = r.d.nodes[child.to_u64()].next
+    }
+    false
+}
+
+/// Whether two places in a gradient are the same one.
+fn same_place(a: f32, b: f32) -> bool { (a - b).abs() <= max(a.abs(), b.abs()) * 2.4e-7 }
+
+/// Adds the stops of a gradient, never two at the same place.
+fn Reader.add_stops(mut r: Reader, n: u32) {
+    let list: Vec<GradStop> = []
+    let before: f32 = 0.0
+    let child = r.d.nodes[n.to_u64()].first
+    while child != NOWHERE {
+        let stop = child
+        child = r.d.nodes[child.to_u64()].next
+        if r.d.nodes[stop.to_u64()].tag != .Stop { continue }
+        if r.d.length_attr(stop, .Offset) is .Some(l) {
+            if l.unit == .None { before = l.n } else if l.unit == .Percent { before = l.n / 100.0 }
+        }
+        let c = BLACK
+        if r.d.attr(stop, .StopColor) is .Some(v) { c = svg_color(if eq(v, "currentColor") { r.d.styled(stop, .Color) } else { v }) ?? BLACK }
+        c.a *= r.d.opacity(stop, .StopOpacity)
+        list.push(GradStop { pos: clamp(before, 0.0, 1.0), color: c })
+    }
+    // Of more than two at the same place, only the ends count.
+    let count: u64 = 0
+    for i in 0..list.len() {
+        if count >= 2 && same_place(list[count - 2].pos, list[count - 1].pos) && same_place(list[count - 1].pos, list[i].pos) { count -= 1 }
+        list[count] = list[i]
+        count += 1
+    }
+    list.truncate(count)
+    for k in 1..std.num.max(list.len(), 1) {
+        if list[k - 1].pos == 0.0 && list[k].pos == 0.0 { list[k].pos = std.f32.EPSILON }
+    }
+    for k in 1..std.num.max(list.len(), 1) {
+        let pos = list[k - 1].pos
+        if pos > list[k].pos || same_place(pos, list[k].pos) {
+            list[k - 1].pos = clamp(pos - std.f32.EPSILON, 0.0, 1.0)
+            list[k].pos = pos
+        }
+    }
+    for stop in list { r.p.stops.push(stop) }
+}
+
+fn Reader.pattern(mut r: Reader, n: u32, s: Setting) -> PaintServer needs { std.sys.Fs } fails { Fail } {
+    // The element that has the content.
+    let at = n
+    for i in 0..r.d.nodes.len() {
+        if r.d.nodes[at.to_u64()].first != NOWHERE { break }
+        at = r.d.linked(at, .Href) ?? return NO_SERVER
+        if at == n || i + 1 == r.d.nodes.len() || r.d.nodes[at.to_u64()].tag != .Pattern { return NO_SERVER }
+    }
+    let by_box = r.d.by_box(n, .PatternUnits, true)
+    let tile: [f32; 4] = [
+        r.given(n, .X, by_box, s, ZERO_LENGTH), r.given(n, .Y, by_box, s, ZERO_LENGTH)
+        r.given(n, .Width, by_box, s, ZERO_LENGTH), r.given(n, .Height, by_box, s, ZERO_LENGTH)
+    ]
+    if !is_area(tile) { return NO_SERVER }
+    let m = r.transform(n, .PatternTransform, s)
+    let view = r.d.view_box(r.d.giver(n, .ViewBox))
+    let aspect = svg_aspect(r.d.attr(r.d.giver(n, .PreserveAspectRatio), .PreserveAspectRatio) ?? b"")
+    let content_by_box = r.d.by_box(n, .PatternContentUnits, false)
+    r.enter(n)?
+    defer { r.leave() }
+    let inside = EMPTY_CHAIN
+    r.convert_children(at, Setting { m: SAME, context: .None, fill: .None, pen: .None, ..s }, mut inside)?
+    if inside.first == NOWHERE { return NO_SERVER }
+    PaintServer { kind: .Pattern, brush: Brush { kind: .Pattern, m, tile, item: inside.first, ..PLAIN_BRUSH }, by_box, content_by_box, view, aspect, ..NO_SERVER }
+}

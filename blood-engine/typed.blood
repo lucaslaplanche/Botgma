@@ -5,7 +5,7 @@ namespace engine
 // fields in the Rust engine's order. Layers are free JSON: kept as they are.
 
 /// Why something was refused, for the user or the agent.
-struct Fail { why: str }
+pub struct Fail { pub why: str }
 
 /// A number written as a 32-bit one is, in a shaped object: the `n` of its [[V]].
 const SINGLE: u32 = 1

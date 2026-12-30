@@ -35,16 +35,3 @@ test "answers and events are the messages bridge.js takes" {
     assert failure("4", "no \"b\"\n") == "{\"kind\":\"reply\",\"id\":4,\"ok\":false,\"value\":\"no \\\"b\\\"\\n\"}"
     assert event("welcome", "null") == "{\"kind\":\"event\",\"name\":\"welcome\",\"data\":null}"
 }
-
-test "only T3 Code threads are links to open" {
-    assert thread_link("https://app.t3.codes/threads/env-1/mcp%3Aabc") == .Some("t3code://threads/env-1/mcp%3Aabc")
-    assert thread_link("https://app.t3.codes/threads/env-1/t/") == .Some("t3code://threads/env-1/t")
-    for link in ["https://example.com/threads/a/b", "https://app.t3.codes/threads/a", "https://app.t3.codes/threads/a/b/c", "https://app.t3.codes/threads/a/b?x", "file:///etc/passwd"] {
-        assert thread_link(link) == .None
-    }
-}
-
-test "headers keep the colons of their value" {
-    assert headers("cache-control: no-store\ncontent-security-policy: default-src 'self'; img-src data: app:\n") == [("cache-control", "no-store"), ("content-security-policy", "default-src 'self'; img-src data: app:")]
-    assert headers("").is_empty()
-}

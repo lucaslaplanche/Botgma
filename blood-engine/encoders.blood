@@ -1,0 +1,345 @@
+namespace engine
+
+// Pixels written as PNG and lossless WebP files. The encoders of the package `image` stop at 67
+// million pixels, less than a page exported at a high scale ([[MAX_PIXELS]]), and want a copy of the
+// picture: these take its rows one by one, and use its parts.
+
+/// Every color under every alpha, not multiplied by it any more, as `tiny-skia` divides them: at `alpha * 256 + color`.
+fn divided() -> Vec<u8> {
+    let table: Vec<u8> = Vec.filled(65536, 0)
+    for a in 1..256 {
+        for c in 0..a + 1 { table[a * 256 + c] = (c.to_f64() / (a.to_f64() / 255.0) + 0.5).to_u8() }
+    }
+    table
+}
+
+/// Row `y` as files hold it: its colors not multiplied by their alpha.
+fn Pixels.straight_row(p: Pixels, y: u64, table: [u8], mut to: [u8]) {
+    let from: [u8] = p.rgba[y * p.w * 4..(y + 1) * p.w * 4]
+    let clear = std.simd.u32x4.splat(0xff000000)
+    let i: u64 = 0
+    while i < from.len() {
+        if i + 16 <= from.len() {
+            let four = std.simd.u32x4.load(from, i)
+            if ((four & clear) != clear).bitmask() == 0 || (four != std.simd.u32x4.splat(0)).bitmask() == 0 {
+                std.simd.u32x4.store(four, mut to, i)
+                i += 16
+                continue
+            }
+        }
+        let row = from[i + 3].to_u64() * 256
+        for k in 0..3 { to[i + k] = table[row + from[i + k].to_u64()] }
+        to[i + 3] = from[i + 3]
+        i += 4
+    }
+}
+
+/// Whether every pixel hides what is below.
+fn Pixels.opaque(p: Pixels) -> bool {
+    let i: u64 = 0
+    let all: u32 = 0xffffffff
+    while i + 4 <= p.rgba.len() {
+        all = all & std.bytes.load_u32_le(p.rgba, i)
+        i += 4
+    }
+    all >= 0xff000000
+}
+
+/// The rows of a PNG file, or of a picture in a PDF: each told from the one above. `rgb`: without the alpha.
+fn Pixels.filtered(p: Pixels, rgb: bool) -> Vec<u8> {
+    let size = p.w * 4
+    let wide = 1 + p.w * if rgb { 3 } else { 4 }
+    let raw: Vec<u8> = Vec.filled(wide * p.h, 0)
+    let table = divided()
+    let row: Vec<u8> = Vec.filled(size, 0)
+    let above: Vec<u8> = Vec.filled(size, 0)
+    let filter: u8 = 2
+    for y in 0..p.h {
+        p.straight_row(y, table, mut row)
+        let to = raw.slice_mut(y * wide, (y + 1) * wide)
+        filter = image.png.filter_row_hint(row, above, rgb, filter, mut to)
+        std.mem.swap(mut row, mut above)
+    }
+    raw
+}
+
+fn Pixels.png(p: Pixels) -> Vec<u8> {
+    let rgb = p.opaque()
+    let out = std.bytes.Bytes.new()
+    out.push_bytes(b"\x89PNG\r\n\x1a\n")
+    let head = std.bytes.Bytes.new()
+    head.push_u32_be(p.w.to_u32())
+    head.push_u32_be(p.h.to_u32())
+    head.push_bytes([8, if rgb { 2 } else { 6 }, 0, 0, 0])
+    push_chunk(mut out, b"IHDR", head)
+    push_chunk(mut out, b"IDAT", std.compress.deflate.deflate_zlib_level(p.filtered(rgb), 3))
+    push_chunk(mut out, b"IEND", [])
+    std.bytes.Bytes.into_vec(move out)
+}
+
+fn push_chunk(mut out: std.bytes.Bytes, name: [u8], data: [u8]) {
+    out.push_u32_be(data.len().to_u32())
+    out.push_bytes(name)
+    out.push_bytes(data)
+    out.push_u32_be(std.hash.crc32_from(std.hash.crc32(name), data))
+}
+
+/// Most pixels a side of a WebP.
+const WEBP_SIDE: u64 = 16384
+
+/// Pixels copied from earlier ones: `count` of them at `at`; `back`: how far, as the format writes it.
+@derive(Copy)
+struct Copied { at: u32, count: u32, back: u32 }
+
+/// Lossless WebP (VP8L): each pixel less the one above, its green taken off its red and blue, then
+/// what repeats, then one set of codes.
+fn Pixels.webp(p: Pixels) -> Vec<u8> fails { Fail } {
+    if p.w > WEBP_SIDE || p.h > WEBP_SIDE { fail Fail { why: "too large for a WebP: ${p.w} × ${p.h} px, at most $WEBP_SIDE a side" } }
+    let rest = p.residuals()
+    // Copying from anywhere is best for most drawings; from the pixel before only, for noise and soft
+    // shades, whose pixels cost less than telling where to copy them from.
+    let plan = find_repeats(rest, p.w, false)
+    let near = find_repeats(rest, p.w, true)
+    if near.bits() < plan.bits() { std.mem.swap(mut plan, mut near) }
+    let w = image.entropy.Writer.new(rest.len() / 16 + 4096)
+    w.push_bytes(b"RIFF\x00\x00\x00\x00WEBPVP8L\x00\x00\x00\x00\x2f")
+    w.put(p.w.to_u32() - 1, 14)
+    w.put(p.h.to_u32() - 1, 14)
+    w.put(if p.opaque() { 0 } else { 1 }, 1)
+    w.put(0, 3)
+    // The predictor, one mode for the whole picture (a picture of modes in one color)…
+    w.put(1, 3)
+    w.put(7, 3)
+    w.put(0, 1)
+    for code in [WEBP_MODE, 0, 0, 255, 0] { put_single(mut w, code) }
+    // …green taken off, no more transforms, no cache of colors, one set of codes.
+    w.put(5, 3)
+    w.put(0, 3)
+    let codes: Vec<image.entropy.Codes> = []
+    for c in plan.counts { codes.push(put_codes(mut w, c)) }
+    put_pixels(mut w, rest, plan.copies, codes)
+    let out = w.finish()
+    if out.len() % 2 == 1 { out.push(0) }
+    out.put_u32_le(4, (out.len() - 8).to_u32())
+    out.put_u32_le(16, (out.len() - 20).to_u32())
+    out
+}
+
+const WEBP_MODE: u32 = 2
+
+/// Each pixel less the one above (less the one before on the first row), in the order the format
+/// wants: blue, green, red, alpha.
+fn Pixels.residuals(p: Pixels) -> Vec<u8> {
+    let table = divided()
+    let size = p.w * 4
+    let out: Vec<u8> = Vec.filled(size * p.h, 0)
+    let row: Vec<u8> = Vec.filled(size, 0)
+    let above: Vec<u8> = Vec.filled(size, 0)
+    for y in 0..p.h {
+        p.straight_row(y, table, mut row)
+        let to = out.slice_mut(y * size, (y + 1) * size)
+        if y == 0 {
+            // The first pixel is told from opaque black.
+            above[3] = 255
+            for i in 4..size { above[i] = row[i - 4] }
+        }
+        less(row, above, mut to)
+        std.mem.swap(mut row, mut above)
+    }
+    out
+}
+
+@overflow(wrap)
+fn less(row: [u8], above: [u8], mut to: [u8]) {
+    let green = std.simd.u8x16.from_array([1, 255, 1, 255, 5, 255, 5, 255, 9, 255, 9, 255, 13, 255, 13, 255])
+    let turn = std.simd.u8x16.from_array([2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15])
+    let i: u64 = 0
+    while i + 16 <= row.len() {
+        let d = std.simd.u8x16.load(row, i) - std.simd.u8x16.load(above, i)
+        std.simd.u8x16.store(std.simd.u8x16.swizzle(d - std.simd.u8x16.swizzle(d, green), turn), mut to, i)
+        i += 16
+    }
+    while i < row.len() {
+        let g = row[i + 1] - above[i + 1]
+        to[i] = row[i + 2] - above[i + 2] - g
+        to[i + 1] = g
+        to[i + 2] = row[i] - above[i] - g
+        to[i + 3] = row[i + 3] - above[i + 3]
+        i += 4
+    }
+}
+
+/// What repeats, and how often each code is used: green and lengths, red, blue, alpha, distances.
+struct Plan { copies: Vec<Copied>, counts: Vec<Vec<u32>> }
+
+/// About how many bits the pixels take.
+fn Plan.bits(p: Plan) -> f64 {
+    let out = 0.0
+    for c in 0..p.counts.len() {
+        let total: u64 = 0
+        for n in p.counts[c] { total += n.to_u64() }
+        for i in 0..p.counts[c].len() {
+            let n = p.counts[c][i].to_f64()
+            if n == 0.0 { continue }
+            out += n * (total.to_f64() / n).log2()
+            // The bits after a length or a distance.
+            let code = if c == 0 && i >= 256 { i - 256 } else if c == 4 { i } else { 0 }
+            if code >= 4 { out += n * (code / 2 - 1).to_f64() }
+        }
+    }
+    out
+}
+
+/// `near`: only what repeats the pixel before.
+@overflow(wrap)
+fn find_repeats(rest: [u8], width: u64, near: bool) -> Plan {
+    let out: Vec<Copied> = []
+    let counts: Vec<Vec<u32>> = [Vec.filled(280, 0), Vec.filled(256, 0), Vec.filled(256, 0), Vec.filled(256, 0), Vec.filled(40, 0)]
+    let end = rest.len() / 4
+    // Where two pixels were last seen, by a sum of both.
+    let seen: Vec<u32> = Vec.filled(8192, 0)
+    let last: u64 = 1
+    let i: u64 = 0
+    while i < end {
+        let one = std.bytes.load_u32_le(rest, i * 4)
+        if i > 0 && i + 4 <= end {
+            let hinted: u64 = 0
+            if !near {
+                let two = std.bytes.load_u32_le(rest, i * 4 + 4)
+                let sum = ((one * 0x1e35a7bd + two * 0x9e3779b1) >> 19).to_u64()
+                hinted = i - seen[sum].to_u64()
+                seen[sum] = i.to_u32()
+            }
+            let count: u64 = if near { 0 } else { 1 }
+            let back: u64 = 0
+            for far in [1u64, if near { 0 } else { width }, last, hinted] {
+                if far == 0 || far > i || far > WEBP_FAR || std.bytes.load_u32_le(rest, (i - far) * 4) != one { continue }
+                let same = same_pixels(rest, i - far, i, std.num.min(end - i, 4096))
+                if same > count {
+                    count = same
+                    back = far
+                }
+            }
+            if back > 0 {
+                let code: u32 = if back == width { 1 } else if back == 1 { 2 } else { back.to_u32() + 120 }
+                out.push(Copied { at: i.to_u32(), count: count.to_u32(), back: code })
+                counts[0][256 + (prefix(count.to_u32())).0] += 1
+                counts[4][(prefix(code)).0] += 1
+                last = back
+                i += count
+                continue
+            }
+        }
+        counts[0][(one >> 8) & 255] += 1
+        counts[1][(one >> 16) & 255] += 1
+        counts[2][one & 255] += 1
+        counts[3][one >> 24] += 1
+        i += 1
+    }
+    Plan { copies: out, counts }
+}
+
+/// How far back the format can copy from.
+const WEBP_FAR: u64 = 1048456
+
+/// How many pixels from `a` on are those from `b` on, `most` at most.
+fn same_pixels(rest: [u8], a: u64, b: u64, most: u64) -> u64 {
+    let n: u64 = 0
+    while n + 4 <= most {
+        let off = (std.simd.u32x4.load(rest, (a + n) * 4) != std.simd.u32x4.load(rest, (b + n) * 4)).bitmask()
+        if off != 0 { return n + off.trailing_zeros().to_u64() }
+        n += 4
+    }
+    while n < most && std.bytes.load_u32_le(rest, (a + n) * 4) == std.bytes.load_u32_le(rest, (b + n) * 4) { n += 1 }
+    n
+}
+
+/// A length or a distance as the format writes it: a code, the bits after it, how many.
+@inline
+fn prefix(value: u32) -> (u32, u32, u32) {
+    if value <= 4 { return (value - 1, 0, 0) }
+    let v = value - 1
+    let bits = 30 - v.leading_zeros()
+    let low = (v >> bits) & 1
+    (bits * 2 + 2 + low, v - ((2 + low) << bits), bits)
+}
+
+/// A set of codes of one code, which then takes no bits.
+fn put_single(mut w: image.entropy.Writer, code: u32) {
+    w.put(1, 2)
+    w.put(1, 1)
+    w.put(code, 8)
+}
+
+/// The codes for symbols used `counts` times, their lengths written.
+fn put_codes(mut w: image.entropy.Writer, counts: [u32]) -> image.entropy.Codes {
+    // Never none: 15 bits are enough for every set.
+    let codes = image.entropy.canonical(counts, 15) ?? image.entropy.Codes { words: [0; 280], single: .Some(0) }
+    if codes.single is .Some(code) {
+        put_single(mut w, code)
+        return codes
+    }
+    let lengths = run_lengths(codes, counts.len())
+    let uses = [0u32; 19]
+    for t in lengths { uses[t.0] += 1 }
+    let short = image.entropy.canonical(uses, 7) ?? image.entropy.Codes { words: [0; 280], single: .Some(0) }
+    w.put(0, 1)
+    w.put(15, 4)
+    for i in LENGTHS_ORDER { w.put(if short.single == .Some(i) { 1 } else { short.words[i] & 15 }, 3) }
+    w.put(0, 1)
+    for t in lengths {
+        w.code(short.words[t.0])
+        w.put(t.1, t.2)
+    }
+    codes
+}
+
+const LENGTHS_ORDER: [u32; 19] = [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+
+/// The lengths of codes, those that repeat told once: a code (16: the same again, 17 and 18:
+/// zeros), the bits after it, how many.
+fn run_lengths(codes: image.entropy.Codes, size: u64) -> Vec<(u32, u32, u32)> {
+    let out: Vec<(u32, u32, u32)> = []
+    let i: u64 = 0
+    while i < size {
+        let length = codes.words[i] & 15
+        let n: u32 = 1
+        while i + n.to_u64() < size && codes.words[i + n.to_u64()] & 15 == length { n += 1 }
+        i += n.to_u64()
+        if length > 0 {
+            out.push((length, 0, 0))
+            n -= 1
+        }
+        while n > 0 {
+            if n < 3 {
+                out.push((length, 0, 0))
+                n -= 1
+                continue
+            }
+            let (code, least, most, bits): (u32, u32, u32, u32) = if length > 0 { (16, 3, 6, 2) } else if n < 11 { (17, 3, 10, 3) } else { (18, 11, 138, 7) }
+            let taken = if n < most { n } else { most }
+            out.push((code, taken - least, bits))
+            n -= taken
+        }
+    }
+    out
+}
+
+fn put_pixels(mut w: image.entropy.Writer, rest: [u8], repeats: Vec<Copied>, codes: Vec<image.entropy.Codes>) {
+    let i: u64 = 0
+    for r in 0..repeats.len() + 1 {
+        let to = if r < repeats.len() { repeats[r].at.to_u64() } else { rest.len() / 4 }
+        while i < to {
+            w.quad(codes[0].words[rest[i * 4 + 1]], codes[1].words[rest[i * 4 + 2]], codes[2].words[rest[i * 4]], codes[3].words[rest[i * 4 + 3]])
+            i += 1
+        }
+        if r == repeats.len() { break }
+        let count = prefix(repeats[r].count)
+        w.code(codes[0].words[256 + count.0])
+        w.put(count.1, count.2)
+        let back = prefix(repeats[r].back)
+        w.code(codes[4].words[back.0])
+        w.put(back.1, back.2)
+        i += repeats[r].count.to_u64()
+    }
+}

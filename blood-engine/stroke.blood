@@ -1,0 +1,650 @@
+namespace engine
+
+// The outline of a stroke: `tiny-skia-path`'s `stroker.rs`. Each contour is followed on both sides;
+// a curve's sides are quads, cut until they are close enough to it.
+
+struct Stroker {
+    cap: Cap
+    join: Join
+    radius: f32
+    /// One over the miter limit.
+    miter: f32
+    /// What a unit is in pixels, and a quarter of a pixel in units.
+    scale: f32
+    fine: f32
+    outer: Track
+    inner: Track
+    /// Circles at the points where curves turn back.
+    dots: Track
+    segments: i32
+    first: Pt
+    first_normal: Pt
+    first_unit: Pt
+    first_outer: Pt
+    /// Where the contour starts in `outer`.
+    outer_from: u64
+    prev: Pt
+    prev_normal: Pt
+    prev_unit: Pt
+    prev_line: bool
+    joined: bool
+    /// The side a curve is followed on: 1, or -1 for the inner one.
+    side: f32
+    depth: u64
+    met: bool
+}
+
+fn Stroker.new() -> Stroker {
+    Stroker {
+        cap: Cap.Butt, join: Join.Miter, radius: 0.0, miter: 0.0, scale: 1.0, fine: 0.25, outer: Track.new(), inner: Track.new(), dots: Track.new(),
+        segments: -1, first: ORIGIN, first_normal: ORIGIN, first_unit: ORIGIN, first_outer: ORIGIN, outer_from: 0, prev: ORIGIN,
+        prev_normal: ORIGIN, prev_unit: ORIGIN, prev_line: false, joined: false, side: 1.0, depth: 0, met: false,
+    }
+}
+
+/// Outlines a path in [[Stroker.outer]]; `scale`: how much larger it will be drawn.
+fn Stroker.outline(mut s: Stroker, t: Track, pen: Pen, scale: f32) {
+    s.cap = pen.cap
+    s.join = if pen.join == Join.Miter && pen.miter <= 1.0 { Join.Bevel } else { pen.join }
+    s.miter = 1.0 / pen.miter
+    s.radius = pen.width * 0.5
+    s.scale = scale
+    s.fine = 1.0 / (scale * 4.0)
+    s.outer.clear()
+    s.inner.clear()
+    s.dots.clear()
+    s.segments = -1
+    s.outer_from = 0
+    s.prev_line = false
+    s.joined = false
+    s.depth = 0
+    let line = false
+    let (start, here) = (ORIGIN, ORIGIN)
+    let at: u64 = 0
+    let p = t.points.view_of()
+    for i in 0..t.verbs.len() {
+        let verb = t.verbs[i]
+        match verb {
+            MOVE => {
+                s.move_to(p[at])
+                start = p[at]
+                here = start
+            }
+            LINE => {
+                s.line_to(p[at], bends_later(t, i + 1, at + 1))
+                here = p[at]
+                line = true
+            }
+            QUAD => {
+                s.quad_to(p[at], p[at + 1])
+                here = p[at + 1]
+                line = false
+            }
+            CUBIC => {
+                s.cubic_to(p[at], p[at + 1], p[at + 2])
+                here = p[at + 2]
+                line = false
+            }
+            _ => {
+                if here != start {
+                    s.line_to(start, false)
+                    line = true
+                }
+                here = start
+                if s.cap != Cap.Butt && s.segments == 0 {
+                    s.line_to(s.first, false)
+                    line = true
+                } else if s.cap != Cap.Butt && s.inner.is_dot(0) && s.outer.is_dot(s.outer_from) {
+                    line = true
+                } else {
+                    s.end_contour(true, line)
+                }
+            }
+        }
+        at += verb_points(verb)
+    }
+    s.end_contour(false, line)
+}
+
+/// Whether a curve follows in the same contour.
+fn bends_later(t: Track, from: u64, point: u64) -> bool {
+    let at = point
+    for i in from..t.verbs.len() {
+        match t.verbs[i] {
+            LINE => {}
+            QUAD => if t.points[at] != t.points[at + 1] { return true }
+            CUBIC => if t.points[at] != t.points[at + 2] || t.points[at + 1] != t.points[at + 2] { return true }
+            _ => return false
+        }
+        at += verb_points(t.verbs[i])
+    }
+    false
+}
+
+fn Stroker.move_to(mut s: Stroker, a: Pt) {
+    if s.segments > 0 { s.end_contour(false, false) }
+    s.segments = 0
+    s.first = a
+    s.prev = a
+    s.joined = false
+}
+
+/// The direction across a segment, on its left: as long as the radius, then as long as 1.
+fn Stroker.across(s: Stroker, a: Pt, b: Pt) -> Option<(Pt, Pt)> {
+    let unit = pt((b.x - a.x) * s.scale, (b.y - a.y) * s.scale).with_length(1.0)?
+    let turned = pt(unit.y, 0.0 - unit.x)
+    .Some((turned.times(s.radius), turned))
+}
+
+/// Joins the last segment to one that goes to `a`; none when it goes nowhere.
+fn Stroker.reach(mut s: Stroker, a: Pt, line: bool) -> Option<(Pt, Pt)> {
+    let found = s.across(s.prev, a)
+    if found is .None && s.cap == Cap.Butt { return .None }
+    let (normal, unit) = found ?? (pt(s.radius, 0.0), pt(1.0, 0.0))
+    if s.segments == 0 {
+        s.first_normal = normal
+        s.first_unit = unit
+        s.first_outer = s.prev.add(normal)
+        s.outer.move_to(s.first_outer)
+        s.inner.move_to(s.prev.sub(normal))
+    } else {
+        s.corner(unit, line)
+    }
+    s.prev_line = line
+    .Some((normal, unit))
+}
+
+fn Stroker.arrive(mut s: Stroker, a: Pt, normal: Pt, unit: Pt) {
+    s.joined = true
+    s.prev = a
+    s.prev_normal = normal
+    s.prev_unit = unit
+    s.segments += 1
+}
+
+fn Stroker.line_to(mut s: Stroker, a: Pt, bends: bool) {
+    let near = TINY * s.fine
+    if (s.prev.x - a.x).abs() <= near && (s.prev.y - a.y).abs() <= near && (s.cap == Cap.Butt || s.joined || bends) { return }
+    let .Some((normal, unit)) = s.reach(a, true) else { return }
+    s.outer.line_to(a.add(normal))
+    s.inner.line_to(a.sub(normal))
+    s.arrive(a, normal, unit)
+}
+
+/// Goes to `turns`, where a flat curve turns back, then to its end.
+fn Stroker.flat_to(mut s: Stroker, turns: [Pt], end: Pt) {
+    s.line_to(turns[0], false)
+    let join = s.join
+    s.join = Join.Round
+    for i in 1..turns.len { s.line_to(turns[i], false) }
+    s.line_to(end, false)
+    s.join = join
+}
+
+fn Stroker.quad_to(mut s: Stroker, b: Pt, c: Pt) {
+    let q = [s.prev, b, c]
+    let (no_ab, no_bc) = (is_nowhere(b.sub(q[0])), is_nowhere(c.sub(b)))
+    if no_ab || no_bc { return s.line_to(c, false) }
+    if in_line(q, 0.000005) {
+        let t = quad_bend(q)
+        if t == 0.0 || t == 1.0 { return s.line_to(c, false) }
+        return s.flat_to([quad_at(q, t)], c)
+    }
+    let .Some((normal, unit)) = s.reach(b, false) else { return s.line_to(c, false) }
+    s.follow_quad(q, 1.0)
+    s.follow_quad(q, -1.0)
+    let (n, u) = s.across(b, c) ?? (normal, unit)
+    s.arrive(c, n, u)
+}
+
+fn Stroker.follow_quad(mut s: Stroker, q: [Pt; 3], side: f32) {
+    s.side = side
+    let _ = s.quad_side(q, new_stretch(0.0, 1.0))
+}
+
+fn Stroker.cubic_to(mut s: Stroker, b: Pt, c: Pt, d: Pt) {
+    let q = [s.prev, b, c, d]
+    let (no_ab, no_bc, no_cd) = (is_nowhere(b.sub(q[0])), is_nowhere(c.sub(b)), is_nowhere(d.sub(c)))
+    if (no_ab && (no_bc || no_cd)) || (no_bc && no_cd) { return s.line_to(d, false) }
+    if in_line(q, 0.00001) {
+        let (turns, n): ([Pt; 3], u64) = ([ORIGIN; 3], 0)
+        let cuts = cubic_bends(q)
+        for i in 0..cuts.n {
+            if cuts.t[i] <= 0.0 || cuts.t[i] >= 1.0 { continue }
+            turns[n] = cubic_at(q, cuts.t[i])
+            if turns[n] != q[0] && turns[n] != d { n += 1 }
+        }
+        if n == 0 { return s.line_to(d, false) }
+        return s.flat_to(turns[0..n], d)
+    }
+    let .Some((normal, unit)) = s.reach(if no_ab { c } else { b }, false) else { return s.line_to(d, false) }
+    let cuts = cubic_inflections(q)
+    let last: f32 = 0.0
+    for i in 0..cuts.n + 1 {
+        let next = if i < cuts.n { cuts.t[i] } else { 1.0 }
+        for side in [1.0f32, -1.0] {
+            s.side = side
+            s.met = false
+            let _ = s.cubic_side(q, new_stretch(last, next))
+        }
+        last = next
+    }
+    if cubic_cusp(q) is .Some(t) { s.dots.add_circle(cubic_at(q, t), s.radius) }
+    let (ab, cd) = (if no_ab { c.sub(q[0]) } else { b.sub(q[0]) }, if no_cd { d.sub(b) } else { d.sub(c) })
+    let (n, u) = (normal, unit)
+    if !is_nowhere(ab) && !is_nowhere(cd) {
+        if cd.with_length(1.0) is .Some(v) {
+            u = pt(v.y, 0.0 - v.x)
+            n = u.times(s.radius)
+        }
+    }
+    s.arrive(d, n, u)
+}
+
+fn Stroker.end_contour(mut s: Stroker, close: bool, line: bool) {
+    if s.segments > 0 {
+        let end = s.inner.last()
+        if close {
+            s.corner(s.first_unit, line)
+            s.outer.close()
+            s.outer.move_to(s.inner.last())
+            s.outer.go_back(s.inner)
+        } else {
+            s.add_cap(s.prev, s.prev_normal, end, line)
+            s.outer.go_back(s.inner)
+            s.add_cap(s.first, ORIGIN.sub(s.first_normal), s.first_outer, s.prev_line)
+        }
+        s.outer.close()
+        if !s.dots.verbs.is_empty() {
+            s.outer.add_all(s.dots)
+            s.dots.clear()
+        }
+    }
+    s.inner.clear()
+    s.segments = -1
+    s.outer_from = s.outer.points.len()
+}
+
+/// Goes around the end of a line at `at`, to `stop`.
+fn Stroker.add_cap(mut s: Stroker, at: Pt, normal: Pt, stop: Pt, line: bool) {
+    let ahead = pt(0.0 - normal.y, normal.x)
+    match s.cap {
+        .Butt => s.outer.line_to(stop)
+        .Round => {
+            let top = at.add(ahead)
+            s.outer.conic_to(top.add(normal), top, QUARTER)
+            s.outer.conic_to(top.sub(normal), stop, QUARTER)
+        }
+        .Square => {
+            let (a, b) = (at.add(normal).add(ahead), at.sub(normal).add(ahead))
+            if line { s.outer.pull(a) } else { s.outer.line_to(a) }
+            s.outer.line_to(b)
+            if !line { s.outer.line_to(stop) }
+        }
+    }
+}
+
+/// Where two segments meet: the directions across them, on the side that opens.
+@derive(Copy)
+struct Corner {
+    join: Join
+    at: Pt
+    before: Pt
+    after: Pt
+    radius: f32
+    miter: f32
+    clockwise: bool
+    /// The segments go nearly back over each other.
+    back: bool
+    dot: f32
+    prev_line: bool
+    line: bool
+}
+
+fn Stroker.corner(mut s: Stroker, after: Pt, line: bool) {
+    let before = s.prev_unit
+    let dot = before.dot(after)
+    if s.join != Join.Bevel && dot >= 0.0 && nearly_zero(1.0 - dot) { return }
+    let back = dot < 0.0 && nearly_zero(1.0 + dot)
+    let clockwise = before.x * after.y > before.y * after.x
+    let c = Corner { join: s.join, at: s.prev, before, after, radius: s.radius, miter: s.miter, clockwise, back, dot, prev_line: s.prev_line, line }
+    let pointed = s.join == Join.Miter || s.join == Join.MiterClip
+    if clockwise || (back && pointed) { return c.draw(mut s.outer, mut s.inner) }
+    c.before = ORIGIN.sub(before)
+    c.after = ORIGIN.sub(after)
+    c.draw(mut s.inner, mut s.outer)
+}
+
+fn Corner.draw(c: Corner, mut outer: Track, mut inner: Track) {
+    let to = c.after.times(c.radius)
+    match c.join {
+        .Bevel => outer.line_to(c.at.add(to))
+        .Round => if !outer.arc(c.before, c.after, c.clockwise, c.at, c.radius) { return }
+        _ => c.draw_miter(to, mut outer)
+    }
+    inner.line_to(c.at)
+    inner.line_to(c.at.sub(to))
+}
+
+fn Corner.draw_miter(c: Corner, to: Pt, mut outer: Track) {
+    if c.back { return c.draw_blunt(c.after.sub(c.before).times(c.radius / 2.0), to, mut outer) }
+    let mid = c.before.add(c.after)
+    if c.dot == 0.0 && c.miter <= QUARTER { return c.draw_point(mid.times(c.radius), to, mut outer) }
+    if c.dot < 0.0 {
+        // More exact than their sum when they are nearly opposite.
+        mid = pt(c.after.y - c.before.y, c.before.x - c.after.x)
+        if !c.clockwise { mid = ORIGIN.sub(mid) }
+    }
+    let half = ((1.0 + c.dot) * 0.5).sqrt()
+    if half < c.miter { return c.draw_blunt(mid, to, mut outer) }
+    c.draw_point(mid.with_length(c.radius / half) ?? ORIGIN, to, mut outer)
+}
+
+fn Corner.draw_point(c: Corner, mid: Pt, to: Pt, mut outer: Track) {
+    let tip = c.at.add(mid)
+    if c.prev_line { outer.pull(tip) } else { outer.line_to(tip) }
+    if !c.line { outer.line_to(c.at.add(to)) }
+}
+
+/// A corner past the miter limit: cut there, or as a bevel.
+fn Corner.draw_blunt(c: Corner, mid: Pt, to: Pt, mut outer: Track) {
+    if c.join == Join.MiterClip {
+        let m = mid.with_length(1.0) ?? ORIGIN
+        let (cos, sin) = (c.before.dot(m), c.before.cross(m))
+        let x = if nearly_zero(sin) { 1.0 / c.miter } else { (1.0 / c.miter - cos) / sin }
+        let before = c.before.times(c.radius)
+        let a = c.at.add(before).add(pt(0.0 - before.y, before.x).times(x))
+        if c.prev_line { outer.pull(a) } else { outer.line_to(a) }
+        outer.line_to(c.at.add(to).add(pt(to.y, 0.0 - to.x).times(x)))
+    }
+    outer.line_to(c.at.add(to))
+}
+
+// Curves.
+
+/// A direction too short to have one.
+fn is_nowhere(v: Pt) -> bool { !(v.is_finite() && (v.x != 0.0 || v.y != 0.0)) }
+
+fn apart_sq(a: Pt, b: Pt) -> f32 {
+    let d = a.sub(b)
+    d.x * d.x + d.y * d.y
+}
+
+/// How far a point is from a segment, squared.
+fn from_line(a: Pt, start: Pt, end: Pt) -> f32 {
+    let d = end.sub(start)
+    let t = d.dot(a.sub(start)) / d.dot(d)
+    if t >= 0.0 && t <= 1.0 {
+        return apart_sq(pt(start.x * (1.0 - t) + end.x * t, start.y * (1.0 - t) + end.y * t), a)
+    }
+    apart_sq(a, start)
+}
+
+/// Whether all the points of a curve are on the line between the two that are the furthest apart.
+fn in_line(p: [Pt], slop: f32) -> bool {
+    let (far, a, b): (f32, u64, u64) = (-1.0, 0, 0)
+    for i in 0..p.len - 1 {
+        for j in i + 1..p.len {
+            let d = p[j].sub(p[i])
+            let most = max(d.x.abs(), d.y.abs())
+            if far < most {
+                a = i
+                b = j
+                far = most
+            }
+        }
+    }
+    for i in 0..p.len { if i != a && i != b && !(from_line(p[i], p[a], p[b]) <= far * far * slop) { return false } }
+    true
+}
+
+fn quad_at(q: [Pt; 3], t: f32) -> Pt {
+    let (a, b, c) = (q[0], q[1], q[2])
+    let (kx, ky) = (c.x - (b.x + b.x) + a.x, c.y - (b.y + b.y) + a.y)
+    pt((kx * t + ((b.x - a.x) + (b.x - a.x))) * t + a.x, (ky * t + ((b.y - a.y) + (b.y - a.y))) * t + a.y)
+}
+
+fn quad_heading(q: [Pt; 3], t: f32) -> Pt {
+    if (t == 0.0 && q[0] == q[1]) || (t == 1.0 && q[1] == q[2]) { return q[2].sub(q[0]) }
+    let b = q[1].sub(q[0])
+    let v = q[2].sub(q[1]).sub(b).times(t).add(b)
+    let out = v.add(v)
+    if out == ORIGIN { q[2].sub(q[0]) } else { out }
+}
+
+/// Where a quad bends the most.
+fn quad_bend(q: [Pt; 3]) -> f32 {
+    let a = q[1].sub(q[0])
+    let b = pt(q[0].x - q[1].x - q[1].x + q[2].x, q[0].y - q[1].y - q[1].y + q[2].y)
+    let (n, d) = (0.0 - (a.x * b.x + a.y * b.y), b.x * b.x + b.y * b.y)
+    if !(n > 0.0) { 0.0 } else if n >= d { 1.0 } else { n / d }
+}
+
+fn cubic_at(q: [Pt; 4], t: f32) -> Pt { pt(cubic_value(q[0].x, q[1].x, q[2].x, q[3].x, t), cubic_value(q[0].y, q[1].y, q[2].y, q[3].y, t)) }
+
+@inline
+fn cubic_value(p0: f32, p1: f32, p2: f32, p3: f32, t: f32) -> f32 {
+    let a = p3 + 3.0 * (p1 - p2) - p0
+    let b = 3.0 * (p2 - (p1 + p1) + p0)
+    ((a * t + b) * t + 3.0 * (p1 - p0)) * t + p0
+}
+
+fn cubic_slope(q: [Pt; 4], t: f32) -> Pt { pt(slope_value(q[0].x, q[1].x, q[2].x, q[3].x, t), slope_value(q[0].y, q[1].y, q[2].y, q[3].y, t)) }
+
+@inline
+fn slope_value(p0: f32, p1: f32, p2: f32, p3: f32, t: f32) -> f32 {
+    let a = p3 + 3.0 * (p1 - p2) - p0
+    let b = p2 - (p1 + p1) + p0
+    (a * t + (b + b)) * t + (p1 - p0)
+}
+
+/// The direction of a cubic, found further along it where it has none.
+fn cubic_heading(q: [Pt; 4], t: f32) -> Pt {
+    let v = ORIGIN
+    if t == 0.0 && q[0] == q[1] {
+        v = q[2].sub(q[0])
+    } else if t == 1.0 && q[2] == q[3] {
+        v = q[3].sub(q[1])
+    } else {
+        v = cubic_slope(q, t)
+        if v != ORIGIN { return v }
+        if nearly_zero(t) {
+            v = q[2].sub(q[0])
+        } else if nearly_zero(1.0 - t) {
+            v = q[3].sub(q[1])
+        } else {
+            let cut = cut_cubic(q, t)
+            v = cut[3].sub(cut[2])
+            if v == ORIGIN { v = cut[3].sub(cut[1]) }
+            if v == ORIGIN { v = cut[3].sub(cut[0]) }
+        }
+    }
+    if v == ORIGIN { q[3].sub(q[0]) } else { v }
+}
+
+fn cubic_inflections(q: [Pt; 4]) -> Cuts {
+    let a = q[1].sub(q[0])
+    let b = pt(q[2].x - 2.0 * q[1].x + q[0].x, q[2].y - 2.0 * q[1].y + q[0].y)
+    let c = pt(q[3].x + 3.0 * (q[1].x - q[2].x) - q[0].x, q[3].y + 3.0 * (q[1].y - q[2].y) - q[0].y)
+    unit_roots(b.x * c.y - b.y * c.x, a.x * c.y - a.y * c.x, a.x * b.y - a.y * b.x)
+}
+
+/// Where a cubic turns back on itself in a point.
+fn cubic_cusp(q: [Pt; 4]) -> Option<f32> {
+    if q[0] == q[1] || q[2] == q[3] || on_one_side(q, 0, 2) || on_one_side(q, 2, 0) { return .None }
+    let cuts = cubic_bends(q)
+    for i in 0..cuts.n {
+        let t = cuts.t[i]
+        if t <= 0.0 || t >= 1.0 { continue }
+        let v = cubic_slope(q, t)
+        if v.dot(v) < (apart_sq(q[1], q[0]) + apart_sq(q[2], q[1]) + apart_sq(q[3], q[2])) * 0.00000001 { return .Some(t) }
+    }
+    .None
+}
+
+fn on_one_side(q: [Pt; 4], points: u64, line: u64) -> bool {
+    let along = q[line + 1].sub(q[line])
+    along.cross(q[points].sub(q[line])) * along.cross(q[points + 1].sub(q[line])) >= 0.0
+}
+
+/// The part of a curve between two places on it, and the quad that follows one of its sides.
+@derive(Copy)
+struct Stretch {
+    from: f32
+    mid: f32
+    to: f32
+    a: Pt
+    b: Pt
+    c: Pt
+    /// Points the side heads to at `a` and at `c`.
+    ahead_a: Pt
+    ahead_c: Pt
+    has_a: bool
+    has_c: bool
+    /// It heads opposite ways at its ends.
+    opposite: bool
+}
+
+fn new_stretch(from: f32, to: f32) -> Stretch {
+    Stretch {
+        from, mid: unit((from + to) * 0.5), to, a: ORIGIN, b: ORIGIN, c: ORIGIN, ahead_a: ORIGIN, ahead_c: ORIGIN, has_a: false, has_c: false, opposite: false
+    }
+}
+
+fn Stretch.is_long(r: Stretch) -> bool { r.from < r.mid && r.mid < r.to }
+
+fn Stretch.starts(r: Stretch, at: (Pt, Pt)) -> Stretch { Stretch { a: at.0, ahead_a: at.1, has_a: true, ..r } }
+
+fn Stretch.ends(r: Stretch, at: (Pt, Pt)) -> Stretch { Stretch { c: at.0, ahead_c: at.1, has_c: true, ..r } }
+
+fn Stretch.first_half(r: Stretch) -> Stretch { new_stretch(r.from, r.mid).starts((r.a, r.ahead_a)) }
+
+fn Stretch.last_half(r: Stretch) -> Stretch { new_stretch(r.mid, r.to).ends((r.c, r.ahead_c)) }
+
+@derive(Copy, Eq)
+enum Match { Close, Split, Line }
+
+/// The point of the side next to `at`, and where it heads to.
+fn Stroker.beside(s: Stroker, at: Pt, heading: Pt) -> (Pt, Pt) {
+    let v = heading.with_length(s.radius) ?? pt(s.radius, 0.0)
+    let on = pt(at.x + s.side * v.y, at.y - s.side * v.x)
+    (on, on.add(v))
+}
+
+/// Finds where the ends of the side meet; `b` is set when they do.
+fn Stroker.meet(s: Stroker, mut r: Stretch, set: bool) -> Match {
+    let (a, c) = (r.ahead_a.sub(r.a), r.ahead_c.sub(r.c))
+    let d = a.cross(c)
+    if d == 0.0 || !d.is_finite() {
+        r.opposite = a.dot(c) < 0.0
+        return Match.Line
+    }
+    r.opposite = false
+    let gap = r.a.sub(r.c)
+    let (na, nc) = (c.cross(gap), a.cross(gap))
+    if (na >= 0.0) == (nc >= 0.0) {
+        let far = max(from_line(r.a, r.c, r.ahead_c), from_line(r.c, r.a, r.ahead_a))
+        return if far <= s.fine * s.fine { Match.Line } else { Match.Split }
+    }
+    let k = na / d
+    if !(k > k - 1.0) {
+        r.opposite = a.dot(c) < 0.0
+        return Match.Line
+    }
+    if set { r.b = pt(r.a.x * (1.0 - k) + r.ahead_a.x * k, r.a.y * (1.0 - k) + r.ahead_a.y * k) }
+    Match.Close
+}
+
+/// Whether the quad passes close enough to `on`, the middle of the side; `at`: of the curve.
+fn Stroker.passes(s: Stroker, r: Stretch, on: Pt, at: Pt) -> Match {
+    let q = [r.a, r.b, r.c]
+    let found = if apart_sq(on, quad_at(q, 0.5)) <= s.fine * s.fine {
+        true
+    } else {
+        let (lo, hi) = (pt(min(min(q[0].x, q[1].x), q[2].x), min(min(q[0].y, q[1].y), q[2].y)), pt(max(max(q[0].x, q[1].x), q[2].x), max(max(q[0].y, q[1].y), q[2].y)))
+        if on.x + s.fine < lo.x || on.x - s.fine > hi.x || on.y + s.fine < lo.y || on.y - s.fine > hi.y { return Match.Split }
+        let v = at.sub(on)
+        let k = [ORIGIN.x; 3]
+        for i in 0..3 { k[i] = (q[i].y - on.y) * v.x - (q[i].x - on.x) * v.y }
+        let cuts = unit_roots(k[2] + (k[0] - 2.0 * k[1]), 2.0 * (k[1] - k[0]), k[0])
+        if cuts.n != 1 { return Match.Split }
+        let limit = s.fine * (1.0 - (cuts.t[0] - 0.5).abs() * 2.0)
+        apart_sq(on, quad_at(q, cuts.t[0])) <= limit * limit
+    }
+    if !found || is_sharp(q) { Match.Split } else { Match.Close }
+}
+
+fn is_sharp(q: [Pt; 3]) -> bool {
+    let (a, c) = (q[1].sub(q[0]), q[1].sub(q[2]))
+    let (la, lc) = (a.dot(a), c.dot(c))
+    let (small, large, most) = if la > lc { (c, a, la) } else { (a, c, lc) }
+    if small.with_length(most) is .Some(v) { v.dot(large) > 0.0 } else { false }
+}
+
+fn Stroker.add_quad(mut s: Stroker, b: Pt, c: Pt) { if s.side > 0.0 { s.outer.quad_to(b, c) } else { s.inner.quad_to(b, c) } }
+
+fn Stroker.add_line(mut s: Stroker, c: Pt) { if s.side > 0.0 { s.outer.line_to(c) } else { s.inner.line_to(c) } }
+
+/// Follows a side of a quad; false when it is given up.
+fn Stroker.quad_side(mut s: Stroker, q: [Pt; 3], given: Stretch) -> bool {
+    let r = given
+    if !r.has_a { r = r.starts(s.beside(quad_at(q, r.from), quad_heading(q, r.from))) }
+    if !r.has_c { r = r.ends(s.beside(quad_at(q, r.to), quad_heading(q, r.to))) }
+    let fit = s.meet(mut r, true)
+    if fit == Match.Close {
+        let at = quad_at(q, r.mid)
+        fit = s.passes(r, s.beside(at, quad_heading(q, r.mid)).0, at)
+    }
+    match fit {
+        .Close => s.add_quad(r.b, r.c)
+        .Line => s.add_line(r.c)
+        .Split => {
+            s.depth += 1
+            if s.depth > 33 || !s.quad_side(q, r.first_half()) || !s.quad_side(q, r.last_half()) { return false }
+            s.depth -= 1
+        }
+    }
+    true
+}
+
+/// Follows a side of a cubic; false when it is given up.
+fn Stroker.cubic_side(mut s: Stroker, q: [Pt; 4], given: Stretch) -> bool {
+    let r = given
+    if !r.has_a { r = r.starts(s.beside(cubic_at(q, r.from), cubic_heading(q, r.from))) }
+    if !r.has_c { r = r.ends(s.beside(cubic_at(q, r.to), cubic_heading(q, r.to))) }
+    let at = cubic_at(q, r.mid)
+    let on = s.beside(at, cubic_heading(q, r.mid)).0
+    if !s.met {
+        let fit = s.meet(mut r, false)
+        if fit == Match.Close {
+            s.met = true
+        } else if (fit == Match.Line || apart_sq(r.a, r.c) <= s.fine * s.fine) && from_line(on, r.a, r.c) < s.fine * s.fine {
+            s.add_line(r.c)
+            return true
+        }
+    }
+    if s.met {
+        let fit = s.meet(mut r, true)
+        if fit == Match.Close { fit = s.passes(r, on, at) }
+        if fit == Match.Close {
+            s.add_quad(r.b, r.c)
+            return true
+        }
+        if fit == Match.Line && !r.opposite {
+            s.add_line(r.c)
+            return true
+        }
+    }
+    if !r.c.x.is_finite() { return false }
+    s.depth += 1
+    if s.depth > (if s.met { 78 } else { 15 }) { return false }
+    for half in [r.first_half(), r.last_half()] {
+        if !half.is_long() {
+            s.add_line(r.c)
+            break
+        }
+        if !s.cubic_side(q, half) { return false }
+    }
+    s.depth -= 1
+    true
+}

@@ -1,0 +1,1043 @@
+namespace engine
+
+// Fonts to draw with: the shapes of their glyphs (TrueType, CFF, CFF2, bitmaps and layers of
+// color), and the measures of a line. What `ttf-parser` does for the Rust engine. A variable font
+// is drawn at its default place, as there. Fonts may be broken: what they say is never trusted.
+
+const TAG_CFF2: u32 = 0x43464632
+const TAG_GVAR: u32 = 0x67766172
+const TAG_SBIX: u32 = 0x73626978
+const TAG_COLR: u32 = 0x434F4C52
+const TAG_CPAL: u32 = 0x4350414C
+const TAG_GDEF: u32 = 0x47444546
+const TAG_GSUB: u32 = 0x47535542
+const TAG_GPOS: u32 = 0x47504F53
+const TAG_KERN: u32 = 0x6B65726E
+const TAG_MORX: u32 = 0x6D6F7278
+const TAG_KERX: u32 = 0x6B657278
+const TAG_ANKR: u32 = 0x616E6B72
+const TAG_FEAT: u32 = 0x66656174
+
+/// Most components inside each other, and in all, of a glyph made of others.
+const MAX_NESTED: u32 = 32
+const MAX_PARTS: u32 = 4096
+/// Most points of a glyph.
+const MAX_GLYPH_POINTS: u64 = 400000
+
+/// The shape of a glyph in font units, in [[Typeface.verbs]] and [[Typeface.points]].
+@derive(Copy)
+struct GlyphShape { path: Contour, some: bool }
+
+/// The measures of a font, in its units; `down` and offsets of lines under the text are negative.
+@derive(Copy)
+struct Measures {
+    upem: f32
+    up: f32
+    down: f32
+    x_height: f32
+    underline: f32
+    thickness: f32
+    strike: f32
+    lowered: f32
+    raised: f32
+}
+
+/// A picture that stands for a glyph: `ppem` pixels are the size of the text.
+struct GlyphPicture { x: f32, y: f32, width: u32, height: u32, ppem: f32, data: Vec<u8> }
+
+/// A font ready to draw with.
+struct Typeface {
+    face: u32
+    file: str
+    /// Its table directory.
+    tables: Vec<u8>
+    measures: Measures
+    glyphs: u32
+    cmap: Vec<u8>
+    /// Its character table (0: none) in `cmap`, its kind, and the one of variation selectors.
+    map_at: u64
+    map: MapKind
+    variants: u64
+    hmtx: Vec<u8>
+    wide: u64
+    gdef: Vec<u8>
+    gsub: Vec<u8>
+    gpos: Vec<u8>
+    kern: Vec<u8>
+    morx: Vec<u8>
+    kerx: Vec<u8>
+    ankr: Vec<u8>
+    feat: Vec<u8>
+    colr: Vec<u8>
+    cpal: Vec<u8>
+    /// Its shapes, read with the first one.
+    ready: bool
+    glyf: Vec<u8>
+    loca: Vec<u8>
+    long: bool
+    lost: Vec<bool>
+    cff: Vec<u8>
+    script: CffFont
+    outlines: Map<u32, GlyphShape>
+    verbs: Vec<u8>
+    points: Vec<f32>
+    /// How texts of each script, direction and set of features are shaped.
+    plans: Vec<GlyphPlan>
+}
+
+@derive(Copy, Eq)
+enum MapKind { Unicode, Symbol, Mac }
+
+fn open_typeface(face: Face, index: u32) -> Option<Typeface> needs { std.sys.Fs } {
+    let fd = std.sys.Fs.open(face.file, .Read) catch { std.sys.IoError => return .None }
+    defer std.sys.Fs.close_quiet(move fd)
+    let tables = read_tables(fd, face.start)
+    let head = read_table(fd, tables, TAG_HEAD)
+    let hhea = read_table(fd, tables, TAG_HHEA)
+    let upem = be16(head, 18)
+    let glyphs = be16(read_start(fd, tables, TAG_MAXP, 6), 4)
+    if upem < 16 || upem > 16384 || hhea.len() < 36 || glyphs == 0 || be16(head, 50) > 1 { return .None }
+    let post = read_start(fd, tables, TAG_POST, 12)
+    let .Some(measures) = measure(upem, hhea, read_table(fd, tables, TAG_OS2), post) else { return .None }
+    let t = Typeface {
+        face: index, file: face.file.clone(), measures, glyphs
+        cmap: read_table(fd, tables, TAG_CMAP), map_at: 0, map: .Unicode, variants: 0
+        hmtx: read_table(fd, tables, TAG_HMTX), wide: be16(hhea, 34).to_u64()
+        gdef: read_table(fd, tables, TAG_GDEF), gsub: read_table(fd, tables, TAG_GSUB), gpos: read_table(fd, tables, TAG_GPOS)
+        kern: read_table(fd, tables, TAG_KERN), morx: read_table(fd, tables, TAG_MORX), kerx: read_table(fd, tables, TAG_KERX)
+        ankr: read_table(fd, tables, TAG_ANKR), feat: read_table(fd, tables, TAG_FEAT)
+        colr: read_table(fd, tables, TAG_COLR), cpal: read_table(fd, tables, TAG_CPAL)
+        ready: false, glyf: [], loca: [], long: be16(head, 50) != 0, lost: [], cff: [], script: NO_CFF
+        outlines: Map.new(), verbs: [], points: [], plans: [], tables,
+    }
+    t.choose_letters()
+    .Some(t)
+}
+
+/// The measures of a line of text; none when the font has no height.
+fn measure(upem: u32, hhea: [u8], os2: [u8], post: [u8]) -> Option<Measures> {
+    let up = signed(be16(hhea, 4))
+    let down = signed(be16(hhea, 6))
+    if be16(os2, 62) & 0x80 != 0 && be16(os2, 0) >= 4 {
+        up = signed(be16(os2, 68))
+        down = signed(be16(os2, 70))
+    } else {
+        if up == 0 { up = signed(be16(os2, 68)) }
+        if up == 0 { up = signed(be16(os2, 74)) }
+        if down == 0 { down = signed(be16(os2, 70)) }
+        if down == 0 { down = 0 - signed(be16(os2, 76)) }
+    }
+    let x_height = if be16(os2, 0) >= 2 { signed(be16(os2, 86)) } else { 0 }
+    if x_height <= 0 { x_height = ((up - down).to_f32() * 0.45).to_i64() }
+    if x_height <= 0 { return .None }
+    let thickness = if post.len() == 12 { signed(be16(post, 10)) } else { 0 }
+    if thickness <= 0 { thickness = (upem / 12).to_i64() }
+    let has = os2.len() > 0
+    .Some(Measures {
+        upem: upem.to_f32(), up: up.to_f32(), down: down.to_f32(), x_height: x_height.to_f32()
+        underline: if post.len() == 12 { signed(be16(post, 8)).to_f32() } else { 0.0 - (upem / 9).to_f32() }
+        thickness: thickness.to_f32()
+        strike: if has { signed(be16(os2, 28)).to_f32() } else { (x_height / 2).to_f32() }
+        lowered: if has { signed(be16(os2, 16)).to_f32() } else { min((upem.to_f32() / 0.2).round(), 32767.0) }
+        raised: if has { signed(be16(os2, 24)).to_f32() } else { min((upem.to_f32() / 0.4).round(), 32767.0) }
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Characters to glyphs
+
+/// Picks the character table HarfBuzz picks: a symbol one, all of Unicode, its first plane, Mac's.
+fn Typeface.choose_letters(mut t: Typeface) {
+    let kinds: [(u32, u32); 10] = [(3, 0), (3, 10), (0, 6), (0, 4), (3, 1), (0, 3), (0, 2), (0, 1), (0, 0), (1, 0)]
+    let best: u64 = 10
+    for i in 0..be16(t.cmap, 2).to_u64() {
+        let at = 4 + i * 8
+        let table = be32(t.cmap, at + 4).to_u64()
+        if be16(t.cmap, table) == 14 {
+            t.variants = table
+            continue
+        }
+        if table >= t.cmap.len() { continue }
+        for k in 0..best {
+            if kinds[k].0 == be16(t.cmap, at) && kinds[k].1 == be16(t.cmap, at + 2) {
+                best = k
+                t.map_at = table
+                break
+            }
+        }
+    }
+    t.map = if best == 0 { .Symbol } else if best == 9 { .Mac } else { .Unicode }
+}
+
+/// The glyph of a character, 0 when the font has none.
+fn Typeface.glyph(t: Typeface, c: u32) -> u32 {
+    if t.map_at == 0 { return 0 }
+    let m = t.cmap.view_range(t.map_at, t.cmap.len())
+    if t.map == .Mac && c > 0x7F { return mapped(m, mac_roman(c)) }
+    let g = mapped(m, c)
+    if g == 0 && t.map == .Symbol && c <= 0xFF { mapped(m, c + 0xF000) } else { g }
+}
+
+/// Mac OS Roman above ASCII, two bytes a character.
+const MAC_ROMAN: str = "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»… ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄€‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
+
+fn mac_roman(c: u32) -> u32 {
+    let code: u32 = 0x80
+    for m in MAC_ROMAN.chars() {
+        // The apple stands between Ô and Ò, where no character is.
+        if code == 0xF0 { code += 1 }
+        let u: u32 = m
+        if u == c { return code }
+        code += 1
+    }
+    0
+}
+
+/// The glyph of `c` followed by a variation selector: none when the font does not know both.
+fn Typeface.variant(t: Typeface, c: u32, selector: u32) -> Option<u32> {
+    if t.variants == 0 { return .None }
+    let m = t.cmap.view_range(t.variants, t.cmap.len())
+    for i in 0..be32(m, 6).to_u64() {
+        let at = 10 + i * 11
+        if at + 11 > m.len() { return .None }
+        if be24(m, at) != selector { continue }
+        let plain = be32(m, at + 3).to_u64()
+        if plain > 0 {
+            for r in 0..be32(m, plain).to_u64() {
+                let first = be24(m, plain + 4 + r * 4)
+                if first > c || plain + 8 + r * 4 > m.len() { break }
+                if c <= first + be32(m, plain + 4 + r * 4) % 256 { return if t.glyph(c) == 0 { .None } else { .Some(t.glyph(c)) } }
+            }
+        }
+        let other = be32(m, at + 7).to_u64()
+        if other > 0 {
+            for r in 0..be32(m, other).to_u64() {
+                let u = be24(m, other + 4 + r * 5)
+                if u >= c || other + 9 + r * 5 > m.len() { return if u == c { .Some(be16(m, other + 7 + r * 5)) } else { .None } }
+            }
+        }
+        return .None
+    }
+    .None
+}
+
+@inline
+fn be24(s: [u8], at: u64) -> u32 { be32(s, at) >> 8 }
+
+/// Whether a font can draw a character, by any of its Unicode tables.
+fn covers(cmap: Vec<u8>, c: u32) -> bool {
+    for i in 0..be16(cmap, 2).to_u64() {
+        let at = 4 + i * 8
+        let platform = be16(cmap, at)
+        let encoding = be16(cmap, at + 2)
+        let table = be32(cmap, at + 4).to_u64()
+        let whole = be16(cmap, table) == 12 || be16(cmap, table) == 13
+        if !(platform == 0 || (platform == 3 && (encoding == 1 || (encoding == 10 && whole)))) || table >= cmap.len() { continue }
+        if mapped(cmap.view_range(table, cmap.len()), c) != 0 { return true }
+    }
+    false
+}
+
+@inline
+fn Typeface.advance(t: Typeface, g: u32) -> i32 {
+    if t.wide == 0 { return t.measures.upem.to_i32() }
+    if g >= t.glyphs && g.to_u64() >= t.wide { return 0 }
+    be16(t.hmtx, std.num.min(g.to_u64(), t.wide - 1) * 4).to_i32()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shapes
+
+/// Reads the tables of shapes, those of a font of pictures aside: they are read one by one.
+fn Typeface.get_ready(mut t: Typeface) needs { std.sys.Fs } {
+    t.ready = true
+    let fd = std.sys.Fs.open(t.file, .Read) catch { std.sys.IoError => return }
+    defer std.sys.Fs.close_quiet(move fd)
+    t.glyf = read_table(fd, t.tables, TAG_GLYF)
+    if t.glyf.len() > 0 {
+        t.loca = read_table(fd, t.tables, TAG_LOCA)
+        t.lost = lost_glyphs(read_table(fd, t.tables, TAG_GVAR))
+        return
+    }
+    t.cff = read_table(fd, t.tables, TAG_CFF)
+    let second = t.cff.len() == 0
+    if second { t.cff = read_table(fd, t.tables, TAG_CFF2) }
+    t.script = read_cff_font(t.cff, second)
+}
+
+/// The glyphs of a variable font that vary in more than 32 ways. The Rust engine draws none of
+/// them, not even at their default place (a limit of `ttf-parser` without its `gvar-alloc`
+/// feature): most of San Francisco is such, so its texts are missing from images. Kept as is for
+/// images to be the same; without this function they are drawn.
+fn lost_glyphs(gvar: Vec<u8>) -> Vec<bool> {
+    let out: Vec<bool> = []
+    if gvar.len() < 20 { return out }
+    let long = be16(gvar, 14) & 1 != 0
+    let data = be32(gvar, 16).to_u64()
+    for i in 0..be16(gvar, 12).to_u64() {
+        let from = if long { be32(gvar, 20 + i * 4).to_u64() } else { be16(gvar, 20 + i * 2).to_u64() * 2 }
+        let to = if long { be32(gvar, 24 + i * 4).to_u64() } else { be16(gvar, 22 + i * 2).to_u64() * 2 }
+        let ways = be16(gvar, data + from) & 0xFFF
+        out.push(from != to && (ways == 0 || ways > 32))
+    }
+    out
+}
+
+/// The shape of a glyph, `some` false when it draws nothing.
+fn Typeface.outline(mut t: Typeface, g: u32) -> GlyphShape needs { std.sys.Fs } {
+    if t.outlines.lookup(g) is .Some(known) { return known }
+    if !t.ready { t.get_ready() }
+    let ink = Tracer { verbs: std.mem.take(mut t.verbs), points: std.mem.take(mut t.points), parts: 0, first: 0 }
+    let path = Contour { verb: ink.verbs.len(), verbs: 0, point: ink.points.len(), points: 0 }
+    ink.first = path.point
+    let whole = if t.glyf.len() > 0 { t.trace(g, SAME, mut ink, 0) } else { t.plot(g, mut ink) }
+    let some = whole && ink.points.len() > path.point
+    if !some {
+        ink.verbs.truncate(path.verb)
+        ink.points.truncate(path.point)
+    }
+    path.verbs = ink.verbs.len() - path.verb
+    path.points = ink.points.len() - path.point
+    t.verbs = ink.verbs
+    t.points = ink.points
+    let out = GlyphShape { path, some }
+    t.outlines.insert(g, out)
+    out
+}
+
+/// A shape being drawn, from `first` on in `points`.
+struct Tracer { verbs: Vec<u8>, points: Vec<f32>, parts: u32, first: u64 }
+
+@inline
+fn Tracer.put(mut ink: Tracer, verb: u8, m: Matrix, x: f32, y: f32) {
+    ink.verbs.push(verb)
+    ink.point(m, x, y)
+}
+
+@inline
+fn Tracer.point(mut ink: Tracer, m: Matrix, x: f32, y: f32) {
+    ink.points.push(m.x(x, y))
+    ink.points.push(m.y(x, y))
+}
+
+/// The data of a glyph in `glyf`, empty when there is none.
+fn Typeface.glyph_data(t: Typeface, g: u32) -> [u8] from { t } {
+    let i = g.to_u64()
+    if i >= t.glyphs.to_u64() { return t.glyf[0..0] }
+    let from = if t.long { be32(t.loca, i * 4).to_u64() } else { be16(t.loca, i * 2).to_u64() * 2 }
+    let to = if t.long { be32(t.loca, i * 4 + 4).to_u64() } else { be16(t.loca, i * 2 + 2).to_u64() * 2 }
+    if from >= to || to > t.glyf.len() { return t.glyf[0..0] }
+    t.glyf[from..to]
+}
+
+/// Draws a TrueType glyph through `m`; false when it is broken, which leaves nothing of it.
+fn Typeface.trace(t: Typeface, g: u32, m: Matrix, mut ink: Tracer, depth: u32) -> bool {
+    if depth >= MAX_NESTED || (t.lost.get(g.to_u64()) ?? false) { return false }
+    let s = t.glyph_data(g)
+    if s.len() < 10 { return depth > 0 && s.len() == 0 }
+    let contours = signed(be16(s, 0))
+    if contours > 0 { return trace_simple(s, contours.to_u64(), m, mut ink) }
+    if contours == 0 { return true }
+    let at: u64 = 10
+    while at + 4 <= s.len() {
+        let flags = be16(s, at)
+        let part = be16(s, at + 2)
+        at += 4
+        let n = SAME
+        let words = flags & 1 != 0
+        if flags & 2 != 0 {
+            n.e = if words { signed(be16(s, at)).to_f32() } else { signed8(s, at).to_f32() }
+            n.f = if words { signed(be16(s, at + 2)).to_f32() } else { signed8(s, at + 1).to_f32() }
+            at += if words { 4 } else { 2 }
+        }
+        if flags & 0x80 != 0 {
+            n = Matrix { a: small(s, at), b: small(s, at + 2), c: small(s, at + 4), d: small(s, at + 6), ..n }
+            at += 8
+        } else if flags & 0x40 != 0 {
+            n = Matrix { a: small(s, at), d: small(s, at + 2), ..n }
+            at += 4
+        } else if flags & 8 != 0 {
+            n = Matrix { a: small(s, at), d: small(s, at), ..n }
+            at += 2
+        }
+        if at > s.len() { break }
+        ink.parts += 1
+        if ink.parts > MAX_PARTS { return false }
+        if t.glyph_data(part).len() > 0 && !t.trace(part, m.times(n), mut ink, depth + 1) { return false }
+        if flags & 0x20 == 0 { break }
+    }
+    true
+}
+
+@inline
+fn signed8(s: [u8], at: u64) -> i64 { if at >= s.len() { 0 } else if s[at] >= 128 { s[at].to_i64() - 256 } else { s[at].to_i64() } }
+
+/// A number of 2 bits before its point and 14 after.
+@inline
+fn small(s: [u8], at: u64) -> f32 { signed(be16(s, at)).to_f32() / 16384.0 }
+
+/// Draws the contours of a glyph: points on the curve, and off it as controls of quadratic ones.
+fn trace_simple(s: [u8], contours: u64, m: Matrix, mut ink: Tracer) -> bool {
+    let at = 10 + contours * 2
+    if at + 2 > s.len() { return false }
+    let count = be16(s, at - 2).to_u64() + 1
+    if count == 1 { return true }
+    if ink.points.len() - ink.first + count * 2 > MAX_GLYPH_POINTS { return false }
+    at += 2 + be16(s, at).to_u64()
+    let flags: Vec<u8> = Vec.with_capacity(count)
+    let wide: u64 = 0
+    while flags.len() < count {
+        if at >= s.len() { return false }
+        let f = s[at]
+        at += 1
+        let times: u64 = 1
+        if f & 8 != 0 {
+            if at >= s.len() { return false }
+            times = s[at].to_u64() + 1
+            at += 1
+        }
+        if times > count - flags.len() { return false }
+        for _ in 0..times { flags.push(f) }
+        wide += if f & 2 != 0 { times } else if f & 16 == 0 { times * 2 } else { 0 }
+    }
+    let x_at = at
+    let y_at = at + wide
+    let x: i64 = 0
+    let y: i64 = 0
+    let k: u64 = 0
+    for contour in 0..contours {
+        let end = be16(s, 10 + contour * 2).to_u64()
+        let turn = Turn { on: .None, off: .None, last: .None }
+        while k < count {
+            let f = flags[k]
+            if f & 2 != 0 {
+                let d = if x_at < s.len() { s[x_at].to_i64() } else { 0 }
+                x += if f & 16 != 0 { d } else { 0 - d }
+                x_at += 1
+            } else if f & 16 == 0 {
+                x += signed(be16(s, x_at))
+                x_at += 2
+            }
+            if f & 4 != 0 {
+                let d = if y_at < s.len() { s[y_at].to_i64() } else { 0 }
+                y += if f & 32 != 0 { d } else { 0 - d }
+                y_at += 1
+            } else if f & 32 == 0 {
+                y += signed(be16(s, y_at))
+                y_at += 2
+            }
+            turn.add(x.to_f32(), y.to_f32(), f & 1 != 0, m, mut ink)
+            k += 1
+            if k > end { break }
+        }
+        turn.close(m, mut ink)
+    }
+    true
+}
+
+/// A contour being drawn: its first points on and off the curve, and the control that waits for
+/// its end.
+struct Turn { on: Option<(f32, f32)>, off: Option<(f32, f32)>, last: Option<(f32, f32)> }
+
+@inline
+fn middle(a: (f32, f32), b: (f32, f32)) -> (f32, f32) { (a.0 + 0.5 * (b.0 - a.0), a.1 + 0.5 * (b.1 - a.1)) }
+
+fn Turn.add(mut turn: Turn, x: f32, y: f32, on: bool, m: Matrix, mut ink: Tracer) {
+    if turn.on is .None {
+        if on {
+            turn.on = .Some((x, y))
+            ink.put(MOVE, m, x, y)
+        } else if turn.off is .Some(off) {
+            let mid = middle(off, (x, y))
+            turn.on = .Some(mid)
+            turn.last = .Some((x, y))
+            ink.put(MOVE, m, mid.0, mid.1)
+        } else {
+            turn.off = .Some((x, y))
+        }
+        return
+    }
+    if turn.last is .Some(control) {
+        let to = if on { (x, y) } else { middle(control, (x, y)) }
+        ink.put(QUAD, m, control.0, control.1)
+        ink.point(m, to.0, to.1)
+        turn.last = if on { .None } else { .Some((x, y)) }
+    } else if on {
+        ink.put(LINE, m, x, y)
+    } else {
+        turn.last = .Some((x, y))
+    }
+}
+
+fn Turn.close(mut turn: Turn, m: Matrix, mut ink: Tracer) {
+    if turn.off is .Some(first) {
+        if turn.last is .Some(control) {
+            turn.last = .None
+            let to = middle(control, first)
+            ink.put(QUAD, m, control.0, control.1)
+            ink.point(m, to.0, to.1)
+        }
+    }
+    let .Some(start) = turn.on else { return }
+    let control = if turn.off is .Some(_) { turn.off } else { turn.last }
+    if control is .Some(c) {
+        ink.put(QUAD, m, c.0, c.1)
+        ink.point(m, start.0, start.1)
+    } else {
+        ink.put(LINE, m, start.0, start.1)
+    }
+    ink.verbs.push(CLOSE)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shapes of CFF fonts: small programs of a stack machine
+
+/// A list of pieces of data: `count` offsets of `size` bytes from `at` on, then the data.
+@derive(Copy)
+struct DataList { at: u64, count: u64, size: u64 }
+
+const NO_PIECES: DataList = DataList { at: 0, count: 0, size: 1 }
+
+/// Where a CFF table keeps what draws glyphs.
+@derive(Copy)
+struct CffFont {
+    second: bool
+    chars: DataList
+    global: DataList
+    local: DataList
+    /// A font of many parts: which one draws each glyph, and the parts.
+    split: bool
+    select: u64
+    parts: DataList
+    charset: u64
+    /// CFF2: its store of variations.
+    store: u64
+}
+
+const NO_CFF: CffFont = CffFont { second: false, chars: NO_PIECES, global: NO_PIECES, local: NO_PIECES, split: false, select: 0, parts: NO_PIECES, charset: 0, store: 0 }
+
+fn read_data_list(s: [u8], at: u64, second: bool) -> DataList {
+    let head: u64 = if second { 4 } else { 2 }
+    let count = if second { be32(s, at).to_u64() } else { be16(s, at).to_u64() }
+    if count == 0 || at + head >= s.len() { return DataList { at: at + head, count: 0, size: 0 } }
+    DataList { at: at + head + 1, count, size: std.num.min(s[at + head].to_u64(), 4) }
+}
+
+fn DataList.offset(p: DataList, s: [u8], i: u64) -> u64 {
+    let out: u64 = 0
+    for k in 0..p.size {
+        let at = p.at + i * p.size + k
+        out = (out << 8) | (if at < s.len() { s[at].to_u64() } else { 0 })
+    }
+    out
+}
+
+/// Piece `i`, from and to; empty when there is none.
+fn DataList.get(p: DataList, s: [u8], i: u64) -> (u64, u64) {
+    if i >= p.count { return (0, 0) }
+    let base = p.at + (p.count + 1) * p.size - 1
+    let from = base + p.offset(s, i)
+    let to = base + p.offset(s, i + 1)
+    if from > to || to > s.len() { (0, 0) } else { (from, to) }
+}
+
+/// Where what follows the pieces starts.
+fn DataList.end(p: DataList, s: [u8]) -> u64 {
+    if p.count == 0 { return p.at }
+    p.at + (p.count + 1) * p.size - 1 + p.offset(s, p.count)
+}
+
+/// The numbers a dictionary gives to `key` (1200 more for keys of two bytes).
+fn dict_get(s: [u8], piece: (u64, u64), key: u64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    let at = piece.0
+    while at < piece.1 {
+        let b = s[at].to_u64()
+        at += 1
+        if b <= 24 {
+            let found = b
+            if b == 12 && at < piece.1 {
+                found = 1200 + s[at].to_u64()
+                at += 1
+            }
+            if found == key { return out }
+            out.clear()
+        } else if b == 28 {
+            out.push(signed(be16(s, at)).to_f64())
+            at += 2
+        } else if b == 29 {
+            out.push(signed32(be32(s, at)).to_f64())
+            at += 4
+        } else if b == 30 {
+            // A decimal number, which nothing read here is.
+            while at < piece.1 && s[at] % 16 != 15 && s[at] / 16 != 15 { at += 1 }
+            at += 1
+            out.push(0.0)
+        } else if b <= 246 {
+            out.push(b.to_f64() - 139.0)
+        } else {
+            let low = if at < piece.1 { s[at].to_f64() } else { 0.0 }
+            at += 1
+            out.push(if b <= 250 { (b.to_f64() - 247.0) * 256.0 + low + 108.0 } else { 0.0 - (b.to_f64() - 251.0) * 256.0 - low - 108.0 })
+        }
+    }
+    []
+}
+
+fn dict_offset(s: [u8], piece: (u64, u64), key: u64) -> u64 { (dict_get(s, piece, key).get(0) ?? 0.0).to_u64() }
+
+/// The subroutines of a part of a font.
+fn local_data_list(s: [u8], dict: (u64, u64), second: bool) -> DataList {
+    let private = dict_get(s, dict, 18)
+    if private.len() < 2 { return NO_PIECES }
+    let from = private[1].to_u64()
+    let to = std.num.min(from + std.num.min(private[0].to_u64(), s.len()), s.len())
+    if from >= to { return NO_PIECES }
+    let subrs = dict_offset(s, (from, to), 19)
+    if subrs == 0 { NO_PIECES } else { read_data_list(s, std.num.min(from + subrs, s.len()), second) }
+}
+
+fn read_cff_font(s: Vec<u8>, second: bool) -> CffFont {
+    if s.len() < 5 { return NO_CFF }
+    let head = s[2].to_u64()
+    let top = (head, std.num.min(head + be16(s, 3).to_u64(), s.len()))
+    let f = NO_CFF
+    f.second = second
+    if second {
+        f.global = read_data_list(s, top.1, true)
+        f.store = dict_offset(s, top, 24)
+    } else {
+        let tops = read_data_list(s, read_data_list(s, head, false).end(s), false)
+        top = tops.get(s, 0)
+        f.global = read_data_list(s, read_data_list(s, tops.end(s), false).end(s), false)
+        f.charset = dict_offset(s, top, 15)
+        f.split = dict_get(s, top, 1230).len() > 0
+    }
+    f.chars = read_data_list(s, dict_offset(s, top, 17), second)
+    if second || f.split {
+        f.parts = read_data_list(s, dict_offset(s, top, 1236), second)
+        f.select = dict_offset(s, top, 1237)
+    }
+    // In CFF2, `ttf-parser` takes the subroutines of the first part for all.
+    if second { f.local = local_data_list(s, f.parts.get(s, 0), true) } else if !f.split { f.local = local_data_list(s, top, false) }
+    f
+}
+
+/// The part of the font that draws a glyph.
+fn CffFont.part(f: CffFont, s: [u8], g: u32) -> u64 {
+    if f.select >= s.len() { return 0 }
+    if s[f.select] == 0 { return be16(s, f.select + 1 + g.to_u64()).to_u64() >> 8 }
+    for i in 0..be16(s, f.select + 1).to_u64() {
+        let at = f.select + 3 + i * 3
+        if g >= be16(s, at) && g < be16(s, at + 3) { return be24(s, at).to_u64() & 255 }
+    }
+    0
+}
+
+/// The glyph of a character of Adobe's standard encoding.
+fn CffFont.standard(f: CffFont, s: [u8], code: f32) -> Option<u64> {
+    if !(code >= 32.0 && code < 256.0) { return .None }
+    let c = code.to_u64()
+    let sid = if c < 127 { c - 31 } else if c >= 161 && c < 252 { STANDARD_SIDS[c - 161].to_u64() } else { 0 }
+    if sid == 0 { return .None }
+    if f.charset < 3 { return if f.charset == 0 { .Some(sid) } else { .None } }
+    let format = if f.charset < s.len() { s[f.charset] } else { return .None }
+    let glyph: u64 = 1
+    let at = f.charset + 1
+    while glyph < f.chars.count && at < s.len() {
+        let first = be16(s, at).to_u64()
+        let more = if format == 0 { 0 } else if format == 1 { be16(s, at + 2).to_u64() >> 8 } else { be16(s, at + 2).to_u64() }
+        if sid >= first && sid <= first + more { return .Some(glyph + sid - first) }
+        glyph += more + 1
+        at += if format == 0 { 2 } else if format == 1 { 3 } else { 4 }
+    }
+    .None
+}
+
+/// The names of the characters 161 to 251 of the standard encoding.
+const STANDARD_SIDS: [u8; 91] = [
+    96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 0, 111, 112, 113, 114, 0, 115, 116, 117, 118, 119
+    120, 121, 122, 0, 123, 0, 124, 125, 126, 127, 128, 129, 130, 131, 0, 132, 133, 0, 134, 135, 136, 137, 0, 0, 0, 0, 0, 0
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 138, 0, 139, 0, 0, 0, 0, 140, 141, 142, 143, 0, 0, 0, 0, 0, 144, 0, 0, 0, 145, 0, 0, 146
+    147, 148, 149,
+]
+
+/// The machine that draws a CFF glyph.
+struct Plotter { stack: Vec<f32>, x: f32, y: f32, drawing: bool, sized: bool, hints: u64, ended: bool, steps: u32, regions: u64, local: DataList }
+
+/// Most steps of the program of a glyph.
+const MAX_PLOT_STEPS: u32 = 2000000
+
+/// Draws a glyph of a CFF font; false when its program is broken, which leaves nothing of it.
+fn Typeface.plot(t: Typeface, g: u32, mut ink: Tracer) -> bool {
+    let f = t.script
+    let code = f.chars.get(t.cff, g.to_u64())
+    if code.0 == code.1 { return false }
+    let p = Plotter {
+        stack: Vec.with_capacity(48), x: 0.0, y: 0.0, drawing: false, sized: f.second, hints: 0, ended: false, steps: 0
+        regions: store_regions(t.cff, f.store, 0), local: f.local,
+    }
+    if f.split && !f.second { p.local = local_data_list(t.cff, f.parts.get(t.cff, f.part(t.cff, g)), false) }
+    if !p.run(f, t.cff, code, 0, mut ink) { return false }
+    // The end of a CFF2 program is that of its data. `ttf-parser` leaves the last contour open there.
+    f.second || p.ended
+}
+
+/// How many regions of variation the values of a CFF2 font depend on, by their set.
+fn store_regions(s: [u8], store: u64, set: u64) -> u64 {
+    if store == 0 { return 0 }
+    let base = store + 2
+    let data = be32(s, base + 8 + set * 4).to_u64()
+    if set >= be16(s, base + 6).to_u64() || data == 0 { 0 } else { be16(s, base + data + 4).to_u64() }
+}
+
+fn Plotter.start(mut p: Plotter, mut ink: Tracer) {
+    if p.drawing { ink.verbs.push(CLOSE) }
+    p.drawing = true
+    ink.put(MOVE, SAME, p.x, p.y)
+    p.stack.clear()
+}
+
+fn Plotter.line(mut p: Plotter, mut ink: Tracer, dx: f32, dy: f32) {
+    p.x += dx
+    p.y += dy
+    ink.put(LINE, SAME, p.x, p.y)
+}
+
+fn Plotter.curve(mut p: Plotter, mut ink: Tracer, d: [f32; 6]) {
+    let x1 = p.x + d[0]
+    let y1 = p.y + d[1]
+    let x2 = x1 + d[2]
+    let y2 = y1 + d[3]
+    p.x = x2 + d[4]
+    p.y = y2 + d[5]
+    ink.put(CUBIC, SAME, x1, y1)
+    ink.point(SAME, x2, y2)
+    ink.point(SAME, p.x, p.y)
+}
+
+/// Runs the program at `code`, or a part of it; false when it is broken.
+fn Plotter.run(mut p: Plotter, f: CffFont, s: Vec<u8>, code: (u64, u64), depth: u32, mut ink: Tracer) -> bool {
+    let at = code.0
+    while at < code.1 {
+        p.steps += 1
+        if p.steps > MAX_PLOT_STEPS || ink.points.len() - ink.first > MAX_GLYPH_POINTS { return false }
+        let op = s[at].to_u32()
+        at += 1
+        if op >= 32 || op == 28 {
+            let value: f32 = 0.0
+            if op == 28 {
+                value = signed(be16(s, at)).to_f32()
+                at += 2
+            } else if op <= 246 {
+                value = op.to_f32() - 139.0
+            } else if op == 255 {
+                value = (signed32(be32(s, at)).to_f64() / 65536.0).to_f32()
+                at += 4
+            } else {
+                let low = if at < code.1 { s[at].to_f32() } else { 0.0 }
+                value = if op <= 250 { (op.to_f32() - 247.0) * 256.0 + low + 108.0 } else { 0.0 - (op.to_f32() - 251.0) * 256.0 - low - 108.0 }
+                at += 1
+            }
+            if p.stack.len() >= (if f.second { 513 } else { 48 }) { return false }
+            p.stack.push(value)
+            continue
+        }
+        let n = p.stack.len()
+        match op {
+            1 | 3 | 18 | 23 => p.hint()
+            19 | 20 => {
+                p.hint()
+                at += (p.hints + 7) / 8
+            }
+            21 => if !p.go(mut ink, 2) { return false }
+            22 => if !p.go(mut ink, 1) { return false }
+            4 => if !p.go(mut ink, 0) { return false }
+            10 | 29 => {
+                let list = if op == 10 { p.local } else { f.global }
+                let bias: f32 = if list.count < 1240 { 107.0 } else if list.count < 33900 { 1131.0 } else { 32768.0 }
+                let i = (p.stack.pop() ?? return false) + bias
+                if !(i >= 0.0) || i.to_u64() >= list.count || depth >= 10 { return false }
+                if !p.run(f, s, list.get(s, i.to_u64()), depth + 1, mut ink) { return false }
+                if p.ended {
+                    return f.second || at == code.1 || s[at] == 11
+                }
+            }
+            11 => return !f.second
+            14 => return !f.second && p.finish(f, s, depth, mut ink)
+            15 => {
+                if !f.second || n != 1 { return false }
+                p.regions = store_regions(s, f.store, p.stack[0].to_u64())
+                p.stack.clear()
+            }
+            16 => {
+                // Values, then how each region changes them: by nothing at the default place.
+                let count = (p.stack.pop() ?? return false).to_u64()
+                if !f.second || count > 513 || p.stack.len() < count * (p.regions + 1) { return false }
+                p.stack.truncate(p.stack.len() - count * p.regions)
+            }
+            _ => {
+                if !p.drawing { return false }
+                let two = op == 12
+                if two {
+                    if at >= code.1 { return false }
+                    op = 1200 + s[at].to_u32()
+                    at += 1
+                }
+                if !p.draw(op, mut ink) { return false }
+                p.stack.clear()
+            }
+        }
+    }
+    true
+}
+
+/// Counts the hints given: only their number matters, to skip their masks.
+fn Plotter.hint(mut p: Plotter) {
+    p.sized = true
+    p.hints += p.stack.len() / 2
+    p.stack.clear()
+}
+
+/// Starts a contour, `axis` 0: up or down, 1: aside, 2: both. A width may come before.
+fn Plotter.go(mut p: Plotter, mut ink: Tracer, axis: u64) -> bool {
+    let need: u64 = if axis == 2 { 2 } else { 1 }
+    let n = p.stack.len()
+    if n != need && (n != need + 1 || p.sized && ink.verbs.len() == 0) { return false }
+    p.sized = true
+    if axis != 0 { p.x += p.stack[n - need] }
+    if axis != 1 { p.y += p.stack[n - 1] }
+    p.start(mut ink)
+    true
+}
+
+/// Ends the glyph, which may be a letter and its accent.
+fn Plotter.finish(mut p: Plotter, f: CffFont, s: Vec<u8>, depth: u32, mut ink: Tracer) -> bool {
+    let n = p.stack.len()
+    if n == 4 || (n == 5 && !p.sized) {
+        if depth >= 10 { return false }
+        let base = f.chars.get(s, f.standard(s, p.stack[n - 2]) ?? return false)
+        let accent = f.chars.get(s, f.standard(s, p.stack[n - 1]) ?? return false)
+        let x = p.stack[n - 4]
+        let y = p.stack[n - 3]
+        p.sized = true
+        p.stack.clear()
+        if !p.run(f, s, base, depth + 1, mut ink) { return false }
+        p.x = x
+        p.y = y
+        p.ended = false
+        return p.run(f, s, accent, depth + 1, mut ink)
+    }
+    if p.drawing {
+        p.drawing = false
+        ink.verbs.push(CLOSE)
+    }
+    p.ended = true
+    true
+}
+
+/// Lines and curves; false when they lack values.
+fn Plotter.draw(mut p: Plotter, op: u32, mut ink: Tracer) -> bool {
+    let v = std.mem.take(mut p.stack)
+    let n = v.len()
+    let i: u64 = 0
+    match op {
+        5 => {
+            if n % 2 != 0 { return false }
+            while i < n {
+                p.line(mut ink, v[i], v[i + 1])
+                i += 2
+            }
+        }
+        6 | 7 => {
+            if n == 0 { return false }
+            let aside = op == 6
+            while i < n {
+                if aside { p.line(mut ink, v[i], 0.0) } else { p.line(mut ink, 0.0, v[i]) }
+                aside = !aside
+                i += 1
+            }
+        }
+        8 | 24 | 25 => {
+            // Curves, with a line after them (24) or lines before (25).
+            let curves = if op == 24 { n - std.num.min(n, 2) } else { n }
+            if op != 8 && n < 8 { return false }
+            if op == 25 {
+                if n % 2 != 0 { return false }
+                while i < n - 6 {
+                    p.line(mut ink, v[i], v[i + 1])
+                    i += 2
+                }
+            }
+            if (curves - i) % 6 != 0 { return false }
+            while i < curves {
+                p.curve(mut ink, [v[i], v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]])
+                i += 6
+            }
+            if op == 24 { p.line(mut ink, v[i], v[i + 1]) }
+        }
+        26 | 27 => {
+            // Curves that start and end aside (27), or up and down (26).
+            let slip: f32 = 0.0
+            if n % 2 != 0 {
+                slip = v[0]
+                i = 1
+            }
+            if (n - i) % 4 != 0 { return false }
+            while i < n {
+                if op == 27 { p.curve(mut ink, [v[i], slip, v[i + 1], v[i + 2], v[i + 3], 0.0]) } else { p.curve(mut ink, [slip, v[i], v[i + 1], v[i + 2], 0.0, v[i + 3]]) }
+                slip = 0.0
+                i += 4
+            }
+        }
+        30 | 31 => {
+            // Curves that start aside and end up or down, then the other way round, by turns.
+            if n < 4 { return false }
+            let aside = op == 31
+            while i < n {
+                if n - i < 4 { return false }
+                let last = if n - i == 5 { v[i + 4] } else { 0.0 }
+                if aside { p.curve(mut ink, [v[i], 0.0, v[i + 1], v[i + 2], last, v[i + 3]]) } else { p.curve(mut ink, [0.0, v[i], v[i + 1], v[i + 2], v[i + 3], last]) }
+                aside = !aside
+                i += if n - i == 5 { 5 } else { 4 }
+            }
+        }
+        1234 => {
+            if n != 7 { return false }
+            p.curve(mut ink, [v[0], 0.0, v[1], v[2], v[3], 0.0])
+            p.curve(mut ink, [v[4], 0.0, v[5], 0.0 - v[2], v[6], 0.0])
+        }
+        1235 => {
+            if n != 13 { return false }
+            p.curve(mut ink, [v[0], v[1], v[2], v[3], v[4], v[5]])
+            p.curve(mut ink, [v[6], v[7], v[8], v[9], v[10], v[11]])
+        }
+        1236 => {
+            if n != 9 { return false }
+            let y = p.y
+            p.curve(mut ink, [v[0], v[1], v[2], v[3], v[4], 0.0])
+            p.curve(mut ink, [v[5], 0.0, v[6], v[7], v[8], 0.0])
+            p.y = y
+            ink.points[ink.points.len() - 1] = y
+        }
+        1237 => {
+            if n != 11 { return false }
+            let x = p.x
+            let y = p.y
+            let far_x = v[0] + v[2] + v[4] + v[6] + v[8]
+            let far_y = v[1] + v[3] + v[5] + v[7] + v[9]
+            p.curve(mut ink, [v[0], v[1], v[2], v[3], v[4], v[5]])
+            p.curve(mut ink, [v[6], v[7], v[8], v[9], 0.0, 0.0])
+            let end = ink.points.len()
+            if far_x.abs() > far_y.abs() {
+                p.x += v[10]
+                p.y = y
+            } else {
+                p.x = x
+                p.y += v[10]
+            }
+            ink.points[end - 2] = p.x
+            ink.points[end - 1] = p.y
+        }
+        _ => return false
+    }
+    p.stack = v
+    true
+}
+
+// ---------------------------------------------------------------------------------------------
+// Glyphs in color
+
+/// The picture of a glyph in a font of pictures (Apple Color Emoji), at its largest size.
+fn Typeface.glyph_picture(t: Typeface, g: u32) -> Option<GlyphPicture> needs { std.sys.Fs } {
+    let table = table_place(t.tables, TAG_SBIX)
+    if table.1 == 0 || g >= t.glyphs { return .None }
+    let fd = std.sys.Fs.open(t.file, .Read) catch { std.sys.IoError => return .None }
+    defer std.sys.Fs.close_quiet(move fd)
+    let head = read_part(fd, table.0, 8)
+    let strikes = read_part(fd, table.0 + 8, std.num.min(be32(head, 4).to_u64(), 256) * 4)
+    let ppem: u32 = 0
+    let strike: u64 = 0
+    for i in 0..strikes.len() / 4 {
+        let at = table.0 + be32(strikes, i * 4).to_u64()
+        let size = be16(read_part(fd, at, 2), 0)
+        if size > ppem {
+            ppem = size
+            strike = at
+        }
+    }
+    if ppem == 0 { return .None }
+    let glyph = g
+    // A picture may be that of another glyph.
+    for _ in 0..10 {
+        let ends = read_part(fd, strike + 4 + glyph.to_u64() * 4, 8)
+        let from = be32(ends, 0).to_u64()
+        let to = be32(ends, 4).to_u64()
+        if to < from + 8 || to > table.1 { return .None }
+        let data = read_part(fd, strike + from, to - from)
+        match be32(data, 4) {
+            0x706E6720 => {
+                let width = be32(data, 24)
+                let height = be32(data, 28)
+                if width > 0xFFFF || height > 0xFFFF { return .None }
+                let x = signed(be16(data, 0)).to_f32()
+                let y = signed(be16(data, 2)).to_f32()
+                return .Some(GlyphPicture { x, y, width, height, ppem: ppem.to_f32(), data: data.view_of()[8..data.len()].to_vec() })
+            }
+            0x64757065 => glyph = be16(data, 8)
+            _ => return .None
+        }
+    }
+    .None
+}
+
+/// Where a table is in its file, and its length (0: none).
+fn table_place(tables: Vec<u8>, tag: u32) -> (u64, u64) {
+    for i in 0..tables.len() / 16 {
+        if be32(tables, i * 16) == tag { return (be32(tables, i * 16 + 8).to_u64(), be32(tables, i * 16 + 12).to_u64()) }
+    }
+    (0, 0)
+}
+
+/// The lowest left corner of the box around the points of a glyph, (0, 0) without any.
+fn Typeface.corner(mut t: Typeface, g: u32) -> (f32, f32) needs { std.sys.Fs } {
+    let path = t.outline(g).path
+    if path.points < 2 { return (0.0, 0.0) }
+    let (x, y) = (t.points[path.point], t.points[path.point + 1])
+    for i in 1..path.points / 2 {
+        x = min(x, t.points[path.point + i * 2])
+        y = min(y, t.points[path.point + i * 2 + 1])
+    }
+    (x.trunc(), y.trunc())
+}
+
+/// The layers of a glyph in color, bottom first: a glyph, and its color (none: that of the text).
+fn Typeface.layers(t: Typeface, g: u32) -> Vec<(u32, Option<Color>)> {
+    let out: Vec<(u32, Option<Color>)> = []
+    let bases = be32(t.colr, 4).to_u64()
+    let low: u64 = 0
+    let high = be16(t.colr, 2).to_u64()
+    while low < high {
+        let mid = (low + high) / 2
+        let at = bases + mid * 6
+        let glyph = be16(t.colr, at)
+        if glyph == g {
+            let first = be16(t.colr, at + 2).to_u64()
+            for i in first..first + be16(t.colr, at + 4).to_u64() {
+                let layer = be32(t.colr, 8).to_u64() + i * 4
+                if layer + 4 > t.colr.len() { break }
+                out.push((be16(t.colr, layer), t.palette(be16(t.colr, layer + 2))))
+            }
+            return out
+        }
+        if glyph < g { low = mid + 1 } else { high = mid }
+    }
+    out
+}
+
+/// A color of the first palette, stored as BGRA.
+fn Typeface.palette(t: Typeface, i: u32) -> Option<Color> {
+    let at = be32(t.cpal, 8).to_u64() + (be16(t.cpal, 12) + i).to_u64() * 4
+    if i == 0xFFFF || at + 4 > t.cpal.len() { return .None }
+    .Some(Color { r: t.cpal[at + 2], g: t.cpal[at + 1], b: t.cpal[at], a: t.cpal[at + 3].to_f32() / 255.0 })
+}

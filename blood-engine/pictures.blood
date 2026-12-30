@@ -1,0 +1,114 @@
+namespace engine
+
+// Image files read as pixels, and made smaller (`encoders.blood` writes them). The package `image`
+// knows the formats; its pixels are not multiplied by their alpha, a painting's are.
+
+struct BadImage {}
+
+/// Most pixels of a picture read (268 MB of RGBA): the package's own limit. Checked on the size
+/// a file says, before any memory is taken.
+const MOST_READ: u64 = 67108864
+
+/// Reads a PNG, JPEG, GIF (its first image) or WebP file.
+fn read_pixels(file: [u8]) -> Pixels fails { BadImage } {
+    let read = image.decode(file, image.Caps { max_pixels: MOST_READ, max_chunks: 1048576 }) catch { _ => fail BadImage {} }
+    let p = Pixels { w: read.w.to_u64(), h: read.h.to_u64(), rgba: move read.pixels }
+    premultiply(mut p.rgba)
+    p
+}
+
+/// `c * a / 255`, rounded.
+@inline
+fn times(c: u32, a: u32) -> u32 {
+    let n = c * a + 128
+    (n + (n >> 8)) >> 8
+}
+
+fn premultiply(mut rgba: [u8]) {
+    let i: u64 = 0
+    while i + 4 <= rgba.len() {
+        let a = rgba[i + 3].to_u32()
+        if a < 255 {
+            for k in 0..3 { rgba[i + k] = times(rgba[i + k].to_u32(), a).to_u8() }
+        }
+        i += 4
+    }
+}
+
+/// The picture `width` pixels wide, its height in proportion: each pixel from the 16 around it, as
+/// `tiny-skia` draws a scaled picture (its bicubic filter; a picture made much smaller is not averaged).
+fn Pixels.resized(p: Pixels, width: u64) -> Pixels {
+    let height = max((p.h.to_f32() * width.to_f32() / std.num.max(p.w, 1).to_f32()).round(), 1.0).to_u64()
+    let out = Pixels.new(width, height)
+    if p.w == 0 || p.h == 0 { return out }
+    let across = Taps.all(width, p.w)
+    let down = Taps.all(height, p.h)
+    // Rows of the source already scaled across: 4 kept, each in the place of its number modulo 4.
+    let rows: Vec<f32> = Vec.filled(width * 16, 0.0)
+    let held: [u64; 4] = [std.u64.MAX, std.u64.MAX, std.u64.MAX, std.u64.MAX]
+    for y in 0..height {
+        let t = down[y]
+        for k in 0..4 {
+            let from = t.at[k]
+            if held[from % 4] != from {
+                let row = rows.slice_mut(from % 4 * width * 4, (from % 4 + 1) * width * 4)
+                p.scale_row(from, across, mut row)
+                held[from % 4] = from
+            }
+        }
+        let to = out.rgba.slice_mut(y * width * 4, (y + 1) * width * 4)
+        mix_rows(rows, t, width, mut to)
+    }
+    out
+}
+
+/// The 4 pixels (their places, kept inside the picture) and their weights that make one, along an axis.
+@derive(Copy)
+struct Taps { at: [u64; 4], w: [f32; 4] }
+
+/// The taps of `to` pixels made from `size`.
+fn Taps.all(to: u64, size: u64) -> Vec<Taps> {
+    let step = 1.0 / (to.to_f32() / size.to_f32())
+    let last = size.to_f32() - 1.0
+    let out: Vec<Taps> = Vec.with_capacity(to)
+    for i in 0..to {
+        let c = (i.to_f32() + 0.5) * step
+        let f = (c + 0.5).fract()
+        let near = (c - 1.5).floor()
+        let at = [0u64; 4]
+        for k in 0..4 { at[k] = min(max(near + k.to_f32(), 0.0), last).to_u64() }
+        out.push(Taps { at, w: cubic_weights(f) })
+    }
+    out
+}
+
+/// Row `y`, scaled across: 4 numbers a pixel.
+fn Pixels.scale_row(p: Pixels, y: u64, across: [Taps], mut to: [f32]) {
+    let row: [u8] = p.rgba[y * p.w * 4..(y + 1) * p.w * 4]
+    for x in 0..across.len() {
+        let t = across[x]
+        let sum = std.simd.f32x4.splat(0.0)
+        for k in 0..4 { sum = sum + lanes(row, t.at[k] * 4) * std.simd.f32x4.splat(t.w[k]) }
+        std.simd.f32x4.store_slice(sum, mut to, x * 4)
+    }
+}
+
+/// The 4 channels of the pixel at byte `i`.
+@inline
+fn lanes(rgba: [u8], i: u64) -> simd<f32, 4> {
+    std.simd.f32x4.from_array([rgba[i].to_f32(), rgba[i + 1].to_f32(), rgba[i + 2].to_f32(), rgba[i + 3].to_f32()])
+}
+
+/// One row of pixels from the 4 of `t`, each in the place of its number modulo 4.
+fn mix_rows(rows: [f32], t: Taps, width: u64, mut to: [u8]) {
+    let i: u64 = 0
+    while i < width * 4 {
+        let sum = std.simd.f32x4.splat(0.5)
+        for k in 0..4 {
+            sum = sum + std.simd.f32x4.load_slice(rows, t.at[k] % 4 * width * 4 + i) * std.simd.f32x4.splat(t.w[k])
+        }
+        let v = std.simd.f32x4.to_u32(std.simd.f32x4.clamp(sum, 0.0, 255.0))
+        for k in 0..4 { to[i + k] = std.simd.u32x4.lane(v, k).to_u8() }
+        i += 4
+    }
+}

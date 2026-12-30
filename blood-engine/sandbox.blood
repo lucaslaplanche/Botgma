@@ -9,7 +9,7 @@ namespace engine
 @repr(transparent)
 struct Js { priv raw: u64 }
 
-extern service JsHost {
+pub extern service JsHost {
     fn make(memory: u64, ms: u64, max_console: u64, max_calls: u32) -> Option<Js> = "botgma_js_new"
     fn free(js: Js) = "botgma_js_free"
     fn give(js: Js, name: std.ffi.CStr, json: [u8]) -> bool = "botgma_js_give"

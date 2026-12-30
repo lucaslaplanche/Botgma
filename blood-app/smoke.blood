@@ -65,8 +65,8 @@ const SCRIPT: str = """
 """
 
 pub fn main() -> u8 {
-    provide { app.mac.Mac, app.engine.Engine, objc.Runtime, app.shell.Callbacks, app.window.Callbacks } {
-        let .Some(shell) = app.start() else { return 1 }
+    provide { app.mac.Mac, objc.Runtime, app.shell.Callbacks, app.window.Callbacks } {
+        let shell = app.start()
         let welcome = app.mac.text(app.page.script(app.page.event("welcome", "null")))
         app.mac.Mac.perform_later(shell, app.mac.Mac.sel(c"botgmaDeliver:"), app.mac.text(SCRIPT), PAGE_LOADED_S)
         app.mac.Mac.perform_later(shell, app.mac.Mac.sel(c"botgmaDeliver:"), welcome, PAGE_LOADED_S)

@@ -25,15 +25,15 @@ description = "Build Botgma.app for this Mac (--out <dir>, default target/releas
 run = "scripts/bundle-macos.sh"
 
 [tasks.blood-app]
-description = "Build the trial app whose shell is written in Blood (--out <dir>, default target/release/bundle/macos)"
+description = "Build the trial app written in Blood, and its botgma command (--out <dir>, default target/release/bundle/macos)"
 run = "scripts/bundle-blood.sh"
 
 [tasks.blood-test]
-description = "Tests of the Blood shell (blood-app/) and of the Blood engine (blood-engine/)"
-run = ["cd blood-app && blood test", "cd blood-engine && blood test"]
+description = "Tests of the whole Blood workspace, the app and the engine (their files are read from blood-engine/)"
+run = "cd blood-engine && blood test"
 
 [tasks.blood-compare]
-description = "Check that the Blood engine does like the Rust one: random <count> [first seed] | maquette <project>/botgma [runs] | store | tools | code | figma (see scripts/compare-blood.sh)"
+description = "Check that the Blood engine does like the Rust one: random <count> [first seed] | maquette <project>/botgma [runs] | store | tools | code | figma | app | images (see scripts/compare-blood.sh)"
 run = "scripts/compare-blood.sh"
 
 [tasks.install]

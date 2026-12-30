@@ -97,6 +97,12 @@ fn Doc.index_record(mut d: Doc, index: Index) -> V {
     d.record([("versions", versions), ("current", V.number(index.current))])
 }
 
+/// What the app shows of the versions: the index, and the id the next one gets.
+fn Doc.versions_record(mut d: Doc, index: Index) -> V {
+    let (v, next) = (d.index_record(index), d.key("next"))
+    d.with(v, next, V.number(index.next()))
+}
+
 /// A version's number.
 fn Doc.need_version(d: Doc, o: V, name: str) -> u64 fails { Fail } {
     let id = d.need_count(o, name)?

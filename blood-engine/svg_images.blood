@@ -1,0 +1,233 @@
+namespace engine
+
+// The images of an SVG document: embedded, or files of the maquette, which are used at the size
+// they are drawn. What `usvg/src/parser/image.rs` and the Rust engine's `render::load_image` do.
+
+/// The sizes an image is kept in, in pixels across.
+const IMAGE_WIDTHS: [u32; 4] = [256, 512, 1024, 2048]
+
+/// An image read: a picture, or ([[NOWHERE]]) a drawing, from an item on.
+@derive(Copy)
+struct Loaded { picture: u32, item: u32, width: f32, height: f32 }
+
+fn Reader.convert_image(mut r: Reader, n: u32, s: Setting, mut to: Chain) needs { std.sys.Fs } fails { Fail } {
+    let i = r.d.find_attr(n, .Href) ?? return
+    let image = r.load_picture(i)? ?? return
+    let (x, y) = (r.length(n, .X, s, ZERO_LENGTH), r.length(n, .Y, s, ZERO_LENGTH))
+    let w = r.length(n, .Width, s, SvgLength { n: image.width, unit: .None })
+    let h = r.length(n, .Height, s, SvgLength { n: image.height, unit: .None })
+    let (has_w, has_h) = (r.d.length_attr(n, .Width) is .Some(_), r.d.length_attr(n, .Height) is .Some(_))
+    if has_w && !has_h { h = image.height * (w / image.width) }
+    if has_h && !has_w { w = image.width * (h / image.height) }
+    if !is_area([x, y, w, h]) { return }
+    r.add_picture(image, [x, y, x + w, y + h], n, eq_or(r.d.styled(n, .Visibility), "visible"), mut to)
+}
+
+/// Adds an image fitted in a box as the element `n` asks. A hidden one only takes its place.
+fn Reader.add_picture(mut r: Reader, image: Loaded, b: [f32; 4], n: u32, shown: bool, mut to: Chain) {
+    let how = svg_aspect(r.d.attr(n, .PreserveAspectRatio) ?? b"")
+    let m = shift(b[0], b[1]).times(how.fit([0.0, 0.0, image.width, image.height], b[2] - b[0], b[3] - b[1]))
+    let look = r.d.styled(n, .ImageRendering)
+    let whole: [f32; 4] = [0.0, 0.0, image.width, image.height]
+    let inside = EMPTY_CHAIN
+    let first = NOWHERE
+    if shown && image.picture != NOWHERE {
+        let sharp = eq(look, "optimizeSpeed") || eq(look, "pixelated") || eq(look, "crisp-edges")
+        first = r.add(mut inside, Item { kind: .Picture, picture: image.picture, sharp, ..BLANK }, whole)
+    } else if shown {
+        // A drawing is painted apart, then laid.
+        first = r.add(mut inside, Item { first: image.item, isolated: true, ..BLANK }, whole)
+    }
+    let g = Item { first, m, ..BLANK }
+    if !how.slice {
+        let _ = r.add(mut to, g, whole)
+        return
+    }
+    let cut = EMPTY_CHAIN
+    let _ = r.add(mut cut, g, whole)
+    let _ = r.add(mut to, Item { first: cut.first, clip: r.clip_box(b), ..BLANK }, m.box(whole))
+}
+
+/// Reads the image an attribute links to; none when it is not one.
+fn Reader.load_picture(mut r: Reader, attr: u64) -> Option<Loaded> needs { std.sys.Fs } fails { Fail } {
+    if r.nested { return .None }
+    let (at, end) = (r.d.attrs[attr].at, r.d.attrs[attr].end)
+    let href = r.d.m.text.view_range(at, end)
+    if starts_fold(trim(href[0..std.num.min(href.len(), 64)]), "data:") {
+        // The same image is often there many times.
+        for (from, to, id) in r.linked { if std.bytes.eq(r.d.m.text.view_range(from, to), href) { return .Some(r.picture_at(id)) } }
+        let (data, drawing) = data_url(href) ?? return .None
+        if drawing { return r.load_drawing(data) }
+        let id = r.keep_picture(move data) ?? return .None
+        r.linked.push((at, end, id))
+        return .Some(r.picture_at(id))
+    }
+    let file = r.file_for(std.text.from_utf8_lossy(href))
+    if r.files.lookup(file) is .Some(id) { return .Some(r.picture_at(id)) }
+    let data = std.sys.Fs.read(file) catch { std.sys.IoError => return .None }
+    let name = lower_text(file)
+    if ends(name, ".svg") || ends(name, ".svgz") { return r.load_drawing(data) }
+    let id = r.keep_picture(move data) ?? return .None
+    r.files.insert(file, id)
+    .Some(r.picture_at(id))
+}
+
+fn Reader.picture_at(r: Reader, id: u32) -> Loaded {
+    let (width, height) = (r.p.pictures[id.to_u64()].width.to_f32(), r.p.pictures[id.to_u64()].height.to_f32())
+    Loaded { picture: id, item: NOWHERE, width, height }
+}
+
+/// Adds a picture, when it is one.
+fn Reader.keep_picture(mut r: Reader, move data: Vec<u8>) -> Option<u32> {
+    let (w, h) = raster_size(data) ?? return .None
+    if !is_length(w) || !is_length(h) { return .None }
+    r.p.pictures.push(Picture { width: w.to_u32(), height: h.to_u32(), data })
+    .Some(r.p.pictures.len().to_u32() - 1)
+}
+
+/// Reads an SVG image as items of the same painting; the images it links to are left out.
+fn Reader.load_drawing(mut r: Reader, data: [u8]) -> Option<Loaded> needs { std.sys.Fs } {
+    let d = read_svg(data) catch { Fail { .. } => return .None }
+    let (width, height, root) = (r.p.width, r.p.height, r.p.root)
+    let inner = Reader {
+        d, p: std.mem.replace(mut r.p, Painting.new()), fonts: std.mem.replace(mut r.fonts, Fonts.none()), scale: r.scale, nested: true
+        boxes: std.mem.replace(mut r.boxes, []), servers: [], served: Map.new(), colors: Map.new(), made: Map.new(), linked: [], files: Map.new(), busy: [], depth: 0, read: 0, waiting: []
+    }
+    let done = try inner.read_root()
+    let out = Loaded { picture: NOWHERE, item: inner.p.root, width: inner.p.width, height: inner.p.height }
+    r.p = std.mem.replace(mut inner.p, Painting.new())
+    r.fonts = std.mem.replace(mut inner.fonts, Fonts.none())
+    r.boxes = std.mem.replace(mut inner.boxes, [])
+    r.p.width = width
+    r.p.height = height
+    r.p.root = root
+    if done is .Err(_) { .None } else { .Some(out) }
+}
+
+/// What a `data:` link holds, and whether it is a drawing.
+fn data_url(href: [u8]) -> Option<(Vec<u8>, bool)> {
+    let comma = find(href, ',')
+    if comma >= href.len() || find(href[0..comma], '#') < comma { return .None }
+    let start = find(href, ':') + 1
+    let head = trim(href[start..comma])
+    let coded = head.len() >= 6 && eq_fold(head[head.len() - 6..head.len()], b"base64")
+    let data: Vec<u8> = []
+    if coded && find(href[comma + 1..href.len()], '%') == href.len() - comma - 1 {
+        data = plain_base64(href[comma + 1..href.len()]) ?? return .None
+    } else {
+        // Percent-encoded, up to a fragment.
+        let body = href[comma + 1..href.len()]
+        for c in percent_decoded(body[0..find(body, '#')]) { if c != '\t' && c != '\n' && c != '\r' { data.push(c) } }
+        if coded { data = plain_base64(data) ?? return .None }
+    }
+    let kind = head[0..find(head, ';')]
+    let drawing = eq_fold(kind, b"image/svg+xml") || ((kind.len() == 0 || eq_fold(kind, b"text/plain")) && raster_size(data) is .None)
+    .Some((data, drawing))
+}
+
+/// Reads base64, its blanks left out.
+fn plain_base64(s: [u8]) -> Option<Vec<u8>> {
+    let end = s.len()
+    let at: u64 = 0
+    while at < end && is_blank(s[at]) { at += 1 }
+    while end > at && is_blank(s[end - 1]) { end -= 1 }
+    if (try std.enc.base64_decode_vec(s[at..end], .Standard)) is .Ok(data) { return .Some(data) }
+    let packed: Vec<u8> = []
+    for c in s { if !is_blank(c) && c != '=' { packed.push(c) } }
+    while packed.len() % 4 != 0 { packed.push('=') }
+    if (try std.enc.base64_decode_vec(packed, .Standard)) is .Ok(data) { .Some(data) } else { .None }
+}
+
+/// The file to read for a link. A raster image of a maquette carries the size of its box and its
+/// cache (`#w=<px>&h=<px>&c=<percent-encoded folder>`, `svg.blood`): the smallest cached size sharp
+/// enough stands for the original, which can be many times larger. Without a scale, the original.
+fn Reader.file_for(r: Reader, href: str) -> str needs { std.sys.Fs } {
+    let s: [u8] = href
+    let hash = rfind(s, '#')
+    // A file name may hold "#" too.
+    if hash == s.len() || !starts(s[hash + 1..s.len()], "w=") { return href.clone() }
+    let file = std.text.from_utf8_lossy(s[0..hash])
+    let scale = r.scale ?? return file
+    let tag = s[hash + 3..s.len()]
+    let cut = find_word(tag, "&c=")
+    let middle = find_word(tag[0..cut], "&h=")
+    if cut == tag.len() || middle == cut { return file }
+    let w = finite(tag[0..middle]) ?? return file
+    let h = finite(tag[middle + 3..cut]) ?? return file
+    let (wide, high) = image_file_size(file) ?? return file
+    // An image that covers its box is as wide as it, or wider when the box is taller.
+    let drawn = max(w, h * wide / max(high, 1.0))
+    for width in IMAGE_WIDTHS {
+        if width.to_f32() >= drawn * scale { return resized_file(std.text.from_utf8_lossy(percent_decoded(tag[cut + 3..tag.len()])), file, width) catch { Fail { .. } => file } }
+    }
+    file
+}
+
+fn percent_decoded(s: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s[i]
+        i += 1
+        if c == '%' && i + 1 < s.len() {
+            if std.enc.hex_nibble(s[i]) is .Some(a) { if std.enc.hex_nibble(s[i + 1]) is .Some(b) {
+                c = a * 16 + b
+                i += 2
+            } }
+        }
+        out.push(c)
+    }
+    out
+}
+
+/// Where nearly every image says its size.
+const HEADER_BYTES: u64 = 65536
+
+/// The size of a raster image, from the start of its file.
+fn image_file_size(path: str) -> Option<(f32, f32)> needs { std.sys.Fs } {
+    let len = file_stat(path).len
+    if len > HEADER_BYTES { if (try std.sys.Fs.open(path, .Read)) is .Ok(fd) {
+        let head = read_part(fd, 0, HEADER_BYTES)
+        std.sys.Fs.close_quiet(move fd)
+        if raster_size(head) is .Some(size) { return .Some(size) }
+    } }
+    // A photo may say its size after a long profile.
+    raster_size(std.sys.Fs.read(path) catch { std.sys.IoError => return .None })
+}
+
+/// The image `path` at `width` pixels wide, a PNG file kept in `dir`; the original when it is not
+/// wider. The first size asked of an image makes every smaller one, each from the one before.
+fn resized_file(dir: str, path: str, width: u32) -> str needs { std.sys.Fs } fails { Fail } {
+    let name = std.path.file_name(path) catch { std.NotFound => fail Fail { why: "not a file" } }
+    let stamp = changed_at(path)
+    let wanted = "$dir/$name-$width-$stamp.png"
+    if exists(wanted) { return wanted }
+    let (original, _) = image_file_size(path) ?? fail Fail { why: "$path is not an image" }
+    if width.to_f32() >= original { return path.clone() }
+    let source = path.clone()
+    for i in 0..IMAGE_WIDTHS.len() {
+        let w = IMAGE_WIDTHS[IMAGE_WIDTHS.len() - 1 - i]
+        if w < width || w.to_f32() >= original { continue }
+        let out = "$dir/$name-$w-$stamp.png"
+        if !exists(out) {
+            let small = resized_image(source, w)?
+            // An edited image replaces its older sizes.
+            let entries = std.sys.Fs.list(dir) catch { std.sys.IoError => [] }
+            for e in entries { if e.name.starts_with("$name-$w-") { remove_file("$dir/${e.name}") } }
+            make_dirs(dir)?
+            write_whole(out, small)?
+        }
+        source = out
+    }
+    source
+}
+
+/// An image scaled to a width, its height in proportion, as PNG.
+fn resized_image(path: str, width: u32) -> Vec<u8> needs { std.sys.Fs } fails { Fail } {
+    let data = std.sys.Fs.read(path) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$path: ${io_text(kind)}" } }
+    let (w, h) = raster_size(data) ?? fail Fail { why: "$path is not an image" }
+    // The size its file says: checked before anything of that size is made.
+    if width.to_f32() * max((h * width.to_f32() / max(w, 1.0)).round(), 1.0) > MAX_PIXELS || w * h > MAX_PIXELS { fail Fail { why: "$path is too large to draw at $width px wide" } }
+    let pixels = read_pixels(data) catch { BadImage => fail Fail { why: "$path cannot be read" } }
+    pixels.resized(width.to_u64()).png()
+}

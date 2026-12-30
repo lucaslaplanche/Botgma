@@ -61,13 +61,20 @@ fn Engine.draw(mut e: Engine, at: u64) -> Drawing needs { std.sys.Fs } {
 
 fn Studio.draw_parts(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, at: u64) -> Drawing needs { std.sys.Fs } {
     let root = st.lay_out_page(mut sc, mut d, p, at)
-    let bounds = st.g.page_bounds(d, root)
-    let out = Drawing {
-        bounds: [bounds[0], bounds[1], max(bounds[2], 1.0), max(bounds[3], 1.0)]
-        frames: std.bytes.Bytes.new(), svg: std.bytes.Bytes.new(), parts: [], warnings: []
-    }
+    let out = Drawing.new(st.g.page_bounds(d, root))
     st.g.push_frames(d, p.pages[at], st.layers(mut d, p, at), root, mut out.frames)
-    let pen = Emitter.new(p.id, root)
+    st.push_parts(d, p.id, root, 0.0, 0.0, mut out)
+    out.warnings = st.g.said()
+    out
+}
+
+fn Drawing.new(b: [f32; 4]) -> Drawing {
+    Drawing { bounds: [b[0], b[1], max(b[2], 1.0), max(b[3], 1.0)], frames: std.bytes.Bytes.new(), svg: std.bytes.Bytes.new(), parts: [], warnings: [] }
+}
+
+/// Adds to `out` one group per top-level layer of the page laid out as `root`, moved by (dx, dy).
+fn Studio.push_parts(mut st: Studio, d: Doc, project: str, root: Laid, dx: f32, dy: f32, mut out: Drawing) needs { std.sys.Fs } {
+    let pen = Emitter.new(project, root)
     pen.bars = true
     for i in root.first..root.first + root.count {
         let l = st.g.kids[i.to_u64()]
@@ -81,15 +88,79 @@ fn Studio.draw_parts(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, at: 
         let from = out.svg.len()
         out.svg.push_str("<g data-part=\"")
         push_escaped(mut out.svg, d.str(id))
-        out.svg.push_str("\"><defs>")
+        out.svg.push_byte('"')
+        // Places in a group are relative to it: this moves the whole layer.
+        if dx != 0.0 || dy != 0.0 {
+            out.svg.push_str(" transform=\"translate(")
+            push_plain(mut out.svg, dx)
+            out.svg.push_byte(' ')
+            push_plain(mut out.svg, dy)
+            out.svg.push_str(")\"")
+        }
+        out.svg.push_str("><defs>")
         out.svg.push_bytes(pen.defs)
         out.svg.push_str("</defs>")
         out.svg.push_bytes(pen.out)
         out.svg.push_str("</g>")
         out.parts.push((id, r#from, out.svg.len()))
     }
-    out.warnings = st.g.said()
-    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Library view
+
+/// Between the Design system and the Components.
+const LIBRARY_GAP: f32 = 240.0
+
+fn Project.design_system_page(p: Project, d: Doc) -> Option<u64> { p.pages.find_index({ pg => pg.is_kind(d, "design-system") }) }
+
+/// The page the Library stands for when `at` is one of its two; none for another page.
+fn Project.library_page(p: Project, d: Doc, at: u64) -> Option<u64> {
+    if !p.pages[at].is_kind(d, "design-system") && !p.pages[at].is_kind(d, "components") { return .None }
+    if p.components_page(d) is .Some(i) { .Some(i) } else { p.design_system_page(d) }
+}
+
+/// The Design system as a bento, then the Components at its right, their tops aligned; and how far
+/// the Design system moved. Each page has a title, the bento's tiles their own.
+fn Studio.draw_library(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project) -> (Drawing, (f32, f32)) needs { std.sys.Fs } {
+    // Where the Design system ends, and its top.
+    let (right, top): (f32, f32) = (0.0, 0.0)
+    let main: Option<Drawing> = .None
+    if p.components_page(d) is .Some(at) {
+        let root = st.lay_out_page(mut sc, mut d, p, at)
+        let b = st.g.page_bounds(d, root)
+        right = b[0] - LIBRARY_GAP
+        top = b[1]
+        let one = Drawing.new(b)
+        push_page_title(p.pages[at], b, 0.0, 0.0, mut one.frames)
+        st.g.push_frames(d, p.pages[at], st.layers(mut d, p, at), root, mut one.frames)
+        st.push_parts(d, p.id, root, 0.0, 0.0, mut one)
+        main = .Some(one)
+    }
+    let Some(at) = p.design_system_page(d) else { return (main ?? Drawing.new([0.0, 0.0, 1.0, 1.0]), (0.0, 0.0)) }
+    let tiles = st.g.files.bento(mut d, p)
+    let tree = st.build(mut sc, mut d, p.pages[at], tiles)
+    let root = st.lay_out(d, tree)
+    let b = st.g.page_bounds(d, root)
+    let (dx, dy) = (right - b[2] - b[0], top - b[1])
+    let out = Drawing.new([b[0] + dx, b[1] + dy, b[2], b[3]])
+    push_page_title(p.pages[at], b, dx, dy, mut out.frames)
+    st.push_parts(d, p.id, root, dx, dy, mut out)
+    if main is .Some(m) {
+        let from = out.svg.len()
+        out.frames.push_bytes(m.frames)
+        out.svg.push_bytes(m.svg)
+        for one in m.parts { out.parts.push((one.0, one.1 + r#from, one.2 + r#from)) }
+        let (a, c) = (out.bounds, m.bounds)
+        let (x, y) = (min(a[0], c[0]), min(a[1], c[1]))
+        out.bounds = [x, y, max(max(a[0] + a[2], c[0] + c[2]) - x, 1.0), max(max(a[1] + a[3], c[1] + c[3]) - y, 1.0)]
+    }
+    (out, (dx, dy))
+}
+
+/// The title of a page of the Library, whose layers cover `b`, moved by (dx, dy).
+fn push_page_title(pg: Sheet, b: [f32; 4], dx: f32, dy: f32, mut out: std.bytes.Bytes) {
+    push_title_line(mut out, "section", std.bytes.of_str(pg.id), std.bytes.of_str(pg.name), .None, [b[0] + dx, b[1] + dy, b[2], b[3]])
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -187,23 +258,27 @@ fn Layout.push_title(g: Layout, d: Doc, kind: str, l: Laid, x: f32, y: f32, sect
     g.push_named_title(d, kind, d.str(d.get(g.tree.nodes[l.node.to_u64()].p, K_NAME)), l, x, y, section, mut out)
 }
 
-/// The keys in alphabetical order, as the Rust engine writes them.
 fn Layout.push_named_title(g: Layout, d: Doc, kind: str, name: [u8], l: Laid, x: f32, y: f32, section: V, mut out: std.bytes.Bytes) {
+    push_title_line(mut out, kind, d.str(g.tree.nodes[l.node.to_u64()].id), name, if section.is_some() { .Some(d.text_of(section)) } else { .None }, [x, y, l.w, l.h])
+}
+
+/// A title as a line of JSON, its keys in alphabetical order as the Rust engine writes them.
+fn push_title_line(mut out: std.bytes.Bytes, kind: str, id: [u8], name: [u8], section: Option<str>, b: [f32; 4]) {
     out.push_str("{\"h\":")
-    push_f64(mut out, l.h.to_f64())
+    push_f64(mut out, b[3].to_f64())
     out.push_str(",\"id\":")
-    std.json.push_str_bytes(mut out, d.str(g.tree.nodes[l.node.to_u64()].id))
+    std.json.push_str_bytes(mut out, id)
     out.push_str(",\"kind\":\"$kind\",\"name\":")
     std.json.push_str_bytes(mut out, name)
-    if section.is_some() {
+    if section is .Some(s) {
         out.push_str(",\"section\":")
-        std.json.push_str_bytes(mut out, d.str(section))
+        std.json.push_str_bytes(mut out, std.bytes.of_str(s))
     }
     out.push_str(",\"w\":")
-    push_f64(mut out, l.w.to_f64())
+    push_f64(mut out, b[2].to_f64())
     out.push_str(",\"x\":")
-    push_f64(mut out, x.to_f64())
+    push_f64(mut out, b[0].to_f64())
     out.push_str(",\"y\":")
-    push_f64(mut out, y.to_f64())
+    push_f64(mut out, b[1].to_f64())
     out.push_str("}\n")
 }

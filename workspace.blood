@@ -1,0 +1,2 @@
+/// The trial of Botgma in Blood: its engine, the `botgma` command and the macOS app.
+Workspace { members: ["blood-app", "blood-cli", "blood-engine"] }

@@ -1,0 +1,331 @@
+namespace engine
+
+// Colors laid on pixels, a row at a time: `tiny-skia`'s pipelines. Plain colors and gradients are
+// mixed in whole numbers (its `lowp.rs`), pictures and layers in floats (`highp.rs`), as it does,
+// since both round differently.
+//
+// A pixel is a u32: red is the low byte. Two channels are 16 bits apart in one, so they are
+// multiplied together.
+
+const RED_BLUE: u32 = 0x00FF00FF
+
+/// `p · k / 255` on each channel.
+@inline(always)
+@overflow(wrap)
+fn scale_pixel(p: u32, k: u32) -> u32 {
+    let rb = (((p & RED_BLUE) * k + RED_BLUE) >> 8) & RED_BLUE
+    let ga = (((p >> 8) & RED_BLUE) * k + RED_BLUE) & 0xFF00FF00
+    rb | ga
+}
+
+/// From `p` to `q`, `k` out of 255 of the way.
+@inline(always)
+@overflow(wrap)
+fn mix_pixels(p: u32, q: u32, k: u32) -> u32 {
+    let rest = 255 - k
+    let rb = (((p & RED_BLUE) * rest + (q & RED_BLUE) * k + RED_BLUE) >> 8) & RED_BLUE
+    let ga = (((p >> 8) & RED_BLUE) * rest + ((q >> 8) & RED_BLUE) * k + RED_BLUE) & 0xFF00FF00
+    rb | ga
+}
+
+@inline(always)
+@overflow(wrap)
+fn scale_pixels(p: simd<u32, 8>, k: simd<u32, 8>) -> simd<u32, 8> {
+    let m = std.simd.u32x8.splat(RED_BLUE)
+    let eight = std.simd.u32x8.splat(8)
+    ((((p & m) * k + m) >> eight) & m) | ((((p >> eight) & m) * k + m) & (m << eight))
+}
+
+fn fill_row(mut to: [u8], at: u64, n: u64, color: u32) {
+    let all = std.simd.u32x8.splat(color)
+    let i: u64 = 0
+    while i + 8 <= n {
+        all.store(mut to, at + i * 4)
+        i += 8
+    }
+    while i < n {
+        std.bytes.store_u32_le_slice(mut to, at + i * 4, color)
+        i += 1
+    }
+}
+
+/// Lays a see-through color on `n` pixels.
+@overflow(wrap)
+fn lay_color(mut to: [u8], at: u64, n: u64, color: u32) {
+    let rest = 255 - (color >> 24)
+    let (all, k) = (std.simd.u32x8.splat(color), std.simd.u32x8.splat(rest))
+    let i: u64 = 0
+    while i + 8 <= n {
+        (scale_pixels(std.simd.u32x8.load(to, at + i * 4), k) + all).store(mut to, at + i * 4)
+        i += 8
+    }
+    while i < n {
+        std.bytes.store_u32_le_slice(mut to, at + i * 4, scale_pixel(std.bytes.load_u32_le(to, at + i * 4), rest) + color)
+        i += 1
+    }
+}
+
+/// Turns `n` pixels into an opaque color, `cover` out of 255 of the way.
+fn mix_color(mut to: [u8], at: u64, n: u64, color: u32, cover: u32) {
+    for i in 0..n {
+        std.bytes.store_u32_le_slice(mut to, at + i * 4, mix_pixels(std.bytes.load_u32_le(to, at + i * 4), color, cover))
+    }
+}
+
+/// Lays a row of colors on pixels, covered `cover` out of 255.
+@overflow(wrap)
+fn lay_colors(mut to: [u8], at: u64, colors: [u32], from: u64, n: u64, opaque: bool, cover: u32) {
+    if opaque && cover != 255 {
+        for i in 0..n {
+            std.bytes.store_u32_le_slice(mut to, at + i * 4, mix_pixels(std.bytes.load_u32_le(to, at + i * 4), colors[from + i], cover))
+        }
+        return
+    }
+    let i: u64 = 0
+    let (full, k, last) = (std.simd.u32x8.splat(255), std.simd.u32x8.splat(cover), std.simd.u32x8.splat(24))
+    while i + 8 <= n {
+        let s = std.simd.u32x8.load_slice(colors, from + i)
+        if !opaque {
+            if cover != 255 { s = scale_pixels(s, k) }
+            s = scale_pixels(std.simd.u32x8.load(to, at + i * 4), full - (s >> last)) + s
+        }
+        s.store(mut to, at + i * 4)
+        i += 8
+    }
+    while i < n {
+        let s = colors[from + i]
+        if !opaque {
+            if cover != 255 { s = scale_pixel(s, cover) }
+            s += scale_pixel(std.bytes.load_u32_le(to, at + i * 4), 255 - (s >> 24))
+        }
+        std.bytes.store_u32_le_slice(mut to, at + i * 4, s)
+        i += 1
+    }
+}
+
+const PART: f32 = 0.003921569
+
+@inline(always)
+fn all4(v: f32) -> simd<f32, 4> { std.simd.f32x4.splat(v) }
+
+/// The channels of a pixel, 0 to 1.
+@inline(always)
+fn spread_pixel(p: u32) -> simd<f32, 4> { channels_of(p) * all4(PART) }
+
+/// The channels of a pixel, 0 to 255.
+@inline(always)
+fn channels_of(p: u32) -> simd<f32, 4> {
+    ((std.simd.u32x4.splat(p) >> std.simd.u32x4.from_array([0, 8, 16, 24])) & std.simd.u32x4.splat(255)).to_f32()
+}
+
+/// A large number with no room for a fraction: adding it rounds to the nearest, or to the even one.
+const ROUNDING: f32 = 8388608.0
+
+@inline(always)
+fn join_pixel(v: simd<f32, 4>) -> u32 {
+    let c = v.max(all4(0.0)).min(all4(1.0)) * all4(255.0)
+    (((c + all4(ROUNDING)) - all4(ROUNDING)).to_u32() << std.simd.u32x4.from_array([0, 8, 16, 24])).reduce_add()
+}
+
+/// Lays a row of colors in floats, four a pixel, covered `cover` (0 to 1).
+fn lay_floats(mut to: [u8], at: u64, colors: [f32], from: u64, n: u64, cover: f32) {
+    let k = all4(cover)
+    for i in 0..n {
+        let s = std.simd.f32x4.load_slice(colors, (from + i) * 4)
+        if cover != 1.0 { s = s * k }
+        let d = spread_pixel(std.bytes.load_u32_le(to, at + i * 4))
+        std.bytes.store_u32_le_slice(mut to, at + i * 4, join_pixel(d * all4(1.0 - s.lane(3)) + s))
+    }
+}
+
+/// 8 pixels, a channel in each: red, green, blue, alpha.
+@derive(Copy)
+struct Eight { r: simd<f32, 8>, g: simd<f32, 8>, b: simd<f32, 8>, a: simd<f32, 8> }
+
+@inline(always)
+fn all8(v: f32) -> simd<f32, 8> { std.simd.f32x8.splat(v) }
+
+@inline(always)
+fn channel_of(p: simd<u32, 8>, shift: u32) -> simd<f32, 8> {
+    ((p >> std.simd.u32x8.splat(shift)) & std.simd.u32x8.splat(255)).to_f32() * all8(PART)
+}
+
+@inline(always)
+fn split_pixels(p: simd<u32, 8>) -> Eight { Eight { r: channel_of(p, 0), g: channel_of(p, 8), b: channel_of(p, 16), a: channel_of(p, 24) } }
+
+@inline(always)
+fn to_channel(v: simd<f32, 8>, shift: u32) -> simd<u32, 8> {
+    let c = v.max(all8(0.0)).min(all8(1.0)) * all8(255.0)
+    ((c + all8(ROUNDING)) - all8(ROUNDING)).to_u32() << std.simd.u32x8.splat(shift)
+}
+
+@inline(always)
+fn join_pixels(e: Eight) -> simd<u32, 8> { to_channel(e.r, 0) | to_channel(e.g, 8) | to_channel(e.b, 16) | to_channel(e.a, 24) }
+
+@inline(always)
+fn Eight.times(e: Eight, k: simd<f32, 8>) -> Eight { Eight { r: e.r * k, g: e.g * k, b: e.b * k, a: e.a * k } }
+
+@inline(always)
+fn rest(v: simd<f32, 8>) -> simd<f32, 8> { all8(1.0) - v }
+
+/// Lays a row of a layer, `opacity` of it.
+fn lay_layer(mut to: [u8], at: u64, layer: [u8], from: u64, n: u64, opacity: f32, blend: BlendMode) {
+    let i: u64 = 0
+    while i + 8 <= n {
+        let s = std.simd.u32x8.load(layer, from + i * 4)
+        if (s != std.simd.u32x8.splat(0)).any() {
+            let d = std.simd.u32x8.load(to, at + i * 4)
+            blend_pixels(d, s, opacity, blend).store(mut to, at + i * 4)
+        }
+        i += 8
+    }
+    if i == n { return }
+    // The last ones, in a row of 8.
+    let (s, d): ([u32; 8], [u32; 8]) = ([0; 8], [0; 8])
+    for j in i..n {
+        s[j - i] = std.bytes.load_u32_le(layer, from + j * 4)
+        d[j - i] = std.bytes.load_u32_le(to, at + j * 4)
+    }
+    let mixed = blend_pixels(std.simd.u32x8.from_array(d), std.simd.u32x8.from_array(s), opacity, blend).to_array()
+    for j in i..n { std.bytes.store_u32_le_slice(mut to, at + j * 4, mixed[j - i]) }
+}
+
+@inline(always)
+@overflow(wrap)
+fn blend_pixels(below: simd<u32, 8>, above: simd<u32, 8>, opacity: f32, blend: BlendMode) -> simd<u32, 8> {
+    if opacity == 1.0 && blend == BlendMode.Normal {
+        // Exact in whole numbers: x · 257 + 128 is x / 255 rounded, 16 bits up.
+        let m = std.simd.u32x8.splat(RED_BLUE)
+        let eight = std.simd.u32x8.splat(8)
+        let k = std.simd.u32x8.splat(255) - (above >> std.simd.u32x8.splat(24))
+        let half = std.simd.u32x8.splat(0x00800080)
+        let rb = (below & m) * k + half
+        let ga = ((below >> eight) & m) * k + half
+        let rb = ((rb + ((rb >> eight) & m)) >> eight) & m
+        let ga = (ga + ((ga >> eight) & m)) & (m << eight)
+        return above + (rb | ga)
+    }
+    let s = split_pixels(above)
+    if opacity != 1.0 {
+        s = s.times(all8(opacity))
+    }
+    let d = split_pixels(below)
+    if blend == BlendMode.Normal {
+        let k = rest(s.a)
+        return join_pixels(Eight { r: d.r * k + s.r, g: d.g * k + s.g, b: d.b * k + s.b, a: d.a * k + s.a })
+    }
+    join_pixels(blend_eight(s, d, blend))
+}
+
+@inline(never)
+fn blend_eight(s: Eight, d: Eight, blend: BlendMode) -> Eight {
+    match blend {
+        .Hue | .Saturation | .Color | .Luminosity => blend_tones(s, d, blend)
+        // Their alpha follows the same formula as their colors.
+        .Multiply | .Screen => Eight {
+            r: blend_channel(s.r, d.r, s.a, d.a, blend), g: blend_channel(s.g, d.g, s.a, d.a, blend)
+            b: blend_channel(s.b, d.b, s.a, d.a, blend), a: blend_channel(s.a, d.a, s.a, d.a, blend)
+        }
+        _ => Eight {
+            r: blend_channel(s.r, d.r, s.a, d.a, blend), g: blend_channel(s.g, d.g, s.a, d.a, blend)
+            b: blend_channel(s.b, d.b, s.a, d.a, blend), a: d.a * rest(s.a) + s.a
+        }
+    }
+}
+
+/// A channel of `s` on one of `d`, both multiplied by their alphas.
+@inline(always)
+fn blend_channel(s: simd<f32, 8>, d: simd<f32, 8>, sa: simd<f32, 8>, da: simd<f32, 8>, blend: BlendMode) -> simd<f32, 8> {
+    let zero = all8(0.0)
+    let apart = s * rest(da) + d * rest(sa)
+    match blend {
+        .Multiply => apart + s * d
+        .Screen => s + d - s * d
+        .Darken => s + d - (s * da).max(d * sa)
+        .Lighten => s + d - (s * da).min(d * sa)
+        .Difference => {
+            let both = (s * da).min(d * sa)
+            s + d - (both + both)
+        }
+        .Exclusion => s + d - (s * d + s * d)
+        .ColorBurn => {
+            let burnt = sa * (da - da.min((da - d) * sa / s)) + s * rest(da) + d * rest(sa)
+            std.simd.f32x8.select(d == da, d + s * rest(da), std.simd.f32x8.select(s == zero, d * rest(sa), burnt))
+        }
+        .ColorDodge => {
+            let dodged = sa * da.min((d * sa) / (sa - s)) + s * rest(da) + d * rest(sa)
+            std.simd.f32x8.select(d == zero, s * rest(da), std.simd.f32x8.select(s == sa, s + d * rest(sa), dodged))
+        }
+        .HardLight => apart + lit(s, d, sa, da, s + s <= sa)
+        .Overlay => apart + lit(s, d, sa, da, d + d <= da)
+        .SoftLight => {
+            let m = std.simd.f32x8.select(da > zero, d / da, zero)
+            let s2 = s + s
+            let m4 = (m + m) + (m + m)
+            let dark_above = d * (sa + (s2 - sa) * (all8(1.0) - m))
+            let dark_below = (m4 * m4 + m4) * (m - all8(1.0)) + all8(7.0) * m
+            let light = d * sa + da * (s2 - sa) * std.simd.f32x8.select((d + d) + (d + d) <= da, dark_below, m.sqrt() - m)
+            apart + std.simd.f32x8.select(s2 <= sa, dark_above, light)
+        }
+        _ => d * rest(sa) + s
+    }
+}
+
+@inline(always)
+fn lit(s: simd<f32, 8>, d: simd<f32, 8>, sa: simd<f32, 8>, da: simd<f32, 8>, dark: simd<bool, 8>) -> simd<f32, 8> {
+    let far = (da - d) * (sa - s)
+    std.simd.f32x8.select(dark, s * d + s * d, sa * da - (far + far))
+}
+
+/// The modes that take the hue, the saturation or the light of one side.
+fn blend_tones(s: Eight, d: Eight, blend: BlendMode) -> Eight {
+    let mixed = match blend {
+        .Hue => s.times(s.a).with_saturation(saturation(d) * s.a).with_light(light(d) * s.a)
+        .Saturation => d.times(s.a).with_saturation(saturation(s) * d.a).with_light(light(d) * s.a)
+        .Color => s.times(d.a).with_light(light(d) * s.a)
+        _ => d.times(s.a).with_light(light(s) * d.a)
+    }
+    let c = mixed.back_in_range(s.a * d.a)
+    let (ks, kd) = (rest(d.a), rest(s.a))
+    Eight { r: s.r * ks + d.r * kd + c.r, g: s.g * ks + d.g * kd + c.g, b: s.b * ks + d.b * kd + c.b, a: s.a + d.a - s.a * d.a }
+}
+
+@inline
+fn lowest(e: Eight) -> simd<f32, 8> { e.r.min(e.g.min(e.b)) }
+
+@inline
+fn highest(e: Eight) -> simd<f32, 8> { e.r.max(e.g.max(e.b)) }
+
+@inline
+fn saturation(e: Eight) -> simd<f32, 8> { highest(e) - lowest(e) }
+
+@inline
+fn light(e: Eight) -> simd<f32, 8> { e.r * all8(0.30) + e.g * all8(0.59) + e.b * all8(0.11) }
+
+/// The lowest channel goes to 0, the highest to `k`, the other one between.
+fn Eight.with_saturation(e: Eight, k: simd<f32, 8>) -> Eight {
+    let (low, now) = (lowest(e), saturation(e))
+    Eight { r: stretch(e.r, low, now, k), g: stretch(e.g, low, now, k), b: stretch(e.b, low, now, k), a: e.a }
+}
+
+@inline
+fn stretch(c: simd<f32, 8>, low: simd<f32, 8>, now: simd<f32, 8>, k: simd<f32, 8>) -> simd<f32, 8> {
+    std.simd.f32x8.select(now == all8(0.0), all8(0.0), (c - low) * k / now)
+}
+
+fn Eight.with_light(e: Eight, k: simd<f32, 8>) -> Eight {
+    let more = k - light(e)
+    Eight { r: e.r + more, g: e.g + more, b: e.b + more, a: e.a }
+}
+
+/// Channels under 0 or over `a` come back towards the light of the color.
+fn Eight.back_in_range(e: Eight, a: simd<f32, 8>) -> Eight {
+    let (low, high, l) = (lowest(e), highest(e), light(e))
+    Eight { r: pull_back(e.r, low, high, l, a), g: pull_back(e.g, low, high, l, a), b: pull_back(e.b, low, high, l, a), a: e.a }
+}
+
+@inline
+fn pull_back(c: simd<f32, 8>, low: simd<f32, 8>, high: simd<f32, 8>, l: simd<f32, 8>, a: simd<f32, 8>) -> simd<f32, 8> {
+    let c = std.simd.f32x8.select(high >= all8(0.0), c, l + (c - l) * l / (l - low))
+    std.simd.f32x8.select(high > a, l + (c - l) * (a - l) / (high - l), c).max(all8(0.0))
+}

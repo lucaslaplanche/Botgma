@@ -237,7 +237,7 @@ fn Store.keep_import(mut s: Store, mut st: Studio, mut d: Doc, p: Project) needs
     let _ = m.reorganize(mut st, false)
     let Open { d: made, p: read, .. } = move m
     let _ = s.write_new_project(move made, move read)?
-    s.set_active(p.id, "p1")
+    s.set_active(p.id, .Some("p1"))
     let state = Doc.new()
     let show = state.object_of([("project", state.new_str(p.id)), ("page", state.new_str("p1")), ("t", V.number(now_ms()))])
     s.set_state(state, [("show", show)])

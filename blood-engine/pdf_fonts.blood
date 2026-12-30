@@ -1,0 +1,432 @@
+namespace engine
+
+// The texts of a PDF, and its fonts: only the glyphs drawn, with the text each one stands for, so
+// that a reader can select and search. What `svg2pdf` and `subsetter` do for the Rust engine.
+
+const TAG_GLYF: u32 = 0x676C7966
+const TAG_LOCA: u32 = 0x6C6F6361
+const TAG_CFF: u32 = 0x43464620
+const TAG_CVT: u32 = 0x63767420
+const TAG_FPGM: u32 = 0x6670676D
+const TAG_PREP: u32 = 0x70726570
+
+/// The tables of the glyphs that are pictures or have colors: sbix, CBDT, COLR, SVG.
+const COLOR_TAGS: [u32; 4] = [0x73626978, 0x43424454, 0x434F4C52, 0x53564720]
+
+/// A font of the file. Its characters are the glyphs drawn, each with one text; the first one is
+/// the glyph of what is missing.
+struct PdfFont {
+    face: u32
+    object: u64
+    upem: f32
+    head: Vec<u8>
+    hhea: Vec<u8>
+    hmtx: Vec<u8>
+    maxp: Vec<u8>
+    loca: Vec<u8>
+    glyf: Vec<u8>
+    /// The tables that hint its glyphs: cvt, fpgm, prep.
+    hints: [Vec<u8>; 3]
+    cff: Option<Cff>
+    chars: Vec<PdfChar>
+    /// The last character of each glyph.
+    newest: Map<u32, u32>
+}
+
+/// `data`: its outline, as the font has it; none when the file cannot hold it. `text..end`: its
+/// text in [[Painting.chars]]. `width` in tenths of a thousandth of the size. `older`: another
+/// character of the same glyph, 0: none.
+struct PdfChar { glyph: u32, text: u64, end: u64, width: i64, data: Option<Vec<u8>>, older: u32 }
+
+// ---------------------------------------------------------------------------------------------
+// Texts
+
+/// Draws a text with its fonts where they can be in the file, else its outlines with the text
+/// over them, unseen.
+fn Painting.draw_text(p: Painting, t: Item, m: Matrix, fonts: Fonts, mut f: PdfFile, mut to: Leaf) needs { std.sys.Fs } fails { Fail } {
+    to.ops.push_str("q ")
+    to.move_to_space(t.m)
+    let own = m.times(t.m)
+    // Which spans each outline draws: a line under them draws none.
+    let told = false
+    let i = t.first
+    while i != NOWHERE {
+        let part = p.items[i]
+        if part.spans == 0 {
+            p.draw_item(i, own, fonts, mut f, mut to)?
+        } else {
+            told = true
+            let glyphs = Leaf.new()
+            if p.push_spans(part, fonts, mut f, mut glyphs) {
+                for u in glyphs.uses.items_view() { let _ = to.uses.insert(u) }
+                p.draw_shape(part, own, glyphs.ops, fonts, mut f, mut to)?
+            } else {
+                p.draw_item(i, own, fonts, mut f, mut to)?
+                to.lay_unseen(glyphs)
+            }
+        }
+        i = part.next
+    }
+    if !told && t.spans > 0 {
+        let glyphs = Leaf.new()
+        let _ = p.push_spans(t, fonts, mut f, mut glyphs)
+        to.lay_unseen(glyphs)
+    }
+    to.ops.push_str("Q\n")
+}
+
+fn Leaf.lay_unseen(mut to: Leaf, glyphs: Leaf) {
+    for u in glyphs.uses.items_view() { let _ = to.uses.insert(u) }
+    to.ops.push_str("q BT 3 Tr ")
+    to.ops.push_bytes(glyphs.ops)
+    to.ops.push_str("ET Q\n")
+}
+
+/// Shows the glyphs of the spans of `part`; false when the file cannot hold one of them.
+fn Painting.push_spans(p: Painting, part: Item, fonts: Fonts, mut f: PdfFile, mut to: Leaf) -> bool needs { std.sys.Fs } {
+    let held = true
+    for s in part.span..part.span + part.spans {
+        let span = p.spans[s]
+        if span.glyphs == 0 || !(span.size > 0.0) { continue }
+        let font = f.font(span.font, fonts)
+        to.name(USE_FONT, f.fonts[font].object)
+        push_real(mut to.ops, span.size)
+        to.ops.push_str("Tf\n")
+        let k = f.fonts[font].upem / span.size
+        // What is written shows glyphs in a row: `at` is where the next one goes, in thousandths of
+        // the size from the first, `row` the place of the first.
+        let row: Option<Matrix> = .None
+        let at: f32 = 0.0
+        for i in span.glyph..span.glyph + span.glyphs {
+            let g = p.glyphs[i]
+            let char = f.fonts[font].char_of(p, g)
+            held = held && f.fonts[font].chars[char].data.is_some()
+            let m = Matrix { a: g.m.a * k, b: g.m.b * k, c: g.m.c * k, d: g.m.d * k, e: g.m.e, f: g.m.f }
+            let wanted: Option<f32> = if row is .Some(r) { r.along(m) } else { .None }
+            if wanted is .Some(x) {
+                let back = ((at - x * 1000.0 / span.size) * 10.0).round()
+                if back != 0.0 {
+                    to.ops.push_byte('>')
+                    push_close(mut to.ops, back / 10.0, 10)
+                    to.ops.push_byte('<')
+                    at -= back / 10.0
+                }
+            } else {
+                if row.is_some() { to.ops.push_str(">]TJ\n") }
+                push_reals_of(mut to.ops, m)
+                to.ops.push_str("Tm[<")
+                row = .Some(m)
+                at = 0.0
+            }
+            to.ops.push_hex(char.to_u64(), 4, .Lower)
+            at += f.fonts[font].chars[char].width.to_f32() / 10.0
+        }
+        to.ops.push_str(">]TJ\n")
+    }
+    held
+}
+
+/// How far along the line of `row` a glyph placed by `m` is; none when it is off the line, or turned.
+fn Matrix.along(row: Matrix, m: Matrix) -> Option<f32> {
+    let near = (row.a.abs() + row.b.abs() + row.c.abs() + row.d.abs()) * 0.0001
+    if (m.a - row.a).abs() > near || (m.b - row.b).abs() > near || (m.c - row.c).abs() > near || (m.d - row.d).abs() > near { return .None }
+    let back = row.back() ?? return .None
+    if back.y(m.e, m.f).abs() > 0.002 { return .None }
+    .Some(back.x(m.e, m.f))
+}
+
+// ---------------------------------------------------------------------------------------------
+// The characters of a font
+
+/// The place in the file of the font of a face.
+fn PdfFile.font(mut f: PdfFile, face: u32, fonts: Fonts) -> u64 needs { std.sys.Fs } {
+    for i in 0..f.fonts.len() { if f.fonts[i].face == face { return i } }
+    let object = f.object()
+    let font = PdfFont {
+        face, object, upem: 1000.0, head: [], hhea: [], hmtx: [], maxp: [], loca: [], glyf: [], hints: [[], [], []], cff: .None
+        chars: [], newest: Map.new()
+    }
+    if fonts.faces.get_view(face.to_u64()) is .Some(of) { font.read(of) }
+    let missing = font.outline(0)
+    font.chars.push(PdfChar { glyph: 0, text: 0, end: 0, width: font.width(0), data: missing, older: 0 })
+    f.fonts.push(font)
+    f.fonts.len() - 1
+}
+
+fn PdfFont.read(mut font: PdfFont, face: Face) needs { std.sys.Fs } {
+    let fd = std.sys.Fs.open(face.file, .Read) catch { std.sys.IoError => return }
+    defer std.sys.Fs.close_quiet(move fd)
+    let tables = read_tables(fd, face.start)
+    font.head = read_table(fd, tables, TAG_HEAD)
+    font.upem = max(be16(font.head, 18).to_f32(), 1.0)
+    font.hhea = read_table(fd, tables, TAG_HHEA)
+    font.hmtx = read_table(fd, tables, TAG_HMTX)
+    font.maxp = read_table(fd, tables, TAG_MAXP)
+    for tag in COLOR_TAGS { if read_start(fd, tables, tag, 1).len() > 0 { return } }
+    font.loca = read_table(fd, tables, TAG_LOCA)
+    font.glyf = read_table(fd, tables, TAG_GLYF)
+    if font.glyf.len() == 0 {
+        font.cff = read_cff(read_table(fd, tables, TAG_CFF))
+        return
+    }
+    font.hints = [read_table(fd, tables, TAG_CVT), read_table(fd, tables, TAG_FPGM), read_table(fd, tables, TAG_PREP)]
+}
+
+/// The character that shows a glyph with its text.
+fn PdfFont.char_of(mut font: PdfFont, p: Painting, g: Glyph) -> u32 {
+    let newest = font.newest.lookup(g.id) ?? 0
+    let c = newest
+    while c != 0 {
+        if std.bytes.eq(p.chars.view_range(font.chars[c].text, font.chars[c].end), p.chars.view_range(g.at, g.end)) { return c }
+        c = font.chars[c].older
+    }
+    // As many as two bytes say.
+    if font.chars.len() > 65000 { return 0 }
+    let data = font.outline(g.id)
+    font.chars.push(PdfChar { glyph: g.id, text: g.at, end: g.end, width: font.width(g.id), data, older: newest })
+    font.newest.insert(g.id, font.chars.len().to_u32() - 1)
+    font.chars.len().to_u32() - 1
+}
+
+/// Its advance and its left side, in units of the font.
+fn PdfFont.sides(font: PdfFont, glyph: u32) -> (u32, u32) {
+    let wide = be16(font.hhea, 34).to_u64()
+    let g = glyph.to_u64()
+    if wide == 0 { return (0, 0) }
+    if g < wide { return (be16(font.hmtx, g * 4), be16(font.hmtx, g * 4 + 2)) }
+    (be16(font.hmtx, wide * 4 - 4), be16(font.hmtx, wide * 4 + (g - wide) * 2))
+}
+
+fn PdfFont.width(font: PdfFont, glyph: u32) -> i64 { (font.sides(glyph).0.to_f32() * 10000.0 / font.upem).round().to_i64() }
+
+/// The outline of a glyph as the file holds it: an entry of `glyf`, or a program of `CFF`.
+fn PdfFont.outline(font: PdfFont, glyph: u32) -> Option<Vec<u8>> {
+    if font.cff is .Some(cff) { return cff.program(glyph) }
+    if font.glyf.len() == 0 { return .None }
+    let g = glyph.to_u64()
+    let long = be16(font.head, 50) != 0
+    let size: u64 = if long { 4 } else { 2 }
+    if (g + 2) * size > font.loca.len() { return .None }
+    let (start, end) = if long {
+        (be32(font.loca, g * 4).to_u64(), be32(font.loca, g * 4 + 4).to_u64())
+    } else {
+        (be16(font.loca, g * 2).to_u64() * 2, be16(font.loca, g * 2 + 2).to_u64() * 2)
+    }
+    if start > end || end > font.glyf.len() { return .None }
+    .Some(font.glyf.view_of()[start..end].to_vec())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The font in the file
+
+fn PdfFile.write_font(mut f: PdfFile, i: u64, p: Painting, fonts: Fonts) needs { std.sys.Fs } {
+    let (own, description, data, text) = (f.object(), f.object(), f.object(), f.object())
+    let names = std.bytes.Bytes.new()
+    let is_cff = f.fonts[i].cff.is_some()
+    let file = if f.fonts[i].cff is .Some(cff) { cff.subset(f.fonts[i].chars) } else { f.fonts[i].true_type() }
+    // Six letters of its own say that a font is a part of one.
+    let mark = std.hash.crc32(file)
+    for _ in 0..6 {
+        names.push_byte('A' + (mark % 26).to_u8())
+        mark = mark / 26
+    }
+    names.push_byte('+')
+    let (post, os2, plain_name) = face_details(fonts, f.fonts[i].face)
+    names.push_str(plain_name)
+    let name = std.text.from_utf8_lossy(names)
+    let system = "/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>"
+    f.write(f.fonts[i].object, "<</Type/Font/Subtype/Type0/BaseFont/$name${if is_cff { "-Identity-H" } else { "" }}/Encoding/Identity-H/DescendantFonts[$own 0 R]/ToUnicode $text 0 R>>")
+    let d = std.bytes.Bytes.new()
+    d.push_str("<</Type/Font/Subtype/CIDFontType${if is_cff { "0" } else { "2/CIDToGIDMap/Identity" }}/BaseFont/$name$system/FontDescriptor $description 0 R/DW 0/W[0[")
+    for c in f.fonts[i].chars {
+        push_scaled(mut d, c.width, 10)
+        d.push_byte(' ')
+    }
+    d.push_str("]]>>")
+    f.write(own, d)
+    // Its measures, in thousandths of its size.
+    let k = 1000.0 / f.fonts[i].upem
+    d = std.bytes.Bytes.new()
+    let angle = signed32(be32(post, 4)).to_f32() / 65536.0
+    let flags: u64 = 4 + if be32(post, 12) != 0 { 1 } else { 0 } + if name.contains("Serif") { 2 } else { 0 } + if angle != 0.0 { 64 } else { 0 }
+    d.push_str("<</Type/FontDescriptor/FontName/$name/Flags $flags/FontBBox[")
+    for side in 0..4 { push_real(mut d, signed(be16(f.fonts[i].head, 36 + side * 2)).to_f32() * k) }
+    let up = signed(be16(if os2.len() >= 72 { os2 } else { f.fonts[i].hhea }, if os2.len() >= 72 { 68 } else { 4 })).to_f32() * k
+    let down = signed(be16(if os2.len() >= 72 { os2 } else { f.fonts[i].hhea }, if os2.len() >= 72 { 70 } else { 6 })).to_f32() * k
+    let capital = if be16(os2, 0) >= 2 { signed(be16(os2, 88)).to_f32() * k } else { up }
+    d.push_str("]/ItalicAngle ")
+    push_real(mut d, angle)
+    d.push_str("/Ascent ")
+    push_real(mut d, up)
+    d.push_str("/Descent ")
+    push_real(mut d, down)
+    d.push_str("/CapHeight ")
+    push_real(mut d, if capital > 0.0 { capital } else { up })
+    d.push_str("/StemV ")
+    push_real(mut d, 10.0 + 0.244 * (be16(os2, 4).to_f32() - 50.0))
+    d.push_str("/FontFile${if is_cff { "3" } else { "2" }} $data 0 R>>")
+    f.write(description, d)
+    f.write_stream(data, if is_cff { "/Subtype/CIDFontType0C" } else { "/Length1 ${file.len()}" }, file)
+    f.write_stream(text, "/Type/CMap/CMapName/Custom$system", p.unicode_map(f.fonts[i].chars))
+}
+
+/// The tables `post` and `OS/2` of a face, and its name for PostScript.
+fn face_details(fonts: Fonts, face: u32) -> (Vec<u8>, Vec<u8>, str) needs { std.sys.Fs } {
+    let none: (Vec<u8>, Vec<u8>, str) = ([], [], "Unknown")
+    let of = fonts.faces.get_view(face.to_u64()) ?? return none
+    let fd = std.sys.Fs.open(of.file, .Read) catch { std.sys.IoError => return none }
+    defer std.sys.Fs.close_quiet(move fd)
+    let tables = read_tables(fd, of.start)
+    let name = std.bytes.Bytes.new()
+    for n in names_of(read_table(fd, tables, TAG_NAME), 6) {
+        if name.len() == 0 { for c in std.bytes.of_str(n) { if is_name_char(c) && name.len() < 100 { name.push_byte(c) } } }
+    }
+    (read_start(fd, tables, TAG_POST, 32), read_table(fd, tables, TAG_OS2), if name.len() > 0 { std.text.from_utf8_lossy(name) } else { "Unknown" })
+}
+
+/// What each character says, for whoever copies or searches.
+fn Painting.unicode_map(p: Painting, chars: Vec<PdfChar>) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_str("/CIDInit/ProcSet findresource begin 12 dict begin begincmap/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>def/CMapName/Custom def/CMapType 2 def\n1 begincodespacerange<0000><ffff>endcodespacerange\n")
+    let said: Vec<u64> = []
+    for c in 0..chars.len() { if chars[c].end > chars[c].text { said.push(c) } }
+    let from: u64 = 0
+    while from < said.len() {
+        let end = std.num.min(from + 100, said.len())
+        out.push_str("${end - from} beginbfchar\n")
+        for c in said.view_of()[from..end] {
+            out.push_byte('<')
+            out.push_hex(c, 4, .Lower)
+            out.push_str("><")
+            let text = p.chars.view_range(chars[c].text, chars[c].end)
+            let i: u64 = 0
+            while i < text.len() {
+                let u = char_at(text, i)
+                i += char_len(text[i])
+                if u < 0x10000 {
+                    out.push_hex(u.to_u64(), 4, .Lower)
+                } else {
+                    out.push_hex(0xD800 + ((u - 0x10000) >> 10).to_u64(), 4, .Lower)
+                    out.push_hex(0xDC00 + ((u - 0x10000) & 0x3FF).to_u64(), 4, .Lower)
+                }
+            }
+            out.push_str(">\n")
+        }
+        out.push_str("endbfchar\n")
+        from = end
+    }
+    out.push_str("endcmap CMapName currentdict/CMap defineresource pop end end")
+    out.into_vec()
+}
+
+/// A TrueType font of the characters: their number is their glyph.
+fn PdfFont.true_type(font: PdfFont) -> Vec<u8> {
+    let (glyf, loca, hmtx) = (std.bytes.Bytes.new(), std.bytes.Bytes.new(), std.bytes.Bytes.new())
+    // The glyphs, then those they are made of.
+    let glyphs: Vec<u32> = []
+    for c in font.chars { glyphs.push(c.glyph) }
+    let parts: Map<u32, u32> = Map.new()
+    let i: u64 = 0
+    while i < glyphs.len() {
+        loca.push_u32_be(glyf.len().to_u32())
+        let (wide, side) = font.sides(glyphs[i])
+        hmtx.push_u16_be(wide.to_u16())
+        hmtx.push_u16_be(side.to_u16())
+        let data = font.outline(glyphs[i]) ?? []
+        font.name_parts(mut data, mut glyphs, mut parts)
+        glyf.push_bytes(data)
+        while glyf.len() % 4 != 0 { glyf.push_byte(0) }
+        i += 1
+    }
+    loca.push_u32_be(glyf.len().to_u32())
+    let count = glyphs.len().to_u16()
+    let (head, hhea, maxp) = (at_least(font.head, 54), at_least(font.hhea, 36), at_least(font.maxp, 32))
+    if font.head.len() == 0 { put16(mut head, 18, 1000) }
+    // A long `loca`, and a sum of the file made below.
+    put16(mut head, 50, 1)
+    for at in [8u64, 10] { put16(mut head, at, 0) }
+    put16(mut hhea, 34, count)
+    put16(mut maxp, 0, 1)
+    put16(mut maxp, 2, 0)
+    put16(mut maxp, 4, count)
+    let tables: Vec<(u32, Vec<u8>)> = [
+        (TAG_CVT, font.hints[0].clone()), (TAG_FPGM, font.hints[1].clone()), (TAG_GLYF, glyf.into_vec()), (TAG_HEAD, head), (TAG_HHEA, hhea)
+        (TAG_HMTX, hmtx.into_vec()), (TAG_LOCA, loca.into_vec()), (TAG_MAXP, maxp), (TAG_PREP, font.hints[2].clone()),
+    ]
+    font_file(tables)
+}
+
+/// Gives the parts a glyph is made of their new numbers, after those of the characters.
+fn PdfFont.name_parts(font: PdfFont, mut data: Vec<u8>, mut glyphs: Vec<u32>, mut parts: Map<u32, u32>) {
+    if data.len() < 14 || be16(data, 0) < 0x8000 { return }
+    let at: u64 = 10
+    while at + 4 <= data.len() {
+        let flags = be16(data, at)
+        let old = be16(data, at + 2)
+        let new = parts.lookup(old) ?? {
+            let n = glyphs.len().to_u32()
+            glyphs.push(old)
+            parts.insert(old, n)
+            n
+        }
+        put16(mut data, at + 2, new.to_u16())
+        // Its place in bytes or words, then a scale, two, or four numbers.
+        at += 4 + if flags & 1 != 0 { 4 } else { 2 } + if flags & 8 != 0 { 2 } else if flags & 0x40 != 0 { 4 } else if flags & 0x80 != 0 { 8 } else { 0 }
+        if flags & 0x20 == 0 { return }
+    }
+}
+
+fn at_least(table: Vec<u8>, len: u64) -> Vec<u8> {
+    let out = table.clone()
+    if out.len() < len { out.resize_u8(len, 0) }
+    out
+}
+
+fn put16(mut table: Vec<u8>, at: u64, v: u16) {
+    table[at] = (v >> 8).to_u8()
+    table[at + 1] = v.to_u8()
+}
+
+/// A font file of tables, in the order of their tags.
+fn font_file(tables: Vec<(u32, Vec<u8>)>) -> Vec<u8> {
+    let count: u64 = 0
+    for t in tables { if t.1.len() > 0 { count += 1 } }
+    let (range, log) = (16u64, 0u64)
+    while range * 2 <= count * 16 {
+        range *= 2
+        log += 1
+    }
+    let out = std.bytes.Bytes.new()
+    out.push_u32_be(0x00010000)
+    for v in [count, range, log, count * 16 - range] { out.push_u16_be(v.to_u16()) }
+    let place = 12 + count * 16
+    let head: u64 = 0
+    for (tag, data) in tables {
+        if data.len() == 0 { continue }
+        if tag == TAG_HEAD { head = place }
+        for v in [tag, sum32(data), place.to_u32(), data.len().to_u32()] { out.push_u32_be(v) }
+        place += (data.len() + 3) / 4 * 4
+    }
+    for (_, data) in tables {
+        out.push_bytes(data)
+        while out.len() % 4 != 0 { out.push_byte(0) }
+    }
+    let all = out.into_vec()
+    let rest = std.u32.wrapping_sub(0xB1B0AFBA, sum32(all))
+    put16(mut all, head + 8, (rest >> 16).to_u16())
+    put16(mut all, head + 10, rest.to_u16())
+    all
+}
+
+/// The sum of the words of a table, as its directory says it.
+fn sum32(data: [u8]) -> u32 {
+    let sum: u32 = 0
+    let at: u64 = 0
+    while at < data.len() {
+        let word: u32 = 0
+        for k in 0..4 { word = (word << 8) | if at + k < data.len() { data[at + k].to_u32() } else { 0 } }
+        sum = std.u32.wrapping_add(sum, word)
+        at += 4
+    }
+    sum
+}

@@ -48,15 +48,15 @@ fn curl_error(lines: Vec<str>) -> str {
 }
 
 /// The file at `url`.
-fn downloaded(url: str, most: u64) -> Vec<u8> needs { std.sys.Process } fails { Fail } {
-    let a = fetch(url, "", 60, most)?
+fn downloaded(url: str, seconds: u64, most: u64) -> Vec<u8> needs { std.sys.Process } fails { Fail } {
+    let a = fetch(url, "", seconds, most)?
     if a.status >= 400 { fail Fail { why: "http status: ${a.status}" } }
     a.body
 }
 
 /// The image at `url`.
 fn downloaded_image(url: str) -> Vec<u8> needs { std.sys.Process } fails { Fail } {
-    downloaded(url, MAX_IMAGE) catch { Fail { why } => fail Fail { why: "download failed: $why" } }
+    downloaded(url, 60, MAX_IMAGE) catch { Fail { why } => fail Fail { why: "download failed: $why" } }
 }
 
 /// Downloads every weight and style of a Google Fonts family into the fonts folder. The number
@@ -91,7 +91,7 @@ fn Store.download_google_font(s: Store, name: str) -> u64 needs { std.sys.Fs, st
         let weight = between(block, "font-weight:", ";")
         if weight == "" { weight = "400" }
         let path = std.path.join(s.root, "fonts/${family.replace(" ", "")}-${weight.replace(" ", "_")}$italic.ttf")
-        if !exists(path) { write_whole(path, downloaded(src, MAX_FONT)?)? }
+        if !exists(path) { write_whole(path, downloaded(src, 60, MAX_FONT)?)? }
         count += 1
     }
     if count == 0 { fail Fail { why: "no font files found for '$family'" } }

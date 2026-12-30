@@ -105,7 +105,7 @@ fn compare(engine: &str, work: &Path, folder: &Path, runs: usize) -> Fallible<us
     Ok(different)
 }
 
-/// What `blood-engine/main.blood` writes for a page.
+/// What `blood-engine/program.blood` writes for a page.
 fn written(v: &render::PageParts) -> Fallible<String> {
     let mut out = String::new();
     let (x, y, w, h) = v.bounds;

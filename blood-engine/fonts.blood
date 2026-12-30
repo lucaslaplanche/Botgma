@@ -63,6 +63,8 @@ struct Fonts {
     /// The families asked for that are not installed.
     missing: Vec<str>
     seen: Map<str, bool>
+    /// Those opened to draw texts.
+    set: FontSet
 }
 
 @inline
@@ -81,14 +83,16 @@ fn signed32(x: u32) -> i64 { if x >= 0x80000000 { x.to_i64() - 0x100000000 } els
 // ---------------------------------------------------------------------------------------------
 // The installed faces
 
+fn Fonts.none() -> Fonts { Fonts { faces: [], fonts: [], names: Map.new(), found: Map.new(), missing: [], seen: Map.new(), set: FontSet.new() } }
+
 /// The fonts of the system, of the user, then of `dirs`.
 fn Fonts.load(dirs: Vec<str>) -> Fonts needs { std.sys.Fs, std.sys.Env } {
-    let fonts = Fonts { faces: [], fonts: [], names: Map.new(), found: Map.new(), missing: [], seen: Map.new() }
+    let fonts = Fonts.none()
     fonts.add_dir("/Library/Fonts")
     fonts.add_dir("/System/Library/Fonts")
     // Downloadable fonts.
     let assets = "/System/Library/AssetsV2"
-    for e in list_dir(assets) {
+    for e in list_as_macos(assets) {
         if e.name.starts_with("com_apple_MobileAsset_Font") { fonts.add_dir(std.path.join(assets, e.name)) }
     }
     fonts.add_dir("/Network/Library/Fonts")
@@ -102,8 +106,31 @@ fn list_dir(dir: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } {
     std.sys.Fs.list(dir) catch { std.sys.IoError => [] }
 }
 
+/// What a folder holds, in the order macOS gives it: the first font there that has a character
+/// draws it when the font of a text does not.
+fn list_as_macos(dir: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } {
+    let list = list_dir(dir)
+    list.sort_by { a, b => apfs_key(a.name).cmp(apfs_key(b.name)) }
+    list
+}
+
+/// Where a name is in a folder of an APFS disk: by a hash of its letters, then by its length.
+fn apfs_key(name: str) -> u32 {
+    let units = std.bytes.Bytes.new()
+    for c in name.chars() { push_letters(scalar(std.text.fold_char(c)), mut units) }
+    ((std.hash.crc32c(units) ^ 0xFFFFFFFF) << 10) | (name.len().to_u32() + 1)
+}
+
+/// Writes a character without its accents, then each of them.
+fn push_letters(c: u32, mut out: std.bytes.Bytes) {
+    if split_char(c) is .Some((base, mark)) {
+        push_letters(base, mut out)
+        if mark != 0 { push_letters(mark, mut out) }
+    } else { out.push_u32_le(c) }
+}
+
 fn Fonts.add_dir(mut fonts: Fonts, dir: str) needs { std.sys.Fs } {
-    for e in list_dir(dir) {
+    for e in list_as_macos(dir) {
         let path = std.path.join(dir, e.name)
         let kind = e.kind
         if kind == .Symlink {
@@ -325,7 +352,7 @@ fn Fonts.find(mut fonts: Fonts, family: [u8], weight: u32, italic: bool) -> u32 
     font
 }
 
-/// CSS font matching: the closest width to normal, then the slant, then the weight.
+/// CSS font matching: the family whatever its case, then the closest width to normal, the slant and the weight.
 fn Fonts.query(fonts: Fonts, name: str, weight: u32, italic: bool) -> Option<u64> {
     let set: Vec<u64> = []
     for i in 0..fonts.faces.len() {
@@ -336,16 +363,20 @@ fn Fonts.query(fonts: Fonts, name: str, weight: u32, italic: bool) -> Option<u64
             }
         }
     }
+    fonts.best(move set, weight, 5, if italic { .Italic } else { .Normal })
+}
+
+/// The face among some that is the closest to a style.
+fn Fonts.best(fonts: Fonts, move set: Vec<u64>, weight: u32, width: u32, wanted: Slant) -> Option<u64> {
     if set.len() == 0 { return .None }
-    // Normal, else the closest narrower one, else the closest wider one.
+    // Narrower ones first for a width up to normal, wider ones first for the others.
     let stretch: u32 = 0
-    for i in set { if fonts.faces[i].stretch <= 5 && fonts.faces[i].stretch > stretch { stretch = fonts.faces[i].stretch } }
-    if stretch == 0 {
-        stretch = 99
-        for i in set { stretch = std.num.min(stretch, fonts.faces[i].stretch) }
+    for i in set {
+        let w = fonts.faces[i].stretch
+        if stretch == 0 || width_rank(w, width) < width_rank(stretch, width) { stretch = w }
     }
     set = set.filter { i => fonts.faces[i].stretch == stretch }
-    let slants: [Slant; 3] = if italic { [.Italic, .Oblique, .Normal] } else { [.Normal, .Oblique, .Italic] }
+    let slants: [Slant; 3] = match wanted { .Italic => [.Italic, .Oblique, .Normal], .Oblique => [.Oblique, .Italic, .Normal], .Normal => [.Normal, .Oblique, .Italic] }
     for slant in slants {
         let same = set.filter { i => fonts.faces[i].slant == slant }
         if same.len() > 0 {
@@ -356,6 +387,13 @@ fn Fonts.query(fonts: Fonts, name: str, weight: u32, italic: bool) -> Option<u64
     let best = set[0]
     for i in set { if weight_rank(fonts.faces[i].weight, weight) < weight_rank(fonts.faces[best].weight, weight) { best = i } }
     .Some(best)
+}
+
+/// How far width `w` (1 to 9) is from the one wanted, in the order CSS tries them.
+fn width_rank(w: u32, wanted: u32) -> u32 {
+    if w == wanted { return 0 }
+    let narrower_first = wanted <= 5
+    if w < wanted { (wanted - w) + (if narrower_first { 0 } else { 10 }) } else { (w - wanted) + (if narrower_first { 10 } else { 0 }) }
 }
 
 /// How far weight `w` is from the one wanted, in the order CSS tries them.
@@ -446,23 +484,32 @@ fn Font.choose_map(mut font: Font) {
 /// The glyph of a character, 0 when the font has none.
 fn Font.glyph(font: Font, c: u32) -> u32 {
     if font.map_at == 0 { return 0 }
-    let g = font.mapped(c)
-    if g == 0 && font.symbol && c <= 0xFF { font.mapped(c + 0xF000) } else { g }
+    let m = font.cmap.view_range(font.map_at, font.cmap.len())
+    let g = mapped(m, c)
+    if g == 0 && font.symbol && c <= 0xFF { mapped(m, c + 0xF000) } else { g }
 }
 
-fn Font.mapped(font: Font, c: u32) -> u32 {
-    let m = font.cmap.view_range(font.map_at, font.cmap.len())
+/// The glyph a character table (what a `cmap` holds, one format or another) gives to `c`, 0 for none.
+fn mapped(m: [u8], c: u32) -> u32 {
     let lo: u64 = 0
-    if be16(m, 0) == 12 {
+    let format = be16(m, 0)
+    if format == 12 || format == 13 {
         let hi = be32(m, 12).to_u64()
         while lo < hi {
             let i = (lo + hi) / 2
             let start = be32(m, 16 + i * 12)
-            if c < start { hi = i } else if c > be32(m, 20 + i * 12) { lo = i + 1 } else { return be32(m, 24 + i * 12) + (c - start) }
+            if c < start { hi = i } else if c > be32(m, 20 + i * 12) { lo = i + 1 } else {
+                let glyph = be32(m, 24 + i * 12).to_u64() + (if format == 12 { (c - start).to_u64() } else { 0 })
+                return if glyph > 0xFFFF { 0 } else { glyph.to_u32() }
+            }
         }
         return 0
     }
+    if format == 10 { return if c >= be32(m, 12) && c - be32(m, 12) < be32(m, 16) { be16(m, 20 + (c - be32(m, 12)).to_u64() * 2) } else { 0 } }
     if c > 0xFFFF { return 0 }
+    if format == 0 { return if c < 256 && 6 + c.to_u64() < m.len() { m[6 + c.to_u64()].to_u32() } else { 0 } }
+    if format == 6 { return if c >= be16(m, 6) && c - be16(m, 6) < be16(m, 8) { be16(m, 10 + (c - be16(m, 6)).to_u64() * 2) } else { 0 } }
+    if format != 4 { return 0 }
     let twice = be16(m, 6).to_u64()
     let hi = twice / 2
     while lo < hi {
@@ -478,7 +525,9 @@ fn Font.mapped(font: Font, c: u32) -> u32 {
             let offset = be16(m, place).to_u64()
             if offset == 0 { return (c + delta) & 0xFFFF }
             let g = be16(m, place + offset + (c - start).to_u64() * 2)
-            return if g == 0 { 0 } else { (g + delta) & 0xFFFF }
+            let glyph = (g + delta) & 0xFFFF
+            // Like ttf-parser, which reads these as signed numbers.
+            return if g == 0 || glyph > 0x7FFF { 0 } else { glyph }
         }
     }
     0

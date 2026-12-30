@@ -12,9 +12,13 @@ struct Files {
     icon_of: Map<str, (u64, u64)>
 }
 
+/// No image and no icon.
+fn Files.none() -> Files { Files { dir: "", sizes: Map.new(), there: Map.new(), icons: std.bytes.Bytes.new(), icon_of: Map.new() } }
+
 /// `dir` holds the images, `icons` is the file of the icon set.
 fn Files.open(dir: str, icons: str) -> Files needs { std.sys.Fs } fails { std.sys.IoError } {
-    let files = Files { dir: dir.clone(), sizes: Map.new(), there: Map.new(), icons: std.bytes.Bytes.new(), icon_of: Map.new() }
+    let files = Files.none()
+    files.dir = dir.clone()
     std.sys.Fs.read_into(icons, mut files.icons)?
     let at: u64 = 0
     while at < files.icons.len() {
@@ -80,6 +84,10 @@ fn Files.has(mut files: Files, file: [u8]) -> bool needs { std.sys.Fs } {
     files.there.insert(std.text.from_utf8_lossy(file), there)
     there
 }
+
+/// Whether an image is drawn from smaller copies when it is drawn small: not a vector, nor a GIF
+/// (its animation).
+fn is_resizable(file: [u8]) -> bool { !is_svg_file(file) && !(file.len() >= 4 && eq_fold(file[file.len() - 4..file.len()], b".gif")) }
 
 fn is_svg_file(file: [u8]) -> bool {
     let n = file.len()

@@ -95,16 +95,6 @@ priv fn rect_of(v: std.json.Value) -> Option<Rect> {
     .Some(Rect { x: n[0], y: n[1], width: n[2], height: n[3] })
 }
 
-/// The headers of an engine's answer, one `Name: value` per line.
-pub fn headers(lines: str) -> Vec<(str, str)> {
-    let out: Vec<(str, str)> = []
-    for line in lines.lines() {
-        let at = line.find(": ") catch { NotFound { .. } => continue }
-        out.push((line[0..at].clone(), line[at + 2..line.len()].clone()))
-    }
-    out
-}
-
 /// The answer of command `id`: `value` is JSON text.
 pub fn reply(id: str, value: str) -> str { "{\"kind\":\"reply\",\"id\":${id},\"ok\":true,\"value\":${value}}" }
 
@@ -121,26 +111,6 @@ pub fn quoted(text: str) -> str { std.json.encode(text) }
 /// The script that gives the page a message (`{…}`) or a list of them (`[…]`), as `bridge.js`
 /// takes them.
 pub fn script(messages: str) -> str { "for(const data of [${messages}].flat())window.dispatchEvent(new MessageEvent('message',{data}))" }
-
-/// The T3 Code app's link for a thread of its web app, or `None` for any other link: ids stay
-/// percent-encoded, as T3 Code gives them.
-pub fn thread_link(link: str) -> Option<str> {
-    let web = "https://app.t3.codes/threads/"
-    if !link.starts_with(web) { return .None }
-    let rest = link[web.len()..link.len()].clone()
-    let parts = rest.split("/")
-    if parts.len() < 2 || !safe_id(parts[0]) || !safe_id(parts[1]) { return .None }
-    for i in 2..parts.len() { if !parts[i].is_empty() { return .None } }
-    .Some("t3code://threads/${parts[0]}/${parts[1]}")
-}
-
-priv fn safe_id(s: str) -> bool {
-    for i in 0..s.len() {
-        let c = s.byte(i)
-        if !std.text.is_ascii_alnum(c) && c != '-' && c != '_' && c != '.' && c != '%' && c != ':' { return false }
-    }
-    !s.is_empty()
-}
 
 /// The pasteboard type of MIME type `mime`.
 pub fn pasteboard_type(mime: str) -> str {

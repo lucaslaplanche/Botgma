@@ -354,18 +354,30 @@ fn Store.sessions_dir(s: Store) -> str { std.path.join(s.root, "sessions") }
 
 /// Every maquette: its id and when it last changed (ms), the most recent first.
 fn Store.ids(mut s: Store) -> Vec<(str, u64)> needs { std.sys.Fs } {
-    s.refresh_registry()
     let out: Vec<(str, u64)> = []
+    for one in s.stamps() { out.push((one.id.clone(), one.stamp.newest())) }
+    out.sort_by { a, b => b.1.cmp(a.1) }
+    out
+}
+
+/// A maquette on this machine: its folder, and what its files look like.
+struct Stamped { id: str, dir: str, stamp: Stamp }
+
+/// The project folders Botgma knows, then the maquettes of the older layout in the folder of projects.
+fn Store.stamps(mut s: Store) -> Vec<Stamped> needs { std.sys.Fs } {
+    s.refresh_registry()
+    let out: Vec<Stamped> = []
     let known: Vec<str> = []
     for p in s.registry.clone() {
         known.push(p.0.clone())
-        if stamp_of(s.meta_path(p.0)) is .Some(st) { out.push((p.0.clone(), st.newest())) }
+        let dir = s.project_dir(p.0)
+        if stamp_of(std.path.join(dir, META_FILE)) is .Some(stamp) { out.push(Stamped { id: p.0.clone(), dir, stamp }) }
     }
     for e in list_dir(s.workspace) {
         if known.contains(e.name) { continue }
-        if stamp_of(std.path.join(std.path.join(s.workspace, e.name), META_FILE)) is .Some(st) { out.push((e.name.clone(), st.newest())) }
+        let dir = std.path.join(s.workspace, e.name)
+        if stamp_of(std.path.join(dir, META_FILE)) is .Some(stamp) { out.push(Stamped { id: e.name.clone(), dir, stamp }) }
     }
-    out.sort_by { a, b => b.1.cmp(a.1) }
     out
 }
 
@@ -917,11 +929,11 @@ fn Store.chosen_project(mut s: Store) -> str needs { std.sys.Fs } {
 }
 
 /// The maquette and page the app shows ("" for no page), this session's too.
-fn Store.set_active(mut s: Store, project: str, page: str) needs { std.sys.Clock, std.sys.Fs } {
+fn Store.set_active(mut s: Store, project: str, page: Option<str>) needs { std.sys.Clock, std.sys.Fs } {
     s.chosen = project.clone()
     let d = Doc.new()
     let shown = d.new_str(project)
-    let at = if page == "" { V.null() } else { d.new_str(page) }
+    let at = if page is .Some(id) { d.new_str(id) } else { V.null() }
     s.set_state(d, [("project", shown), ("page", at)])
 }
 

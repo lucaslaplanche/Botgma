@@ -1,0 +1,329 @@
+namespace engine
+
+// The texts of an SVG document, ready for `letters.blood`: what `usvg/src/parser/text.rs` does for
+// the Rust engine.
+
+/// Where a text being read is: its next character, the path it follows and whether the next
+/// character starts a chunk of its own.
+struct TextReader {
+    t: Writing
+    /// The absolute places of characters, as many as given.
+    x: Vec<Option<f32>>
+    y: Vec<Option<f32>>
+    at: u64
+    split: bool
+    path: Option<Contour>
+    start: f32
+}
+
+/// Most bytes of a text: each letter takes more than a thousand bytes to place.
+const MAX_WRITTEN: u64 = 262144
+
+fn Reader.convert_text(mut r: Reader, n: u32, s: Setting, mut to: Chain) needs { std.sys.Fs } fails { Fail } {
+    let (across, down) = s.m.stretches()
+    let tr = TextReader {
+        t: Writing {
+            chars: std.bytes.Bytes.new(), chunks: [], dx: [], dy: [], rotate: []
+            vertical: is_vertical(r.d.styled(n, .WritingMode)), smooth: !eq(r.d.styled(n, .TextRendering), "optimizeSpeed"), scale: (across * down).sqrt()
+        }
+        x: [], y: [], at: 0, split: false, path: .None, start: 0.0
+    }
+    r.place_characters(n, s, mut tr)
+    r.read_text(n, true, s, mut tr)?
+    let (items, spans) = (r.p.items.len(), r.p.spans.len())
+    let .Some((id, b)) = r.p.write_text(mut r.fonts, tr.t) else { return }
+    while r.boxes.len() < r.p.items.len() { r.boxes.push(NO_BOX) }
+    if to.last == NOWHERE { to.first = id } else { r.p.items[to.last.to_u64()].next = id }
+    to.last = id
+    r.boxes[id.to_u64()] = b
+    // A part of a text is painted in the box of the whole.
+    r.settle(Waiting { items: (items, r.p.items.len()), spans: (spans, r.p.spans.len()), m: s.m }, b)
+}
+
+fn is_vertical(s: [u8]) -> bool { eq(s, "tb") || eq(s, "tb-rl") || eq(s, "vertical-rl") || eq(s, "vertical-lr") }
+
+/// Reads where the characters of a text are asked to be. A list of an element is for its own
+/// characters, never for those after it.
+fn Reader.place_characters(r: Reader, text: u32, s: Setting, mut tr: TextReader) {
+    let at: u64 = 0
+    let last: f32 = 0.0
+    let n = text
+    while n != NOWHERE {
+        let node = r.d.nodes[n.to_u64()]
+        if node.tag == .Chars {
+            at += char_count(r.d.chars(n))
+        } else if node.end > node.at {
+            let count = r.d.chars_in(n)
+            if node.tag == .Text || node.tag == .Tspan {
+                place_some(mut tr.x, at, r.lengths(n, .X, s, count))
+                place_some(mut tr.y, at, r.lengths(n, .Y, s, count))
+                place_numbers(mut tr.t.dx, at, r.lengths(n, .Dx, s, count))
+                place_numbers(mut tr.t.dy, at, r.lengths(n, .Dy, s, count))
+            }
+            if r.d.numbers(n, .Rotate) is .Some(list) {
+                // The last angle goes on to the end of the element.
+                let turns: Vec<f32> = []
+                for i in 0..count {
+                    if i < list.len() { last = list[i] }
+                    turns.push(last)
+                }
+                place_numbers(mut tr.t.rotate, at, turns)
+            }
+        }
+        n = r.d.after(n, text)
+    }
+}
+
+fn place_numbers(mut to: Vec<f32>, at: u64, list: [f32]) {
+    while list.len() > 0 && to.len() < at + list.len() { to.push(0.0) }
+    for i in 0..list.len() { to[at + i] = list[i] }
+}
+
+fn place_some(mut to: Vec<Option<f32>>, at: u64, list: [f32]) {
+    while list.len() > 0 && to.len() < at + list.len() { to.push(.None) }
+    for i in 0..list.len() { to[at + i] = .Some(list[i]) }
+}
+
+/// The lengths an attribute lists, `most` of them at most.
+fn Reader.lengths(r: Reader, n: u32, name: Att, s: Setting, most: u64) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for l in svg_lengths(r.d.attr(n, name) ?? return out) { if out.len() < most { out.push(r.convert(l, n, name, s)) } }
+    out
+}
+
+/// How many characters an element of a text holds.
+fn SvgDoc.chars_in(d: SvgDoc, n: u32) -> u64 {
+    let count: u64 = 0
+    let at = d.after(n, n)
+    while at != NOWHERE {
+        if d.nodes[at.to_u64()].tag == .Chars { count += char_count(d.chars(at)) }
+        at = d.after(at, n)
+    }
+    count
+}
+
+/// Reads what an element of a text holds; `top`: the text itself.
+fn Reader.read_text(mut r: Reader, n: u32, top: bool, s: Setting, mut tr: TextReader) needs { std.sys.Fs } fails { Fail } {
+    let child = r.d.nodes[n.to_u64()].first
+    while child != NOWHERE {
+        let c = child
+        child = r.d.nodes[c.to_u64()].next
+        let tag = r.d.nodes[c.to_u64()].tag
+        if tag == .Chars {
+            if r.is_visible(n) { r.add_words(n, c, s, mut tr)? } else { tr.at += char_count(r.d.chars(c)) }
+            continue
+        }
+        if tag == .TextPath {
+            if !top || !r.follow_path(c, s, mut tr) {
+                tr.at += r.d.chars_in(c)
+                continue
+            }
+            tr.split = true
+        }
+        r.read_text(c, false, s, mut tr)?
+        tr.path = .None
+        if tag == .TextPath { tr.split = true }
+    }
+}
+
+/// Finds the path of a `<textPath>`; false when there is none.
+fn Reader.follow_path(mut r: Reader, n: u32, s: Setting, mut tr: TextReader) -> bool {
+    let link = r.d.linked(n, .Href) ?? return false
+    match r.d.nodes[link.to_u64()].tag {
+        .Path | .Rect | .Line | .Polyline | .Polygon | .Circle | .Ellipse => {}
+        _ => return false
+    }
+    let c = r.shape(link, s) ?? return false
+    let m = r.transform(link, .Transform, s)
+    for i in 0..c.points / 2 {
+        let at = c.point + i * 2
+        let (x, y) = (r.p.points[at], r.p.points[at + 1])
+        r.p.points[at] = m.x(x, y)
+        r.p.points[at + 1] = m.y(x, y)
+    }
+    let start = r.d.length_attr(n, .StartOffset) ?? ZERO_LENGTH
+    tr.path = .Some(c)
+    tr.start = if start.unit == .Percent { r.p.path_length(c) * start.n / 100.0 } else { r.convert(start, n, .StartOffset, s) }
+    true
+}
+
+/// Adds characters in the style of the element `n` that holds them.
+fn Reader.add_words(mut r: Reader, n: u32, text: u32, s: Setting, mut tr: TextReader) needs { std.sys.Fs } fails { Fail } {
+    let chars = r.d.chars(text).to_vec()
+    if tr.t.chars.len() + chars.len() > MAX_WRITTEN { fail bad_svg("a text is too long") }
+    let size = r.d.font_size(n)
+    if !is_length(size) {
+        tr.at += char_count(chars)
+        return
+    }
+    let words = r.words(n, size, s)?
+    let anchor = r.d.styled(n, .TextAnchor)
+    let side: Anchor = if eq(anchor, "middle") { .Middle } else if eq(anchor, "end") { .End } else { .Start }
+    let fresh = true
+    let i: u64 = 0
+    while i < chars.len() {
+        let (x, y) = (placed_at(tr.x, tr.at), placed_at(tr.y, tr.at))
+        let end = i + 1
+        while end < chars.len() && chars[end] & 0xC0 == 0x80 { end += 1 }
+        let at = tr.t.chars.len()
+        tr.t.chars.push_bytes(chars[i..end])
+        let to = tr.t.chars.len()
+        if x.is_some() || y.is_some() || tr.split || tr.t.chunks.len() == 0 {
+            tr.t.chunks.push(Chunk { x, y, anchor: side, words: [Words { at, end: to, ..words.clone() }], path: tr.path, start: tr.start, at, end: to })
+        } else {
+            let k = tr.t.chunks.len() - 1
+            tr.t.chunks[k].end = to
+            if fresh {
+                tr.t.chunks[k].words.push(Words { at, end: to, ..words.clone() })
+            } else {
+                let w = tr.t.chunks[k].words.len() - 1
+                tr.t.chunks[k].words[w].end = to
+            }
+        }
+        tr.split = false
+        fresh = false
+        tr.at += 1
+        i = end
+    }
+}
+
+fn placed_at(list: [Option<f32>], at: u64) -> Option<f32> { if at < list.len() { list[at] } else { .None } }
+
+/// The style of the characters an element holds.
+fn Reader.words(mut r: Reader, n: u32, size: f32, s: Setting) -> Words needs { std.sys.Fs } fails { Fail } {
+    let order = paint_order(r.d.styled(n, .PaintOrder))
+    let slant = r.d.styled(n, .FontStyle)
+    let dominant = dominant_named(r.d.near(n, .DominantBaseline))
+    if dominant == .NoChange { dominant = dominant_named(r.d.near(r.d.nodes[n.to_u64()].parent, .DominantBaseline)) }
+    let length: Option<f32> = .None
+    if r.d.length_attr(n, .TextLength) is .Some(l) {
+        let x = r.convert(l, n, .TextLength, s)
+        if x >= 0.0 { length = .Some(x) }
+    }
+    Words {
+        at: 0, end: 0, fill: r.fill(n, true, s)?, pen: r.pen(n, true, s)?
+        pen_first: order[0] == 1 || (order[0] == 2 && order[1] == 1), families: font_families(r.d.styled(n, .FontFamily))
+        slant: if eq(slant, "italic") { .Italic } else if eq(slant, "oblique") { .Oblique } else { .Normal }
+        stretch: stretch_named(r.d.styled(n, .FontStretch)), weight: r.d.font_weight(n), size, small_caps: eq(r.d.styled(n, .FontVariant), "small-caps")
+        kerning: r.styled_length(n, .Kerning, s, -1.0) != 0.0 && !eq(r.d.styled(n, .FontKerning), "none")
+        underline: r.rule(n, "underline", s)?, overline: r.rule(n, "overline", s)?, strike: r.rule(n, "line-through", s)?
+        dominant, aligned: aligned_named(r.d.near(n, .AlignmentBaseline)), shifts: r.shifts(n, s), visible: eq_or(r.d.styled(n, .Visibility), "visible")
+        spacing: r.styled_length(n, .LetterSpacing, s, 0.0), word_spacing: r.styled_length(n, .WordSpacing, s, 0.0)
+        length, stretched: eq(r.d.near(n, .LengthAdjust), "spacingAndGlyphs")
+    }
+}
+
+/// A value of an element or of the one that holds it; an empty one without it.
+fn SvgDoc.near(d: SvgDoc, n: u32, name: Att) -> [u8] from { d } {
+    if d.attr(n, name) is .Some(v) { return v }
+    let above = d.nodes[n.to_u64()].parent
+    let none = d.m.text.view_range(0, 0)
+    if above == NOWHERE { none } else { d.attr(above, name) ?? none }
+}
+
+fn dominant_named(s: [u8]) -> Dominant {
+    let names: [(str, Dominant); 11] = [
+        ("use-script", .UseScript), ("no-change", .NoChange), ("reset-size", .ResetSize), ("ideographic", .Ideographic)
+        ("alphabetic", .Alphabetic), ("hanging", .Hanging), ("mathematical", .Mathematical), ("central", .Central), ("middle", .Middle)
+        ("text-after-edge", .TextAfterEdge), ("text-before-edge", .TextBeforeEdge)
+    ]
+    for (name, value) in names { if eq(s, name) { return value } }
+    .Auto
+}
+
+fn aligned_named(s: [u8]) -> Aligned {
+    let names: [(str, Aligned); 11] = [
+        ("baseline", .Baseline), ("before-edge", .BeforeEdge), ("text-before-edge", .TextBeforeEdge), ("middle", .Middle), ("central", .Central)
+        ("after-edge", .AfterEdge), ("text-after-edge", .TextAfterEdge), ("ideographic", .Ideographic), ("alphabetic", .Alphabetic)
+        ("hanging", .Hanging), ("mathematical", .Mathematical)
+    ]
+    for (name, value) in names { if eq(s, name) { return value } }
+    .Auto
+}
+
+/// The families a `font-family` lists, the default one when it cannot be read.
+fn font_families(s: [u8]) -> Vec<str> {
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at < s.len() {
+        skip_blank(s, mut at)
+        if at >= s.len() { return [DEFAULT_FONT.clone()] }
+        let name = std.bytes.Bytes.new()
+        if s[at] == '\'' || s[at] == '"' {
+            let end = find_from(s, s[at], at + 1)
+            if end >= s.len() { return [DEFAULT_FONT.clone()] }
+            name.push_bytes(s[at + 1..end])
+            at = end + 1
+        } else {
+            while at < s.len() && s[at] != ',' {
+                let (start, end) = css_ident(s, mut at) catch { BadValue { .. } => return [DEFAULT_FONT.clone()] }
+                if name.len() > 0 { name.push_byte(' ') }
+                name.push_bytes(s[start..end])
+                skip_blank(s, mut at)
+            }
+        }
+        if name.len() > 0 { out.push(std.text.from_utf8_lossy(name)) }
+        if at >= s.len() { break }
+        if s[at] != ',' { return [DEFAULT_FONT.clone()] }
+        at += 1
+    }
+    if out.len() == 0 { out.push(DEFAULT_FONT.clone()) }
+    out
+}
+
+/// The weight around an element; `bolder` and `lighter` move as browsers do.
+fn SvgDoc.font_weight(d: SvgDoc, n: u32) -> u32 {
+    let above = d.nodes[n.to_u64()].parent
+    let weight = if above == NOWHERE { 400u32 } else { d.font_weight(above) }
+    let v = d.attr(n, .FontWeight) ?? return weight
+    if eq(v, "normal") { return 400 }
+    if eq(v, "bold") { return 700 }
+    if eq(v, "bolder") { return if weight == 400 { 700 } else if weight >= 800 { 900 } else { weight + 100 } }
+    if eq(v, "lighter") { return if weight == 400 { 200 } else if weight <= 200 { 100 } else { weight - 100 } }
+    if v.len() == 3 && v[0] >= '1' && v[0] <= '9' && v[1] == '0' && v[2] == '0' { (v[0] - '0').to_u32() * 100 } else { weight }
+}
+
+/// A line along a text, asked for by an element around: in the paints of the closest one, at most
+/// those of the text itself.
+fn Reader.rule(mut r: Reader, n: u32, name: str, s: Setting) -> Rule needs { std.sys.Fs } fails { Fail } {
+    let painted = NOWHERE
+    let on = false
+    let at = n
+    while at != NOWHERE && !on {
+        on = r.d.has_word(at, .TextDecoration, name)
+        if painted == NOWHERE && (on || r.d.nodes[at.to_u64()].tag == .Text) { painted = at }
+        at = r.d.nodes[at.to_u64()].parent
+    }
+    if !on { return NO_RULE }
+    Rule { on, fill: r.fill(painted, true, s)?, pen: r.pen(painted, true, s)? }
+}
+
+/// Whether an attribute holds a word among others.
+fn SvgDoc.has_word(d: SvgDoc, n: u32, name: Att, word: str) -> bool {
+    let v = d.attr(n, name) ?? return false
+    let start: u64 = 0
+    while start <= v.len() {
+        let end = find_from(v, ' ', start)
+        if eq(v[start..end], word) { return true }
+        start = end + 1
+    }
+    false
+}
+
+/// How far the elements of a text move its baseline, the closest first; none when they do not.
+fn Reader.shifts(r: Reader, n: u32, s: Setting) -> Vec<(ShiftKind, f32)> {
+    let out: Vec<(ShiftKind, f32)> = []
+    let moved = false
+    let at = n
+    while r.d.nodes[at.to_u64()].tag != .Text {
+        if r.d.attr(at, .BaselineShift) is .Some(v) {
+            let shift: (ShiftKind, f32) = if svg_length(v) is .Some(l) {
+                (.Number, if l.unit == .Percent { r.d.font_size(at) * l.n / 100.0 } else { r.convert(l, at, .BaselineShift, s) })
+            } else if eq(v, "sub") { (.Subscript, 0.0) } else if eq(v, "super") { (.Superscript, 0.0) } else { (.Baseline, 0.0) }
+            if shift.0 != .Baseline { moved = true }
+            out.push(shift)
+        }
+        at = r.d.nodes[at.to_u64()].parent
+    }
+    if moved { out } else { [] }
+}

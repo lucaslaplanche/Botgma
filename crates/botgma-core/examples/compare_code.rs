@@ -1,7 +1,8 @@
 //! Asks the Rust engine and the Blood one (`blood-engine/`) for what the code of a maquette
-//! needs, and compares their answers, character for character: its tokens in every format, its
-//! screens, components and layers in jsx and html, their wrong values, the project files that
-//! draw them, and what the Claude Code hook says of those files:
+//! and its images need, and compares their answers, character for character: its tokens in every format, its
+//! screens, components and layers in jsx and html, their wrong values, the SVG that their images
+//! are made from, the project files that draw them, and what the Claude Code hook says of those
+//! files:
 //!
 //!     compare_code <blood engine> random <count> [first seed]
 //!     compare_code <blood engine> maquette <maquette folder> [runs]
@@ -12,7 +13,7 @@
 //! `tokens_export` and `sync`, and a session of the Stop hook.
 mod made_up;
 
-use botgma_core::{annotations, annotations::Author, codegen, codegen::ELEMENTS, model, store::Project, store::Store, sync, text, tokens_export};
+use botgma_core::{annotations, annotations::Author, codegen, codegen::ELEMENTS, model, render, store::Project, store::Store, svg::Mode, sync, text, tokens_export};
 use made_up::{Fallible, Maker, Random, difference, properties, write_maquette};
 use serde_json::{Map, Value, json};
 use std::{
@@ -93,7 +94,11 @@ impl Both {
         fs::write(data.join("config.json"), json!({"projects": {name.as_str(): project}}).to_string())?;
         let store = self.store();
         let p = store.load(&name)?;
-        let asked = questions(&p);
+        let mut asked = questions(&p);
+        let copies = render::image_cache(&store, &name);
+        for c in asked.iter_mut().filter(|c| c["do"] == "picture") {
+            c["copies"] = json!(copies);
+        }
         let start = Instant::now();
         let mut rust = vec![];
         for _ in 0..runs {
@@ -256,6 +261,8 @@ fn told(answer: &Value) -> String {
 fn questions(p: &Project) -> Vec<Value> {
     let mut asked: Vec<Value> = ["tailwind", "css", "json", "tw3", "scss", ""].iter().map(|f| json!({"do": "tokens", "format": f})).collect();
     asked.push(json!({"do": "sources"}));
+    // With the margin of `render`, then without, as `export`.
+    asked.extend((0..p.pages.len()).flat_map(|page| [true, false].map(|margin| json!({"do": "picture", "page": page, "margin": margin}))));
     let mut layers = vec![];
     for page in &p.pages {
         collect(&page.children, true, &mut layers);
@@ -264,6 +271,7 @@ fn questions(p: &Project) -> Vec<Value> {
     for (i, (id, whole)) in layers.iter().enumerate() {
         asked.push(json!({"do": "bad_values", "id": id}));
         if *whole || i % few == 0 {
+            asked.push(json!({"do": "picture", "id": id, "background": if i % 2 == 0 { "" } else { "#123456" }}));
             for (format, responsive) in [("jsx", true), ("jsx", false), ("html", true), ("html", false)] {
                 asked.push(json!({"do": "code", "id": id, "format": format, "responsive": responsive}));
             }
@@ -289,6 +297,21 @@ fn answer(store: &Store, p: &Project, c: &Value) -> Value {
     let done = match text("do") {
         "tokens" => tokens_export::file(p, text("format")).map(|(name, content)| json!([name, content])),
         "sources" => Ok(json!(sync::sources(p))),
+        "picture" => {
+            // The missing fonts of the code asked before are still to be told.
+            text::take_missing();
+            match (c["id"].as_str(), c["page"].as_u64()) {
+                (Some(id), _) => render::node(store, p, id, Mode::Raster, Some(text("background")).filter(|b| !b.is_empty())),
+                (_, page) => {
+                    let (page, margin) = (page.unwrap_or_default() as usize, c["margin"] == true);
+                    Ok(render::page(store, p, page, Mode::Raster, if margin { 40.0 } else { 0.0 }, margin || p.pages[page].background.is_some()))
+                }
+            }
+            .map(|r| {
+                let (x, y, w, h) = r.bounds;
+                json!([r.svg, format!("{x} {y} {w} {h} {}", r.warnings.join("\n"))])
+            })
+        }
         "bad_values" => Ok(json!(p.find(text("id")).and_then(Value::as_object).map(model::bad_values).unwrap_or_default())),
         _ => codegen::Format::parse(Some(text("format")))
             .and_then(|format| codegen::generate(store, p, text("id"), format, c["responsive"] == true))

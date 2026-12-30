@@ -1,0 +1,219 @@
+namespace engine
+
+// Gaussian blurs, as `resvg` approximates them: 5 averages in a row for the wide ones, a recursive
+// filter for the narrow ones. A picture is rows of `wide` pixels of `step` bytes (a channel each); what is out
+// of it is clear.
+
+/// Blurs by deviations in pixels.
+fn blur(mut px: Vec<u8>, wide: u64, step: u64, dx: f32, dy: f32) {
+    // As `resvg`: too small to see, and the recursive filter would leave nothing.
+    let (dx, dy) = (if dx < 0.05 { 0.0 } else { dx }, if dy < 0.05 { 0.0 } else { dy })
+    if px.len() == 0 || (dx == 0.0 && dy == 0.0) { return }
+    if dx >= 2.0 || dy >= 2.0 { wide_blur(mut px, wide * step, step, dx, dy) } else { narrow_blur(mut px, wide * step, step, dx.to_f64(), dy.to_f64()) }
+}
+
+/// Averages in a row that make about a gaussian.
+const AVERAGES: u64 = 5
+
+fn wide_blur(mut px: Vec<u8>, size: u64, step: u64, dx: f32, dy: f32) {
+    let (across, down) = (reaches(dx), reaches(dy))
+    let other: Vec<u8> = Vec.filled(px.len(), 0)
+    let sums: Vec<u32> = Vec.filled(size, 0)
+    for k in 0..AVERAGES {
+        if down[k] > 0 {
+            average_down(px, size, down[k], mut sums, mut other)
+            std.mem.swap(mut px, mut other)
+        }
+        if across[k] == 0 { continue }
+        let at: u64 = 0
+        while at < px.len() {
+            let to = other.slice_mut(at, at + size)
+            if step == 1 { average_across(px[at..at + size], across[k], mut to) } else { average_colors(px[at..at + size], across[k], mut to) }
+            at += size
+        }
+        std.mem.swap(mut px, mut other)
+    }
+}
+
+/// How many pixels on each side each average takes in, for a deviation.
+fn reaches(deviation: f32) -> [u64; 5] {
+    let out = [0u64; 5]
+    if !(deviation > 0.0) { return out }
+    // More spreads a picture until nothing shows, and `share` has no room for it.
+    let deviation = min(deviation, 10000.0)
+    let n = AVERAGES.to_f32()
+    let spread = 12.0 * deviation * deviation
+    let small = ((spread / n).sqrt() + 1.0).floor()
+    if small % 2.0 == 0.0 { small -= 1.0 }
+    let of_small = ((spread - n * small * small - 4.0 * n * small - 3.0 * n) / (-4.0 * small - 4.0)).round()
+    for i in 0..AVERAGES { out[i] = ((small - 1.0) / 2.0).to_u64() + if i.to_f32() < of_small { 0 } else { 1 } }
+    out
+}
+
+/// A sum times this, 24 bits down, is the average of `2 · reach + 1` bytes.
+@inline
+fn share(reach: u64) -> u32 { ((16777216 + reach) / (2 * reach + 1)).to_u32() }
+
+const HALF: u32 = 8388608
+
+/// Each byte of `to` is the average of those of `px` in its column, `reach` rows on each side.
+@overflow(wrap)
+fn average_down(px: [u8], size: u64, reach: u64, mut sums: [u32], mut to: [u8]) {
+    let k = share(reach)
+    let none: Vec<u8> = Vec.filled(size, 0)
+    let rows = px.len() / size
+    for x in 0..size { sums[x] = 0 }
+    for y in 0..std.num.min(reach, rows) { average_row(px[y * size..(y + 1) * size], none, 0, mut sums, mut to[0..size]) }
+    for y in 0..rows {
+        let more = if y + reach < rows { px[(y + reach) * size..(y + reach + 1) * size] } else { none[0..size] }
+        let less = if y > reach { px[(y - reach - 1) * size..(y - reach) * size] } else { none[0..size] }
+        average_row(more, less, k, mut sums, mut to[y * size..(y + 1) * size])
+    }
+}
+
+@inline(never)
+@overflow(wrap)
+fn average_row(more: [u8], less: [u8], k: u32, mut sums: [u32], mut to: [u8]) {
+    let n = to.len()
+    if more.len() < n || less.len() < n || sums.len() < n { return }
+    for x in 0..n {
+        let s = sums[x] + more[x].to_u32() - less[x].to_u32()
+        sums[x] = s
+        to[x] = ((s * k + HALF) >> 24).to_u8()
+    }
+}
+
+/// The same along a row of one channel.
+@inline(never)
+@overflow(wrap)
+fn average_across(px: [u8], reach: u64, mut to: [u8]) {
+    let k = share(reach)
+    let n = to.len()
+    if px.len() < n { return }
+    let sum: u32 = 0
+    for x in 0..std.num.min(reach, n) { sum += px[x].to_u32() }
+    let x: u64 = 0
+    // Up to where the window starts inside the row, then to where it ends outside.
+    while x < n && x <= reach {
+        if x + reach < n { sum += px[x + reach].to_u32() }
+        to[x] = ((sum * k + HALF) >> 24).to_u8()
+        x += 1
+    }
+    while x + reach < n {
+        sum += px[x + reach].to_u32() - px[x - reach - 1].to_u32()
+        to[x] = ((sum * k + HALF) >> 24).to_u8()
+        x += 1
+    }
+    while x < n {
+        sum -= px[x - reach - 1].to_u32()
+        to[x] = ((sum * k + HALF) >> 24).to_u8()
+        x += 1
+    }
+}
+
+/// The same along a row of colors.
+@inline(never)
+@overflow(wrap)
+fn average_colors(px: [u8], reach: u64, mut to: [u8]) {
+    let k = std.simd.u32x4.splat(share(reach))
+    let half = std.simd.u32x4.splat(HALF)
+    let n = to.len() / 4
+    let sum = std.simd.u32x4.splat(0)
+    for x in 0..std.num.min(reach, n) { sum = sum + four_bytes(px, x * 4) }
+    for x in 0..n {
+        if x + reach < n { sum = sum + four_bytes(px, (x + reach) * 4) }
+        if x > reach { sum = sum - four_bytes(px, (x - reach - 1) * 4) }
+        let v = ((sum * k + half) >> std.simd.u32x4.splat(24)) << std.simd.u32x4.from_array([0, 8, 16, 24])
+        std.bytes.store_u32_le_slice(mut to, x * 4, v.reduce_add())
+    }
+}
+
+@inline(always)
+fn four_bytes(px: [u8], at: u64) -> simd<u32, 4> {
+    (std.simd.u32x4.splat(std.bytes.load_u32_le(px, at)) >> std.simd.u32x4.from_array([0, 8, 16, 24])) & std.simd.u32x4.splat(255)
+}
+
+/// The filter of Alvarez and Mazorra: each value gives a share to its neighbors, forth and back, 4 times.
+const PASSES: u64 = 4
+
+fn narrow_blur(mut px: Vec<u8>, size: u64, step: u64, dx: f64, dy: f64) {
+    let wide = size / step
+    let plane: Vec<f64> = Vec.filled(px.len() / step, 0.0)
+    let (spread_x, given_x) = given(dx)
+    let (spread_y, given_y) = given(dy)
+    let scale = (given_x * given_y).sqrt() / (spread_x * spread_y).sqrt()
+    scale = scale * scale
+    scale = scale * scale
+    scale = scale * scale
+    for c in 0..step {
+        for i in 0..plane.len() { plane[i] = px[i * step + c].to_f64() / 255.0 }
+        if dx > 0.0 { give_across(mut plane, wide, given_x) }
+        if dy > 0.0 { give_down(mut plane, wide, given_y) }
+        for i in 0..plane.len() { px[i * step + c] = (plane[i] * scale * 255.0).to_u8() }
+    }
+}
+
+/// For a deviation: how much each pass spreads, and what a value gives to the next one.
+fn given(deviation: f64) -> (f64, f64) {
+    if deviation <= 0.0 { return (1.0, 1.0) }
+    let spread = deviation * deviation / (2.0 * PASSES.to_f64())
+    (spread, (1.0 + 2.0 * spread - (1.0 + 4.0 * spread).sqrt()) / (2.0 * spread))
+}
+
+/// Along the rows, 4 at a time: each value waits for the one before.
+fn give_across(mut plane: [f64], wide: u64, share: f64) {
+    let rows = plane.len() / wide
+    let four: Vec<f64> = Vec.filled(wide * 4, 0.0)
+    let k = std.simd.f64x4.splat(share)
+    let y: u64 = 0
+    while y < rows {
+        let n = std.num.min(rows - y, 4)
+        for r in 0..n {
+            for x in 0..wide { four[x * 4 + r] = plane[(y + r) * wide + x] }
+        }
+        for _ in 0..PASSES {
+            let v = std.simd.f64x4.load_slice(four, 0)
+            for x in 1..wide {
+                v = std.simd.f64x4.load_slice(four, x * 4) + k * v
+                std.simd.f64x4.store_slice(v, mut four, x * 4)
+            }
+            for x in 1..wide {
+                let at = (wide - 1 - x) * 4
+                v = std.simd.f64x4.load_slice(four, at) + k * v
+                std.simd.f64x4.store_slice(v, mut four, at)
+            }
+        }
+        for r in 0..n {
+            for x in 0..wide { plane[(y + r) * wide + x] = four[x * 4 + r] }
+        }
+        y += n
+    }
+}
+
+/// Along the columns, 64 at a time: few enough for their rows to stay near the processor.
+fn give_down(mut plane: [f64], wide: u64, share: f64) {
+    let rows = plane.len() / wide
+    let x: u64 = 0
+    while x < wide {
+        let n = std.num.min(wide - x, 64)
+        for _ in 0..PASSES {
+            for y in 1..rows { give_row(mut plane, (y - 1) * wide + x, y * wide + x, n, share) }
+            for y in 1..rows { give_row(mut plane, (rows - y) * wide + x, (rows - 1 - y) * wide + x, n, share) }
+        }
+        x += n
+    }
+}
+
+@inline
+fn give_row(mut plane: [f64], at: u64, to: u64, n: u64, share: f64) {
+    let k = std.simd.f64x4.splat(share)
+    let i: u64 = 0
+    while i + 4 <= n {
+        std.simd.f64x4.store_slice(std.simd.f64x4.load_slice(plane, to + i) + k * std.simd.f64x4.load_slice(plane, at + i), mut plane, to + i)
+        i += 4
+    }
+    while i < n {
+        plane[to + i] += share * plane[at + i]
+        i += 1
+    }
+}

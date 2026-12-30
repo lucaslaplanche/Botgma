@@ -1,0 +1,659 @@
+namespace engine
+
+// A painting as an SVG file that looks the same anywhere: texts as outlines, images in it. What
+// `usvg` writes for the Rust engine.
+
+/// The definitions of a file: whether each is written, which its first use does. `uses`: how many
+/// times each picture is drawn; `pictures`: those written, smooth then sharp.
+struct SvgDefs {
+    out: std.bytes.Bytes
+    brushes: Vec<bool>
+    clips: Vec<bool>
+    masks: Vec<bool>
+    effects: Vec<bool>
+    uses: Vec<u32>
+    pictures: Vec<bool>
+}
+
+fn Painting.svg(p: Painting) -> Vec<u8> {
+    let defs = SvgDefs {
+        out: std.bytes.Bytes.new(), brushes: Vec.filled(p.brushes.len(), false), clips: Vec.filled(p.clips.len(), false)
+        masks: Vec.filled(p.masks.len(), false), effects: Vec.filled(p.effects.len(), false), uses: Vec.filled(p.pictures.len(), 0), pictures: Vec.filled(p.pictures.len() * 2, false)
+    }
+    for item in p.items { if item.kind == .Picture { defs.uses[item.picture] += 1 } }
+    let body = std.bytes.Bytes.new()
+    p.write_items(p.root, mut defs, mut body)
+    let out = std.bytes.Bytes.with_capacity(defs.out.len() + body.len() + 200)
+    out.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"")
+    push_attr(mut out, "width", p.width)
+    push_attr(mut out, "height", p.height)
+    out.push_byte('>')
+    if defs.out.len() > 0 {
+        out.push_str("<defs>")
+        out.push_bytes(defs.out)
+        out.push_str("</defs>")
+    }
+    out.push_bytes(body)
+    out.push_str("</svg>")
+    out.into_vec()
+}
+
+/// Writes the item `first` and those after it.
+fn Painting.write_items(p: Painting, first: u32, mut defs: SvgDefs, mut out: std.bytes.Bytes) {
+    let i = first
+    while i != NOWHERE {
+        let item = p.items[i]
+        match item.kind {
+            .Path => p.write_path(item, .None, mut defs, mut out)
+            .Picture => p.write_picture(item, mut defs, mut out)
+            .Group | .Text => p.write_group(item, mut defs, mut out)
+        }
+        i = item.next
+    }
+}
+
+fn Painting.write_group(p: Painting, g: Item, mut defs: SvgDefs, mut out: std.bytes.Bytes) {
+    let start = out.len()
+    out.push_str("<g")
+    if g.clip != NOWHERE {
+        p.define_clip(g.clip, mut defs)
+        push_link(mut out, "clip-path", 'c', g.clip.to_u64())
+    }
+    if g.mask != NOWHERE {
+        p.define_mask(g.mask, mut defs)
+        push_link(mut out, "mask", 'm', g.mask.to_u64())
+    }
+    if g.effects > 0 {
+        out.push_str(" filter=\"")
+        for e in g.effect..g.effect + g.effects {
+            p.define_effect(e, mut defs)
+            if e > g.effect { out.push_byte(' ') }
+            push_url(mut out, 'f', e)
+        }
+        out.push_byte('"')
+    }
+    if g.opacity != 1.0 { push_attr(mut out, "opacity", g.opacity) }
+    push_transform(mut out, "transform", g.m)
+    if g.blend != .Normal {
+        push_word(mut out, "style", "mix-blend-mode:${blend_name(g.blend)}")
+    } else if g.isolated && g.opacity == 1.0 && g.clip == NOWHERE && g.mask == NOWHERE && g.effects == 0 {
+        // The others are apart without saying so.
+        push_word(mut out, "style", "isolation:isolate")
+    }
+    // A group that changes nothing is only what it holds.
+    if out.len() == start + 2 {
+        out.truncate(start)
+        p.write_items(g.first, mut defs, mut out)
+        return
+    }
+    out.push_byte('>')
+    p.write_items(g.first, mut defs, mut out)
+    out.push_str("</g>")
+}
+
+/// `clipped`: in a clip, from the shape to the clip, and the clip of the group it is in.
+fn Painting.write_path(p: Painting, item: Item, clipped: Option<(Matrix, u32)>, mut defs: SvgDefs, mut out: std.bytes.Bytes) {
+    out.push_str("<path")
+    if item.fill is .Some(f) {
+        p.write_brush("fill", f.brush, mut defs, mut out)
+        if f.opacity != 1.0 { push_attr(mut out, "fill-opacity", f.opacity) }
+        if f.evenodd { out.push_str(if clipped.is_some() { " clip-rule=\"evenodd\"" } else { " fill-rule=\"evenodd\"" }) }
+    } else {
+        out.push_str(" fill=\"none\"")
+    }
+    if item.pen is .Some(pen) { p.write_pen(pen, mut defs, mut out) }
+    if item.pen_first { out.push_str(" paint-order=\"stroke\"") }
+    if !item.smooth { out.push_str(" shape-rendering=\"crispEdges\"") }
+    if clipped is .Some((m, clip)) {
+        if clip != NOWHERE {
+            p.define_clip(clip, mut defs)
+            push_link(mut out, "clip-path", 'c', clip.to_u64())
+        }
+        push_transform(mut out, "transform", m)
+    }
+    out.push_str(" d=\"")
+    let at = item.path.point
+    for i in item.path.verb..item.path.verb + item.path.verbs {
+        let verb = p.verbs[i]
+        out.push_byte(match verb {
+            MOVE => 'M'
+            LINE => 'L'
+            QUAD => 'Q'
+            CUBIC => 'C'
+            _ => 'Z'
+        })
+        let end = at + verb_points(verb) * 2
+        for k in at..end { push_next(mut out, p.points[k]) }
+        at = end
+    }
+    out.push_str("\"/>")
+}
+
+fn Painting.write_pen(p: Painting, pen: Pen, mut defs: SvgDefs, mut out: std.bytes.Bytes) {
+    p.write_brush("stroke", pen.brush, mut defs, mut out)
+    if pen.opacity != 1.0 { push_attr(mut out, "stroke-opacity", pen.opacity) }
+    if pen.width != 1.0 { push_attr(mut out, "stroke-width", pen.width) }
+    if pen.miter != 4.0 { push_attr(mut out, "stroke-miterlimit", pen.miter) }
+    match pen.cap {
+        .Butt => {}
+        .Round => out.push_str(" stroke-linecap=\"round\"")
+        .Square => out.push_str(" stroke-linecap=\"square\"")
+    }
+    match pen.join {
+        .Miter => {}
+        .MiterClip => out.push_str(" stroke-linejoin=\"miter-clip\"")
+        .Round => out.push_str(" stroke-linejoin=\"round\"")
+        .Bevel => out.push_str(" stroke-linejoin=\"bevel\"")
+    }
+    if pen.dashes > 0 {
+        push_list(mut out, "stroke-dasharray", p.dashes.view_of()[pen.dash..pen.dash + pen.dashes])
+        if pen.offset != 0.0 { push_attr(mut out, "stroke-dashoffset", pen.offset) }
+    }
+}
+
+fn Painting.write_brush(p: Painting, name: str, brush: u32, mut defs: SvgDefs, mut out: std.bytes.Bytes) {
+    if p.brushes[brush].kind == .Color {
+        push_color_attr(mut out, name, p.brushes[brush].color)
+        return
+    }
+    p.define_brush(brush, mut defs)
+    push_link(mut out, name, 'b', brush.to_u64())
+}
+
+/// A picture drawn many times is there once.
+fn Painting.write_picture(p: Painting, item: Item, mut defs: SvgDefs, mut out: std.bytes.Bytes) {
+    if defs.uses[item.picture] < 2 {
+        p.write_image(item, .None, mut out)
+        return
+    }
+    let i = item.picture.to_u64() * 2 + if item.sharp { 1 } else { 0 }
+    if !defs.pictures[i] {
+        defs.pictures[i] = true
+        p.write_image(item, .Some(i), mut defs.out)
+    }
+    out.push_str("<use xlink:href=\"#")
+    push_mark(mut out, 'i', i)
+    out.push_str("\"/>")
+}
+
+fn Painting.write_image(p: Painting, item: Item, mark: Option<u64>, mut out: std.bytes.Bytes) {
+    let data = p.pictures[item.picture].data.view_of()
+    if mark is .Some(i) { push_start(mut out, "image", 'i', i) } else { out.push_str("<image") }
+    push_attr(mut out, "width", p.pictures[item.picture].width.to_f32())
+    push_attr(mut out, "height", p.pictures[item.picture].height.to_f32())
+    if item.sharp { out.push_str(" image-rendering=\"optimizeSpeed\"") }
+    out.push_str(" xlink:href=\"data:image/")
+    out.push_str(if std.bytes.starts_with(data, b"\xff\xd8") { "jpeg" } else if starts(data, "GIF8") { "gif" } else if starts(data, "RIFF") { "webp" } else { "png" })
+    out.push_str(";base64,")
+    out.push_str(std.enc.base64_str(data, .Standard))
+    out.push_str("\"/>")
+}
+
+fn Painting.define_brush(p: Painting, i: u32, mut defs: SvgDefs) {
+    if defs.brushes[i] { return }
+    defs.brushes[i] = true
+    let b = p.brushes[i]
+    let out = std.bytes.Bytes.new()
+    let tag: str = match b.kind {
+        .Pattern => "pattern"
+        .Radial => "radialGradient"
+        _ => "linearGradient"
+    }
+    push_start(mut out, tag, 'b', i.to_u64())
+    if b.kind == .Pattern {
+        push_area(mut out, b.tile)
+        out.push_str(" patternUnits=\"userSpaceOnUse\"")
+        push_transform(mut out, "patternTransform", b.m)
+        out.push_byte('>')
+        p.write_items(b.item, mut defs, mut out)
+    } else {
+        if b.kind == .Radial {
+            push_attr(mut out, "cx", b.x2)
+            push_attr(mut out, "cy", b.y2)
+            push_attr(mut out, "r", b.r)
+            if b.x1 != b.x2 { push_attr(mut out, "fx", b.x1) }
+            if b.y1 != b.y2 { push_attr(mut out, "fy", b.y1) }
+        } else {
+            push_attr(mut out, "x1", b.x1)
+            push_attr(mut out, "y1", b.y1)
+            push_attr(mut out, "x2", b.x2)
+            push_attr(mut out, "y2", b.y2)
+        }
+        out.push_str(" gradientUnits=\"userSpaceOnUse\"")
+        push_transform(mut out, "gradientTransform", b.m)
+        match b.spread {
+            .Pad => {}
+            .Reflect => out.push_str(" spreadMethod=\"reflect\"")
+            .Repeat => out.push_str(" spreadMethod=\"repeat\"")
+        }
+        out.push_byte('>')
+        for s in b.stop..b.stop + b.stops {
+            let stop = p.stops[s]
+            out.push_str("<stop")
+            push_attr(mut out, "offset", stop.pos)
+            push_color_attr(mut out, "stop-color", stop.color)
+            if stop.color.a != 1.0 { push_attr(mut out, "stop-opacity", stop.color.a) }
+            out.push_str("/>")
+        }
+    }
+    push_end(mut out, tag)
+    defs.out.push_bytes(out)
+}
+
+fn Painting.define_clip(p: Painting, i: u32, mut defs: SvgDefs) {
+    if defs.clips[i] { return }
+    defs.clips[i] = true
+    let clip = p.clips[i]
+    let out = std.bytes.Bytes.new()
+    push_start(mut out, "clipPath", 'c', i.to_u64())
+    push_transform(mut out, "transform", clip.m)
+    if clip.clip != NOWHERE {
+        p.define_clip(clip.clip, mut defs)
+        push_link(mut out, "clip-path", 'c', clip.clip.to_u64())
+    }
+    out.push_byte('>')
+    p.write_clip_shapes(clip.first, SAME, NOWHERE, mut defs, mut out)
+    push_end(mut out, "clipPath")
+    defs.out.push_bytes(out)
+}
+
+/// A clip of SVG holds shapes only: the groups it has here give them their transform and their
+/// own clip.
+fn Painting.write_clip_shapes(p: Painting, first: u32, m: Matrix, clip: u32, mut defs: SvgDefs, mut out: std.bytes.Bytes) {
+    let i = first
+    while i != NOWHERE {
+        let item = p.items[i]
+        match item.kind {
+            .Path => p.write_path(item, .Some((m, clip)), mut defs, mut out)
+            .Picture => {}
+            .Group | .Text => p.write_clip_shapes(item.first, m.times(item.m), if item.clip != NOWHERE { item.clip } else { clip }, mut defs, mut out)
+        }
+        i = item.next
+    }
+}
+
+fn Painting.define_mask(p: Painting, i: u32, mut defs: SvgDefs) {
+    if defs.masks[i] { return }
+    defs.masks[i] = true
+    let mask = p.masks[i]
+    let out = std.bytes.Bytes.new()
+    push_start(mut out, "mask", 'm', i.to_u64())
+    if mask.alpha { out.push_str(" mask-type=\"alpha\"") }
+    out.push_str(" maskUnits=\"userSpaceOnUse\"")
+    push_area(mut out, mask.box)
+    if mask.mask != NOWHERE {
+        p.define_mask(mask.mask, mut defs)
+        push_link(mut out, "mask", 'm', mask.mask.to_u64())
+    }
+    out.push_byte('>')
+    p.write_items(mask.first, mut defs, mut out)
+    push_end(mut out, "mask")
+    defs.out.push_bytes(out)
+}
+
+fn Painting.define_effect(p: Painting, i: u64, mut defs: SvgDefs) {
+    if defs.effects[i] { return }
+    defs.effects[i] = true
+    let e = p.effects[i]
+    let out = std.bytes.Bytes.new()
+    push_start(mut out, "filter", 'f', i)
+    push_area(mut out, e.box)
+    out.push_str(" filterUnits=\"userSpaceOnUse\">")
+    for k in 0..e.steps { p.write_step(e, k, mut defs, mut out) }
+    push_end(mut out, "filter")
+    defs.out.push_bytes(out)
+}
+
+/// The step `k` of a filter; the later ones know it as `r<k>`.
+fn Painting.write_step(p: Painting, e: Effect, k: u64, mut defs: SvgDefs, mut out: std.bytes.Bytes) {
+    let s = p.steps[e.step + k]
+    let numbers = p.numbers.view_of()[s.number..s.number + s.numbers]
+    let tag: str = match s.kind {
+        .Blur => "feGaussianBlur"
+        .Offset => "feOffset"
+        .Flood => "feFlood"
+        .Composite => "feComposite"
+        .Merge => "feMerge"
+        .Blend => "feBlend"
+        .Matrix => "feColorMatrix"
+        .Transfer => "feComponentTransfer"
+        .Morph => "feMorphology"
+        .Tile => "feTile"
+        .Picture => "feImage"
+        .DropShadow => "feDropShadow"
+        .Turbulence => "feTurbulence"
+        .Displace => "feDisplacementMap"
+        .Convolve => "feConvolveMatrix"
+        .Light => if s.n[2] < 0.0 { "feDiffuseLighting" } else { "feSpecularLighting" }
+    }
+    out.push_byte('<')
+    out.push_str(tag)
+    for side in 0..4 {
+        let name: str = match side {
+            0 => "x"
+            1 => "y"
+            2 => "width"
+            _ => "height"
+        }
+        if s.box[side] != e.box[side] { push_attr(mut out, name, s.box[side]) }
+    }
+    if !s.linear { out.push_str(" color-interpolation-filters=\"sRGB\"") }
+    if !(s.kind is .Flood | .Merge | .Picture | .Turbulence) { push_source(mut out, "in", s.a) }
+    if s.kind is .Composite | .Blend | .Displace { push_source(mut out, "in2", s.b) }
+    // What it holds, after its attributes.
+    let inside = std.bytes.Bytes.new()
+    match s.kind {
+        .Blur => push_list(mut out, "stdDeviation", s.n[0..2])
+        .Offset => {
+            push_attr(mut out, "dx", s.n[0])
+            push_attr(mut out, "dy", s.n[1])
+        }
+        .Flood => push_flood(mut out, s.color)
+        .Composite => {
+            push_word(mut out, "operator", joined_name(s.joined))
+            if s.joined == .Arithmetic {
+                push_attr(mut out, "k1", s.n[0])
+                push_attr(mut out, "k2", s.n[1])
+                push_attr(mut out, "k3", s.n[2])
+                push_attr(mut out, "k4", s.n[3])
+            }
+        }
+        .Merge => {
+            for i in s.source..s.source + s.sources {
+                inside.push_str("<feMergeNode")
+                push_source(mut inside, "in", p.sources[i])
+                inside.push_str("/>")
+            }
+        }
+        .Blend => push_word(mut out, "mode", blend_name(s.blend))
+        .Matrix => push_list(mut out, "values", numbers)
+        .Transfer => push_transfer(mut inside, numbers)
+        .Morph => {
+            push_word(mut out, "operator", if s.on { "dilate" } else { "erode" })
+            push_list(mut out, "radius", s.n[0..2])
+        }
+        .Tile => {}
+        .Picture => {
+            let shape = std.bytes.Bytes.new()
+            push_start(mut shape, "g", 's', e.step + k)
+            shape.push_byte('>')
+            p.write_items(s.item, mut defs, mut shape)
+            push_end(mut shape, "g")
+            defs.out.push_bytes(shape)
+            out.push_str(" xlink:href=\"#")
+            push_mark(mut out, 's', e.step + k)
+            out.push_byte('"')
+        }
+        .DropShadow => {
+            push_attr(mut out, "dx", s.n[0])
+            push_attr(mut out, "dy", s.n[1])
+            push_list(mut out, "stdDeviation", s.n[2..4])
+            push_flood(mut out, s.color)
+        }
+        .Turbulence => {
+            push_word(mut out, "type", if s.on { "fractalNoise" } else { "turbulence" })
+            push_list(mut out, "baseFrequency", s.n[0..2])
+            push_attr(mut out, "numOctaves", s.n[2])
+            push_attr(mut out, "seed", s.n[3])
+            if s.both { out.push_str(" stitchTiles=\"stitch\"") }
+        }
+        .Displace => {
+            push_attr(mut out, "scale", s.n[0])
+            push_word(mut out, "xChannelSelector", channel_name(s.channels[0]))
+            push_word(mut out, "yChannelSelector", channel_name(s.channels[1]))
+        }
+        .Convolve => {
+            push_list(mut out, "order", s.n[0..2])
+            push_list(mut out, "kernelMatrix", numbers)
+            push_attr(mut out, "targetX", s.n[2])
+            push_attr(mut out, "targetY", s.n[3])
+            push_attr(mut out, "divisor", s.n[4])
+            push_attr(mut out, "bias", s.n[5])
+            push_word(mut out, "edgeMode", match s.edge {
+                .None => "none"
+                .Duplicate => "duplicate"
+                .Wrap => "wrap"
+            })
+            push_word(mut out, "preserveAlpha", if s.on { "true" } else { "false" })
+        }
+        .Light => {
+            push_attr(mut out, "surfaceScale", s.n[0])
+            if s.n[2] < 0.0 {
+                push_attr(mut out, "diffuseConstant", s.n[1])
+            } else {
+                push_attr(mut out, "specularConstant", s.n[1])
+                push_attr(mut out, "specularExponent", s.n[2])
+            }
+            push_color_attr(mut out, "lighting-color", s.color)
+            push_lamp(mut inside, s.n)
+        }
+    }
+    push_word(mut out, "result", "r$k")
+    if inside.len() == 0 {
+        out.push_str("/>")
+        return
+    }
+    out.push_byte('>')
+    out.push_bytes(inside)
+    push_end(mut out, tag)
+}
+
+fn push_flood(mut out: std.bytes.Bytes, c: Color) {
+    push_color_attr(mut out, "flood-color", c)
+    if c.a != 1.0 { push_attr(mut out, "flood-opacity", c.a) }
+}
+
+/// The curves of a component transfer, those that change something.
+fn push_transfer(mut out: std.bytes.Bytes, numbers: [f32]) {
+    let at: u64 = 0
+    for c in ["R", "G", "B", "A"] {
+        if at + 2 > numbers.len() { return }
+        let kind = numbers[at].to_u64()
+        let n = numbers[at + 2..at + 2 + numbers[at + 1].to_u64()]
+        at += 2 + n.len()
+        if kind == 0 { continue }
+        out.push_str("<feFunc")
+        out.push_str(c)
+        match kind {
+            1 | 2 => {
+                push_word(mut out, "type", if kind == 1 { "table" } else { "discrete" })
+                push_list(mut out, "tableValues", n)
+            }
+            3 => {
+                push_word(mut out, "type", "linear")
+                push_attr(mut out, "slope", n[0])
+                push_attr(mut out, "intercept", n[1])
+            }
+            _ => {
+                push_word(mut out, "type", "gamma")
+                push_attr(mut out, "amplitude", n[0])
+                push_attr(mut out, "exponent", n[1])
+                push_attr(mut out, "offset", n[2])
+            }
+        }
+        out.push_str("/>")
+    }
+}
+
+/// The light of a lighting step (`n`: its numbers).
+fn push_lamp(mut out: std.bytes.Bytes, n: [f32; 14]) {
+    if n[3] == 0.0 {
+        out.push_str("<feDistantLight")
+        push_attr(mut out, "azimuth", n[4])
+        push_attr(mut out, "elevation", n[5])
+    } else {
+        out.push_str(if n[3] == 1.0 { "<fePointLight" } else { "<feSpotLight" })
+        push_attr(mut out, "x", n[4])
+        push_attr(mut out, "y", n[5])
+        push_attr(mut out, "z", n[6])
+        if n[3] == 2.0 {
+            push_attr(mut out, "pointsAtX", n[7])
+            push_attr(mut out, "pointsAtY", n[8])
+            push_attr(mut out, "pointsAtZ", n[9])
+            push_attr(mut out, "specularExponent", n[10])
+            if n[11] >= 0.0 { push_attr(mut out, "limitingConeAngle", n[11]) }
+        }
+    }
+    out.push_str("/>")
+}
+
+fn push_source(mut out: std.bytes.Bytes, name: str, s: Source) {
+    push_word(mut out, name, match s {
+        .Graphic => "SourceGraphic"
+        .Alpha => "SourceAlpha"
+        .Step(k) => "r$k"
+    })
+}
+
+fn channel_name(c: u8) -> str {
+    match c {
+        0 => "R"
+        1 => "G"
+        2 => "B"
+        _ => "A"
+    }
+}
+
+fn joined_name(j: Joined) -> str {
+    match j {
+        .Over => "over"
+        .In => "in"
+        .Out => "out"
+        .Atop => "atop"
+        .Xor => "xor"
+        .Arithmetic => "arithmetic"
+    }
+}
+
+/// A blend mode as CSS names it.
+fn blend_name(b: BlendMode) -> str {
+    match b {
+        .Normal => "normal"
+        .Multiply => "multiply"
+        .Screen => "screen"
+        .Overlay => "overlay"
+        .Darken => "darken"
+        .Lighten => "lighten"
+        .ColorDodge => "color-dodge"
+        .ColorBurn => "color-burn"
+        .HardLight => "hard-light"
+        .SoftLight => "soft-light"
+        .Difference => "difference"
+        .Exclusion => "exclusion"
+        .Hue => "hue"
+        .Saturation => "saturation"
+        .Color => "color"
+        .Luminosity => "luminosity"
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tags and attributes
+
+fn push_mark(mut out: std.bytes.Bytes, kind: u8, i: u64) {
+    out.push_byte(kind)
+    out.push_u64(i)
+}
+
+fn push_start(mut out: std.bytes.Bytes, tag: str, kind: u8, i: u64) {
+    out.push_byte('<')
+    out.push_str(tag)
+    out.push_str(" id=\"")
+    push_mark(mut out, kind, i)
+    out.push_byte('"')
+}
+
+fn push_end(mut out: std.bytes.Bytes, tag: str) {
+    out.push_str("</")
+    out.push_str(tag)
+    out.push_byte('>')
+}
+
+fn push_url(mut out: std.bytes.Bytes, kind: u8, i: u64) {
+    out.push_str("url(#")
+    push_mark(mut out, kind, i)
+    out.push_byte(')')
+}
+
+fn push_name(mut out: std.bytes.Bytes, name: str) {
+    out.push_byte(' ')
+    out.push_str(name)
+    out.push_str("=\"")
+}
+
+fn push_link(mut out: std.bytes.Bytes, name: str, kind: u8, i: u64) {
+    push_name(mut out, name)
+    push_url(mut out, kind, i)
+    out.push_byte('"')
+}
+
+fn push_word(mut out: std.bytes.Bytes, name: str, word: str) {
+    push_name(mut out, name)
+    out.push_str(word)
+    out.push_byte('"')
+}
+
+fn push_attr(mut out: std.bytes.Bytes, name: str, v: f32) {
+    push_name(mut out, name)
+    push_next(mut out, v)
+    out.push_byte('"')
+}
+
+fn push_list(mut out: std.bytes.Bytes, name: str, numbers: [f32]) {
+    push_name(mut out, name)
+    for n in numbers { push_next(mut out, n) }
+    out.push_byte('"')
+}
+
+fn push_area(mut out: std.bytes.Bytes, b: [f32; 4]) {
+    push_attr(mut out, "x", b[0])
+    push_attr(mut out, "y", b[1])
+    push_attr(mut out, "width", b[2])
+    push_attr(mut out, "height", b[3])
+}
+
+fn push_color_attr(mut out: std.bytes.Bytes, name: str, c: Color) {
+    push_name(mut out, name)
+    push_hex_color(mut out, c)
+    out.push_byte('"')
+}
+
+fn push_transform(mut out: std.bytes.Bytes, name: str, m: Matrix) {
+    let moved = m.a == 1.0 && m.b == 0.0 && m.c == 0.0 && m.d == 1.0
+    if moved && m.e == 0.0 && m.f == 0.0 { return }
+    push_name(mut out, name)
+    out.push_str(if moved { "translate(" } else { "matrix(" })
+    if !moved { for n in [m.a, m.b, m.c, m.d] { push_next(mut out, n) } }
+    push_next(mut out, m.e)
+    push_next(mut out, m.f)
+    out.push_str(")\"")
+}
+
+/// A number that reads back the same, apart from the one before it.
+fn push_next(mut out: std.bytes.Bytes, v: f32) {
+    let last = out.view_of()[out.len() - 1]
+    if v >= 0.0 && (is_digit(last) || last == '.') { out.push_byte(' ') }
+    // Most have three decimals at most: such a number of thousandths, divided, is the nearest `f32`.
+    let k: i64 = if v.abs() < 16777.0 { (v * 1000.0).to_i64() } else { 0 }
+    if k.to_f32() / 1000.0 == v {
+        push_scaled(mut out, k, 1000)
+    } else {
+        out.push_str(if v.is_finite() { "$v" } else { "0" })
+    }
+}
+
+/// `k / unit` (a power of ten), without zeros at its end.
+fn push_scaled(mut out: std.bytes.Bytes, k: i64, unit: i64) {
+    let place = unit
+    if k < 0 { out.push_byte('-') }
+    let n = k.abs()
+    out.push_i64(n / unit)
+    let part = n % unit
+    if part == 0 { return }
+    out.push_byte('.')
+    while part > 0 {
+        place = place / 10
+        out.push_byte('0' + (part / place).to_u8())
+        part = part % place
+    }
+}

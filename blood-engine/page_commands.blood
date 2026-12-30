@@ -1,0 +1,213 @@
+namespace engine
+
+// The commands of the app's page on maquettes (`window.botgma.invoke`), without the system: the
+// app saves, copies or opens what they answer. The Rust app's `Shell::invoke` (`main.rs`).
+
+/// A command of the page; its errors name it.
+struct Command { name: str, c: Call }
+
+fn Command.need(k: Command, field: str) -> str fails { Fail } {
+    let v = k.c.d.named(k.c.args, field)
+    if v.tag != STR { fail Fail { why: "${k.name}: missing $field" } }
+    k.c.d.text_of(v)
+}
+
+fn Command.number(k: Command, field: str) -> u64 fails { Fail } {
+    k.c.d.named(k.c.args, field).count_of() ?? fail Fail { why: "${k.name}: missing $field" }
+}
+
+fn Command.texts(k: Command, field: str) -> Vec<str> fails { Fail } {
+    let list = k.c.d.named(k.c.args, field)
+    if list.tag != ARR { fail Fail { why: "${k.name}: bad $field: a list expected" } }
+    let out: Vec<str> = []
+    for i in 0..list.len() {
+        let one = k.c.d.at(list, i)
+        if one.tag != STR { fail Fail { why: "${k.name}: bad $field: a list of texts expected" } }
+        out.push(k.c.d.text_of(one))
+    }
+    out
+}
+
+fn Command.read(mut k: Command, args: [u8]) fails { Fail } {
+    k.c.args = k.c.d.parse(args) catch { BadJson { at } => fail Fail { why: "${k.name}: bad arguments: not JSON at byte $at" } }
+}
+
+/// Runs command `name`, its arguments a JSON object: a JSON answer, or the files of the commands
+/// that make some.
+fn Viewer.call(mut v: Viewer, name: str, args: [u8]) -> Response needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    v.store.drop_heavy()
+    let k = Command { name: name.clone(), c: Call { d: Doc.new(), args: V.none() } }
+    try {
+        k.read(args)?
+        if v.made_files(k)? is .Some(files) { return Response { status: 200, headers: [], parts: files } }
+        let out = v.run(mut k)?
+        Response.json(k.c.d, out.or_null())
+    } catch { Fail { why } => Response.new(500, "text/plain", std.text.into_bytes(why).into_vec()) }
+}
+
+/// The files of the commands that make some: a layer exported or copied, the design tokens.
+fn Viewer.made_files(mut v: Viewer, k: Command) -> Option<Vec<(str, Vec<u8>)>> needs { std.sys.Env, std.sys.Fs } fails { Fail } {
+    match k.name {
+        "save_export" => .Some([v.export_file(k.need("project")?, k.need("id")?, k.need("format")?, k.c.text("mode"))?])
+        "save_tokens" => {
+            let i = v.store.load(k.need("project")?)?
+            let (name, body) = v.store.open[i].tokens_file(k.need("format")?)?
+            .Some([("${v.store.open[i].p.id}-$name", std.text.into_bytes(body).into_vec())])
+        }
+        // The content of the clipboard: an image, and for an SVG its markup too, which design tools
+        // and code editors paste.
+        "copy_export" => {
+            let format = if k.c.d.named(k.c.args, "format").tag == STR { k.c.text("format") } else { "png" }
+            let (project, id) = (k.need("project")?, k.need("id")?)
+            if !["png", "webp", "svg"].any({ f => f == format }) { fail Fail { why: "copy: unknown format '$format' (png, webp or svg)" } }
+            let (name, data) = v.export_file(project, id, format, k.c.text("mode"))?
+            let out: Vec<(str, Vec<u8>)> = []
+            if format == "svg" { out.push(("text/plain", data.clone())) }
+            out.push((mime(name), data))
+            out.reverse()
+            .Some(out)
+        }
+        _ => .None
+    }
+}
+
+/// The file name and the content of a layer's export.
+fn Viewer.export_file(mut v: Viewer, project: str, id: str, format: str, mode: str) -> (str, Vec<u8>) needs { std.sys.Env, std.sys.Fs } fails { Fail } {
+    v.ready()?
+    let i = v.store.load(project)?
+    need_format(format)?
+    let copies = v.store.copies_dir(v.store.open[i].id)
+    let end = v.store.open[i].d.mark()
+    let own = v.store.open[i].enter_mode(mode)
+    let r = try v.store.open[i].picture(mut v.studio, id, copies, "")
+    v.store.open[i].p = own
+    v.store.open[i].d.reset(end)
+    let data = v.studio.g.texts.fonts.encode((r?).svg, format, EXPORT_SCALE)?
+    let named = v.store.open[i].p.find(v.store.open[i].d, id)
+    if !named.is_some() { named = v.store.open[i].p.find(v.store.open[i].d, root_id(id)) }
+    let layer = if v.store.open[i].d.get(named, K_NAME).tag == STR { v.store.open[i].d.word(named, K_NAME) } else { id.clone() }
+    ("${file_words(v.store.open[i].p.name)} - ${file_words(layer)}.$format", data)
+}
+
+/// A name as part of a file name: names of maquettes and layers are free texts, no `/` nor `..` may
+/// reach it.
+fn file_words(name: str) -> str {
+    let (out, dash) = ("", std.text.Char('-'))
+    for c in std.text.chars(name) { out.push_char(if std.text.is_alphanumeric(c) || c == ' ' { c } else { dash }) }
+    trimmed(out)
+}
+
+/// The commands that answer with JSON.
+fn Viewer.run(mut v: Viewer, mut k: Command) -> V needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    match k.name {
+        "set_selection" => v.store.set_state(k.c.d, [("selection", k.c.d.named(k.c.args, "selection").or_null())])
+        "show_project" => {
+            let project = k.need("project")?
+            if !v.store.exists(project) { fail Fail { why: "no maquette '$project'" } }
+            v.store.set_active(project, k.c.d.text_or_none(k.c.args, "page")?)
+        }
+        "delete_project" => { let _ = v.store.trash(k.need("project")?)? }
+        "import_file" => {
+            v.ready()?
+            let r = v.store.import_file(mut v.studio, k.need("path")?, .None)?
+            return k.c.d.object_of([("project", k.c.d.new_str(r.project)), ("report", k.c.d.new_str(r.text()))])
+        }
+        "add_references" => return v.store.add_images(mut k.c.d, k.need("project")?, k.texts("paths")?)?
+        "open_folder" => {
+            let i = v.store.open_folder(k.need("path")?) catch { Fail { why } => fail Fail { why: "This folder cannot be opened: $why" } }
+            let project = v.store.open[i].id.clone()
+            v.store.set_active(project, .None)
+            return k.c.d.object_of([("project", k.c.d.new_str(project))])
+        }
+        // The file of a document, for the user's editor.
+        "open_doc" => return k.c.d.new_str(v.store.document_path(k.need("project")?, k.need("name")?)?)
+        "create_version" | "switch_version" | "describe_version" | "set_default_version" | "delete_version" => return v.store.change(mut k)?
+        "add_annotation" | "remove_reply" | "restore_reply" | "restore_annotations" | "update_annotation" | "remove_annotations" | "reopen_annotation" => return v.store.change(mut k)?
+        name => fail Fail { why: "$name: not a Botgma command" }
+    }
+    V.null()
+}
+
+/// A change to a maquette, its lock held. A note on one that is not there takes none: it says so.
+fn Store.change(mut s: Store, mut k: Command) -> V needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let project = k.need("project")?
+    let versions = k.name.ends_with("_version")
+    if !versions && !s.exists(project) { return s.note_command(mut k, project)? }
+    let lock = s.lock(project)?
+    defer s.release(lock)
+    if versions { s.version_command(mut k, project)? } else { s.note_command(mut k, project)? }
+}
+
+/// The version selector: the version made, shown, described or deleted.
+fn Store.version_command(mut s: Store, mut k: Command, project: str) -> V needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let field = if k.name == "create_version" { "from" } else { "id" }
+    let id = k.number(field)?
+    if id > 0xFFFFFFFF { fail Fail { why: "${k.name}: bad $field" } }
+    let description = k.c.text("description")
+    k.c.d.version_record(match k.name {
+        "create_version" => s.create_version(project, id, description)?
+        "switch_version" => s.switch_version(project, id)?
+        "set_default_version" => s.set_default_version(project, id)?
+        "delete_version" => s.delete_version(project, id)?
+        _ => s.describe_version(project, id, description)?
+    })
+}
+
+/// The user's notes, and their replies deleted or put back: the notes as saved. A reply written goes
+/// through [[Agents.reply]].
+fn Store.note_command(mut s: Store, mut k: Command, project: str) -> V needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    match k.name {
+        "add_annotation" => {
+            let text = k.need("text")?
+            let on = Spot { page: k.c.maybe("page"), node: k.c.maybe("node"), node_name: if k.c.has("node") { k.c.maybe(if k.c.has("nodeName") { "nodeName" } else { "node" }) } else { .None }, x: k.c.number("x"), y: k.c.number("y") }
+            k.c.d.note_record(s.add_note(project, false, on, text)?)
+        }
+        "remove_reply" => k.c.d.note_record(s.remove_reply(project, k.need("id")?, k.number("created")?)?)
+        "restore_reply" => {
+            let id = k.need("id")?
+            let reply = k.c.d.read_reply(k.c.d.named(k.c.args, "reply")) catch { Fail { why } => fail Fail { why: "${k.name}: bad reply: $why" } }
+            k.c.d.note_record(s.restore_reply(project, id, reply)?)
+        }
+        "restore_annotations" => {
+            let given = k.c.d.named(k.c.args, "notes")
+            if given.tag != ARR { fail Fail { why: "${k.name}: bad notes: a list expected" } }
+            let notes: Vec<Note> = []
+            for i in 0..given.len() { notes.push(k.c.d.read_note(k.c.d.at(given, i)) catch { Fail { why } => fail Fail { why: "${k.name}: bad notes: $why" } }) }
+            k.c.d.notes_record(s.restore_notes(project, notes)?)
+        }
+        "update_annotation" => k.c.d.note_record(s.update_note(project, k.need("id")?, k.need("text")?)?)
+        "reopen_annotation" => k.c.d.note_record(s.reopen_note(project, k.need("id")?)?)
+        _ => k.c.d.notes_record(s.remove_notes(project, k.texts("ids")?)?)
+    }
+}
+
+/// Adds image files dropped on the app to the inspiration images of a maquette: the page that shows
+/// them, and their ids.
+fn Store.add_images(mut s: Store, mut out: Doc, project: str, paths: Vec<str>) -> V needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let id = s.open[s.load(project)?].id.clone()
+    let warnings: Vec<str> = []
+    let images: Vec<str> = []
+    for path in paths {
+        if path == "" { continue }
+        images.push(s.import_asset(id, path) catch { Fail { why } => {
+            warnings.push("reference image not imported: $why")
+            continue
+        } })
+    }
+    if images.len() == 0 { fail Fail { why: std.text.join(warnings, "; ") } }
+    let lock = s.lock(id)?
+    defer s.release(lock)
+    let (page, ids) = s.edit(id) { m => {
+        let more: Vec<V> = []
+        for one in images {
+            let src = m.d.new_str(one)
+            more.push(m.d.object_of([("src", src)]))
+        }
+        let (brief, ids) = m.d.with_references(m.p.brief, more)
+        m.p.brief = brief
+        let _ = m.p.ensure_page(mut m.d, "inspiration")
+        let at = m.p.pages.find_index { pg => pg.is_kind(m.d, "inspiration") }
+        (if at is .Some(i) { m.p.pages[i].id.clone() } else { "" }, ids)
+    } }?
+    out.object_of([("page", if page == "" { V.null() } else { out.new_str(page) }), ("ids", out.text_list(ids)), ("warnings", out.text_list(warnings))])
+}

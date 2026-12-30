@@ -1,0 +1,179 @@
+namespace engine
+
+// The values of SVG attributes: what the `svgtypes` crate reads for the Rust engine.
+
+@derive(Copy, Eq)
+enum LengthUnit { None, Em, Ex, Px, In, Cm, Mm, Pt, Pc, Percent }
+
+@derive(Copy)
+struct SvgLength { n: f32, unit: LengthUnit }
+
+const ZERO_LENGTH: SvgLength = SvgLength { n: 0.0, unit: .None }
+
+/// A number and its unit, from `at` on.
+fn in_percent(n: f32) -> SvgLength { SvgLength { n, unit: .Percent } }
+
+fn svg_length_at(s: [u8], mut at: u64) -> Option<SvgLength> {
+    let n = svg_number_at(s, mut at) ?? return .None
+    let rest = s[at..s.len()]
+    let unit: LengthUnit = if starts(rest, "%") { .Percent } else if starts(rest, "em") { .Em } else if starts(rest, "ex") { .Ex } else if starts(rest, "px") { .Px } else if starts(rest, "in") { .In } else if starts(rest, "cm") { .Cm } else if starts(rest, "mm") { .Mm } else if starts(rest, "pt") { .Pt } else if starts(rest, "pc") { .Pc } else { .None }
+    at += if unit == .Percent { 1 } else if unit == .None { 0 } else { 2 }
+    .Some(SvgLength { n: n.to_f32(), unit })
+}
+
+fn svg_length(s: [u8]) -> Option<SvgLength> {
+    let at: u64 = 0
+    let l = svg_length_at(s, mut at) ?? return .None
+    if at < s.len() { .None } else { .Some(l) }
+}
+
+/// A number, from `at` on; the blanks before it are skipped, those after it are not.
+fn svg_number_at(s: [u8], mut at: u64) -> Option<f64> {
+    skip_blank(s, mut at)
+    let start = at
+    if at < s.len() && (s[at] == '+' || s[at] == '-') { at += 1 }
+    if at >= s.len() || !(is_digit(s[at]) || s[at] == '.') { return .None }
+    skip_digits(s, mut at)
+    if at < s.len() && s[at] == '.' {
+        at += 1
+        skip_digits(s, mut at)
+    }
+    // "2em" and "2ex" are lengths.
+    if at < s.len() && s[at] | 32 == 'e' {
+        if at + 1 >= s.len() { return .None }
+        if s[at + 1] != 'm' && s[at + 1] != 'x' {
+            at += 1
+            if s[at] == '+' || s[at] == '-' { at += 1 } else if !is_digit(s[at]) { return .None }
+            skip_digits(s, mut at)
+        }
+    }
+    parse_f64(s[start..at])
+}
+
+fn svg_number(s: [u8]) -> Option<f32> {
+    let at: u64 = 0
+    let n = svg_number_at(s, mut at) ?? return .None
+    if trimmed_end(s) > at { .None } else { .Some(n.to_f32()) }
+}
+
+/// Goes past the blanks and the comma between two values.
+fn skip_comma(s: [u8], mut at: u64) {
+    skip_blank(s, mut at)
+    if at < s.len() && s[at] == ',' { at += 1 }
+}
+
+/// The numbers of a list, up to its first error; `whole`: whether there was none.
+fn svg_numbers(s: [u8], mut whole: bool) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let at: u64 = 0
+    whole = true
+    loop {
+        skip_blank(s, mut at)
+        if at >= s.len() { return out }
+        let .Some(n) = svg_number_at(s, mut at) else {
+            whole = false
+            return out
+        }
+        out.push(n.to_f32())
+        skip_comma(s, mut at)
+    }
+}
+
+/// The numbers of a list; none when one of them cannot be read.
+fn svg_number_list(s: [u8]) -> Option<Vec<f32>> {
+    let whole = true
+    let out = svg_numbers(s, mut whole)
+    if whole { .Some(out) } else { .None }
+}
+
+/// The lengths of a list, up to its first error.
+fn svg_lengths(s: [u8]) -> Vec<SvgLength> {
+    let out: Vec<SvgLength> = []
+    let at: u64 = 0
+    loop {
+        skip_blank(s, mut at)
+        if at >= s.len() { return out }
+        out.push(svg_length_at(s, mut at) ?? return out)
+        skip_comma(s, mut at)
+    }
+}
+
+/// A `viewBox`: x, y, width, height. `usvg` keeps its sides rather than its size: a size rounded that
+/// way can choose another blur.
+fn svg_view_box(s: [u8]) -> Option<[f32; 4]> {
+    let n = svg_number_list(s) ?? return .None
+    if n.len() < 4 { return .None }
+    let (w, h) = (n[0] + n[2] - n[0], n[1] + n[3] - n[1])
+    if w > 0.0 && h > 0.0 { .Some([n[0], n[1], w, h]) } else { .None }
+}
+
+fn Matrix.is_sound(m: Matrix) -> bool {
+    let (x, y) = m.stretches()
+    (m.a + m.b + m.c + m.d + m.e + m.f).is_finite() && x > std.f32.EPSILON && y > std.f32.EPSILON
+}
+
+/// A list of transforms; none when it cannot be read.
+fn svg_transform(s: [u8]) -> Option<Matrix> {
+    let m: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    let at: u64 = 0
+    loop {
+        while at < s.len() && (is_blank(s[at]) || s[at] == ',') { at += 1 }
+        if at >= s.len() { break }
+        let start = at
+        while at < s.len() && s[at] | 32 >= 'a' && s[at] | 32 <= 'z' { at += 1 }
+        let name = s[start..at]
+        skip_blank(s, mut at)
+        if at >= s.len() || s[at] != '(' { return .None }
+        at += 1
+        let n: [f64; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        let count: u64 = 0
+        loop {
+            skip_blank(s, mut at)
+            if at >= s.len() { return .None }
+            if s[at] == ')' { break }
+            if count == 6 { return .None }
+            n[count] = svg_number_at(s, mut at) ?? return .None
+            count += 1
+            skip_comma(s, mut at)
+        }
+        at += 1
+        if count == 0 { return .None }
+        let step: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        if eq(name, "matrix") {
+            if count != 6 { return .None }
+            step = n
+        } else if eq(name, "translate") {
+            if count > 2 { return .None }
+            step[4] = n[0]
+            step[5] = n[1]
+        } else if eq(name, "scale") {
+            if count > 2 { return .None }
+            step[0] = n[0]
+            step[3] = if count == 2 { n[1] } else { n[0] }
+        } else if eq(name, "rotate") {
+            if count != 1 && count != 3 { return .None }
+            let (sin, cos) = (n[0] * (PI / 180.0)).sin_cos()
+            step = [cos, sin, 0.0 - sin, cos, n[1] - n[1] * cos + n[2] * sin, n[2] - n[1] * sin - n[2] * cos]
+        } else if eq(name, "skewX") {
+            if count != 1 { return .None }
+            step[2] = std.f64.tan(n[0] * (PI / 180.0))
+        } else if eq(name, "skewY") {
+            if count != 1 { return .None }
+            step[1] = std.f64.tan(n[0] * (PI / 180.0))
+        } else {
+            return .None
+        }
+        m = [
+            m[0] * step[0] + m[2] * step[1], m[1] * step[0] + m[3] * step[1]
+            m[0] * step[2] + m[2] * step[3], m[1] * step[2] + m[3] * step[3]
+            m[0] * step[4] + m[2] * step[5] + m[4], m[1] * step[4] + m[3] * step[5] + m[5]
+        ]
+    }
+    .Some(Matrix { a: m[0].to_f32(), b: m[1].to_f32(), c: m[2].to_f32(), d: m[3].to_f32(), e: m[4].to_f32(), f: m[5].to_f32() })
+}
+
+/// The transform of an attribute: none changes nothing, nor does one that flattens everything.
+fn sound_transform(s: [u8]) -> Matrix {
+    let m = svg_transform(s) ?? return SAME
+    if m.is_sound() { m } else { SAME }
+}

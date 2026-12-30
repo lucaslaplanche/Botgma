@@ -1,0 +1,27 @@
+namespace engine
+
+// What comparing images with the Rust engine cannot see: files that cannot be read or written.
+
+/// A PNG of one pixel, (255, 100, 0) at 128 of alpha, made with the zlib of Python.
+const ONE_PIXEL: str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4n8LQAAAFrQHk3xb1GwAAAABJRU5ErkJggg=="
+
+fn one_pixel() -> Vec<u8> fails { std.Malformed } { std.enc.base64_decode_vec(std.bytes.of_str(ONE_PIXEL), .Standard)? }
+
+test "pixels are read multiplied by their alpha" {
+    let p = read_pixels(one_pixel()?)?
+    assert p.w == 1 && p.h == 1
+    assert p.rgba == [128u8, 50, 0, 128]
+}
+
+test "a broken picture fails" {
+    let file = one_pixel()?
+    for n in [0u64, 8, 40, 50] { assert (try { read_pixels(file[0..n])? }).is_err() }
+    // A size no memory can hold, with nothing behind it.
+    for i in 16..24 { file[i] = 127 }
+    assert (try { read_pixels(file)? }).is_err()
+}
+
+test "a WebP has at most 16384 pixels a side" {
+    assert (try { Pixels.new(16384, 1).webp()? }).is_ok()
+    assert (try { Pixels.new(16385, 1).webp()? }).is_err()
+}

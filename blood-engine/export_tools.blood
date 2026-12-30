@@ -24,7 +24,7 @@ fn Server.tool_export_tokens(mut s: Server, c: Call) -> Answer needs { std.sys.F
     if is_dir(path) || !((try std.path.extension(path)) is .Ok(_)) { path = std.path.join(path, name) }
     s.store.may_write(s.store.open[i].id, path, c)?
     make_dirs(folder_of(path))?
-    std.sys.Fs.write(path, std.bytes.of_str(content)) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    write_file(path, std.bytes.of_str(content))?
     said("wrote $path (${std.text.lines(content).len()} lines)\n")
 }
 

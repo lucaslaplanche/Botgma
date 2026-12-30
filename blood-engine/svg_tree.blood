@@ -1,0 +1,762 @@
+namespace engine
+
+// An SVG document as what its elements ask for: styles are attributes, `use` holds a copy of what
+// it links to, texts have only the spaces that show. What `usvg/src/parser/svgtree` does for the
+// Rust engine.
+
+/// The elements that draw; `Document` holds the root one, `Chars` is a text.
+@derive(Copy, Eq)
+enum Tag {
+    Document, Chars, Circle, ClipPath, Defs, Ellipse, FeBlend, FeColorMatrix, FeComponentTransfer, FeComposite,
+    FeConvolveMatrix, FeDiffuseLighting, FeDisplacementMap, FeDistantLight, FeDropShadow, FeFlood, FeFuncA, FeFuncB,
+    FeFuncG, FeFuncR, FeGaussianBlur, FeImage, FeMerge, FeMergeNode, FeMorphology, FeOffset, FePointLight,
+    FeSpecularLighting, FeSpotLight, FeTile, FeTurbulence, Filter, G, Image, Line, LinearGradient, Marker, Mask, Path,
+    Pattern, Polygon, Polyline, RadialGradient, Rect, Stop, Svg, Switch, Symbol, Text, TextPath, Tref, Tspan, Use, A, Style,
+}
+
+const TAG_NAMES: [(str, Tag); 53] = [
+    ("circle", .Circle), ("clipPath", .ClipPath), ("defs", .Defs), ("ellipse", .Ellipse), ("feBlend", .FeBlend),
+    ("feColorMatrix", .FeColorMatrix), ("feComponentTransfer", .FeComponentTransfer), ("feComposite", .FeComposite),
+    ("feConvolveMatrix", .FeConvolveMatrix), ("feDiffuseLighting", .FeDiffuseLighting), ("feDisplacementMap", .FeDisplacementMap),
+    ("feDistantLight", .FeDistantLight), ("feDropShadow", .FeDropShadow), ("feFlood", .FeFlood), ("feFuncA", .FeFuncA),
+    ("feFuncB", .FeFuncB), ("feFuncG", .FeFuncG), ("feFuncR", .FeFuncR), ("feGaussianBlur", .FeGaussianBlur), ("feImage", .FeImage),
+    ("feMerge", .FeMerge), ("feMergeNode", .FeMergeNode), ("feMorphology", .FeMorphology), ("feOffset", .FeOffset),
+    ("fePointLight", .FePointLight), ("feSpecularLighting", .FeSpecularLighting), ("feSpotLight", .FeSpotLight), ("feTile", .FeTile),
+    ("feTurbulence", .FeTurbulence), ("filter", .Filter), ("g", .G), ("image", .Image), ("line", .Line),
+    ("linearGradient", .LinearGradient), ("marker", .Marker), ("mask", .Mask), ("path", .Path), ("pattern", .Pattern),
+    ("polygon", .Polygon), ("polyline", .Polyline), ("radialGradient", .RadialGradient), ("rect", .Rect), ("stop", .Stop),
+    ("svg", .Svg), ("switch", .Switch), ("symbol", .Symbol), ("text", .Text), ("textPath", .TextPath), ("tref", .Tref),
+    ("tspan", .Tspan), ("use", .Use), ("a", .A), ("style", .Style),
+]
+
+/// The attributes the engine reads.
+@derive(Copy, Eq)
+enum Att {
+    AlignmentBaseline, Amplitude, Azimuth, BackgroundColor, BaseFrequency, BaselineShift, Bias, ClipPath, ClipPathUnits,
+    ClipRule, Color, ColorInterpolationFilters, Cx, Cy, D, DiffuseConstant, Display, Divisor, DominantBaseline, Dx, Dy,
+    EdgeMode, Elevation, Exponent, Fill, FillOpacity, FillRule, Filter, FilterUnits, FloodColor, FloodOpacity, FontFamily,
+    FontKerning, FontSize, FontStretch, FontStyle, FontVariant, FontWeight, Fr, Fx, Fy, GradientTransform, GradientUnits,
+    Height, Href, Id, ImageRendering, In, In2, Intercept, Isolation, K1, K2, K3, K4, KernelMatrix, Kerning, LengthAdjust,
+    LetterSpacing, LightingColor, LimitingConeAngle, MarkerEnd, MarkerHeight, MarkerMid, MarkerStart, MarkerUnits,
+    MarkerWidth, Mask, MaskContentUnits, MaskType, MaskUnits, MixBlendMode, Mode, NumOctaves, Offset, Opacity, Operator,
+    Order, Orient, Overflow, PaintOrder, PatternContentUnits, PatternTransform, PatternUnits, Points, PointsAtX, PointsAtY,
+    PointsAtZ, PreserveAlpha, PreserveAspectRatio, PrimitiveUnits, R, Radius, RefX, RefY, RequiredExtensions,
+    RequiredFeatures, Result, Rotate, Rx, Ry, Scale, Seed, ShapeRendering, Slope, Space, SpecularConstant, SpecularExponent,
+    SpreadMethod, StartOffset, StdDeviation, StitchTiles, StopColor, StopOpacity, Stroke, StrokeDasharray, StrokeDashoffset,
+    StrokeLinecap, StrokeLinejoin, StrokeMiterlimit, StrokeOpacity, StrokeWidth, SurfaceScale, SystemLanguage, TableValues,
+    TargetX, TargetY, TextAnchor, TextDecoration, TextLength, TextRendering, Transform, TransformOrigin, Type, Values,
+    ViewBox, Visibility, Width, WordSpacing, WritingMode, X, X1, X2, XChannelSelector, Y, Y1, Y2, YChannelSelector, Z,
+}
+
+/// What a style may set, and how `inherit` is read there.
+@derive(Eq)
+enum Styled {
+    /// Only an attribute.
+    No,
+    /// A style, that never says `inherit`.
+    Plain,
+    /// `inherit`: the value of the parent, else its default one.
+    Own(str),
+    /// The value of the closest ancestor that has one, else its default one.
+    Inherited(str),
+}
+
+const ATT_NAMES: [(str, Att, Styled); 149] = [
+    ("alignment-baseline", .AlignmentBaseline, .Own("")), ("amplitude", .Amplitude, .No), ("azimuth", .Azimuth, .No),
+    ("background-color", .BackgroundColor, .Plain), ("baseFrequency", .BaseFrequency, .No),
+    ("baseline-shift", .BaselineShift, .Own("baseline")), ("bias", .Bias, .No), ("clip-path", .ClipPath, .Own("none")),
+    ("clipPathUnits", .ClipPathUnits, .No), ("clip-rule", .ClipRule, .Inherited("nonzero")), ("color", .Color, .Inherited("")),
+    ("color-interpolation-filters", .ColorInterpolationFilters, .Inherited("linearRGB")), ("cx", .Cx, .No), ("cy", .Cy, .No),
+    ("d", .D, .No), ("diffuseConstant", .DiffuseConstant, .No), ("display", .Display, .Own("inline")), ("divisor", .Divisor, .No),
+    ("dominant-baseline", .DominantBaseline, .Own("")), ("dx", .Dx, .No), ("dy", .Dy, .No), ("edgeMode", .EdgeMode, .No),
+    ("elevation", .Elevation, .No), ("exponent", .Exponent, .No), ("fill", .Fill, .Inherited("black")),
+    ("fill-opacity", .FillOpacity, .Inherited("1")), ("fill-rule", .FillRule, .Inherited("nonzero")),
+    ("filter", .Filter, .Own("none")), ("filterUnits", .FilterUnits, .No), ("flood-color", .FloodColor, .Own("black")),
+    ("flood-opacity", .FloodOpacity, .Own("1")), ("font-family", .FontFamily, .Inherited("")),
+    ("font-kerning", .FontKerning, .Inherited("")), ("font-size", .FontSize, .Inherited("medium")),
+    ("font-stretch", .FontStretch, .Inherited("normal")), ("font-style", .FontStyle, .Inherited("normal")),
+    ("font-variant", .FontVariant, .Inherited("normal")), ("font-weight", .FontWeight, .Inherited("normal")), ("fr", .Fr, .No),
+    ("fx", .Fx, .No), ("fy", .Fy, .No), ("gradientTransform", .GradientTransform, .No), ("gradientUnits", .GradientUnits, .No),
+    ("height", .Height, .No), ("href", .Href, .No), ("id", .Id, .No), ("image-rendering", .ImageRendering, .Inherited("auto")),
+    ("in", .In, .No), ("in2", .In2, .No), ("intercept", .Intercept, .No), ("isolation", .Isolation, .Plain), ("k1", .K1, .No),
+    ("k2", .K2, .No), ("k3", .K3, .No), ("k4", .K4, .No), ("kernelMatrix", .KernelMatrix, .No), ("kerning", .Kerning, .No),
+    ("lengthAdjust", .LengthAdjust, .No), ("letter-spacing", .LetterSpacing, .Inherited("normal")),
+    ("lighting-color", .LightingColor, .Plain), ("limitingConeAngle", .LimitingConeAngle, .No),
+    ("marker-end", .MarkerEnd, .Inherited("none")), ("markerHeight", .MarkerHeight, .No),
+    ("marker-mid", .MarkerMid, .Inherited("none")), ("marker-start", .MarkerStart, .Inherited("none")),
+    ("markerUnits", .MarkerUnits, .No), ("markerWidth", .MarkerWidth, .No), ("mask", .Mask, .Own("none")),
+    ("maskContentUnits", .MaskContentUnits, .No), ("mask-type", .MaskType, .Plain), ("maskUnits", .MaskUnits, .No),
+    ("mix-blend-mode", .MixBlendMode, .Plain), ("mode", .Mode, .No), ("numOctaves", .NumOctaves, .No), ("offset", .Offset, .No),
+    ("opacity", .Opacity, .Own("1")), ("operator", .Operator, .No), ("order", .Order, .No), ("orient", .Orient, .No),
+    ("overflow", .Overflow, .Own("visible")), ("paint-order", .PaintOrder, .Plain),
+    ("patternContentUnits", .PatternContentUnits, .No), ("patternTransform", .PatternTransform, .No),
+    ("patternUnits", .PatternUnits, .No), ("points", .Points, .No), ("pointsAtX", .PointsAtX, .No),
+    ("pointsAtY", .PointsAtY, .No), ("pointsAtZ", .PointsAtZ, .No), ("preserveAlpha", .PreserveAlpha, .No),
+    ("preserveAspectRatio", .PreserveAspectRatio, .No), ("primitiveUnits", .PrimitiveUnits, .No), ("r", .R, .No),
+    ("radius", .Radius, .No), ("refX", .RefX, .No), ("refY", .RefY, .No), ("requiredExtensions", .RequiredExtensions, .No),
+    ("requiredFeatures", .RequiredFeatures, .No), ("result", .Result, .No), ("rotate", .Rotate, .No), ("rx", .Rx, .No),
+    ("ry", .Ry, .No), ("scale", .Scale, .No), ("seed", .Seed, .No), ("shape-rendering", .ShapeRendering, .Inherited("auto")),
+    ("slope", .Slope, .No), ("space", .Space, .No), ("specularConstant", .SpecularConstant, .No),
+    ("specularExponent", .SpecularExponent, .No), ("spreadMethod", .SpreadMethod, .No), ("startOffset", .StartOffset, .No),
+    ("stdDeviation", .StdDeviation, .No), ("stitchTiles", .StitchTiles, .No), ("stop-color", .StopColor, .Own("black")),
+    ("stop-opacity", .StopOpacity, .Own("1")), ("stroke", .Stroke, .Inherited("none")),
+    ("stroke-dasharray", .StrokeDasharray, .Inherited("none")), ("stroke-dashoffset", .StrokeDashoffset, .Inherited("0")),
+    ("stroke-linecap", .StrokeLinecap, .Inherited("butt")), ("stroke-linejoin", .StrokeLinejoin, .Inherited("miter")),
+    ("stroke-miterlimit", .StrokeMiterlimit, .Inherited("4")), ("stroke-opacity", .StrokeOpacity, .Inherited("1")),
+    ("stroke-width", .StrokeWidth, .Inherited("1")), ("surfaceScale", .SurfaceScale, .No),
+    ("systemLanguage", .SystemLanguage, .No), ("tableValues", .TableValues, .No), ("targetX", .TargetX, .No),
+    ("targetY", .TargetY, .No), ("text-anchor", .TextAnchor, .Inherited("start")),
+    ("text-decoration", .TextDecoration, .Own("none")), ("textLength", .TextLength, .No),
+    ("text-rendering", .TextRendering, .Inherited("auto")), ("transform", .Transform, .Plain),
+    ("transform-origin", .TransformOrigin, .Plain), ("type", .Type, .No), ("values", .Values, .No), ("viewBox", .ViewBox, .No),
+    ("visibility", .Visibility, .Inherited("visible")), ("width", .Width, .No),
+    ("word-spacing", .WordSpacing, .Inherited("normal")), ("writing-mode", .WritingMode, .Inherited("lr-tb")), ("x", .X, .No),
+    ("x1", .X1, .No), ("x2", .X2, .No), ("xChannelSelector", .XChannelSelector, .No), ("y", .Y, .No), ("y1", .Y1, .No),
+    ("y2", .Y2, .No), ("yChannelSelector", .YChannelSelector, .No), ("z", .Z, .No),
+]
+
+/// An element, or a text: `at..end` of [[Markup.text]]. Attributes: `count` of them from `at` on.
+@derive(Copy)
+struct SvgNode { tag: Tag, parent: u32, next: u32, first: u32, last: u32, at: u64, end: u64 }
+
+/// An attribute, its value a range of [[Markup.text]].
+@derive(Copy)
+struct SvgAttr { name: Att, at: u64, end: u64, important: bool }
+
+struct SvgDoc {
+    m: Markup
+    nodes: Vec<SvgNode>
+    attrs: Vec<SvgAttr>
+    /// The last element of each id.
+    ids: Map<str, u32>
+}
+
+/// Everything known while a document is read.
+struct Grower {
+    d: SvgDoc
+    tags: Map<str, Tag>
+    /// The places in [[ATT_NAMES]].
+    names: Map<str, u64>
+    /// The step that ends what each step opens.
+    closes: Vec<u32>
+    /// The first element of each id, as a step.
+    targets: Map<str, u32>
+    sheet: StyleSheet
+    /// For the selectors of a style sheet: the parent of each step and the element before it.
+    parents: Vec<u32>
+    befores: Vec<u32>
+}
+
+const MAX_SVG_NODES: u64 = 1000000
+const MAX_SVG_DEPTH: u64 = 1024
+
+/// Most bytes of a drawing with entities, once they are replaced.
+const MAX_GROWN: u64 = 67108864
+
+fn bad_svg(why: str) -> Fail { Fail { why: "bad SVG: $why" } }
+
+/// Reads an SVG document, compressed (`.svgz`) or not.
+fn read_svg(src: [u8]) -> SvgDoc fails { Fail } {
+    if std.bytes.starts_with(src, b"\x1F\x8B") {
+        let .Ok(plain) = try std.compress.gzip.decompress(src, MAX_UNPACKED) else { fail bad_svg("bad compressed data") }
+        return read_svg_text(plain)?
+    }
+    read_svg_text(src)?
+}
+
+fn read_svg_text(src: [u8]) -> SvgDoc fails { Fail } {
+    if without_doctype(src) is .Some(plain) { return read_svg_markup(plain)? }
+    read_svg_markup(src)?
+}
+
+fn read_svg_markup(src: [u8]) -> SvgDoc fails { Fail } {
+    let m = parse_markup(src) catch { BadMarkup => fail bad_svg("not well-formed XML") }
+    if m.steps.len() > std.u32.MAX.to_u64() { fail bad_svg("too many elements") }
+    let tags: Map<str, Tag> = Map.new()
+    for (name, tag) in TAG_NAMES { tags.insert(name.clone(), tag) }
+    let names: Map<str, u64> = Map.new()
+    for i in 0..ATT_NAMES.len() { names.insert(ATT_NAMES[i].0.clone(), i) }
+    let sheet = StyleSheet { rules: [], declared: [] }
+    m.read_sheets(mut sheet)
+    let g = Grower {
+        d: SvgDoc { m, nodes: [], attrs: [], ids: Map.new() }, tags, names, closes: [], targets: Map.new(), sheet, parents: [], befores: []
+    }
+    g.index_steps()
+    g.d.nodes.push(SvgNode { tag: .Document, parent: NOWHERE, next: NOWHERE, first: NOWHERE, last: NOWHERE, at: 0, end: 0 })
+    g.grow(0, NOWHERE, 0, false, 0)?
+    let root = g.d.nodes[0].first
+    if root == NOWHERE || g.d.nodes[root.to_u64()].tag != .Svg { fail bad_svg("no svg element") }
+    for i in 0..g.d.nodes.len() {
+        if g.d.attr(i.to_u32(), .Id) is .Some(id) { g.d.ids.insert(std.text.from_utf8_lossy(id), i.to_u32()) }
+    }
+    g.d
+}
+
+/// The document without its `<!DOCTYPE>`, which many image files have, the entities it names
+/// replaced; none when it has no such declaration.
+fn without_doctype(src: [u8]) -> Option<Vec<u8>> {
+    let at: u64 = 0
+    loop {
+        skip_blank(src, mut at)
+        let rest = src[at..src.len()]
+        if starts(rest, "<!DOCTYPE") { break }
+        let mark = if starts(rest, "<?") { "?>" } else if starts(rest, "<!--") { "-->" } else if starts(rest, "\u{FEFF}") { "\u{FEFF}" } else { return .None }
+        at = std.num.min(at + find_word(rest, mark) + mark.len(), src.len())
+    }
+    let start = at
+    let entities: Map<str, str> = Map.new()
+    let inside = false
+    loop {
+        at += 1
+        if at >= src.len() { return .None }
+        let c = src[at]
+        if c == '"' || c == '\'' {
+            at = find_from(src, c, at + 1)
+        } else if c == '[' {
+            inside = true
+        } else if c == ']' {
+            inside = false
+        } else if c == '>' && !inside {
+            break
+        } else if inside && starts(src[at..src.len()], "<!--") {
+            at = std.num.min(at + find_word(src[at..src.len()], "-->") + 2, src.len())
+        } else if inside && starts(src[at..src.len()], "<!ENTITY") {
+            at += 8
+            skip_blank(src, mut at)
+            let name = at
+            while at < src.len() && !is_blank(src[at]) { at += 1 }
+            let end = at
+            skip_blank(src, mut at)
+            // One in a file apart is left out.
+            if at < src.len() && (src[at] == '"' || src[at] == '\'') {
+                let close = find_from(src, src[at], at + 1)
+                if close >= src.len() { return .None }
+                let key = std.text.from_utf8_lossy(src[name..end])
+                if !entities.contains(key) { entities.insert(key, std.text.from_utf8_lossy(src[at + 1..close])) }
+                at = close
+            } else {
+                at = find_from(src, '>', at)
+            }
+        }
+    }
+    let out = src[0..start].to_vec()
+    if entities.len() == 0 {
+        out.push_bytes(src[at + 1..src.len()])
+    } else if !push_expanded(mut out, src[at + 1..src.len()], entities, 0) {
+        return .None
+    }
+    .Some(out)
+}
+
+/// Adds markup with its entities replaced; false when they grow past any use.
+fn push_expanded(mut out: Vec<u8>, s: [u8], entities: Map<str, str>, depth: u64) -> bool {
+    if depth > 10 { return false }
+    let r#from: u64 = 0
+    loop {
+        let at = find_from(s, '&', r#from)
+        out.push_bytes(s[r#from..at])
+        if out.len() > MAX_GROWN { return false }
+        if at >= s.len() { return true }
+        let end = find_from(s, ';', at)
+        let known: Option<str> = if end < s.len() { entities.lookup_bytes(s[at + 1..end]) } else { .None }
+        if known is .Some(text) {
+            if !push_expanded(mut out, text, entities, depth + 1) { return false }
+            r#from = end + 1
+        } else {
+            out.push('&')
+            r#from = at + 1
+        }
+    }
+}
+
+/// The first attribute of an element with this name, out of any namespace.
+fn Markup.step_attr(m: Markup, s: Step, name: str) -> Option<Attr> {
+    for i in s.first..s.first + s.count {
+        let a = m.attrs[i]
+        if a.space == .None && eq(m.name_of(a.at, a.end), name) { return .Some(a) }
+    }
+    .None
+}
+
+/// Reads the `<style>` elements.
+fn Markup.read_sheets(m: Markup, mut sheet: StyleSheet) {
+    for i in 0..m.steps.len() {
+        let s = m.steps[i]
+        if s.kind != .Open || !eq(m.name_of(s.at, s.end), "style") { continue }
+        if m.step_attr(s, "type") is .Some(a) { if !eq(m.value(a), "text/css") { continue } }
+        if m.steps[i + 1].kind != .Text { continue }
+        let end = i + 1
+        while m.steps[end + 1].kind == .Text { end += 1 }
+        let at = m.steps[i + 1].at
+        sheet.read(m.text.view_range(0, m.steps[end].end), mut at)
+    }
+}
+
+/// Finds where each element ends, the first one of each id, and the families when a sheet asks.
+fn Grower.index_steps(mut g: Grower) {
+    let n = g.d.m.steps.len()
+    g.closes = Vec.filled(n, NOWHERE)
+    let styled = g.sheet.rules.len() > 0
+    if styled {
+        g.parents = Vec.filled(n, NOWHERE)
+        g.befores = Vec.filled(n, NOWHERE)
+    }
+    // The elements open, and the last element closed in each.
+    let open: Vec<(u32, u32)> = []
+    for i in 0..n {
+        let s = g.d.m.steps[i]
+        let at = i.to_u32()
+        if s.kind == .Open {
+            if styled && open.len() > 0 {
+                let (parent, before) = open[open.len() - 1]
+                g.parents[i] = parent
+                g.befores[i] = before
+            }
+            open.push((at, NOWHERE))
+            if g.d.m.step_attr(s, "id") is .Some(a) {
+                let id = g.d.m.value(a)
+                if !g.targets.contains_bytes(id) { g.targets.insert(std.text.from_utf8_lossy(id), at) }
+            }
+        } else if s.kind == .Close {
+            let (start, _) = open[open.len() - 1]
+            g.closes[start.to_u64()] = at
+            open.truncate(open.len() - 1)
+            if open.len() > 0 { open[open.len() - 1].1 = start }
+        }
+    }
+}
+
+fn SvgDoc.append(mut d: SvgDoc, parent: u32, tag: Tag, at: u64, end: u64) -> u32 fails { Fail } {
+    if d.nodes.len() > MAX_SVG_NODES { fail bad_svg("too many elements") }
+    let id = d.nodes.len().to_u32()
+    let last = d.nodes[parent.to_u64()].last
+    if last == NOWHERE { d.nodes[parent.to_u64()].first = id } else { d.nodes[last.to_u64()].next = id }
+    d.nodes[parent.to_u64()].last = id
+    d.nodes.push(SvgNode { tag, parent, next: NOWHERE, first: NOWHERE, last: NOWHERE, at, end })
+    id
+}
+
+/// The element of a step, when it is one that draws.
+fn Grower.tag_of(g: Grower, s: Step) -> Option<Tag> {
+    if s.kind != .Open || !(s.space == .None || s.space == .Svg) { return .None }
+    g.tags.lookup_bytes(g.d.m.name_of(s.at, s.end))
+}
+
+/// Adds the element of a step to `parent`, then what it holds. `origin`: the `use` it is a copy for.
+fn Grower.grow(mut g: Grower, step: u64, origin: u32, parent: u32, copied: bool, depth: u64) fails { Fail } {
+    if depth > MAX_SVG_DEPTH { fail bad_svg("too many levels") }
+    let s = g.d.m.steps[step]
+    let .Some(tag) = g.tag_of(s) else { return }
+    if tag == .Style { return }
+    // A link is a group.
+    if tag == .A { tag = .G }
+    let node = g.add_element(step, parent, tag, copied)?
+    if tag == .Text {
+        let space = false
+        let above = node
+        while above != NOWHERE {
+            if g.d.attr(above, .Space) is .Some(v) {
+                space = eq(v, "preserve")
+                break
+            }
+            above = g.d.nodes[above.to_u64()].parent
+        }
+        g.grow_text(step, node, space, true)?
+        g.d.trim_texts(node, space)
+    } else if tag == .Use {
+        g.grow_use(step, origin, node, depth + 1)?
+    } else {
+        g.grow_children(step, origin, node, copied, depth + 1)?
+    }
+}
+
+fn Grower.grow_children(mut g: Grower, step: u64, origin: u32, node: u32, copied: bool, depth: u64) fails { Fail } {
+    let end = g.closes[step].to_u64()
+    let i = step + 1
+    while i < end {
+        if g.d.m.steps[i].kind == .Open {
+            g.grow(i, origin, node, copied, depth)?
+            i = g.closes[i].to_u64()
+        }
+        i += 1
+    }
+}
+
+/// The element a step links to, as a step.
+fn Grower.target(g: Grower, step: u64) -> Option<u32> {
+    let m = g.d.m
+    let s = m.steps[step]
+    let link: Option<Attr> = m.step_attr(s, "href")
+    for i in s.first..s.first + s.count {
+        let a = m.attrs[i]
+        if a.space == .Xlink && eq(m.name_of(a.at, a.end), "href") { link = .Some(a) }
+    }
+    let .Some(a) = link else { return .None }
+    let .Some(id) = link_id(m.value(a)) else { return .None }
+    g.targets.lookup_bytes(id)
+}
+
+/// Copies what a `use` links to, unless it holds that `use`.
+fn Grower.grow_use(mut g: Grower, step: u64, origin: u32, node: u32, depth: u64) fails { Fail } {
+    let .Some(link) = g.target(step) else { return }
+    if link.to_u64() == step || link == origin { return }
+    let at = link.to_u64()
+    if g.tag_of(g.d.m.steps[at]) is .None { return }
+    for i in at + 1..g.closes[at].to_u64() {
+        let s = g.d.m.steps[i]
+        if s.kind != .Open || s.space != .Svg || !eq(g.d.m.name_of(s.at, s.end), "use") { continue }
+        if g.target(i) is .Some(t) { if t.to_u64() == step || t == link { return } }
+    }
+    g.grow(at, step.to_u32(), node, true, depth + 1)?
+}
+
+/// Adds what a text holds. `top`: a `<text>`, not a part of one.
+fn Grower.grow_text(mut g: Grower, step: u64, node: u32, preserve: bool, top: bool) fails { Fail } {
+    let end = g.closes[step].to_u64()
+    let i = step + 1
+    while i < end {
+        let s = g.d.m.steps[i]
+        if s.kind == .Text {
+            let last = s.end
+            while g.d.m.steps[i + 1].kind == .Text {
+                i += 1
+                last = g.d.m.steps[i].end
+            }
+            g.add_chars(node, [(s.at, last)], preserve)?
+            i += 1
+            continue
+        }
+        let inside = i
+        i = g.closes[i].to_u64() + 1
+        let .Some(tag) = g.tag_of(s) else { continue }
+        if tag == .TextPath { if !top { continue } } else if tag != .A && tag != .Tspan && tag != .Tref { continue }
+        let part = g.add_element(inside, node, if tag == .TextPath { .TextPath } else { .Tspan }, false)?
+        let keep = g.d.keeps_spaces(part, preserve)
+        if tag != .Tref {
+            // Each level of a text is one of the drawing too.
+            g.grow_text(inside, part, keep, false)?
+            continue
+        }
+        let .Some(link) = g.target(inside) else { continue }
+        if g.tag_of(g.d.m.steps[link.to_u64()]) is .None { continue }
+        let texts: Vec<(u64, u64)> = []
+        for j in link.to_u64()..g.closes[link.to_u64()].to_u64() {
+            let t = g.d.m.steps[j]
+            if t.kind == .Text { texts.push((t.at, t.end)) }
+        }
+        if texts.len() > 0 { g.add_chars(part, texts, keep)? }
+    }
+}
+
+/// Adds a text: line ends and tabs are spaces, only one in a row unless they are kept.
+fn Grower.add_chars(mut g: Grower, node: u32, from: [(u64, u64)], preserve: bool) fails { Fail } {
+    let start = g.d.m.text.len()
+    for (at, end) in from {
+        for i in at..end {
+            let c = g.d.m.text.byte(i)
+            if is_blank(c) { c = ' ' }
+            let n = g.d.m.text.len()
+            if c == ' ' && !preserve && n > start && g.d.m.text.byte(n - 1) == ' ' { continue }
+            g.d.m.text.push_byte(c)
+        }
+    }
+    let end = g.d.m.text.len()
+    let _ = g.d.append(node, .Chars, start, end)?
+}
+
+fn SvgDoc.keeps_spaces(d: SvgDoc, n: u32, otherwise: bool) -> bool {
+    if d.attr(n, .Space) is .Some(v) { eq(v, "preserve") } else { otherwise }
+}
+
+/// Removes the spaces that do not show around the parts of a text, as Chrome does.
+fn SvgDoc.trim_texts(mut d: SvgDoc, text: u32, preserve: bool) {
+    // The texts, and how deep each one is.
+    let parts: Vec<(u32, u64)> = []
+    let depth: u64 = 0
+    let n = d.nodes[text.to_u64()].first
+    while n != NOWHERE {
+        let node = d.nodes[n.to_u64()]
+        if node.tag == .Chars { parts.push((n, depth)) }
+        if node.first != NOWHERE {
+            n = node.first
+            depth += 1
+            continue
+        }
+        while n != text && d.nodes[n.to_u64()].next == NOWHERE {
+            n = d.nodes[n.to_u64()].parent
+            if n != text { depth -= 1 }
+        }
+        n = if n == text { NOWHERE } else { d.nodes[n.to_u64()].next }
+    }
+    if parts.len() == 1 && !preserve {
+        let only = parts[0].0
+        if d.ends_blank(only) { d.nodes[only.to_u64()].end -= 1 }
+        if d.starts_blank(only) { d.nodes[only.to_u64()].at += 1 }
+    }
+    if parts.len() < 2 { return }
+    let filled = NOWHERE
+    for i in 0..parts.len() - 1 {
+        let (one, depth1) = parts[i]
+        let (two, depth2) = parts[i + 1]
+        if d.is_empty_text(one) && filled != NOWHERE { one = filled }
+        let keep1 = d.keeps_spaces(d.nodes[one.to_u64()].parent, preserve)
+        let keep2 = d.keeps_spaces(d.nodes[two.to_u64()].parent, preserve)
+        let (c1, c2, c3, c4) = (d.starts_blank(one), d.ends_blank(one), d.starts_blank(two), d.ends_blank(two))
+        if depth1 < depth2 {
+            if c3 && !keep2 { d.nodes[two.to_u64()].at += 1 }
+        } else if c2 && c3 {
+            if !keep1 && !keep2 { d.nodes[one.to_u64()].end -= 1 } else if keep1 && !keep2 { d.nodes[two.to_u64()].at += 1 }
+        }
+        let last = i == parts.len() - 2
+        if i == 0 && c1 && !keep1 && !d.is_empty_text(one) {
+            d.nodes[one.to_u64()].at += 1
+        } else if last && c4 && !d.is_empty_text(two) && !keep2 {
+            d.nodes[two.to_u64()].end -= 1
+        }
+        if last && c2 && d.is_empty_text(two) && d.ends_blank(one) { d.nodes[one.to_u64()].end -= 1 }
+        if trim(d.chars(one)).len() > 0 { filled = one }
+    }
+}
+
+fn SvgDoc.is_empty_text(d: SvgDoc, n: u32) -> bool { d.nodes[n.to_u64()].at == d.nodes[n.to_u64()].end }
+
+fn SvgDoc.starts_blank(d: SvgDoc, n: u32) -> bool { !d.is_empty_text(n) && d.chars(n)[0] == ' ' }
+
+fn SvgDoc.ends_blank(d: SvgDoc, n: u32) -> bool { !d.is_empty_text(n) && d.chars(n)[d.chars(n).len() - 1] == ' ' }
+
+/// The characters of a text.
+fn SvgDoc.chars(d: SvgDoc, n: u32) -> [u8] from { d } {
+    let node = d.nodes[n.to_u64()]
+    d.m.text.view_range(node.at, node.end)
+}
+
+/// Adds an element with its attributes, those of the style sheets and those of its `style`.
+fn Grower.add_element(mut g: Grower, step: u64, parent: u32, tag: Tag, copied: bool) -> u32 fails { Fail } {
+    let first = g.d.attrs.len()
+    let s = g.d.m.steps[step]
+    let style: Option<Attr> = .None
+    for i in s.first..s.first + s.count {
+        let a = g.d.m.attrs[i]
+        let name = g.d.m.name_of(a.at, a.end)
+        if a.space == .Other {
+            // Only `xml:space` counts.
+            if !eq(name, "space") || a.at < 4 || !eq(g.d.m.name_of(a.at - 4, a.at), "xml:") { continue }
+        }
+        if a.space == .None && eq(name, "style") {
+            style = .Some(a)
+            continue
+        }
+        let .Some(known) = g.names.lookup_bytes(name) else { continue }
+        let att = ATT_NAMES[known].1
+        // An id stays that of what is copied.
+        if copied && att == .Id { continue }
+        // Styles only.
+        if att == .MixBlendMode || att == .Isolation || att == .FontKerning { continue }
+        let value = g.d.m.value(a)
+        if att == .ImageRendering && (eq(value, "smooth") || eq(value, "high-quality") || eq(value, "crisp-edges") || eq(value, "pixelated")) { continue }
+        let _ = g.add_attr(parent, tag, known, a.value, a.value_end, false)
+    }
+    for r in 0..g.sheet.rules.len() {
+        if !g.fits(g.sheet.rules[r], g.sheet.rules[r].selector.len() - 1, step.to_u32()) { continue }
+        for i in g.sheet.rules[r].first..g.sheet.rules[r].last { g.declare(parent, tag, first, g.sheet.declared[i]) }
+    }
+    if style is .Some(a) {
+        let at = a.value
+        for x in css_declarations(g.d.m.text.view_range(0, a.value_end), mut at) { g.declare(parent, tag, first, x) }
+    }
+    g.d.append(parent, tag, first, g.d.attrs.len())?
+}
+
+/// Adds an attribute; false when it says nothing.
+fn Grower.add_attr(mut g: Grower, parent: u32, tag: Tag, known: u64, at: u64, end: u64, important: bool) -> bool {
+    let (_, name, styled) = ATT_NAMES[known]
+    // A part of a text links to nothing.
+    if tag == .Tspan && name == .Href { return false }
+    if eq(g.d.m.text.view_range(at, end), "inherit") {
+        let fallback = ""
+        let above = parent
+        if styled is .Own(v) { fallback = v }
+        if styled is .Inherited(v) {
+            fallback = v
+            while above != NOWHERE && g.d.find_attr(above, name) is .None { above = g.d.nodes[above.to_u64()].parent }
+        }
+        if styled != .No && styled != .Plain {
+            if above != NOWHERE { if g.d.find_attr(above, name) is .Some(i) {
+                let a = g.d.attrs[i]
+                g.d.attrs.push(a)
+                return true
+            } }
+            if fallback == "" { return false }
+            let start = g.d.m.text.len()
+            g.d.m.text.push_str(fallback)
+            g.d.attrs.push(SvgAttr { name, at: start, end: g.d.m.text.len(), important: false })
+            return true
+        }
+    }
+    g.d.attrs.push(SvgAttr { name, at, end, important })
+    true
+}
+
+/// Sets what a style says on the element whose attributes start at `first`.
+fn Grower.declare(mut g: Grower, parent: u32, tag: Tag, first: u64, x: Declared) {
+    let name = g.d.m.text.view_range(x.name, x.name_end)
+    if eq(name, "marker") {
+        for side in ["marker-start", "marker-mid", "marker-end"] { g.set_attr(parent, tag, first, side, x) }
+        return
+    }
+    if eq(name, "font") {
+        let at = x.value
+        let .Some(parts) = font_shorthand(g.d.m.text.view_range(0, x.value_end), mut at) else { return }
+        let normal = g.d.m.text.len()
+        g.d.m.text.push_str("normal")
+        for reset in ["font-style", "font-variant", "font-weight", "font-stretch"] {
+            g.set_attr(parent, tag, first, reset, Declared { value: normal, value_end: normal + 6, ..x })
+        }
+        for (part, at, end) in parts { g.set_attr(parent, tag, first, part, Declared { value: at, value_end: end, ..x }) }
+        return
+    }
+    let .Some(known) = g.names.lookup_bytes(name) else { return }
+    if ATT_NAMES[known].2 != .No { g.set_attr(parent, tag, first, ATT_NAMES[known].0, x) }
+}
+
+/// Adds an attribute, or changes the one already there unless it is `!important`.
+fn Grower.set_attr(mut g: Grower, parent: u32, tag: Tag, first: u64, name: str, x: Declared) {
+    let .Some(known) = g.names.lookup(name) else { return }
+    let before = first
+    while before < g.d.attrs.len() && g.d.attrs[before].name != ATT_NAMES[known].1 { before += 1 }
+    let there = before < g.d.attrs.len()
+    if !g.add_attr(parent, tag, known, x.value, x.value_end, x.important) || !there { return }
+    let last = g.d.attrs.len() - 1
+    if !g.d.attrs[before].important {
+        let new = g.d.attrs[last]
+        g.d.attrs[before] = new
+    }
+    g.d.attrs.truncate(last)
+}
+
+/// The parts of a `font: …`, as attributes; none when it cannot be read. `s` from `at` on.
+fn font_shorthand(s: [u8], mut at: u64) -> Option<Vec<(str, u64, u64)>> {
+    let out: Vec<(str, u64, u64)> = []
+    skip_blank(s, mut at)
+    for _ in 0..4 {
+        let start = at
+        while at < s.len() && (starts_ident(s[at]) || is_digit(s[at]) || s[at] == '-') { at += 1 }
+        let word = s[start..at]
+        let name = if eq(word, "small-caps") { "font-variant" } else if eq(word, "italic") || eq(word, "oblique") { "font-style" } else if named_weight(word) { "font-weight" } else if stretch_named(word) != 5 { "font-stretch" } else { "" }
+        if name == "" && !eq(word, "normal") {
+            at = start
+            break
+        }
+        if name != "" { out.push((name, start, at)) }
+        skip_blank(s, mut at)
+    }
+    let size = at
+    if at >= s.len() { return .None }
+    if is_digit(s[at]) {
+        let _ = svg_length_at(s, mut at) ?? return .None
+    } else {
+        while at < s.len() && (starts_ident(s[at]) || s[at] == '-') { at += 1 }
+        if named_size(s[size..at]) is .None { return .None }
+    }
+    out.push(("font-size", size, at))
+    skip_blank(s, mut at)
+    if at < s.len() && s[at] == '/' {
+        at += 1
+        let _ = svg_length_at(s, mut at) ?? return .None
+        skip_blank(s, mut at)
+    }
+    if at >= s.len() { return .None }
+    out.push(("font-family", at, s.len()))
+    .Some(out)
+}
+
+fn named_weight(s: [u8]) -> bool {
+    if eq(s, "bold") || eq(s, "bolder") || eq(s, "lighter") { return true }
+    s.len() == 3 && s[0] >= '1' && s[0] <= '9' && s[1] == '0' && s[2] == '0'
+}
+
+/// 1 to 9; 5 is `normal`, and any other word.
+fn stretch_named(s: [u8]) -> u32 {
+    let names = ["ultra-condensed", "extra-condensed", "condensed", "semi-condensed", "normal", "semi-expanded", "expanded", "extra-expanded", "ultra-expanded"]
+    for i in 0..names.len() { if eq(s, names[i]) { return i.to_u32() + 1 } }
+    if eq(s, "narrower") { 3 } else if eq(s, "wider") { 7 } else { 5 }
+}
+
+/// How many times 1.2 a named size is of the one around.
+fn named_size(s: [u8]) -> Option<i32> {
+    let names = ["xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large"]
+    for i in 0..names.len() { if eq(s, names[i]) { return .Some(i.to_i32() - 3) } }
+    if eq(s, "smaller") { .Some(-1) } else if eq(s, "larger") { .Some(1) } else { .None }
+}
+
+/// The place of an attribute in [[SvgDoc.attrs]].
+fn SvgDoc.find_attr(d: SvgDoc, n: u32, name: Att) -> Option<u64> {
+    let node = d.nodes[n.to_u64()]
+    if node.tag == .Chars { return .None }
+    for i in node.at..node.end { if d.attrs[i].name == name { return .Some(i) } }
+    .None
+}
+
+fn SvgDoc.attr(d: SvgDoc, n: u32, name: Att) -> Option<[u8]> from { d } {
+    let .Some(i) = d.find_attr(n, name) else { return .None }
+    .Some(d.m.text.view_range(d.attrs[i].at, d.attrs[i].end))
+}
+
+/// The closest element with an attribute, from `n` up.
+fn SvgDoc.holder(d: SvgDoc, n: u32, name: Att) -> Option<u32> {
+    let at = n
+    while at != NOWHERE {
+        if d.find_attr(at, name) is .Some(_) { return .Some(at) }
+        at = d.nodes[at.to_u64()].parent
+    }
+    .None
+}
+
+/// An inherited value; an empty one when no element has it.
+fn SvgDoc.styled(d: SvgDoc, n: u32, name: Att) -> [u8] from { d } {
+    let .Some(at) = d.holder(n, name) else { return d.m.text.view_range(0, 0) }
+    d.attr(at, name) ?? d.m.text.view_range(0, 0)
+}
+
+/// The element after `n` in the order of the document, among those `root` holds.
+fn SvgDoc.after(d: SvgDoc, n: u32, root: u32) -> u32 {
+    let node = d.nodes[n.to_u64()]
+    if node.first != NOWHERE { return node.first }
+    let at = n
+    while at != root {
+        if d.nodes[at.to_u64()].next != NOWHERE { return d.nodes[at.to_u64()].next }
+        at = d.nodes[at.to_u64()].parent
+    }
+    NOWHERE
+}
+
+/// The id in `#id`.
+fn link_id(s: [u8]) -> Option<[u8]> from { s } {
+    let t = trim(s)
+    if t.len() < 2 || t[0] != '#' || find(t, ' ') < t.len() { return .None }
+    .Some(t[1..t.len()])
+}
+
+/// The id in `url(#id)`, and where it ends.
+fn url_id_at(s: [u8], mut at: u64) -> Option<[u8]> from { s } {
+    skip_blank(s, mut at)
+    if !starts(s[at..s.len()], "url(") { return .None }
+    at += 4
+    let end = find_from(s, ')', at)
+    if end >= s.len() { return .None }
+    let inner = trim(s[at..end])
+    if inner.len() >= 2 && (inner[0] == '\'' || inner[0] == '"') && inner[inner.len() - 1] == inner[0] { inner = trim(inner[1..inner.len() - 1]) }
+    at = end + 1
+    if inner.len() < 2 || inner[0] != '#' { return .None }
+    .Some(inner[1..inner.len()])
+}
+
+/// The element that `url(#id)` in an attribute names.
+fn SvgDoc.linked(d: SvgDoc, n: u32, name: Att) -> Option<u32> {
+    let .Some(value) = d.attr(n, name) else { return .None }
+    let at: u64 = 0
+    let id: Option<[u8]> = if name == .Href { link_id(value) } else { url_id_at(value, mut at) }
+    if name != .Href && at < trimmed_end(value) { return .None }
+    let .Some(known) = id else { return .None }
+    d.ids.lookup_bytes(known)
+}
