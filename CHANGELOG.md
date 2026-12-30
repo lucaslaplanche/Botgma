@@ -20,6 +20,8 @@ the Homebrew tap and in the update manifest.
 - A Figma file import keeps the color and text styles that only an instance's overrides use.
 - Importing a Figma file with more than 50 layers one in the other gives a maquette that opens, and
   says what it left out. A maquette nested too deep to be read back is no longer written.
+- `execute` reports a rejected promise even when reading its reason rejects others: the code could
+  pass as successful.
 
 ## [0.21.1] - 2026-12-10
 
