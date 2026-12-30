@@ -113,6 +113,12 @@ fn Vars.with_modes(mut vars: Vars, d: Doc, r#from: u64, chosen: V) -> u64 {
     base / n
 }
 
+/// Whether the modes of a collection are all screen sizes: each device page uses its own, and
+/// the exports turn them into media queries.
+fn Collection.is_responsive(c: Collection, d: Doc) -> bool {
+    c.modes.len() > 1 && !c.modes.any({ m => device_rank(d.str(m)) is .None })
+}
+
 fn Vars.add_known(mut vars: Vars) { for _ in 0..vars.list.len() { vars.known.push(.None) } }
 
 /// Starts a page over: its first mode set is the one of a page of `device` (a responsive
@@ -122,9 +128,7 @@ fn Vars.start_page(mut vars: Vars, d: Doc, device: V, chosen: V) -> u64 {
     vars.known = []
     for c in vars.cols {
         let mode: u64 = 0
-        let responsive = c.modes.len() > 1
-        for m in c.modes { if device_rank(d.str(m)) is .None { responsive = false } }
-        if responsive { if device_rank(d.str(device)) is .Some(rank) {
+        if c.is_responsive(d) { if device_rank(d.str(device)) is .Some(rank) {
             let best: Option<u64> = .None
             for m in 0..c.modes.len() {
                 let r = device_rank(d.str(c.modes[m])) ?? 0
@@ -142,6 +146,12 @@ fn Vars.start_page(mut vars: Vars, d: Doc, device: V, chosen: V) -> u64 {
 
 /// Value of a definition in the mode in effect, its references kept.
 fn Vars.raw(vars: Vars, d: Doc, id: u64, modes: u64) -> V {
+    let col = vars.list[id].col
+    vars.raw_in(d, id, vars.modes[modes * vars.cols.len() + col])
+}
+
+/// [[Vars.raw]] in mode number `mode` of its collection.
+fn Vars.raw_in(vars: Vars, d: Doc, id: u64, mode: u64) -> V {
     let def = vars.list[id].def
     if def.tag != OBJ { return def }
     let value = d.get(def, K_VALUE)
@@ -155,7 +165,7 @@ fn Vars.raw(vars: Vars, d: Doc, id: u64, modes: u64) -> V {
         if !by_mode.is_some() { return def }
     }
     if c.modes.len() > 0 {
-        let v = d.get_named(by_mode, d.str(c.modes[vars.modes[modes * vars.cols.len() + vars.list[id].col]]))
+        let v = d.get_named(by_mode, d.str(c.modes[mode]))
         if v.is_some() { return v }
         v = d.get_named(by_mode, d.str(c.modes[0]))
         if v.is_some() { return v }
@@ -182,6 +192,34 @@ fn Vars.resolve_in(vars: Vars, mut d: Doc, id: u64, modes: u64, mut walk: Walk) 
 /// The value of variable `name` in a walk.
 fn Vars.named_in(vars: Vars, mut d: Doc, name: [u8], modes: u64, mut walk: Walk) -> V {
     if vars.lookup(name) is .Some(id) { vars.resolve_in(mut d, id, modes, mut walk) } else { d.tailwind(name) }
+}
+
+/// The value of variable `name`, Tailwind's own when the maquette has none; none without either.
+fn Vars.resolve(vars: Vars, mut d: Doc, name: [u8], modes: u64) -> V { vars.named_in(mut d, name, modes, mut Walk { chain: [], done: [] }) }
+
+/// "color", "number", "boolean" or "string": the type a variable gives, else the one of its
+/// value in the first modes.
+fn Vars.type_of(vars: Vars, mut d: Doc, name: [u8]) -> str {
+    let id = vars.lookup(name) ?? return if d.tailwind(name).is_num() { "number" } else { "string" }
+    let given = d.get(vars.list[id].def, K_TYPE)
+    if given.tag == STR {
+        return match d.text_of(given) {
+            "color" => "color"
+            "number" | "float" => "number"
+            "boolean" | "bool" => "boolean"
+            _ => "string"
+        }
+    }
+    let v = vars.resolve(mut d, name, 0)
+    if v.tag == TRUE || v.tag == FALSE { return "boolean" }
+    if v.is_num() { return "number" }
+    if v.tag == STR && (try parse_color(d.str(v))) is .Ok(_) { "color" } else { "string" }
+}
+
+/// What a variable says it is for ("radius", "font-size"…), "" when it does not.
+fn Vars.scope_of(vars: Vars, d: Doc, name: [u8]) -> str {
+    let id = vars.lookup(name) ?? return ""
+    d.text_of(d.named(vars.list[id].def, "scope"))
 }
 
 /// Whether `s` is an opacity suffix such as "/50".

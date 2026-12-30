@@ -13,6 +13,12 @@ fn Warnings.add(mut w: Warnings, move why: str) {
     if w.list.len() < MAX_WARNINGS && !w.list.contains(why) { w.list.push(why) }
 }
 
+/// Forgets what was wrong in the last drawing.
+fn Layout.forget_warnings(mut g: Layout) {
+    g.warnings = Warnings.new()
+    g.texts.fonts.missing.clear()
+}
+
 /// Of the layer whose id is `id`.
 fn Warnings.of(mut w: Warnings, d: Doc, id: V, why: str) { w.add("${d.text_of(id)}: $why") }
 
@@ -60,7 +66,7 @@ fn text_style_warnings(d: Doc, name: str, style: V) -> Vec<str> {
         if !props.is_some() { continue }
         let on = d.key_text(device)
         if props.tag != OBJ {
-            out.push("text style '$name': $on must be an object of props, e.g. {{\"size\":36}")
+            out.push("text style '$name': $on must be an object of props, e.g. {\"size\":36}")
             continue
         }
         let unread = unknown_keys(d, props)

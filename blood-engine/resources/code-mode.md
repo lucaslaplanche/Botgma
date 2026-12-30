@@ -1,0 +1,8 @@
+Code mode: two tools take `code`, a JavaScript async arrow function run in a sandbox (fresh each call; console.log output is returned).
+1. `search` reads the API: `reference` is the props guide, one `## ` section per topic; `api` lists the operations {name, description, inputSchema}.
+   async () => reference.split("\n## ").slice(0, 3).join("\n## ")
+   async () => api.filter(t => /variable|style/.test(t.name)).map(t => ({name: t.name, params: t.inputSchema.properties}))
+2. `execute` calls them: `botgma.<name>({...args})` returns a promise of the tool's text, rejected on error (`await` throws, `.catch` gets it); add, update, duplicate, find and projects give a String object with fields too (`added.id`, `.ids`, `.layers["Home/Title"]`, `found.hits`, `opened.project`; `${r}` is the text); images (render, render:true) are attached. Await every call (a rejection nothing handles fails the run), chain them, return only what you need.
+   async () => { await botgma.projects({action: "create", name: "Demo"}); return await botgma.add({page: "Mobile", nodes: [{name: "Home", w: 390, h: 844, layout: "column", children: [{text: "Hello"}]}], render: true}); }
+   Many layers: get_tree({id, format: "json"}) gives the authored nodes; filter them, one update, return a count.
+Above, a tool with its arguments (`brief` action=files) is `await botgma.brief({action: "files"})` inside `execute`, and `reference` topic=layout is the `## layout` section of `reference` in `search`.

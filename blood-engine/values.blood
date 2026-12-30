@@ -16,6 +16,15 @@ struct Color { r: u8, g: u8, b: u8, a: f32 }
 
 const BLACK: Color = Color { r: 0, g: 0, b: 0, a: 1.0 }
 
+/// The color in CSS: `#rrggbb`, or `#rrggbbaa` when it is not opaque.
+fn Color.css(c: Color) -> str {
+    let out = std.bytes.Bytes.new()
+    push_hex_color(mut out, c)
+    let alpha = channel(c.a * 255.0)
+    if alpha != 255 { out.push_hex(alpha.to_u64(), 2, .Lower) }
+    std.text.from_utf8_lossy(out)
+}
+
 fn Color.faded(c: Color, a: f32) -> Color { Color { a: clamp(c.a * a, 0.0, 1.0), ..c } }
 
 @inline

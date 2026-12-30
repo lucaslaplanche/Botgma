@@ -116,6 +116,9 @@ fn Doc.rank_keys(mut d: Doc) {
     for i in 0..n { d.ranks[order[i]] = i.to_u32() }
 }
 
+/// [[Doc.rank_keys]] when there are keys it did not see.
+fn Doc.rank_new_keys(mut d: Doc) { if d.ranks.len() != d.keys.len() { d.rank_keys() } }
+
 fn Doc.key_before(d: Doc, a: u32, b: u32) -> bool {
     let (i, j) = (a.to_u64(), b.to_u64())
     let known = d.ranks.len()

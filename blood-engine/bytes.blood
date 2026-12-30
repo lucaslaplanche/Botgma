@@ -92,6 +92,31 @@ fn trim_matches(s: [u8], suffix: str) -> [u8] from { s } {
     s[0..end]
 }
 
+/// The words of `s`, one space between them.
+fn one_line(s: [u8]) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        let c = char_at(s, i)
+        let next = i + char_len(s[i])
+        if !is_space(c) {
+            if i > 0 && out.len() > 0 && is_space(char_at(s, char_before(s, i))) { out.push_byte(' ') }
+            out.push_bytes(s[i..next])
+        }
+        i = next
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+/// `s` without the white space, then the quotes, around it.
+fn unquoted(s: [u8]) -> [u8] from { s } {
+    let t = trim(s)
+    let (a, b) = (0u64, t.len())
+    while a < b && (t[a] == '\'' || t[a] == '"') { a += 1 }
+    while b > a && (t[b - 1] == '\'' || t[b - 1] == '"') { b -= 1 }
+    t[a..b]
+}
+
 /// The number written in `s`, never infinite nor NaN.
 fn parse_f64(s: [u8]) -> Option<f64> {
     let f = std.num.parse_f64_bytes(s) catch { std.Malformed => return .None }

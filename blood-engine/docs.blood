@@ -1,0 +1,535 @@
+namespace engine
+
+// Pages made from the maquette's data: "Inspiration" (its images), "Design system" (variables per
+// mode, text styles, spacing, radius, shadows; the app's Library shows it as a bento) and "Icons"
+// (the icons it uses, its icon components). Made at each drawing, so always up to date. The Rust
+// engine's `docs.rs`.
+
+const MUTED: str = "#6b7280"
+
+/// Makes the layers of one page. Their ids are `g<page><n>`: one letter per page (`d` Design
+/// system, `l` its bento in the Library, `i` Icons, `r` Inspiration), so that the layers of two of
+/// these pages never share an id.
+struct Maker { page: str, last: u64 }
+
+fn Maker.id(mut g: Maker, mut d: Doc) -> V {
+    g.last += 1
+    d.new_str("g${g.page}${g.last}")
+}
+
+/// A layer: the props `fixed` (JSON), and `own` for those that depend on the maquette.
+fn Doc.made(mut d: Doc, id: V, fixed: str, own: Vec<(str, V)>) -> V {
+    let out = d.parse_text(fixed) catch { Fail => V.none() }
+    out = d.with(out, K_ID, id)
+    for one in own {
+        let key = d.key(one.0)
+        out = d.with(out, key, one.1)
+    }
+    out
+}
+
+/// The document comes last: `own` is made in it.
+fn Maker.layer(mut g: Maker, fixed: str, own: Vec<(str, V)>, mut d: Doc) -> V {
+    let id = g.id(mut d)
+    d.made(id, fixed, own)
+}
+
+fn Maker.text(mut g: Maker, mut d: Doc, text: str, size: i64, weight: i64, color: str) -> V {
+    g.layer(r#"{"type":"text"}"#, [("text", d.new_str(text)), ("size", V.int(size)), ("weight", V.int(weight)), ("color", d.new_str(color))], mut d)
+}
+
+/// A white card, named for its canvas title (no heading inside: the canvas labels it).
+fn Maker.card(mut g: Maker, mut d: Doc, name: str, w: f32, children: Vec<V>) -> V {
+    g.layer(r##"{"type":"frame","layout":"column","gap":16,"padding":28,"radius":16,"fill":"#ffffff","stroke":"1 #e5e7eb","align":"stretch","clip":false}"##, [
+        ("name", d.new_str(name)), ("w", V.float(w.to_f64())), ("children", d.list_of(children)),
+    ], mut d)
+}
+
+fn Maker.row(mut g: Maker, mut d: Doc, cells: Vec<V>) -> V {
+    g.layer(r##"{"type":"frame","layout":"row","align":"center","padding":[10,0],"stroke":{"width":1,"color":"#ececec","sides":["bottom"]}}"##, [("children", d.list_of(cells))], mut d)
+}
+
+fn Maker.cell(mut g: Maker, mut d: Doc, w: i64, children: Vec<V>) -> V {
+    g.layer(r#"{"type":"frame","layout":"row","gap":10,"align":"center","clip":false}"#, [("w", V.int(w)), ("children", d.list_of(children))], mut d)
+}
+
+/// A cell with one text in it.
+fn Maker.word(mut g: Maker, mut d: Doc, w: i64, text: str, size: i64, weight: i64, color: str) -> V {
+    let one = g.text(mut d, text, size, weight, color)
+    g.cell(mut d, w, [one])
+}
+
+/// The name of a variable as a text shows it: "$" is written "$$" there.
+fn variable_label(name: str) -> str { "$$$$$name" }
+
+/// Text of the user shown as it is ("$19" is no variable).
+fn literal(s: str) -> str { std.text.replace(s, "$$", "$$$$") }
+
+/// A value as these pages write it.
+fn Doc.shown_value(d: Doc, v: V) -> str {
+    if v.tag == STR { return d.text_of(v) }
+    if !v.is_num() { return d.json(v) }
+    let x = v.f64()
+    if x.trunc() == x { "${x.to_i64()}" } else { shown(x) }
+}
+
+/// A variable shown on the Design system: its number in [[Vars]], its name.
+struct Shown { id: u64, name: str }
+
+/// The variables of a maquette, with a mode set for each mode of each collection.
+struct Palette { vars: Vars, sets: Vec<Vec<u64>> }
+
+fn Palette.new(mut d: Doc, variables: V) -> Palette {
+    let vars = Vars.new(d, variables)
+    let base = vars.start_page(d, V.none(), V.none())
+    let sets: Vec<Vec<u64>> = []
+    for i in 0..vars.cols.len() {
+        let own: Vec<u64> = []
+        for m in 0..vars.cols[i].modes.len() {
+            let chosen = d.object_of([(d.text_of(vars.cols[i].name), vars.cols[i].modes[m])])
+            own.push(vars.with_modes(d, base, chosen))
+        }
+        sets.push(own)
+    }
+    Palette { vars, sets }
+}
+
+/// The variables of collection `col`.
+fn Palette.of(pal: Palette, d: Doc, variables: V, col: u64) -> Vec<Shown> {
+    let out: Vec<Shown> = []
+    let first: u64 = 0
+    for i in 0..col { first += entry_count(d.get(d.at(variables, i), K_VARS)) }
+    let defs = d.get(d.at(variables, col), K_VARS)
+    for i in 0..entry_count(defs) { out.push(Shown { id: first + i, name: d.key_text(d.entries[defs.a + i].key).to_owned() }) }
+    out
+}
+
+fn entry_count(o: V) -> u64 { if o.tag == OBJ { o.len() } else { 0 } }
+
+/// Value of a variable in mode `m` of its collection, with what it stands for when it is a reference.
+fn Palette.label(pal: Palette, mut d: Doc, one: Shown, m: u64) -> str {
+    let raw = pal.vars.raw_in(d, one.id, m)
+    let v = pal.vars.resolve(mut d, one.name, pal.sets[pal.vars.list[one.id].col][m]).or(V.null())
+    if same_value(d, raw, v) { d.shown_value(raw) } else { "${d.shown_value(raw)} → ${d.shown_value(v)}" }
+}
+
+/// Its values in every mode, named when they differ: "mobile 24 · tablet 48 · desktop 64".
+fn Palette.labels(pal: Palette, mut d: Doc, one: Shown) -> str {
+    let col = pal.vars.list[one.id].col
+    let values: Vec<str> = []
+    for m in 0..pal.sets[col].len() { values.push(pal.label(mut d, one, m)) }
+    if values.len() == 0 { return "" }
+    if !values.any({ v => v != values[0] }) { return values[0].clone() }
+    let named: Vec<str> = []
+    for m in 0..values.len() { named.push("${d.text_of(pal.vars.cols[col].modes[m])} ${values[m]}") }
+    std.text.join(named, " · ")
+}
+
+/// Text style `name` on a page of `device` (none for no device): its font, then its size, line
+/// height and weight.
+fn Doc.style_label(mut d: Doc, p: Project, key: u32, device: V) -> (str, str) {
+    let styles = page_styles(mut d, d.named(p.styles, "text"), device)
+    let vars = Vars.new(d, p.variables)
+    let modes = vars.start_page(d, device, V.none())
+    let st = vars.apply(mut d, styles[key.to_u64()], modes)
+    let size = d.shown_or(d.get(st, K_SIZE), "16")
+    ("${d.shown_or(d.get(st, K_FONT), "default font")}", "$size / ${d.shown_or(d.get(st, K_LINE_HEIGHT), "auto")} · ${d.shown_or(d.get(st, K_WEIGHT), "400")}")
+}
+
+fn Doc.shown_or(d: Doc, v: V, other: str) -> str { if v.is_some() { d.shown_value(v) } else { other.clone() } }
+
+/// The Design system: what the maquette sets, a card a kind.
+fn Doc.design_system(mut d: Doc, p: Project) -> V {
+    let g = Maker { page: "d", last: 0 }
+    let pal = Palette.new(mut d, p.variables)
+    let color_cards: Vec<(str, Vec<V>)> = []
+    // One column, its cards as wide as the widest: colors, typography, then the other tokens.
+    let width: f32 = 960.0
+    let spacing: Vec<Shown> = []
+    let radius: Vec<Shown> = []
+    let shadows: Vec<Shown> = []
+    let others: Vec<Shown> = []
+    for col in 0..pal.sets.len() {
+        let modes = pal.vars.cols[col].modes.clone()
+        let title = d.text_of(pal.vars.cols[col].name)
+        let rows: Vec<V> = []
+        for one in pal.of(d, p.variables, col) {
+            let ty = pal.vars.type_of(mut d, one.name)
+            if ty == "color" {
+                let cells: Vec<V> = [g.word(mut d, 260, variable_label(one.name), 13, 500, "#111827")]
+                for m in 0..modes.len() {
+                    let swatch = g.layer(r##"{"type":"rect","w":28,"h":28,"radius":7,"stroke":"1 #0000001f"}"##, [("fill", d.new_str("$$${one.name}"))], mut d)
+                    let text = literal(pal.label(mut d, one, m))
+                    let label = g.layer(r##"{"type":"text","size":12,"color":"#374151","w":"fill","maxLines":1}"##, [("text", d.new_str(text))], mut d)
+                    let cell = g.cell(mut d, 200, [swatch, label])
+                    let chosen = d.object_of([(title.clone(), modes[m])])
+                    cells.push(d.with(cell, K_MODES, chosen))
+                }
+                rows.push(g.row(mut d, cells))
+                continue
+            }
+            // Tailwind's defaults need no definition: only the changes show.
+            let changed = false
+            for set in pal.sets[col] { if !d.is_tailwind_default(one.name, pal.vars.resolve(mut d, one.name, set)) { changed = true } }
+            if !changed { continue }
+            let (space, _) = pal.vars.utility(mut d, one.name)
+            if space == "spacing" && ty == "number" { spacing.push(one.clone()) } else if space == "radius" && ty == "number" { radius.push(one.clone()) } else if space == "shadow" { shadows.push(one.clone()) } else { others.push(one.clone()) }
+        }
+        if rows.len() == 0 { continue }
+        let header: Vec<V> = [g.cell(mut d, 260, [])]
+        for m in modes { header.push(g.word(mut d, 200, d.text_of(m), 12, 600, MUTED)) }
+        let all: Vec<V> = [g.row(mut d, header)]
+        all.append_copy(rows)
+        width = max(width, 316.0 + 200.0 * modes.len().to_f32())
+        color_cards.push(("Colors · $title", all))
+    }
+    let cards: Vec<V> = []
+    for one in color_cards { cards.push(g.card(mut d, one.0, width, one.1)) }
+
+    let styles = d.named(p.styles, "text")
+    if entry_count(styles) > 0 {
+        let rows: Vec<V> = []
+        for i in 0..styles.len() {
+            let e = d.entries[styles.a + i]
+            if e.v.tag != OBJ { continue }
+            // Size / line height · weight on each device page, as the canvas draws it there.
+            let (font, base) = d.style_label(p, e.key, V.none())
+            let lines: Vec<str> = [font.clone()]
+            let same = true
+            for device in ["Mobile", "Tablet", "Desktop"] {
+                let kind = d.new_str(lower_text(device))
+                let (_, there) = d.style_label(p, e.key, kind)
+                same = same && there == base
+                lines.push("$device · $there")
+            }
+            let spec = if same { "$font · $base" } else { std.text.join(lines, "\n") }
+            let name = d.key_text(e.key).to_owned()
+            let sample = g.layer(r#"{"type":"text","text":"The quick brown fox jumps over the lazy dog","w":"fill","maxLines":1}"#, [("textStyle", d.new_str(name))], mut d)
+            let label = g.word(mut d, 160, name, 13, 600, "#111827")
+            let shown = g.layer(r#"{"type":"frame","w":"fill","layout":"row","clip":false}"#, [("children", d.list_of([sample]))], mut d)
+            let said = g.word(mut d, 220, spec, 12, 400, MUTED)
+            rows.push(g.row(mut d, [label, shown, said]))
+        }
+        cards.push(g.card(mut d, "Typography", width, rows))
+    }
+    if spacing.len() > 0 {
+        let rows: Vec<V> = []
+        for one in spacing {
+            let bar = g.layer(r##"{"type":"rect","h":12,"radius":3,"fill":"#6366f1","maxW":300}"##, [("w", d.new_str("$$${one.name}"))], mut d)
+            let name = g.word(mut d, 160, variable_label(one.name), 13, 500, "#111827")
+            if pal.sets[pal.vars.list[one.id].col].len() > 1 {
+                let text = literal(pal.labels(mut d, one))
+                let label = g.layer(r##"{"type":"text","size":12,"color":"#374151"}"##, [("text", d.new_str(text))], mut d)
+                bar = g.layer(r#"{"type":"frame","layout":"row","gap":12,"align":"center","clip":false}"#, [("children", d.list_of([bar, label]))], mut d)
+            }
+            rows.push(g.row(mut d, [name, bar]))
+        }
+        cards.push(g.card(mut d, "Spacing", width, rows))
+    }
+    if radius.len() > 0 {
+        let tiles: Vec<V> = []
+        for one in radius {
+            tiles.push(g.sample(mut d, one.name, r#"{"type":"frame","layout":"column","gap":8,"align":"center"}"#, r##"{"type":"rect","w":64,"h":64,"fill":"#eef2ff","stroke":"1.5 #a5b4fc"}"##, "radius"))
+        }
+        let grid = g.layer(r#"{"type":"frame","layout":"row","wrap":true,"gap":24}"#, [("children", d.list_of(tiles))], mut d)
+        cards.push(g.card(mut d, "Radius", width, [grid]))
+    }
+    if shadows.len() > 0 {
+        let tiles: Vec<V> = []
+        for one in shadows {
+            tiles.push(g.sample(mut d, one.name, r#"{"type":"frame","layout":"column","gap":12,"align":"center","padding":12}"#, r##"{"type":"rect","w":120,"h":80,"radius":12,"fill":"#ffffff"}"##, "shadow"))
+        }
+        let grid = g.layer(r##"{"type":"frame","layout":"row","wrap":true,"gap":16,"padding":[8,8,16,8],"fill":"#f9fafb","radius":12}"##, [("children", d.list_of(tiles))], mut d)
+        cards.push(g.card(mut d, "Shadows", width, [grid]))
+    }
+    if others.len() > 0 {
+        let rows: Vec<V> = []
+        for one in others {
+            let name = g.word(mut d, 200, variable_label(one.name), 13, 500, "#111827")
+            let text = literal(pal.labels(mut d, one))
+            let label = g.layer(r##"{"type":"text","size":12,"color":"#374151","w":"fill","maxLines":1}"##, [("text", d.new_str(text))], mut d)
+            rows.push(g.row(mut d, [name, label]))
+        }
+        cards.push(g.card(mut d, "Other variables", width, rows))
+    }
+    cards.push(g.layer(r##"{"type":"text","name":"Tailwind","text":"Spacing, radius, type sizes, weights, line heights, letter spacing, shadows and blur follow Tailwind's defaults; only the changes show here.","size":12,"color":"#6b7280"}"##, [("w", V.float(width.to_f64()))], mut d))
+    // An unnamed section: each card gets its own title.
+    let column = g.layer(r#"{"type":"section","name":"","x":0,"y":0,"layout":"column","gap":72,"align":"stretch"}"#, [("w", V.float(width.to_f64())), ("children", d.list_of(cards))], mut d)
+    d.list_of([column])
+}
+
+/// A tile that shows variable `name` as the prop `prop` of a shape, its name under it.
+fn Maker.sample(mut g: Maker, mut d: Doc, name: str, tile: str, shape: str, prop: str) -> V {
+    let id = g.id(mut d)
+    let drawn = g.layer(shape, [(prop.clone(), d.new_str("$$$name"))], mut d)
+    let label = g.text(mut d, variable_label(name), 12, 500, "#374151")
+    d.made(id, tile, [("children", d.list_of([drawn, label]))])
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Library's bento
+
+/// A titled tile of the bento.
+fn Maker.tile(mut g: Maker, mut d: Doc, name: str, body: Vec<V>) -> V {
+    let children: Vec<V> = [g.text(mut d, name, 11, 600, MUTED)]
+    children.append_copy(body)
+    g.layer(r##"{"type":"frame","w":"fill","layout":"column","gap":12,"padding":16,"radius":12,"fill":"#ffffff","stroke":"1 #e5e7eb"}"##, [("name", d.new_str(name)), ("children", d.list_of(children))], mut d)
+}
+
+/// A tile of samples in a row or a column, none without any.
+fn Maker.samples(mut g: Maker, mut d: Doc, name: str, fixed: str, items: Vec<V>) -> Vec<V> {
+    if items.len() == 0 { return [] }
+    let row = g.layer(fixed, [("children", d.list_of(items))], mut d)
+    [g.tile(mut d, name, [row])]
+}
+
+/// Tiles side by side or one above the other, as wide as they can; none without any.
+fn Maker.frame(mut g: Maker, mut d: Doc, name: str, layout: str, gap: i64, children: Vec<V>) -> V {
+    g.layer(r#"{"type":"frame","w":"fill","align":"stretch"}"#, [("name", d.new_str(name)), ("layout", d.new_str(layout)), ("gap", V.int(gap)), ("children", d.list_of(children))], mut d)
+}
+
+fn Maker.frame_of(mut g: Maker, mut d: Doc, name: str, layout: str, children: Vec<V>) -> Vec<V> {
+    if children.len() == 0 { [] } else { [g.frame(mut d, name, layout, 12, children)] }
+}
+
+/// The Design system as the app's Library shows it: a bento of tiles that show the tokens without
+/// their names or values (colors in a column per mode, each text style written in its style,
+/// spacing bars, radius and shadow samples, the icons). [[Doc.design_system]] is the detailed page.
+fn Files.bento(files: Files, mut d: Doc, p: Project) -> V {
+    let g = Maker { page: "l", last: 0 }
+    let pal = Palette.new(mut d, p.variables)
+    // A column per mode; a collection without a second mode repeats its colors under Dark.
+    let color_cols: Vec<(u64, Vec<str>)> = []
+    for col in 0..pal.sets.len() {
+        let names: Vec<str> = []
+        for one in pal.of(d, p.variables, col) { if pal.vars.type_of(mut d, one.name) == "color" { names.push(one.name.clone()) } }
+        if names.len() > 0 && pal.sets[col].len() > 0 { color_cols.push((col, names)) }
+    }
+    let colors: Vec<V> = []
+    for one in color_cols {
+        let col = pal.vars.cols[one.0].clone()
+        let title = d.text_of(col.name)
+        let columns: Vec<(str, V)> = []
+        if col.modes.len() == 1 { for label in ["Light", "Dark"] { columns.push((label.clone(), col.modes[0])) } } else { for m in col.modes { columns.push((d.text_of(m), m)) } }
+        let labels: Vec<V> = []
+        for c in columns { labels.push(g.layer(r##"{"type":"text","size":11,"color":"#6b7280","w":"fill","transform":"capitalize"}"##, [("text", d.new_str(literal(c.0)))], mut d)) }
+        let modes = g.frame(mut d, "Modes", "row", 8, labels)
+        let swatches: Vec<V> = []
+        for name in one.1 {
+            let pair: Vec<V> = []
+            for c in columns {
+                let chosen = d.object_of([(title.clone(), c.1)])
+                pair.push(g.layer(r##"{"type":"frame","w":"fill","h":24,"radius":6,"stroke":"1 #0000001f"}"##, [("fill", d.new_str("$$$name")), ("modes", chosen)], mut d))
+            }
+            swatches.push(g.frame(mut d, "Pair", "row", 8, pair))
+        }
+        let shown = g.frame(mut d, "Swatches", "column", 6, swatches)
+        colors.push(g.tile(mut d, if color_cols.len() > 1 { "Colors · $title" } else { "Colors" }, [modes, shown]))
+    }
+
+    // Each style but `default` (applied to every text), the largest first.
+    let by_size: Vec<(f64, str)> = []
+    let styles = d.named(p.styles, "text")
+    let sheet = page_styles(mut d, styles, V.none())
+    let base = pal.vars.start_page(d, V.none(), V.none())
+    for i in 0..entry_count(styles) {
+        let e = d.entries[styles.a + i]
+        if e.v.tag != OBJ || e.key == K_DEFAULT { continue }
+        let st = pal.vars.apply(mut d, sheet[e.key.to_u64()], base)
+        let size = d.get(st, K_SIZE)
+        by_size.push((if size.is_num() { size.f64() } else { 16.0 }, d.key_text(e.key).to_owned()))
+    }
+    by_size.sort_by { a, b => b.0.cmp(a.0) }
+    let texts: Vec<V> = []
+    for one in by_size { texts.push(g.layer(r#"{"type":"text","w":"fill","maxLines":1}"#, [("text", d.new_str(literal(one.1))), ("textStyle", d.new_str(one.1))], mut d)) }
+
+    let spacing: Vec<V> = []
+    let radius: Vec<V> = []
+    let shadows: Vec<V> = []
+    for col in 0..pal.sets.len() {
+        for one in pal.of(d, p.variables, col) {
+            let ty = pal.vars.type_of(mut d, one.name)
+            let (space, _) = pal.vars.utility(mut d, one.name)
+            let token = d.new_str("$$${one.name}")
+            if space == "spacing" && ty == "number" { spacing.push(g.layer(r##"{"type":"rect","h":8,"radius":2,"fill":"#a5b4fc","maxW":172}"##, [("w", token)], mut d)) }
+            if space == "radius" && ty == "number" { radius.push(g.layer(r##"{"type":"rect","w":28,"h":28,"fill":"#eef2ff","stroke":"1.5 #a5b4fc"}"##, [("radius", token)], mut d)) }
+            if space == "shadow" { shadows.push(g.layer(r##"{"type":"rect","w":40,"h":32,"radius":8,"fill":"#ffffff"}"##, [("shadow", token)], mut d)) }
+        }
+    }
+    let icons: Vec<V> = []
+    for one in p.icon_components(d) { icons.push(g.layer("{}", [("of", d.new_str(one.0))], mut d)) }
+    for name in files.used_icons(d, p) { icons.push(g.layer(r##"{"size":18,"color":"#111111"}"##, [("icon", d.new_str(name))], mut d)) }
+
+    let right: Vec<V> = if texts.len() > 0 { [g.tile(mut d, "Text styles", texts)] } else { [] }
+    right.append_copy(g.samples(mut d, "Spacing", r#"{"type":"frame","name":"Samples","w":"fill","layout":"column","wrap":false,"gap":6,"padding":0,"clip":false}"#, spacing))
+    let bottom = g.samples(mut d, "Radius", r#"{"type":"frame","name":"Samples","w":"fill","layout":"row","wrap":true,"gap":8,"padding":0,"clip":false}"#, radius)
+    bottom.append_copy(g.samples(mut d, "Shadows", r#"{"type":"frame","name":"Samples","w":"fill","layout":"row","wrap":true,"gap":12,"padding":[8,16,16,16],"clip":false}"#, shadows))
+    let last = g.samples(mut d, "Icons", r#"{"type":"frame","name":"Samples","w":"fill","layout":"row","wrap":true,"gap":12,"padding":0,"clip":false}"#, icons)
+    // The colors beside the text styles and spacing, then radius and shadows, then the icons.
+    let top = g.frame_of(mut d, "Colors", "column", colors)
+    top.append_copy(g.frame_of(mut d, "Right", "column", right))
+    let rows = g.frame_of(mut d, "Top", "row", top)
+    rows.append_copy(g.frame_of(mut d, "Bottom", "row", bottom))
+    rows.append_copy(last)
+    let one = if rows.len() == 0 {
+        g.layer(r##"{"type":"text","name":"Design system","x":0,"y":0,"w":240,"size":14,"lineHeight":1.5,"color":"#6b7280","text":"Tailwind's default colors and type sizes until your agent sets the project's own."}"##, [], mut d)
+    } else {
+        g.layer(r#"{"type":"frame","name":"Bento","x":0,"y":0,"w":420,"layout":"column","gap":12,"align":"stretch","clip":false}"#, [("children", d.list_of(rows))], mut d)
+    }
+    d.list_of([one])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Icons
+
+/// The icons of the set used anywhere in the maquette (icon layers, props, overrides), in
+/// alphabetical order.
+fn Files.used_icons(files: Files, d: Doc, p: Project) -> Vec<str> {
+    let out: Set<str> = Set.new()
+    for pg in p.pages { if !pg.generated(d) { files.find_icons(d, pg.children, false, mut out) } }
+    let names = out.items()
+    names.sort()
+    names
+}
+
+/// `named`: `v` is the value of a key that names icons.
+fn Files.find_icons(files: Files, d: Doc, v: V, named: bool, mut out: Set<str>) {
+    if v.tag == OBJ { for i in v.a..v.a + v.len() { files.find_icons(d, d.entries[i].v, lower_text(d.key_text(d.entries[i].key)).contains("icon"), mut out) } }
+    if v.tag == ARR { for i in 0..v.len() { files.find_icons(d, d.at(v, i), named, mut out) } }
+    if !named || v.tag != STR { return }
+    let s = d.text_of(v)
+    if !s.starts_with("{") && files.icon(s) is .Some(_) { let _ = out.insert(s) }
+}
+
+/// The main components of the icon sets (a name with "icon"): their id and label (the values of
+/// the variant, else the name of the set).
+fn Project.icon_components(p: Project, d: Doc) -> Vec<(str, str)> {
+    let lib = p.library(d)
+    let out: Vec<(str, str)> = []
+    for name in lib.names(d) {
+        if !lowercase(name).contains("icon") { continue }
+        for main in lib.mains_of(name) {
+            let id = d.get(main, K_ID)
+            if id.tag != STR { continue }
+            let variant = d.get(main, K_VARIANT)
+            let values: Vec<str> = []
+            for i in 0..entry_count(variant) { values.push(d.shown_value(d.entries[variant.a + i].v)) }
+            let label = commas(values)
+            out.push((d.text_of(id), if label == "" { name.clone() } else { label }))
+        }
+    }
+    out
+}
+
+fn Files.icons_page(files: Files, mut d: Doc, p: Project) -> V {
+    let g = Maker { page: "i", last: 0 }
+    let out: Vec<V> = []
+    let mains = p.icon_components(d)
+    if mains.len() > 0 {
+        let tiles: Vec<V> = []
+        for one in mains {
+            let icon = g.layer("{}", [("of", d.new_str(one.0))], mut d)
+            tiles.push(g.icon_tile(mut d, icon, one.1))
+        }
+        out.push(g.icon_grid(mut d, "Icon components", 0, tiles))
+    }
+    let used = files.used_icons(d, p)
+    if used.len() > 0 {
+        let tiles: Vec<V> = []
+        for name in used {
+            let icon = g.layer(r##"{"size":24,"color":"#111827"}"##, [("icon", d.new_str(name))], mut d)
+            tiles.push(g.icon_tile(mut d, icon, name))
+        }
+        out.push(g.icon_grid(mut d, "Lucide icons", if mains.len() > 0 { 840 } else { 0 }, tiles))
+    }
+    if out.len() == 0 { out.push(g.layer(r##"{"type":"text","name":"Icons","x":0,"y":0,"text":"No icons used yet.","size":13,"color":"#6b7280"}"##, [], mut d)) }
+    d.list_of(out)
+}
+
+/// An icon with a short name under it: no card.
+fn Maker.icon_tile(mut g: Maker, mut d: Doc, icon: V, label: str) -> V {
+    let id = g.id(mut d)
+    let text = g.layer(r##"{"type":"text","size":10,"color":"#6b7280","w":"fill","align":"center","maxLines":1}"##, [("text", d.new_str(label))], mut d)
+    d.made(id, r#"{"type":"frame","w":88,"layout":"column","gap":8,"align":"center"}"#, [("children", d.list_of([icon, text]))])
+}
+
+fn Maker.icon_grid(mut g: Maker, mut d: Doc, name: str, x: i64, tiles: Vec<V>) -> V {
+    g.layer(r#"{"type":"frame","y":0,"w":720,"layout":"row","wrap":true,"gap":16,"rowGap":24,"clip":false}"#, [("name", d.new_str(name)), ("x", V.int(x)), ("children", d.list_of(tiles))], mut d)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Inspiration
+
+fn Doc.inspiration(mut d: Doc, p: Project) -> V {
+    let g = Maker { page: "r", last: 0 }
+    let list = d.named(p.brief, "references")
+    if d.count(list) == 0 {
+        let none = g.layer(r##"{"type":"text","name":"Inspiration","x":0,"y":0,"w":520,"size":15,"lineHeight":1.5,"color":"#6b7280","text":"No inspiration yet. Drop images on the app, or ask your agent for references: they show here."}"##, [], mut d)
+        return d.list_of([none])
+    }
+    // Three columns (a masonry: images keep their ratio).
+    let cols: Vec<Vec<V>> = [[], [], []]
+    for i in 0..list.len() {
+        let r = d.at(list, i)
+        let kids: Vec<V> = []
+        let (id, src, note, source) = (d.text_of(d.get(r, K_ID)), d.get(r, K_SRC), d.named(r, "note").or_none(), d.named(r, "source").or_none())
+        if src.len() == 0 {
+            let link = g.id(mut d)
+            let icon = g.layer(r##"{"type":"icon","size":16,"color":"#6b7280"}"##, [("icon", d.new_str(if source.is_some() { "link" } else { "sticky-note" }))], mut d)
+            let text = literal(if source.is_some() { d.text_of(source) } else { "Note" })
+            let label = g.layer(r##"{"type":"text","size":12,"color":"#374151","w":"fill","maxLines":2}"##, [("text", d.new_str(text))], mut d)
+            kids.push(d.made(link, r##"{"type":"frame","w":"fill","layout":"row","gap":8,"align":"center","padding":14,"radius":8,"fill":"#f3f4f6"}"##, [("children", d.list_of([icon, label]))]))
+        } else { kids.push(g.layer(r#"{"type":"image","w":280,"radius":8}"#, [("src", src)], mut d)) }
+        if note.is_some() {
+            let text = literal(d.text_of(note))
+            kids.push(g.layer(r##"{"type":"text","size":13,"lineHeight":1.45,"color":"#111827","w":"fill"}"##, [("text", d.new_str(text))], mut d))
+        }
+        let meta: Vec<str> = [id.clone()]
+        for more in [d.named(r, "tag").or_none(), if src.len() > 0 { source } else { V.none() }] { if more.is_some() { meta.push(d.text_of(more)) } }
+        kids.push(g.layer(r##"{"type":"text","size":11,"color":"#6b7280","w":"fill","maxLines":1}"##, [("text", d.new_str(literal(std.text.join(meta, " · "))))], mut d))
+        cols[i % 3].push(g.layer(r##"{"type":"frame","w":300,"layout":"column","gap":8,"padding":10,"radius":14,"fill":"#ffffff","stroke":"1 #e5e7eb","align":"stretch","clip":false}"##, [("name", d.new_str("Reference $id")), ("children", d.list_of(kids))], mut d))
+    }
+    let columns: Vec<V> = []
+    for col in cols { if col.len() > 0 { columns.push(g.layer(r#"{"type":"frame","w":300,"layout":"column","gap":24,"clip":false}"#, [("children", d.list_of(col))], mut d)) } }
+    let section = g.layer(r#"{"type":"section","name":"References","x":0,"y":0,"layout":"row","gap":24,"align":"start"}"#, [("children", d.list_of(columns))], mut d)
+    d.list_of([section])
+}
+
+// ---------------------------------------------------------------------------------------------
+// The layers of a page
+
+/// The layers made for page `at`, none for a page with its own.
+fn Files.made_layers(files: Files, mut d: Doc, p: Project, at: u64) -> V {
+    if p.pages[at].is_kind(d, "design-system") { return d.design_system(p) }
+    if p.pages[at].is_kind(d, "icons") { return files.icons_page(mut d, p) }
+    if p.pages[at].is_kind(d, "inspiration") { return d.inspiration(p) }
+    V.none()
+}
+
+/// The layers made for page `at` that hold layer `id`: the page's, or for the Design system the
+/// Library's bento of it, whose layers the user selects and annotates in the app.
+fn Files.made_holding(files: Files, mut d: Doc, p: Project, at: u64, id: str) -> V {
+    let made = files.made_layers(mut d, p, at)
+    if made.is_some() && d.layer(made, id).is_some() { return made }
+    if !p.pages[at].is_kind(d, "design-system") { return V.none() }
+    let bento = files.bento(mut d, p)
+    if d.layer(bento, id).is_some() { bento } else { V.none() }
+}
+
+/// The layers of page `at`: its own, or those made for it.
+fn Studio.layers(st: Studio, mut d: Doc, p: Project, at: u64) -> V {
+    let made = st.g.files.made_layers(mut d, p, at)
+    if made.is_some() { made } else { p.pages[at].children }
+}
+
+/// The page showing layer `id`: its own, the one of the instance it is in ("n12/n3" is a layer
+/// inside instance n12), or one made from the maquette's data.
+fn Studio.page_holding(st: Studio, mut d: Doc, p: Project, id: str) -> Option<u64> {
+    if p.page_holding(d, id) is .Some(at) { return .Some(at) }
+    let root = root_id(id)
+    let end = d.mark()
+    let out: Option<u64> = .None
+    for i in 0..p.pages.len() { if !out.is_some() && st.g.files.made_holding(mut d, p, i, root).is_some() { out = .Some(i) } }
+    d.reset(end)
+    out
+}

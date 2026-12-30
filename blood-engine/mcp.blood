@@ -1,0 +1,175 @@
+namespace engine
+
+// The MCP server over standard input and output (a JSON-RPC 2.0 message a line): the protocol of
+// the Rust command's `mcp/mod.rs`. Two ways to serve the tools: code mode (`search` and `execute`
+// run the agent's JavaScript), or one tool per operation.
+
+/// Why a message gets an error in place of a result.
+struct Refused { code: i64, why: str }
+
+/// Serves the messages of standard input, a line each, until it ends.
+fn serve_mcp(move s: Server, code_mode: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let done = try s.answer_messages(code_mode)
+    s.store.close()
+    done?
+}
+
+fn Server.answer_messages(mut s: Server, code_mode: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    loop {
+        let end = find(input, '\n')
+        if end == input.len() {
+            if std.sys.Stdio.read_in(mut input)? == 0 { return }
+            continue
+        }
+        let line = trim(input.view_range(0, end)).to_vec()
+        input.consume(end + 1)
+        if line.len() == 0 { continue }
+        let out = s.answer_message(line, code_mode)
+        if out.len() == 0 { continue }
+        out.push_byte('\n')
+        std.sys.Stdio.write_out(out)?
+    }
+}
+
+/// The answer to one message, empty for a notification.
+fn Server.answer_message(mut s: Server, line: [u8], code_mode: bool) -> std.bytes.Bytes needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let d = Doc.new()
+    let msg = d.parse_text(line) catch { Fail => return d.message(V.null(), "error", d.refusal(-32700, "parse error")) }
+    let id = d.named(msg, "id")
+    if !id.is_some() { return std.bytes.Bytes.new() }
+    let method = d.text_of(d.named(msg, "method"))
+    let c = Call { args: d.named(msg, "params"), d: move d }
+    match try s.result_of(method, mut c, code_mode) {
+        .Ok(v) => c.d.message(id, "result", v)
+        .Err(e) => c.d.message(id, "error", c.d.refusal(e.code, e.why))
+    }
+}
+
+fn Doc.refusal(mut d: Doc, code: i64, why: str) -> V { d.object_of([("code", V.int(code)), ("message", d.new_str(why))]) }
+
+fn Doc.message(mut d: Doc, id: V, kind: str, v: V) -> std.bytes.Bytes {
+    let made = d.object_of([("jsonrpc", d.new_str("2.0")), ("id", id), (kind.clone(), v)])
+    d.compact(made)
+}
+
+fn Server.result_of(mut s: Server, method: str, mut c: Call, code_mode: bool) -> V needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Refused } {
+    match method {
+        "initialize" => s.welcome(mut c, code_mode) catch { Fail { why } => fail Refused { code: -32603, why } }
+        "ping" => c.d.empty_object()
+        "tools/list" => s.tool_list(mut c, code_mode) catch { Fail { why } => fail Refused { code: -32603, why } }
+        "tools/call" => s.tool_result(mut c, code_mode)
+        "resources/list" => {
+            let none = c.d.empty_list()
+            c.d.object_of([("resources", none)])
+        }
+        "prompts/list" => s.prompts(mut c) catch { Fail { why } => fail Refused { code: -32603, why } }
+        "prompts/get" => s.prompt(mut c, code_mode) catch { Fail { why } => fail Refused { code: -32602, why } }
+        _ => fail Refused { code: -32601, why: "unknown method $method" }
+    }
+}
+
+/// What the server says of itself, to an agent whose name the app then shows while it works.
+fn Server.welcome(mut s: Server, mut c: Call, code_mode: bool) -> V needs { std.sys.Fs } fails { Fail } {
+    let client = c.d.get(c.d.named(c.args, "clientInfo"), K_NAME)
+    s.agent = agent_named(if client.tag == STR { c.d.text_of(client) } else { "agent" })
+    let version = c.d.named(c.args, "protocolVersion")
+    if version.tag != STR { version = c.d.new_str("2025-06-18") }
+    let info = c.d.object_of([("name", c.d.new_str("botgma")), ("version", c.d.new_str(trimmed(s.resource("version")?)))])
+    let nothing = c.d.empty_object()
+    let can = c.d.object_of([("tools", nothing), ("prompts", nothing)])
+    let text = c.d.new_str(s.instructions(code_mode)?)
+    c.d.object_of([("protocolVersion", version), ("capabilities", can), ("serverInfo", info), ("instructions", text)])
+}
+
+/// The instructions sent once per session: the rules, in both modes, then how code mode calls the
+/// tools, ending with the task → skill list.
+fn Server.instructions(s: Server, code_mode: bool) -> str needs { std.sys.Fs } fails { Fail } {
+    let rules = std.text.trim_end(s.resource("instructions.md")?)
+    if !code_mode { return "$rules\n\n${skill_index("`skills` action=read `name`")}" }
+    "$rules\n\n${std.text.trim_end(s.resource("code-mode.md")?)}\n\n${skill_index("`await botgma.skills({action: \"read\", name})`")}"
+}
+
+fn Server.tool_list(s: Server, mut c: Call, code_mode: bool) -> V needs { std.sys.Fs } fails { Fail } {
+    let list = c.d.parse_text(s.resource(if code_mode { "code-tools.json" } else { "tools.json" })?)?
+    c.d.object_of([("tools", list)])
+}
+
+fn Server.tool_result(mut s: Server, mut c: Call, code_mode: bool) -> V needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let tool = c.d.word(c.args, K_NAME)
+    let args = c.d.named(c.args, "arguments")
+    c.args = if args.tag == OBJ { args } else { c.d.empty_object() }
+    let given = c.args
+    s.pending = []
+    let out = try s.answer_call(tool, mut c, code_mode)
+    if out is .Err(e) {
+        // A render of a failed call never reached the agent: the next one sends it again.
+        s.pending = []
+        let text = c.d.text_part("Error: ${e.why}")
+        return c.d.object_of([("content", c.d.list_of([text])), ("isError", V.bool(true))])
+    }
+    for one in s.pending { s.sent.insert(one.0.clone(), one.1) }
+    let parts: Vec<V> = []
+    if out is .Ok(answer) { for p in answer.parts {
+        parts.push(match p {
+            .Text(t) => c.d.text_part(t)
+            .Image(png) => c.d.image_part(png)
+        })
+    } }
+    // After the tool's own text, which code mode's scripts parse: once per call.
+    if !is_projectless(tool) || tool == "execute" {
+        c.args = given
+        for line in s.session_notes(c) { parts.push(c.d.text_part(line)) }
+    }
+    c.d.object_of([("content", c.d.list_of(parts))])
+}
+
+/// Which maquette the agent works on when it is not the one shown, and the notes it has not read.
+fn Server.session_notes(mut s: Server, c: Call) -> Vec<str> needs { std.sys.Fs } {
+    let worked = s.store.chosen_project()
+    if worked == "" { worked = s.project_id(c) catch { Fail => return [] } }
+    let out: Vec<str> = [s.elsewhere(worked), s.unread_notes(worked)]
+    out.retain { l => l != "" }
+    out
+}
+
+fn Doc.text_part(mut d: Doc, text: str) -> V { d.object_of([("type", d.new_str("text")), ("text", d.new_str(text))]) }
+
+fn Doc.image_part(mut d: Doc, png: [u8]) -> V {
+    let data = d.new_str(std.enc.base64_str(png, .Standard))
+    d.object_of([("type", d.new_str("image")), ("mimeType", d.new_str("image/png")), ("data", data)])
+}
+
+fn Server.answer_call(mut s: Server, tool: str, mut c: Call, code_mode: bool) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    if code_mode {
+        s.set_agent(tool, c, false)
+        fail Fail { why: "unknown tool '$tool' (code mode: search, execute)" }
+    }
+    let as_json = tool == "get_tree" && c.text("format") == "json"
+    let out = s.call(tool, mut c)?
+    // JSON too long for one answer is refused rather than cut (cut JSON does not parse); code
+    // mode's scripts get it whole.
+    if as_json {
+        let len: u64 = 0
+        for p in out.parts { if p is .Text(t) { len += t.len() } }
+        if len > MAX_TEXT { fail Fail { why: "this JSON is $len characters, more than one answer holds ($MAX_TEXT): pass the `id` of one screen or layer (get_tree without `format` lists them)" } }
+    }
+    out
+}
+
+/// The skills as MCP prompts: commands the user runs (`/botgma:annotations` in Claude Code) that
+/// put the skill's workflow in the conversation.
+fn Server.prompts(s: Server, mut c: Call) -> V needs { std.sys.Fs } fails { Fail } {
+    let list: Vec<V> = []
+    for k in skills() { list.push(c.d.object_of([("name", c.d.new_str(k.prompt)), ("description", c.d.new_str(s.skill_description(k)?))])) }
+    c.d.object_of([("prompts", c.d.list_of(list))])
+}
+
+fn Server.prompt(s: Server, mut c: Call, code_mode: bool) -> V needs { std.sys.Fs } fails { Fail } {
+    let name = c.d.word(c.args, K_NAME)
+    let k = skill_named(name) ?? fail Fail { why: "unknown prompt '$name'" }
+    let tools = if code_mode { "; each tool it names is `await botgma.<tool>(args)` inside `execute`" } else { ", using the `botgma` MCP tools" }
+    let content = c.d.text_part("Follow the Botgma workflow below (skill ${k.name})$tools.\n\n${s.skill_parts(k)?.1}")
+    let message = c.d.object_of([("role", c.d.new_str("user")), ("content", content)])
+    c.d.object_of([("description", c.d.new_str(s.skill_description(k)?)), ("messages", c.d.list_of([message]))])
+}

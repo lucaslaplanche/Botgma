@@ -26,6 +26,14 @@ fn Files.open(dir: str, icons: str) -> Files needs { std.sys.Fs } fails { std.sy
     files
 }
 
+/// Reads the images of another folder.
+fn Files.move_to(mut files: Files, dir: str) {
+    if files.dir == dir { return }
+    files.dir = dir.clone()
+    files.sizes = Map.new()
+    files.there = Map.new()
+}
+
 /// Markup of an icon, in a 24×24 box.
 fn Files.icon(files: Files, name: [u8]) -> Option<(u64, u64)> {
     let key = std.bytes.Bytes.new()

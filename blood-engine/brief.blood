@@ -36,13 +36,7 @@ fn Doc.read_brief(mut d: Doc, v: V) -> V fails { Fail } {
     let list = d.list_or_empty(v, "references")?
     let references: Vec<V> = []
     for i in 0..list.len() { references.push(d.read_reference(d.at(list, i))?) }
-    let kept = d.list_of(references)
-    let fields: Vec<(str, V)> = [("references", if kept.n == 0 { V.none() } else { kept })]
-    for i in 0..v.len() {
-        let e = d.entries[v.a + i]
-        if d.key_text(e.key) != "references" { fields.push((d.key_text(e.key).to_owned(), e.v)) }
-    }
-    d.record(fields)
+    d.with_reference_list(v, references)
 }
 
 /// The words of an item of an older field.

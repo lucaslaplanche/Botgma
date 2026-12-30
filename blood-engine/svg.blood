@@ -25,6 +25,8 @@ struct Emitter {
     paths: std.bytes.Bytes
     counter: u64
     prefix: str
+    /// Whether texts are bars too, shown instead of them when the page is small on the screen.
+    bars: bool
     root: Laid
     /// Where the images of the maquette are served.
     assets: str
@@ -51,7 +53,7 @@ fn Emitter.new(project: [u8], root: Laid) -> Emitter {
     push_percent_encoded(mut assets, project)
     assets.push_byte('/')
     Emitter {
-        out: std.bytes.Bytes.new(), defs: std.bytes.Bytes.new(), paths: std.bytes.Bytes.new(), counter: 0, prefix: "", root
+        out: std.bytes.Bytes.new(), defs: std.bytes.Bytes.new(), paths: std.bytes.Bytes.new(), counter: 0, prefix: "m", bars: false, root
         assets: std.text.from_utf8_lossy(assets), stop_at: V.none(), stopped: false, depth: 0, turned: 0, cull: .None, keep: [], above: [], inks: []
     }
 }
@@ -432,7 +434,9 @@ fn Emitter.emit(mut e: Emitter, mut g: Layout, d: Doc, l: Laid, ax: f32, ay: f32
     let shadows = parse_shadows(d, shadow) catch { BadValue { why } => g.warnings.none(d, n.id, why) }
     let strokes = parse_strokes(d, stroke) catch { BadValue { why } => g.warnings.none(d, n.id, why) }
     let fills: Vec<Paint> = []
-    if n.ty != .Text && n.ty != .Icon && n.ty != .Line { fills = parse_paints(d, d.get(n.p, K_FILL)) catch { BadValue { why } => g.warnings.none(d, n.id, why) } }
+    if n.ty != .Text && n.ty != .Icon { fills = parse_paints(d, d.get(n.p, K_FILL)) catch { BadValue { why } => g.warnings.none(d, n.id, why) } }
+    // A line has no inside to fill, but a wrong fill is still said.
+    if n.ty == .Line { fills = [] }
     let mark = e.paths.len()
     let shape = g.shape(d, l, mut e.paths)
 
@@ -904,7 +908,7 @@ fn Emitter.text(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid, strokes
     }
     e.out.push_str("</text>")
     // A backdrop is blurred: no need for the bars there.
-    if e.depth == 0 { e.text_bars(g.texts, t, before, x, dy) }
+    if e.bars && e.depth == 0 { e.text_bars(g.texts, t, before, x, dy) }
 }
 
 /// One rounded bar per line of a text, as wide as the line and about as high as its lowercase

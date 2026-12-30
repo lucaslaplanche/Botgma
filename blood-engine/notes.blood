@@ -149,12 +149,16 @@ fn Doc.done_record(mut d: Doc, done: Vec<Done>) -> V {
     d.list_of(list)
 }
 
-/// Writes notes to `file`; none left, the file goes.
+/// Writes a list to `file`; none left, the file goes.
+fn write_list(file: str, d: Doc, list: V) needs { std.sys.Fs } fails { Fail } {
+    if list.len() == 0 { return remove_file(file) }
+    write_whole(file, d.pretty(list))?
+}
+
 fn write_notes(file: str, notes: Vec<Note>) needs { std.sys.Fs } fails { Fail } {
-    if notes.len() == 0 { return remove_file(file) }
     let d = Doc.new()
     let v = d.notes_record(notes)
-    write_whole(file, d.pretty(v))?
+    write_list(file, d, v)?
 }
 
 /// The list a notes file holds, in a document of its own; empty when it is missing. One that does
@@ -199,11 +203,9 @@ fn Store.done_notes(mut s: Store, project: str) -> Vec<Done> needs { std.sys.Fs 
 fn Store.save_notes(mut s: Store, project: str, notes: Vec<Note>) needs { std.sys.Fs } fails { Fail } { write_notes(std.path.join(s.project_dir(project), NOTES_FILE), notes)? }
 
 fn Store.save_done(mut s: Store, project: str, done: Vec<Done>) needs { std.sys.Fs } fails { Fail } {
-    let file = std.path.join(s.project_dir(project), DONE_FILE)
-    if done.len() == 0 { return remove_file(file) }
     let d = Doc.new()
     let v = d.done_record(done)
-    write_whole(file, d.pretty(v))?
+    write_list(std.path.join(s.project_dir(project), DONE_FILE), d, v)?
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -217,8 +219,7 @@ fn needs_text(text: str, what: str) -> str fails { Fail } {
 }
 
 fn note_rank(notes: Vec<Note>, id: str) -> Option<u64> {
-    for i in 0..notes.len() { if notes[i].id == id { return .Some(i) } }
-    .None
+    notes.find_index { n => n.id == id }
 }
 
 fn need_note(notes: Vec<Note>, id: str) -> u64 fails { Fail } { note_rank(notes, id) ?? fail Fail { why: "annotation '$id' not found" } }
@@ -266,19 +267,24 @@ fn Store.add_note(mut s: Store, project: str, agent: bool, on: Spot, given: str)
     note
 }
 
-/// Puts `note` in the place of the note of its id.
-fn Store.put_note(mut s: Store, project: str, mut all: Vec<Note>, at: u64, note: Note) -> Note needs { std.sys.Fs } fails { Fail } {
-    all[at] = note.clone()
+/// Changes the note `id`; the note as it is now.
+fn Store.change_note(mut s: Store, project: str, id: str, change: |mut Note| -> () fails E) -> Note needs { std.sys.Fs } fails { Fail, E } {
+    let all = s.load_notes(project)?
+    let at = need_note(all, id)?
+    change(mut all[at])?
     s.save_notes(project, all)?
-    note.clone()
+    all[at].clone()
 }
 
 /// Changes the text of a note; the new one was sent to no agent app yet.
 fn Store.update_note(mut s: Store, project: str, id: str, given: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
     let text = needs_text(given, "an annotation")?
-    let all = s.load_notes(project)?
-    let at = need_note(all, id)?
-    s.put_note(project, mut all, at, Note { text, sent: .None, edited: .Some(now_ms()), ..all[at].clone() })?
+    let at = now_ms()
+    s.change_note(project, id) { note => {
+        note.text = text.clone()
+        note.sent = .None
+        note.edited = .Some(at)
+    } }?
 }
 
 /// The notes `ids`, oldest first.
@@ -311,15 +317,14 @@ fn Store.mark_sent(mut s: Store, project: str, went: Vec<(str, str)>, app: str, 
 /// Answers a note. An agent's answer ends its work on it.
 fn Store.reply(mut s: Store, project: str, id: str, agent: bool, given: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
     let text = needs_text(given, "a reply")?
-    let all = s.load_notes(project)?
-    let at = need_note(all, id)?
-    let note = all[at].clone()
-    // Later than the last reply, even within the same millisecond: a reply's time is its id.
-    let created = now_ms()
-    if note.replies.len() > 0 { created = std.num.max(created, note.replies[note.replies.len() - 1].created + 1) }
-    note.replies.push(Reply { agent, text, created, edited: .None, sent: .None })
-    if agent { note.working = .None }
-    s.put_note(project, mut all, at, note)?
+    let now = now_ms()
+    s.change_note(project, id) { note => {
+        // Later than the last reply, even within the same millisecond: a reply's time is its id.
+        let created = now
+        if note.replies.len() > 0 { created = std.num.max(created, note.replies[note.replies.len() - 1].created + 1) }
+        note.replies.push(Reply { agent, text: text.clone(), created, edited: .None, sent: .None })
+        if agent { note.working = .None }
+    } }?
 }
 
 /// The rank of the user's reply written at `created`.
@@ -334,60 +339,43 @@ fn Note.own_reply(n: Note, created: u64) -> u64 fails { Fail } {
 
 fn Store.update_reply(mut s: Store, project: str, id: str, created: u64, given: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
     let text = needs_text(given, "a reply")?
-    let all = s.load_notes(project)?
-    let at = need_note(all, id)?
-    let note = all[at].clone()
-    let i = note.own_reply(created)?
-    note.replies[i] = Reply { text, edited: .Some(now_ms()), sent: .None, ..note.replies[i].clone() }
-    s.put_note(project, mut all, at, note)?
+    let at = now_ms()
+    s.change_note(project, id) { note => {
+        let i = note.own_reply(created)?
+        note.replies[i] = Reply { text: text.clone(), edited: .Some(at), sent: .None, ..note.replies[i].clone() }
+    } }?
 }
 
 fn Store.remove_reply(mut s: Store, project: str, id: str, created: u64) -> Note needs { std.sys.Fs } fails { Fail } {
-    let all = s.load_notes(project)?
-    let at = need_note(all, id)?
-    let note = all[at].clone()
-    let _ = note.own_reply(created)?
-    note.replies.retain { r => r.created != created }
-    s.put_note(project, mut all, at, note)?
+    s.change_note(project, id) { note => {
+        let _ = note.own_reply(created)?
+        note.replies.retain { r => r.created != created }
+    } }?
 }
 
 /// Puts back a reply of the user just deleted, among the others by its time; once, even when
 /// asked twice.
 fn Store.restore_reply(mut s: Store, project: str, id: str, reply: Reply) -> Note needs { std.sys.Fs } fails { Fail } {
     if reply.agent { fail Fail { why: "only the user's own replies can change" } }
-    let all = s.load_notes(project)?
-    let at = need_note(all, id)?
-    let note = all[at].clone()
-    let place = note.replies.len()
-    let there = false
-    for i in 0..note.replies.len() {
-        if note.replies[i].created == reply.created { there = true }
-        if note.replies[i].created > reply.created && place == note.replies.len() { place = i }
-    }
-    if !there { note.replies.insert(place, reply.clone()) catch { std.NotFound => () } }
-    s.put_note(project, mut all, at, note)?
+    s.change_note(project, id) { note => {
+        if note.replies.find_index({ r => r.created == reply.created }) is .None {
+            let place = note.replies.find_index({ r => r.created > reply.created }) ?? note.replies.len()
+            note.replies.insert(place, reply.clone()) catch { std.NotFound => () }
+        }
+    } }?
 }
 
 /// The conversation about a note goes on in the T3 Code thread `thread`.
 fn Store.set_thread(mut s: Store, project: str, id: str, thread: str) -> Note needs { std.sys.Fs } fails { Fail } {
-    let all = s.load_notes(project)?
-    let at = need_note(all, id)?
-    s.put_note(project, mut all, at, Note { thread: .Some(thread.clone()), ..all[at].clone() })?
+    s.change_note(project, id) { note => { note.thread = .Some(thread.clone()) } }?
 }
 
 /// The user's reply (its time and text, as sent) went to the thread of `app`; one edited or
 /// deleted meanwhile is left unmarked.
 fn Store.mark_reply_sent(mut s: Store, project: str, id: str, created: u64, text: str, app: str) -> Note needs { std.sys.Fs } fails { Fail } {
-    let all = s.load_notes(project)?
-    let at = need_note(all, id)?
-    let note = all[at].clone()
-    for i in 0..note.replies.len() {
-        if note.replies[i].created == created && note.replies[i].text == text {
-            note.replies[i].sent = .Some(app.clone())
-            break
-        }
-    }
-    s.put_note(project, mut all, at, note)?
+    s.change_note(project, id) { note => {
+        if note.replies.find_index({ r => r.created == created && r.text == text }) is .Some(i) { note.replies[i].sent = .Some(app.clone()) }
+    } }?
 }
 
 /// The agent `agent` starts fixing the notes `ids`, and no other; how many are marked.
@@ -425,9 +413,7 @@ fn Store.resolve_notes(mut s: Store, project: str, ids: Vec<str>, by: Option<str
 /// Reopens a resolved note, as an edit the agents hear of; with a new id if another took its own.
 fn Store.reopen_note(mut s: Store, project: str, id: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
     let done = s.load_done(project)?
-    let at = done.len()
-    for i in 0..done.len() { if at == done.len() && done[i].note.id == id { at = i } }
-    if at == done.len() { fail Fail { why: "resolved annotation '$id' not found" } }
+    let at = done.find_index({ d => d.note.id == id }) ?? fail Fail { why: "resolved annotation '$id' not found" }
     let all = s.load_notes(project)?
     let gone = done.remove(at) catch { std.NotFound => fail Fail { why: "resolved annotation '$id' not found" } }
     let note = gone.note.clone()
@@ -523,7 +509,7 @@ fn Store.read_mark_path(s: Store, project: str) -> str { std.path.join(s.session
 /// An agent listed the notes: the time of the user's newest, kept for the Stop hook.
 fn Store.mark_read(mut s: Store, project: str) -> u64 needs { std.sys.Fs } {
     let newest = s.from_user_since(project, 0).1
-    std.sys.Fs.make_dir_all(s.sessions_dir()) catch { std.sys.IoError => () }
+    try_make_dirs(s.sessions_dir())
     write_whole(s.read_mark_path(project), "$newest") catch { Fail => () }
     newest
 }

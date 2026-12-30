@@ -28,12 +28,6 @@ fn Call.texts(c: Call, name: str) -> Vec<str> {
     out
 }
 
-/// Whether a command changes the maquette `project`, whose lock it holds.
-fn is_change(name: str) -> bool {
-    for reading in ["load", "ids", "exists", "create", "open", "duplicate", "trash", "project_at", "project_folder", "work_folder", "state", "chosen_project", "set_workspace", "set_active", "import_asset", "versions", "notes", "done_notes", "find_notes", "from_user_since", "mark_read", "read_mark", "documents", "document_folders", "document_leftovers", "project_files", "document_path", "untouched_document", "write_document", "edit_document", "create_document_folder", "search", "brief", "page_index"] { if name == reading { return false } }
-    true
-}
-
 /// Answers one command, given as a line of JSON.
 fn Store.answer(mut s: Store, line: [u8]) -> std.bytes.Bytes needs { std.sys.Clock, std.sys.Fs } {
     let c = Call { d: Doc.new(), args: V.none() }
@@ -46,19 +40,17 @@ fn Store.answer(mut s: Store, line: [u8]) -> std.bytes.Bytes needs { std.sys.Clo
         let text = c.d.new_str(why)
         out = c.d.object_of([("error", text)])
     } }
-    out = c.d.sorted(out, 12)
     c.d.compact(out)
 }
 
 fn Store.run(mut s: Store, mut c: Call) -> V needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
     s.drop_heavy()
     let name = c.text("do")
-    if !is_change(name) { return s.run_reading(mut c, name, c.text("project"))? }
     let project = c.text("project")
+    if s.run_reading(mut c, name, project)? is .Some(v) { return v }
     let lock = s.lock(project)?
-    let done = try s.run_change(mut c, name, project)
-    s.release(lock)
-    done?
+    defer s.release(lock)
+    s.run_change(mut c, name, project)?
 }
 
 fn Call.str(mut c: Call, text: str) -> V { c.d.new_str(text) }
@@ -78,8 +70,8 @@ fn Store.whole(mut s: Store, mut c: Call, i: u64) -> V {
 }
 
 /// The commands that change no maquette or only its documents, or lock what they change themselves.
-fn Store.run_reading(mut s: Store, mut c: Call, name: str, project: str) -> V needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
-    match name {
+fn Store.run_reading(mut s: Store, mut c: Call, name: str, project: str) -> Option<V> needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    .Some(match name {
         "load" => {
             let i = s.load(project)?
             s.whole(mut c, i)
@@ -157,8 +149,8 @@ fn Store.run_reading(mut s: Store, mut c: Call, name: str, project: str) -> V ne
             c.str(s.open[i].d.brief_summary(s.open[i].p.brief))
         }
         "search" => s.run_search(mut c, project)?
-        _ => fail Fail { why: "unknown command '$name'" }
-    }
+        _ => return .None
+    })
 }
 
 fn Store.run_search(mut s: Store, mut c: Call, project: str) -> V needs { std.sys.Fs } fails { Fail } {
@@ -177,43 +169,35 @@ fn Store.run_search(mut s: Store, mut c: Call, project: str) -> V needs { std.sy
 fn Store.run_change(mut s: Store, mut c: Call, name: str, project: str) -> V needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
     match name {
         "save" => {
-            let i = s.load(project)?
-            let before = s.open[i].p.clone()
-            let given = s.open[i].d.import(c.d, c.d.named(c.args, "maquette"))
-            let p = s.open[i].d.read_project(given)?
-            p.id = before.id.clone()
-            s.open[i].p = p
-            s.save(i, before)?
+            s.edit(project) { m => {
+                let given = m.d.import(c.d, c.d.named(c.args, "maquette"))
+                m.p = m.d.read_project(given)?
+                m.p.id = m.id.clone()
+            } }?
             V.null()
         }
         "add_layer" => {
-            let i = s.load(project)?
-            let before = s.open[i].p.clone()
-            let id = s.open[i].d.new_str(c.text("id"))
-            let ty = s.open[i].d.new_str("rect")
-            let layer = s.open[i].d.object_of([("id", id), ("type", ty)])
-            s.open[i].p.pages[0].children = s.open[i].d.appended(before.pages[0].children, layer)
-            s.save(i, before)?
+            s.edit(project) { m => {
+                let id = m.d.new_str(c.text("id"))
+                let ty = m.d.new_str("rect")
+                let layer = m.d.object_of([("id", id), ("type", ty)])
+                m.p.pages[0].children = m.d.appended(m.p.pages[0].children, layer)
+            } }?
             V.null()
         }
         "ensure_pages" => {
-            let i = s.load(project)?
-            let before = s.open[i].p.clone()
-            let p = before.clone()
-            let changes = p.ensure_standard_pages(mut s.open[i].d)
-            s.open[i].p = p
-            s.save(i, before)?
+            let changes = s.edit(project) { m => m.p.ensure_standard_pages(mut m.d) }?
             c.list(changes)
         }
         "undo" => V.bool(s.step(project, true)?)
         "redo" => V.bool(s.step(project, false)?)
         "set_brief" => s.run_brief(mut c, project)?
         "remove_references" => {
-            let i = s.load(project)?
-            let before = s.open[i].p.clone()
-            let (brief, gone) = s.open[i].d.without_references(before.brief, c.texts("ids"))
-            s.open[i].p.brief = brief
-            s.save(i, before)?
+            let gone = s.edit(project) { m => {
+                let (brief, gone) = m.d.without_references(m.p.brief, c.texts("ids"))
+                m.p.brief = brief
+                gone
+            } }?
             V.number(gone)
         }
         "create_version" => c.d.version_record(s.create_version(project, c.count("from"), c.text("description"))?)
@@ -267,12 +251,12 @@ fn Doc.hit_record(mut d: Doc, source: Doc, h: Hit) -> V {
 
 /// Replaces the inspiration images (`append` adds to them); what the agent should know.
 fn Store.run_brief(mut s: Store, mut c: Call, project: str) -> V needs { std.sys.Fs } fails { Fail } {
-    let i = s.load(project)?
-    let before = s.open[i].p.clone()
-    let given = s.open[i].d.import(c.d, c.d.named(c.args, "fields"))
-    let (brief, warnings) = s.open[i].d.changed_brief(before.brief, given, c.d.named(c.args, "append").is_true())?
-    s.open[i].p.brief = brief
-    s.save(i, before)?
+    let warnings = s.edit(project) { m => {
+        let given = m.d.import(c.d, c.d.named(c.args, "fields"))
+        let (brief, warnings) = m.d.changed_brief(m.p.brief, given, c.d.named(c.args, "append").is_true())?
+        m.p.brief = brief
+        warnings
+    } }?
     c.list(warnings)
 }
 

@@ -28,7 +28,7 @@ fn same_text(a: str, b: str) -> bool { trimmed(unix_lines(a)) == trimmed(b) }
 /// A path of plain names separated by `/` (no `..`, no hidden file, no `\`); none for another.
 fn relative_path(name: str) -> Option<str> {
     let parts: Vec<str> = []
-    for part in std.text.split(std.text.from_utf8_lossy(trim_byte(trim(name), '/')), "/") {
+    for part in std.text.split(std.text.trim_matches(trimmed(name), "/"), "/") {
         let p = trimmed(part)
         if p == "" || p.starts_with(".") || p.contains("\\") || p.contains("\0") { return .None }
         parts.push(p)
@@ -38,12 +38,7 @@ fn relative_path(name: str) -> Option<str> {
 
 fn is_markdown(name: str) -> bool { lowercase(name).ends_with(".md") }
 
-fn last_part(path: str) -> str { path[after_last_slash(path)..path.len()].clone() }
-
-fn after_last_slash(path: str) -> u64 {
-    let at = rfind(path, '/')
-    if at == path.len() { 0 } else { at + 1 }
-}
+fn last_part(path: str) -> str { std.path.file_name(path) catch { std.NotFound => "" } }
 
 /// A path without its first folder when that is `docs`.
 fn in_docs(path: str) -> str {
@@ -78,7 +73,7 @@ fn Store.seed_document(mut s: Store, project: str) needs { std.sys.Fs } fails { 
     let dir = s.project_dir(project)
     let path = std.path.join(dir, PROJECT_FILE)
     if exists(path) { return }
-    std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    make_dirs(dir)?
     write_whole(path, TEMPLATE)?
 }
 
@@ -137,13 +132,13 @@ fn Store.upgrade_documents(mut s: Store, project: str) needs { std.sys.Fs } fail
         let to = std.path.join(docs, f.0)
         // A brief.md or plan.md still here could not be read: it stays with the leftovers.
         if exists(to) || f.0 == "brief.md" || f.0 == "plan.md" { continue }
-        std.sys.Fs.make_dir_all(folder_of(to)) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+        make_dirs(folder_of(to))?
         std.sys.Fs.rename(f.1, to) catch { std.sys.IoError => () }
     }
     // Empty folders follow, deepest first; one still holding a file stays, with brief/.
     found.folders.sort_by { a, b => std.text.count(b, "/").cmp(std.text.count(a, "/")) }
     for f in found.folders {
-        std.sys.Fs.make_dir_all(std.path.join(docs, f)) catch { std.sys.IoError => () }
+        try_make_dirs(std.path.join(docs, f))
         std.sys.Fs.remove(std.path.join(older, f)) catch { std.sys.IoError => () }
     }
     std.sys.Fs.remove(older) catch { std.sys.IoError => () }
@@ -192,8 +187,10 @@ fn Store.document_folders(mut s: Store, project: str) -> Vec<str> needs { std.sy
 
 /// Whether a folder of a project is not its own work: dependencies, builds, the maquette.
 fn is_skipped(name: str) -> bool {
-    for known in ["node_modules", "target", "dist", "build", "vendor", "Pods", "DerivedData", "venv", "__pycache__", MAQUETTE_DIR] { if name == known { return true } }
-    false
+    name == MAQUETTE_DIR || match name {
+        "node_modules" | "target" | "dist" | "build" | "vendor" | "Pods" | "DerivedData" | "venv" | "__pycache__" => true
+        _ => false
+    }
 }
 
 /// The project's own Markdown files, for the agent to read: at most 300 files of 1 MB each,
@@ -247,7 +244,7 @@ fn Store.write_document(mut s: Store, project: str, name: str, text: str) -> str
 fn Store.put_document(mut s: Store, project: str, path: str, text: str) needs { std.sys.Fs } fails { Fail } {
     if path != PROJECT_FILE { s.seed_document(project)? }
     let file = std.path.join(s.project_dir(project), path)
-    std.sys.Fs.make_dir_all(folder_of(file)) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    make_dirs(folder_of(file))?
     write_whole(file, text)?
 }
 
@@ -340,7 +337,7 @@ fn Store.create_document_folder(mut s: Store, project: str, given: str) -> str n
     let root = s.documents_root(project)?
     let name = folder_name(given)?
     for f in s.document_folders(project)? { if eq_fold(f, name) { return f.clone() } }
-    std.sys.Fs.make_dir_all(std.path.join(root, name)) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    make_dirs(std.path.join(root, name))?
     name
 }
 

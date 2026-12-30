@@ -13,11 +13,13 @@
 //!
 //! `TRACE=1` prints each command. In a script, `ROOT` is the folder of the store, `"as"` names an answer, and `{"@": "name/ok/id"}`
 //! is a value of the answer so named; times are not compared.
+mod made_up;
+
 use botgma_core::{annotations, annotations::Author, find, project_docs, store::{Project, Store}, versions};
+use made_up::{Fallible, difference, short, without_times};
 use serde_json::{Value, json};
 use std::{collections::HashMap, fs, io::{BufRead, BufReader, Write}, path::{Path, PathBuf}, process::{Child, ChildStdin, ChildStdout, Command, Stdio}};
 
-type Fallible<T> = Result<T, Box<dyn std::error::Error>>;
 
 fn main() -> Fallible<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -235,23 +237,6 @@ impl Drop for Running {
     }
 }
 
-/// `s` with each time in milliseconds (a whole number of 13 digits) as `T`.
-fn without_times(s: &str) -> String {
-    let mut out = String::new();
-    let mut digits = String::new();
-    for c in s.chars().chain(['\0']) {
-        if c.is_ascii_digit() {
-            digits.push(c);
-            continue;
-        }
-        out += if digits.len() == 13 && !out.ends_with('.') { "T" } else { &digits };
-        digits.clear();
-        out.push(c);
-    }
-    out.pop();
-    out
-}
-
 /// Runs a script on both sides: how many answers and files differ, and what the Rust store did.
 fn compare(engine: &str, work: &Path, script: &mut dyn Commands) -> Fallible<(usize, String)> {
     let mut rust = Side::new(work.join("rust"), None)?;
@@ -289,15 +274,6 @@ fn compare(engine: &str, work: &Path, script: &mut dyn Commands) -> Fallible<(us
         different += 1;
     }
     Ok((different, done + "files\n" + &r))
-}
-
-fn short(s: &str, from: usize) -> String {
-    s.chars().skip(from).take(300).collect()
-}
-
-fn difference(r: &str, b: &str) -> String {
-    let at = r.chars().zip(b.chars()).take_while(|(r, b)| r == b).count().saturating_sub(80);
-    format!("  Rust  {}\n  Blood {}", short(r, at), short(b, at))
 }
 
 /// Both stores add notes and layers to one maquette at the same time: none is lost.

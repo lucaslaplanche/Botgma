@@ -1,0 +1,706 @@
+namespace engine
+
+// Variables and text styles as Tailwind CSS v4 (@theme), plain CSS variables, or W3C design
+// tokens JSON: the Rust engine's `tokens_export.rs`. Theme modes (light, dark) become selectors;
+// device modes and the device overrides of text styles become `@media (width >= …)` blocks,
+// mobile first.
+// Tailwind namespaces: https://tailwindcss.com/docs/theme#theme-variable-namespaces
+
+/// The Tailwind namespace of a word that starts a variable's name, "" for none.
+fn namespace_of(word: str) -> str {
+    match word {
+        "color" | "colors" | "colour" => "color"
+        "space" | "spacing" | "gap" | "padding" | "margin" | "size" | "sizes" | "sizing" => "spacing"
+        "radius" | "radii" | "rounded" | "corner" | "corners" | "border-radius" => "radius"
+        "font-size" | "fontsize" | "text-size" | "type-size" => "text"
+        "font" | "fonts" | "font-family" | "family" => "font"
+        "weight" | "font-weight" | "fontweight" => "font-weight"
+        "tracking" | "letter-spacing" | "letterspacing" => "tracking"
+        "leading" | "line-height" | "lineheight" => "leading"
+        "shadow" | "shadows" | "elevation" => "shadow"
+        "blur" => "blur"
+        "breakpoint" | "breakpoints" | "screen" | "screens" => "breakpoint"
+        "container" | "containers" => "container"
+        _ => ""
+    }
+}
+
+/// Whether the numbers of a namespace are pixels.
+fn in_pixels(space: str) -> bool {
+    match space {
+        "spacing" | "radius" | "text" | "tracking" | "blur" | "breakpoint" | "container" => true
+        _ => false
+    }
+}
+
+/// The Tailwind namespace of a variable ("" for none) and its key there, as the theme names it:
+/// `space.4` is ("spacing", "4"), so `p-4`; `color.text` is ("color", "text"), so `text-text`.
+fn categorize(name: str, ty: str, scope: str) -> (str, str) {
+    let bytes = std.bytes.of_str(name)
+    let cut = std.num.min(find(bytes, '.'), find(bytes, '/'))
+    let first = namespace_of(lower_text(bytes[0..cut]))
+    let key = slug(if first != "" && cut < name.len() { name[cut + 1..].clone() } else { name })
+    if key == "" { key = slug(name) }
+    let space = namespace_of(std.text.replace(std.text.replace(std.text.ascii_lower_str(scope), "_", "-"), " ", "-"))
+    if space != "" { return (space, key) }
+    let texts = first == "font" || first == "shadow"
+    space = match ty {
+        "color" => "color"
+        "boolean" => ""
+        "string" => if texts { first } else { "" }
+        _ => if texts || first == "color" { "" } else { first }
+    }
+    (space, key)
+}
+
+/// [[categorize]] by the name of a variable alone.
+fn Vars.utility(vars: Vars, mut d: Doc, name: str) -> (str, str) {
+    let ty = vars.type_of(mut d, name)
+    categorize(name, ty, vars.scope_of(d, name))
+}
+
+/// `s` made safe inside a comment of any kind (CSS and JS `/* */`, JS `//`, HTML `<!-- -->`):
+/// one line, no `*/` and no `--`. Names and notes come from agents and imported files; in a
+/// generated file they could otherwise close the comment and run as code.
+fn comment_text(s: [u8]) -> str {
+    let out = std.text.replace(one_line(s), "*/", "* /")
+    while out.contains("--") { out = std.text.replace(out, "--", "- -") }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Values in CSS
+
+/// A value that stays one value in a declaration: it cannot end it or open a rule or a comment.
+/// A variable's text comes from an agent or an imported file, and must not add rules.
+fn is_safe_css(s: str) -> bool {
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c == ';' || c == '{' || c == '}' || c == '\n' || c == '\r' { return false }
+    }
+    !s.contains("/*") && !s.contains("*/")
+}
+
+/// The CSS value of a variable of a namespace, none when it has none that is safe to write.
+fn Doc.safe_css(d: Doc, v: V, space: str) -> Option<str> {
+    let css = d.css_value(v, space) ?? return .None
+    if is_safe_css(css) { .Some(css) } else { .None }
+}
+
+fn Doc.css_value(d: Doc, v: V, space: str) -> Option<str> {
+    if v.tag == TRUE { return .Some("1") }
+    if v.tag == FALSE { return .Some("0") }
+    if v.is_num() { return .Some(css_number(v.f64(), space)) }
+    if v.tag != STR { return .None }
+    let s = d.str(v)
+    match space {
+        "color" => .Some((parse_color(s) catch { BadValue => return .None }).css())
+        "shadow" => .Some(css_lengths(s))
+        "font" => .Some(font_stack(s))
+        "tracking" => {
+            if !ends(s, "%") { return .Some(d.text_of(v)) }
+            let percent = std.num.parse_f64_bytes(trim_matches(s, "%")) catch { std.Malformed => return .None }
+            .Some("${thousandth(percent / 100.0)}em")
+        }
+        _ => .Some(d.text_of(v))
+    }
+}
+
+/// A number to a thousandth, as Rust writes it.
+fn thousandth(x: f64) -> str { shown((x * 1000.0).round() / 1000.0) }
+
+fn css_number(x: f64, space: str) -> str {
+    let s = if x.fract() == 0.0 { "${x.to_i64()}" } else { thousandth(x) }
+    if space == "leading" { return if x <= 4.0 { s } else { "${s}px" } }
+    if !in_pixels(space) { return s }
+    if x == 0.0 { "0" } else { "${s}px" }
+}
+
+/// "0 8 24 0 #0000001f" as "0 8px 24px 0 #0000001f": CSS needs units on lengths other than 0.
+fn css_lengths(s: [u8]) -> str {
+    let shadows: Vec<str> = []
+    for part in split_top(s, ',') {
+        let words: Vec<str> = []
+        for w in split_words(s[part.0..part.1]) {
+            let word = s[part.0 + w.0..part.0 + w.1]
+            let x = std.num.parse_f64_bytes(word) catch { std.Malformed => 0.0 }
+            let text = std.text.from_utf8_lossy(word)
+            words.push(if x != 0.0 { "${text}px" } else { text })
+        }
+        shadows.push(std.text.join(words, " "))
+    }
+    std.text.join(shadows, ", ")
+}
+
+/// The families of a `font`, quoted where CSS needs it; the system's for its own name.
+fn font_stack(s: [u8]) -> str {
+    let alias = system_alias(s)
+    if alias.len() > 0 { return std.text.replace(system_stack(alias[0]), "'", "\"") }
+    let families: Vec<str> = []
+    for family in std.text.split(std.text.from_utf8_lossy(s), ",") {
+        let name = std.text.from_utf8_lossy(unquoted(family))
+        families.push(if name.contains(" ") { "\"$name\"" } else { name })
+    }
+    std.text.join(families, ", ")
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the maquette defines
+
+struct Token {
+    name: str
+    /// Its Tailwind namespace, "" for none.
+    space: str
+    key: str
+    ty: str
+    /// Its CSS variable: `--color-text`.
+    css_var: str
+    modes: Vec<str>
+    /// Of each mode: the value in CSS (none when CSS cannot hold it), the value itself, and the
+    /// variable it is a reference to.
+    css: Vec<Option<str>>
+    values: Vec<V>
+    alias: Vec<Option<str>>
+}
+
+fn same_css(a: Option<str>, b: Option<str>) -> bool {
+    if a is .Some(x) { if b is .Some(y) { return x == y } }
+    a is .None && b is .None
+}
+
+/// Whether the value changes with the mode.
+fn Token.multi(t: Token) -> bool {
+    for i in 1..t.css.len() { if !same_css(t.css[i - 1], t.css[i]) { return true } }
+    false
+}
+
+/// `--color-text`, or `--v-color-text`: the variable of a mode that `@theme inline` reads.
+fn themed(css_var: str) -> str { "--v-${css_var[2..]}" }
+
+/// Everything the three formats write.
+struct Theme {
+    vars: Vars
+    tokens: Vec<Token>
+    /// CSS variable of the tokens that change with the mode: a text style that names one keeps
+    /// the reference.
+    multi: Map<str, str>
+    /// Screen width where the device modes of each rank start; none for mobile, the base.
+    widths: Vec<Option<str>>
+}
+
+/// Tailwind's breakpoint of each device rank after mobile.
+const BREAKPOINTS: [str; 5] = ["sm", "md", "lg", "xl", "2xl"]
+
+fn Project.theme(p: Project, mut d: Doc) -> Theme {
+    let vars = Vars.new(d, p.variables)
+    let _ = vars.start_page(d, V.none(), V.none())
+    let widths: Vec<Option<str>> = [.None]
+    for b in BREAKPOINTS {
+        let name = "breakpoint.$b"
+        let v = vars.resolve(mut d, name, 0)
+        // Tailwind's own, in rem as it writes them.
+        let own = v.is_num() && d.is_tailwind_default(name, v)
+        widths.push(if own { .Some("${shown(v.f64() / 16.0)}rem") } else { d.safe_css(v, "breakpoint") })
+    }
+    let theme = Theme { vars, tokens: [], multi: Map.new<str, str>(), widths }
+    theme.collect(mut d, p)
+    for t in theme.tokens { if t.multi() { theme.multi.insert(t.name.clone(), t.css_var.clone()) } }
+    theme
+}
+
+fn Theme.width(th: Theme, mode: [u8]) -> Option<str> { th.widths[device_rank(mode) ?? 0].clone() }
+
+fn Theme.collect(mut th: Theme, mut d: Doc, p: Project) {
+    let names = Map.new<str, str>()
+    let all: Vec<Token> = []
+    for i in 0..d.count(p.variables) {
+        let defs = d.get(d.at(p.variables, i), K_VARS)
+        for name in d.names_in(defs) {
+            let ty = th.vars.type_of(mut d, name)
+            let (space, key) = categorize(name, ty, th.vars.scope_of(d, name))
+            let css_var = if space == "" { "--$key" } else { "--$space-$key" }
+            names.insert(name.clone(), css_var.clone())
+            all.push(Token { name: name.clone(), space, key, ty, css_var, modes: [], css: [], values: [], alias: [] })
+        }
+    }
+    let sets: Vec<Vec<(u64, u64)>> = []
+    for i in 0..th.vars.cols.len() { sets.push(th.mode_sets(mut d, i)) }
+    for id in 0..all.len() {
+        let t = all[id].clone()
+        for m in sets[th.vars.list[id].col] { th.add_mode(mut d, mut t, id, m.0, m.1, names) }
+        if t.css.any({ css => css is .Some(_) }) { th.tokens.push(move t) }
+    }
+}
+
+fn Doc.names_in(d: Doc, o: V) -> Vec<str> {
+    let out: Vec<str> = []
+    if o.tag == OBJ { for i in o.a..o.a + o.len() { out.push(d.key_text(d.entries[i].key).to_owned()) } }
+    out
+}
+
+/// The modes of a collection as exported, with the mode set that chooses each: a responsive one
+/// smallest screen first (its base value, then the media queries that override it), any other as
+/// defined.
+fn Theme.mode_sets(mut th: Theme, mut d: Doc, col: u64) -> Vec<(u64, u64)> {
+    let c = th.vars.cols[col]
+    let order: Vec<u64> = Vec.from_fn(c.modes.len(), { i => i })
+    if c.is_responsive(d) {
+        order.sort_by { a, b => (device_rank(d.str(c.modes[a])) ?? 0).cmp(device_rank(d.str(c.modes[b])) ?? 0) }
+    }
+    let out: Vec<(u64, u64)> = []
+    for m in order {
+        let chosen = d.object_of([(d.text_of(c.name), c.modes[m])])
+        out.push((m, th.vars.with_modes(d, 0, chosen)))
+    }
+    out
+}
+
+/// The value of `t`, variable `id`, in mode number `mode` of its collection.
+fn Theme.add_mode(mut th: Theme, mut d: Doc, mut t: Token, id: u64, mode: u64, set: u64, names: Map<str, str>) {
+    let raw = th.vars.raw_in(d, id, mode)
+    let value = if raw.tag == STR { th.vars.apply(mut d, raw, set) } else { raw }
+    let alias: Option<str> = .None
+    let css = d.safe_css(value, t.space)
+    if starts(d.str(raw), "$$") {
+        let name = d.text_of(raw)[1..].clone()
+        if names.lookup(name) is .Some(css_var) {
+            alias = .Some(name)
+            css = .Some("var($css_var)")
+        }
+    }
+    t.modes.push(d.text_of(th.vars.cols[th.vars.list[id].col].modes[mode]))
+    t.css.push(css)
+    t.values.push(value)
+    t.alias.push(alias)
+}
+
+/// The names of the variables of a collection, as in [[Token.name]].
+fn Doc.names_set(d: Doc, collection: V) -> Set<str> {
+    let out = Set.new<str>()
+    for name in d.names_in(d.get(collection, K_VARS)) { let _ = out.insert(name.clone()) }
+    out
+}
+
+/// The variable that changes with the mode `v` is a whole reference to, "" for none.
+fn Theme.multi_ref(th: Theme, d: Doc, v: V) -> str {
+    if !starts(d.str(v), "$$") { return "" }
+    let name = d.text_of(v)[1..].clone()
+    if th.multi.contains(name) { name } else { "" }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Text styles
+
+/// The props the `text-<style>` utility carries: style key, CSS variable suffix. The size is
+/// the utility's own value.
+const TEXT_PROPS: [(u32, str); 4] = [
+    (K_SIZE, "size"), (K_LINE_HEIGHT, "line-height"), (K_LETTER_SPACING, "letter-spacing"), (K_WEIGHT, "font-weight"),
+]
+
+/// The size, then the others by name.
+const BY_NAME: [u64; 4] = [0, 3, 2, 1]
+
+/// A prop of a text style: a value, or the CSS variable of a token that changes with the mode.
+struct Prop { is_var: bool, text: str }
+
+fn Prop.css(p: Prop, v4: bool) -> str {
+    if !p.is_var { return p.text.clone() }
+    if v4 { "var(${themed(p.text)})" } else { "var(${p.text})" }
+}
+
+struct TextStyle {
+    key: str
+    /// In the order of [[TEXT_PROPS]].
+    props: Vec<Option<Prop>>
+    family: V
+    /// Device overrides, smallest screen first: device rank, props.
+    devices: Vec<(u64, Vec<Option<Prop>>)>
+}
+
+/// CSS variable of a prop: `--text-title`, `--text-title--line-height`.
+fn TextStyle.css_var(st: TextStyle, prop: u64) -> str {
+    if prop == 0 { "--text-${st.key}" } else { "--text-${st.key}--${TEXT_PROPS[prop].1}" }
+}
+
+fn TextStyle.overridden(st: TextStyle, prop: u64) -> bool { st.devices.any({ on => on.1[prop] is .Some(_) }) }
+
+/// The device overrides, in their media queries.
+fn TextStyle.add_devices(st: TextStyle, mut media: Media, v4: bool) {
+    for on in st.devices {
+        for i in 0..TEXT_PROPS.len() {
+            let prop = on.1[i].clone() ?? continue
+            let name = st.css_var(i)
+            // `--text-title: var(--text-title)` would be a cycle: the variable it names already
+            // changes with the screen size.
+            if v4 || !prop.is_var || prop.text != name { media.add(on.0, name, prop.css(v4)) }
+        }
+    }
+}
+
+/// The props of a text style, or of a device override. A whole reference to a variable that
+/// changes with the mode stays a reference.
+fn Theme.style_props(mut th: Theme, mut d: Doc, style: V) -> Vec<Option<Prop>> {
+    let out: Vec<Option<Prop>> = []
+    for p in TEXT_PROPS {
+        let raw = d.get(style, p.0)
+        let name = th.multi_ref(d, raw)
+        if name != "" {
+            out.push(.Some(Prop { is_var: true, text: th.multi.lookup(name) ?? "" }))
+            continue
+        }
+        let css = if raw.is_some() { d.text_prop(p.0, th.vars.apply(mut d, raw, 0)) } else { Option<str>.None }
+        out.push(if css is .Some(text) && is_safe_css(text) { .Some(Prop { is_var: false, text: text.clone() }) } else { .None })
+    }
+    out
+}
+
+fn Doc.text_prop(d: Doc, key: u32, v: V) -> Option<str> {
+    let s = d.str(v)
+    if key == K_SIZE { return d.css_value(v, "text") }
+    if key == K_WEIGHT { return .Some("${parse_weight(d, v)}") }
+    if key == K_LETTER_SPACING { return if ends(s, "em") { .Some(d.text_of(v)) } else { d.css_value(v, "tracking") } }
+    if !ends(s, "%") { return d.css_value(v, "leading") }
+    let percent = std.num.parse_f64_bytes(s[0..s.len() - 1]) catch { std.Malformed => 100.0 }
+    .Some(shown(percent / 100.0))
+}
+
+/// The devices whose props a text style can override, with their rank.
+const STYLE_DEVICES: [(u32, str, u64); 2] = [(K_TABLET, "tablet", 2), (K_DESKTOP, "desktop", 3)]
+
+fn Theme.text_styles(mut th: Theme, mut d: Doc, p: Project) -> Vec<TextStyle> {
+    let out: Vec<TextStyle> = []
+    let styles = d.get(p.styles, K_TEXT)
+    if styles.tag != OBJ { return out }
+    for i in styles.a..styles.a + styles.len() {
+        let e = d.entries[i]
+        if e.v.tag != OBJ { continue }
+        let devices: Vec<(u64, Vec<Option<Prop>>)> = []
+        for on in STYLE_DEVICES {
+            if th.widths[on.2] is .None { continue }
+            let props = th.style_props(mut d, d.get(e.v, on.0))
+            if props.any({ prop => prop is .Some(_) }) { devices.push((on.2, props)) }
+        }
+        let family = th.vars.apply(mut d, d.get(e.v, K_FONT), 0)
+        let props = th.style_props(mut d, e.v)
+        out.push(TextStyle { key: slug(d.key_text(e.key)), props, family, devices })
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// CSS
+
+/// The declarations of each device rank, that override `:root` smallest screen first so that
+/// each one wins over the ones before, as Tailwind's `md:` and `lg:` do.
+struct Media { bodies: Vec<str> }
+
+fn Media.add(mut m: Media, rank: u64, name: str, value: str) { m.bodies[rank].push("    $name: $value;\n") }
+
+fn Media.css(m: Media, widths: Vec<Option<str>>) -> str {
+    let out = ""
+    for i in 0..m.bodies.len() {
+        if m.bodies[i] != "" { out.push("\n@media (width >= ${widths[i] ?? ""}) {{\n  :root {{\n${m.bodies[i]}  }\n}\n") }
+    }
+    out
+}
+
+fn css_header(d: Doc, p: Project, what: str) -> str {
+    let name = comment_text(p.name)
+    "/* $what — generated by Botgma from project \"$name\". Edit the variables in Botgma, not this file. */\n"
+}
+
+/// `:root` and one block per other theme mode; the device modes go to `media`. In Tailwind the
+/// tokens of one value are in `@theme` already: only the others, and those of no namespace, are
+/// written here.
+fn Theme.mode_blocks(th: Theme, d: Doc, p: Project, v4: bool, mut media: Media) -> str {
+    let root = ""
+    let by_mode = Map.new<str, str>()
+    for i in 0..th.vars.cols.len() {
+        let c = th.vars.cols[i]
+        let names = d.names_set(d.at(p.variables, i))
+        for t in th.tokens {
+            let multi = t.multi()
+            if t.ty == "boolean" || (v4 && t.space != "" && !multi) || !names.contains(t.name) { continue }
+            let name = if v4 && multi { themed(t.css_var) } else { t.css_var.clone() }
+            if t.css[0] is .Some(v) { root.push("  $name: $v;\n") }
+            if !multi { continue }
+            for m in 1..t.css.len() {
+                let v = t.css[m].clone() ?? continue
+                if c.is_responsive(d) {
+                    if th.width(t.modes[m]) is .Some(_) { media.add(device_rank(t.modes[m]) ?? 0, name, v) }
+                    continue
+                }
+                let selector = mode_selector(d.text_of(c.name), t.modes[m])
+                by_mode.insert(selector.clone(), "${by_mode.lookup(selector) ?? ""}  $name: $v;\n")
+            }
+        }
+    }
+    let out = if root == "" { "" } else { "\n:root {{\n$root}\n" }
+    let selectors = by_mode.keys_view().to_vec()
+    selectors.sort()
+    for s in selectors { out.push("\n$s {{\n${by_mode.lookup(s) ?? ""}}\n") }
+    out
+}
+
+fn mode_selector(collection: str, mode: str) -> str {
+    let m = slug(mode)
+    ".$m, [data-${slug(collection)}=\"$m\"]"
+}
+
+/// Whether a theme has a dark mode, which Tailwind's `dark:` then follows.
+fn Theme.has_dark(th: Theme, d: Doc) -> bool {
+    th.vars.cols.any({ c => c.modes.len() > 1 && c.modes.any({ m => eq_fold(d.str(m), b"dark") }) })
+}
+
+const DARK_VARIANT: str = "@custom-variant dark (&:where(.dark, .dark *, [data-theme=\"dark\"], [data-theme=\"dark\"] *));\n"
+
+fn Project.tailwind_theme(p: Project, mut d: Doc) -> str {
+    let th = p.theme(mut d)
+    let out = css_header(d, p, "Tailwind CSS v4 theme")
+    out.push("@import \"tailwindcss\";\n")
+    if th.has_dark(d) { out.push(DARK_VARIANT) }
+    // Variables first in each media query, then the text styles' overrides.
+    let media = Media { bodies: Vec.filled(th.widths.len(), "") }
+    let blocks = th.mode_blocks(d, p, true, mut media)
+    out.push("\n@theme {\n")
+    let lines: Vec<str> = []
+    for t in th.tokens {
+        if t.space == "" { continue }
+        if t.multi() {
+            lines.push("  ${t.css_var}: var(${themed(t.css_var)});\n")
+            continue
+        }
+        // Tailwind's own values are left out: the theme lists only the changes.
+        if t.alias[0] is .None && d.is_tailwind_default(t.name, t.values[0]) { continue }
+        if t.css[0] is .Some(v) { out.push("  ${t.css_var}: $v;\n") }
+    }
+    let styles = th.text_styles(mut d, p)
+    for st in styles {
+        for i in 0..TEXT_PROPS.len() {
+            let prop = st.props[i].clone() ?? continue
+            let line = "  ${st.css_var(i)}: ${prop.css(true)};\n"
+            // A prop that follows a mode is read where it is used, unless a device changes it.
+            if !prop.is_var || st.overridden(i) { out.push(line) } else if !lines.contains(line) { lines.push(line) }
+        }
+        st.add_devices(mut media, true)
+    }
+    out.push(th.families(d, styles))
+    out.push("}\n")
+    if lines.len() > 0 {
+        out.push("\n/* Variables that change with the mode (light/dark, screen size...) */\n@theme inline {\n")
+        for line in lines { out.push(line) }
+        out.push("}\n")
+    }
+    out.push(blocks)
+    out.push(media.css(th.widths))
+    out
+}
+
+/// The fonts of the text styles that no variable gives.
+fn Theme.families(th: Theme, d: Doc, styles: Vec<TextStyle>) -> str {
+    let found = Map.new<str, V>()
+    for st in styles { if st.family.tag == STR { found.insert(slug(d.text_of(st.family)), st.family) } }
+    let keys = found.keys_view().to_vec()
+    keys.sort()
+    let out = ""
+    for k in keys {
+        let css = d.safe_css(found.lookup(k) ?? V.none(), "font") ?? ""
+        let given = th.tokens.any({ t => t.space == "font" && (t.key == k || t.css.any({ v => v is .Some(x) && x == css })) })
+        if !given { out.push("  --font-$k: $css;\n") }
+    }
+    out
+}
+
+fn Project.css_tokens(p: Project, mut d: Doc) -> str {
+    let th = p.theme(mut d)
+    let out = css_header(d, p, "CSS variables")
+    let media = Media { bodies: Vec.filled(th.widths.len(), "") }
+    out.push(th.mode_blocks(d, p, false, mut media))
+    let styles = th.text_styles(mut d, p)
+    if styles.len() > 0 { out.push("\n/* Text styles */\n:root {\n") }
+    for st in styles {
+        for i in BY_NAME {
+            let prop = st.props[i].clone() ?? continue
+            let name = st.css_var(i)
+            // A style named like the variable it uses (`title` and `$font-size.title`, both
+            // `--text-title`): the variable already declares it.
+            if !prop.is_var || prop.text != name { out.push("  $name: ${prop.css(false)};\n") }
+        }
+        if st.family.tag == STR { out.push("  --text-${st.key}--font-family: ${d.safe_css(st.family, "font") ?? ""};\n") }
+        st.add_devices(mut media, false)
+    }
+    if styles.len() > 0 { out.push("}\n") }
+    out.push(media.css(th.widths))
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Design tokens JSON
+
+/// An object being filled: a value, and the entries set in it since.
+struct Branch { v: V, kids: Map<str, u64> }
+
+/// A tree of design tokens by the segments of their names.
+struct TokenTree { nodes: Vec<Branch> }
+
+fn TokenTree.add(mut t: TokenTree, v: V) -> u64 {
+    t.nodes.push(Branch { v, kids: Map.new<str, u64>() })
+    t.nodes.len() - 1
+}
+
+fn TokenTree.insert(mut t: TokenTree, mut d: Doc, path: Vec<str>, leaf: V) {
+    let at: u64 = 0
+    for i in 0..path.len() - 1 {
+        // Only an object holds others.
+        if t.nodes[at].v.tag != OBJ { return }
+        if t.nodes[at].kids.lookup(path[i]) is .Some(next) {
+            at = next
+            continue
+        }
+        let next = t.add(d.named(t.nodes[at].v, path[i]).or(d.empty_object()))
+        t.nodes[at].kids.insert(path[i].clone(), next)
+        at = next
+    }
+    if t.nodes[at].v.tag != OBJ { return }
+    let new = t.add(leaf)
+    t.nodes[at].kids.insert(path[path.len() - 1].clone(), new)
+}
+
+fn TokenTree.value(t: TokenTree, mut d: Doc, at: u64) -> V {
+    let fields: Vec<(str, V)> = []
+    let names = t.nodes[at].kids.keys_view().to_vec()
+    names.sort()
+    for name in names { fields.push((name.clone(), t.value(mut d, t.nodes[at].kids.lookup(name) ?? 0))) }
+    if fields.len() == 0 { return t.nodes[at].v }
+    let set = d.object_of(fields)
+    d.merged(t.nodes[at].v, set)
+}
+
+/// The segments of a variable's or a style's name.
+fn segments(name: str) -> Vec<str> { std.text.split(std.text.replace(name, "/", "."), ".") }
+
+/// The W3C type of a token.
+fn Token.w3c_type(t: Token) -> str {
+    match t.space {
+        "color" => return "color"
+        "font" => return "fontFamily"
+        "font-weight" => return "fontWeight"
+        "shadow" => return "shadow"
+        "leading" => return "number"
+        _ => ()
+    }
+    match t.ty {
+        "number" => if t.space == "" { "number" } else { "dimension" }
+        "boolean" => "boolean"
+        _ => "string"
+    }
+}
+
+fn Token.w3c_value(t: Token, mut d: Doc, i: u64, ty: str) -> V {
+    if t.alias[i] is .Some(name) { return d.new_str("{{$name}") }
+    let v = t.values[i]
+    if v.is_num() && ty == "dimension" { return d.new_str("${d.json(v)}px") }
+    if v.tag == STR && ty == "color" { if d.safe_css(v, "color") is .Some(css) { return d.new_str(css) } }
+    v
+}
+
+/// The width where each of these device modes starts.
+fn Theme.breakpoints(th: Theme, mut d: Doc, modes: Vec<str>) -> V {
+    let out: Vec<(str, V)> = []
+    for m in modes { if th.width(m) is .Some(w) { out.push((m.clone(), d.new_str(w))) } }
+    d.object_of(out)
+}
+
+const W3C_TYPOGRAPHY: [(u32, str); 5] = [
+    (K_FONT, "fontFamily"), (K_SIZE, "fontSize"), (K_WEIGHT, "fontWeight"), (K_LINE_HEIGHT, "lineHeight"),
+    (K_LETTER_SPACING, "letterSpacing"),
+]
+
+/// A text style as W3C typography. A whole reference to a variable that changes with the mode
+/// stays an alias.
+fn Theme.typography(mut th: Theme, mut d: Doc, style: V) -> V {
+    let out: Vec<(str, V)> = []
+    for p in W3C_TYPOGRAPHY {
+        let raw = d.get(style, p.0)
+        if !raw.is_some() { continue }
+        let name = th.multi_ref(d, raw)
+        let v = if name != "" { d.new_str("{{$name}") } else { th.vars.apply(mut d, raw, 0) }
+        if v.is_num() && (p.0 == K_SIZE || p.0 == K_LETTER_SPACING) { v = d.new_str("${d.json(v)}px") }
+        out.push((p.1.clone(), v))
+    }
+    d.object_of(out)
+}
+
+/// Modes go in `$extensions.modes`, references are `{name}`; the device modes and the device
+/// overrides of text styles also give their `breakpoints`.
+fn Project.w3c_tokens(p: Project, mut d: Doc) -> str {
+    let th = p.theme(mut d)
+    let responsive = Set.new<str>()
+    for i in 0..th.vars.cols.len() {
+        if !th.vars.cols[i].is_responsive(d) { continue }
+        for name in d.names_in(d.get(d.at(p.variables, i), K_VARS)) { let _ = responsive.insert(name.clone()) }
+    }
+    let tree = TokenTree { nodes: [] }
+    let _ = tree.add(d.empty_object())
+    for t in th.tokens {
+        let ty = t.w3c_type()
+        let extra = V.none()
+        if t.modes.len() > 1 {
+            let modes: Vec<(str, V)> = []
+            for i in 0..t.modes.len() { modes.push((t.modes[i].clone(), t.w3c_value(mut d, i, ty))) }
+            let widths = if responsive.contains(t.name) { th.breakpoints(mut d, t.modes) } else { V.none() }
+            extra = d.object_of([("modes", d.object_of(modes)), ("breakpoints", widths)])
+        }
+        let v = t.w3c_value(mut d, 0, ty)
+        let leaf = d.token_leaf(ty, v, extra)
+        tree.insert(mut d, segments(t.name), leaf)
+    }
+    let styles = d.get(p.styles, K_TEXT)
+    for name in d.names_in(styles) {
+        let style = d.named(styles, name)
+        if style.tag != OBJ { continue }
+        let base = d.device_style(V.none(), style, 0)
+        let own = th.typography(mut d, base)
+        let modes: Vec<(str, V)> = []
+        for on in STYLE_DEVICES {
+            if d.get(style, on.0).tag != OBJ { continue }
+            let there = d.device_style(V.none(), style, on.2)
+            modes.push((on.1.clone(), th.typography(mut d, there)))
+        }
+        let extra = V.none()
+        if modes.len() > 0 {
+            let widths = th.breakpoints(mut d, modes.map({ m => m.0.clone() }))
+            extra = d.object_of([("modes", d.object_of(modes)), ("breakpoints", widths)])
+        }
+        let path: Vec<str> = ["typography"]
+        path.append_move(segments(name))
+        let leaf = d.token_leaf("typography", own, extra)
+        tree.insert(mut d, path, leaf)
+    }
+    let out = std.bytes.Bytes.new()
+    let whole = tree.value(mut d, 0)
+    d.write_pretty(whole, mut out, 0)
+    std.text.from_utf8_lossy(out)
+}
+
+fn Doc.token_leaf(mut d: Doc, ty: str, v: V, extra: V) -> V {
+    let named = d.new_str(ty)
+    d.object_of([("$$type", named), ("$$value", v), ("$$extensions", extra)])
+}
+
+// ---------------------------------------------------------------------------------------------
+
+/// File name and content of a tokens export: `tailwind` (v4, also `tailwind-v4`, `tw`), `css`
+/// or `json` (W3C design tokens, also `dtcg`).
+fn Open.tokens_file(mut m: Open, format: str) -> (str, str) fails { Fail } {
+    let end = m.d.mark()
+    let file: (str, str) = match format {
+        "tailwind" | "tailwind-v4" | "tw" => ("theme.css", m.p.tailwind_theme(mut m.d))
+        "css" => ("tokens.css", m.p.css_tokens(mut m.d))
+        "json" | "dtcg" => ("tokens.json", m.p.w3c_tokens(mut m.d))
+        "tailwind-v3" | "tw3" => fail Fail { why: "format '$format' (Tailwind v3) is no longer exported: use 'tailwind' (Tailwind v4, @theme)" }
+        _ => fail Fail { why: "unknown format '$format' (tailwind, css, json)" }
+    }
+    m.d.reset(end)
+    file
+}

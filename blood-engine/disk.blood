@@ -58,6 +58,15 @@ fn name_on_disk(folder: str, name: str) -> str needs { std.sys.Fs } {
 /// When a file last changed (ns since 1970), 0 when it is missing.
 fn changed_at(path: str) -> i64 needs { std.sys.Fs } { if stat_of(path) is .Some(st) { st.modified.ns } else { 0 } }
 
+/// Makes a folder and those that hold it.
+fn make_dirs(path: str) needs { std.sys.Fs } fails { Fail } {
+    std.sys.Fs.make_dir_all(path) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+}
+
+/// Makes a folder that something later says is missing if it cannot be made.
+fn try_make_dirs(path: str) needs { std.sys.Fs } { std.sys.Fs.make_dir_all(path) catch { std.sys.IoError => () } }
+
+/// Makes a folder the user named, so an error says which.
 fn make_folder(path: str) needs { std.sys.Fs } fails { Fail } {
     std.sys.Fs.make_dir_all(path) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot create $path: ${io_text(kind)}" } }
 }
@@ -139,15 +148,7 @@ fn slug(name: str) -> str {
         if kept { out.push_byte(lower(c)) } else if out.len() == 0 || out.byte(out.len() - 1) != '-' { out.push_byte('-') }
         i += char_len(c)
     }
-    std.text.from_utf8_lossy(trim_byte(out, '-'))
-}
-
-/// `s` without the bytes `c` at its ends.
-fn trim_byte(s: [u8], c: u8) -> [u8] from { s } {
-    let (a, b) = (0u64, s.len())
-    while a < b && s[a] == c { a += 1 }
-    while b > a && s[b - 1] == c { b -= 1 }
-    s[a..b]
+    std.text.trim_matches(std.text.from_utf8_lossy(out), "-")
 }
 
 /// The kind of an image by its first bytes, "" for none Botgma keeps.

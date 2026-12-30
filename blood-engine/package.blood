@@ -2,5 +2,5 @@
 Package {
     name: "engine"
     entry: "engine.main"
-    caps: [.Clock, .Env, .Fs, .Stdio]
+    caps: [.Clock, .Env, .Fs, .Stdio, .Process]
 }

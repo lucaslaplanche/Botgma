@@ -3,7 +3,7 @@ namespace engine
 const ICONS: str = "../crates/botgma-core/assets/lucide-icons.tsv"
 
 /// Without a home folder: the system's fonts only.
-fn opened(dir: str) -> Engine needs { std.sys.Fs } fails { BadMaquette } {
+fn opened(dir: str) -> Engine needs { std.sys.Fs } fails { Fail } {
     provide { std.sys.Env.Empty } { Engine.open(dir, "features", [], ICONS)? }
 }
 
@@ -13,7 +13,7 @@ test "the pages of a maquette are drawn as the Rust engine draws them" {
     provide { std.sys.SystemFs } {
         let e = opened("fixtures/features/botgma")?
         let drawn = std.bytes.Bytes.new()
-        for i in 0..e.pages.len() {
+        for i in 0..e.m.p.pages.len() {
             let page = e.draw(i)
             drawn.push_bytes(e.written(page))
         }
@@ -42,13 +42,13 @@ test "a page drawn again, or after another, is the same" {
 }
 
 fn unreadable(dir: str) -> str needs { std.sys.Fs } {
-    let _ = opened(dir) catch { BadMaquette { file } => return file }
+    let _ = opened(dir) catch { Fail { why } => return why }
     ""
 }
 
 test "a maquette that cannot be read is an error that names the file" {
     provide { std.sys.SystemFs } {
-        assert unreadable("fixtures/none") == "fixtures/none/maquette.json"
+        assert unreadable("fixtures/none") == "cannot read fixtures/none/maquette.json"
     }
 }
 

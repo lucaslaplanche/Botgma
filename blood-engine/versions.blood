@@ -33,23 +33,16 @@ fn words_of(s: [u8]) -> Vec<str> {
     }
 }
 
-/// The words of rank `a` to `b`, a space between them.
-fn joined(words: Vec<str>, a: u64, b: u64) -> str {
-    let out: Vec<str> = []
-    for i in a..b { out.push(words[i].clone()) }
-    std.text.join(out, " ")
-}
-
 /// `text` as a description: one line of at most [[DESCRIPTION_WORDS]] words; a longer text keeps
 /// its first ones, closes the Markdown styles they leave open and ends with "…".
 fn short_description(text: str) -> str {
     let words = words_of(text)
     if words.len() <= DESCRIPTION_WORDS { return std.text.join(words, " ") }
-    let kept = joined(words, 0, DESCRIPTION_WORDS)
+    let kept = std.text.join(words.slice(0, DESCRIPTION_WORDS), " ")
     let end = kept.len()
     while end > 0 && std.bytes.find_byte(b",;:.", 0, 4, kept.byte(end - 1)) < 4 { end -= 1 }
     let kept = kept[0..end].clone()
-    "$kept${closing_marks(kept, joined(words, DESCRIPTION_WORDS, words.len()))}…"
+    "$kept${closing_marks(kept, std.text.join(words.slice(DESCRIPTION_WORDS, words.len()), " "))}…"
 }
 
 /// The marks that close the Markdown styles `kept` leaves open, innermost first; a link takes its
@@ -183,16 +176,16 @@ fn read_file(path: str) -> Option<std.bytes.Bytes> needs { std.sys.Fs } fails { 
 }
 
 /// Writes `versions/<name>`, making the folder the first time.
-fn Store.write_in_versions(mut s: Store, project: str, name: str, d: Doc, v: V) needs { std.sys.Fs } fails { Fail } {
+fn Store.write_in_versions(mut s: Store, project: str, name: str, text: [u8]) needs { std.sys.Fs } fails { Fail } {
     let dir = s.versions_dir(project)
     std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$dir: ${io_text(kind)}" } }
-    write_whole(std.path.join(dir, name), d.pretty(v))?
+    write_whole(std.path.join(dir, name), text)?
 }
 
 fn Store.write_index(mut s: Store, project: str, index: Index) needs { std.sys.Fs } fails { Fail } {
     let d = Doc.new()
     let v = d.index_record(index)
-    s.write_in_versions(project, "index.json", d, v)?
+    s.write_in_versions(project, "index.json", d.pretty(v))?
 }
 
 fn Store.read_version(mut s: Store, project: str, id: u64) -> Whole needs { std.sys.Fs } fails { Fail } {
@@ -208,7 +201,7 @@ fn Store.read_version(mut s: Store, project: str, id: u64) -> Whole needs { std.
 
 fn Store.write_version(mut s: Store, project: str, id: u64, mut w: Whole) needs { std.sys.Fs } fails { Fail } {
     let v = w.d.project_record(w.p, true)
-    s.write_in_versions(project, version_file(id), w.d, v)?
+    s.write_in_versions(project, version_file(id), w.d.pretty(v))?
 }
 
 /// Makes maquette `i` another version (`next`, none for the state it has), its own state kept in
@@ -217,9 +210,8 @@ fn Store.write_version(mut s: Store, project: str, id: u64, mut w: Whole) needs 
 fn Store.become_version(mut s: Store, i: u64, index: Index, move next: Option<Whole>) needs { std.sys.Fs } fails { Fail } {
     let id = s.open[i].id.clone()
     let now = s.open[i].whole()
-    let dir = s.versions_dir(id)
-    std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$dir: ${io_text(kind)}" } }
-    write_whole(std.path.join(dir, version_file(index.current)), s.open[i].d.pretty(now))?
+    let text = s.open[i].d.pretty(now)
+    s.write_in_versions(id, version_file(index.current), text)?
     // A change another process made since it was read would be in neither version.
     if stamp_of(s.meta_path(id)) != .Some(s.open[i].stamp.clone()) { fail Fail { why: "the mockup changed meanwhile (an agent is editing it): try again" } }
     for kind in ["undo", "redo"] { s.clear_steps(id, kind) }
@@ -228,7 +220,7 @@ fn Store.become_version(mut s: Store, i: u64, index: Index, move next: Option<Wh
         .Some(other) => s.open[i].become_other(move other)?
         .None => ()
     }
-    s.write_files(i, .Some(before)) catch { Fail { why } => {
+    s.write_files(i, before.pages) catch { Fail { why } => {
         // Read again from its files.
         s.forget(id)
         fail Fail { why }
@@ -238,7 +230,7 @@ fn Store.become_version(mut s: Store, i: u64, index: Index, move next: Option<Wh
 /// Takes the content of another version, whose values join its own: pages the two share stay as
 /// they are on disk.
 fn Open.become_other(mut m: Open, move other: Whole) fails { Fail } {
-    let v = other.d.project_record(other.p.clone(), true)
+    let v = other.d.project_record(other.p, true)
     let whole = m.d.import(other.d, v)
     let p = m.d.read_project(whole)?
     m.p = Project { name: m.p.name.clone(), next_id: std.num.max(p.next_id, m.p.next_id), ..p }

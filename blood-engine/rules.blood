@@ -1,0 +1,421 @@
+namespace engine
+
+// Structure rules of a maquette, as an edit applies them: screens have the size of their device
+// page, a state goes right after its screen, new top-level layers go below the others, layers an
+// edit made overlap move apart. The first part of the Rust engine's `rules.rs`; the Components
+// page is in `arrange.blood`, the reports in `audit.blood`.
+
+const SCENARIO_GAP: f64 = 160.0
+
+/// Reads and changes to the layers of a maquette in these rules: a layer is a value that never
+/// changes, so a change makes another one.
+fn Doc.word(d: Doc, o: V, key: u32) -> str { d.text_of(d.get(o, key)) }
+
+fn Doc.number(d: Doc, o: V, key: u32) -> Option<f64> {
+    let v = d.get(o, key)
+    if v.is_num() { .Some(v.f64()) } else { .None }
+}
+
+fn Doc.with_word(mut d: Doc, o: V, key: u32, text: str) -> V {
+    let v = d.new_str(text)
+    d.with(o, key, v)
+}
+
+/// `o` with `v` for a key it does not have.
+fn Doc.with_default(mut d: Doc, o: V, key: u32, v: V) -> V { if d.get(o, key).is_some() { o } else { d.with(o, key, v) } }
+
+/// A number as Rust writes it in a message: its shortest digits, never an exponent.
+fn shown(f: f64) -> str {
+    if f.is_nan() { return "NaN" }
+    if !f.is_finite() { return if f > 0.0 { "inf" } else { "-inf" } }
+    let out = std.bytes.Bytes.new()
+    push_shortest(mut out, std.f32.NAN, "$f")
+    std.text.from_utf8_lossy(out)
+}
+
+fn is_screen_candidate(d: Doc, v: V) -> bool {
+    v.tag == OBJ && d.type_name(v) == "frame" && !d.get(v, K_COMPONENT).is_some() && !d.get(v, K_SET).is_some()
+}
+
+/// A device page's width and height.
+fn Sheet.size(pg: Sheet, d: Doc) -> (f64, f64) { (d.at(pg.device, 0).f64(), d.at(pg.device, 1).f64()) }
+
+/// A screen of a page whose screens are `size`.
+fn Doc.sized_screen(mut d: Doc, v: V, size: (f64, f64), mut warnings: Vec<str>) -> V {
+    if d.number(v, K_W) is .Some(w) {
+        if (w.to_f32() - size.0.to_f32()).abs() > 0.5 {
+            let name = d.get(v, K_NAME)
+            warnings.push("screen '${if name.tag == STR { d.text_of(name) } else { "screen" }}': width ${shown(w)} replaced by the page width ${shown(size.0)}")
+        }
+    }
+    let out = d.with(v, K_W, V.float(size.0))
+    if d.get(out, K_H).is_some() { out } else { d.with_default(out, K_MIN_H, V.float(size.1)) }
+}
+
+/// The rank of the page `parent` names, or holding the layer it names.
+fn Project.page_of_parent(p: Project, d: Doc, parent: str) -> Option<u64> {
+    for i in 0..p.pages.len() { if p.pages[i].id == parent { return .Some(i) } }
+    p.page_of(d, parent)
+}
+
+/// The page holding layer `id`.
+fn Project.page_of(p: Project, d: Doc, id: str) -> Option<u64> {
+    for i in 0..p.pages.len() { if d.layer(p.pages[i].children, id).is_some() { return .Some(i) } }
+    .None
+}
+
+/// The layers `nodes`, about to be added under `parent`, as the page they go to wants them.
+fn Project.prepare_nodes(p: Project, mut d: Doc, parent: str, nodes: V, mut warnings: Vec<str>) -> V fails { Fail } {
+    let at = p.page_of_parent(d, parent) ?? return nodes
+    let pg = p.pages[at]
+    if pg.generated(d) {
+        fail Fail { why: "page '${pg.name}' is generated from the maquette's data (brief, variables, styles, icons) and cannot be edited: change the brief with `brief`, put components on the Components page and screens on Mobile / Tablet / Desktop" }
+    }
+    if pg.is_kind(d, "components") && parent == pg.id {
+        let loose: Vec<str> = []
+        for i in 0..d.count(nodes) {
+            let v = d.at(nodes, i)
+            if d.get(v, K_COMPONENT).is_some() { continue }
+            loose.push(if d.get(v, K_NAME).tag == STR { d.word(v, K_NAME) } else { "?" })
+        }
+        if loose.len() > 0 {
+            warnings.push("${commas(loose)} added to '${pg.name}' without \"component\": this page holds main components; put screens on Mobile / Tablet / Desktop (pass \"page\")")
+        }
+    }
+    if !pg.device.is_some() { return nodes }
+    let size = pg.size(d)
+    let on_page = parent == pg.id
+    let in_section = !on_page && d.is_section(p.find(d, parent))
+    let out: Vec<V> = []
+    for i in 0..d.count(nodes) {
+        let v = d.at(nodes, i)
+        if on_page && d.is_section(v) {
+            // A scenario: its screens side by side.
+            let start = d.new_str("start")
+            let row = d.new_str("row")
+            for one in [(K_LAYOUT, row), (K_GAP, V.int(80)), (K_PADDING, V.int(0)), (K_ALIGN, start)] { v = d.with_default(v, one.0, one.1) }
+            let kids = d.get(v, K_CHILDREN)
+            if kids.tag == ARR {
+                let screens: Vec<V> = []
+                for k in 0..kids.len() {
+                    let kid = d.at(kids, k)
+                    screens.push(if is_screen_candidate(d, kid) { d.sized_screen(kid, size, mut warnings) } else { kid })
+                }
+                let list = d.list_of(screens)
+                v = d.with(v, K_CHILDREN, list)
+            }
+        } else if (on_page || in_section) && is_screen_candidate(d, v) {
+            v = d.sized_screen(v, size, mut warnings)
+        }
+        out.push(v)
+    }
+    d.list_of(out)
+}
+
+/// A state of a screen is named "Screen · state"; its screen is the part before the first " · ".
+fn base_name(name: str) -> str { std.text.split(name, " · ")[0].clone() }
+
+/// Where the screen named `base` and its states end in `list`: the rank after the last of them.
+fn Doc.after_states(d: Doc, list: V, base: str) -> Option<u64> {
+    let i = d.count(list)
+    while i > 0 {
+        i -= 1
+        let v = d.at(list, i)
+        if is_screen_candidate(d, v) && base_name(d.word(v, K_NAME)) == base { return .Some(i + 1) }
+    }
+    .None
+}
+
+/// Where a new screen named "Screen · state", added without a rank, goes on a device page: right
+/// after its screen and that screen's other states, in their section (the one given as parent,
+/// else the one holding the screen). None when it is not a state or its screen is not there.
+fn Project.state_place(p: Project, d: Doc, parent: str, node: V) -> Option<(str, u64)> {
+    let name = d.word(node, K_NAME)
+    let base = base_name(name)
+    if base == name || !is_screen_candidate(d, node) { return .None }
+    let pg = p.pages[p.page_of_parent(d, parent) ?? return .None]
+    if !pg.device.is_some() { return .None }
+    if parent != pg.id { return .Some((parent.clone(), d.after_states(d.get(p.find(d, parent), K_CHILDREN), base) ?? return .None)) }
+    for i in 0..pg.children.len() {
+        let section = d.at(pg.children, i)
+        if !d.is_section(section) || d.get(section, K_ID).tag != STR { continue }
+        if d.after_states(d.get(section, K_CHILDREN), base) is .Some(at) { return .Some((d.word(section, K_ID), at)) }
+    }
+    .Some((pg.id.clone(), d.after_states(pg.children, base) ?? return .None))
+}
+
+/// A screen of a device page.
+struct Screen { page: str, id: str, name: str, v: V }
+
+/// The screens holding layers `ids` (not the screens themselves: moving one changes none) that
+/// are drawn elsewhere too: a screen on other device pages (the same name), with its states
+/// ("Screen · state") for a screen, alone for a state. One line each, naming the drawings `ids`
+/// leave as they were, so a change asked "everywhere" is not made on one screen only.
+fn Project.drawn_elsewhere(p: Project, d: Doc, ids: Vec<str>) -> Vec<str> {
+    let screens: Vec<Screen> = []
+    for pg in p.pages { if pg.device.is_some() {
+        for v in d.page_screens(pg) { screens.push(Screen { page: pg.name.clone(), id: d.word(v, K_ID), name: d.word(v, K_NAME), v }) }
+    } }
+    let wanted: Set<str> = Set.new()
+    for id in ids { let _ = wanted.insert(root_id(id)) }
+    let touched: Vec<u64> = []
+    for i in 0..screens.len() {
+        let s = screens[i]
+        if wanted.contains(s.id) || s.name == "" { continue }
+        if !d.ids_in(d.get(s.v, K_CHILDREN)).is_disjoint(wanted) { touched.push(i) }
+    }
+    let out: Vec<str> = []
+    for at in touched {
+        let one = screens[at]
+        let state = base_name(one.name) != one.name
+        let others: Vec<str> = []
+        for s in screens {
+            if (if state { s.name } else { base_name(s.name) }) != one.name || touched.any({ t => screens[t].id == s.id }) { continue }
+            others.push("'${s.name}' (${s.id}, page ${s.page})")
+        }
+        if others.len() > 0 { out.push("'${one.name}' (${one.id}, page ${one.page}) is also drawn as ${commas(others)}: make the same change there, unless it is meant for this one only") }
+    }
+    out
+}
+
+/// The screens of a device page: frames, looking through sections and through the unfilled rows
+/// that only line screens up (as in Figma files).
+fn Doc.page_screens(d: Doc, pg: Sheet) -> Vec<V> {
+    let out: Vec<V> = []
+    for i in 0..pg.children.len() { d.add_screens(d.at(pg.children, i), mut out) }
+    out
+}
+
+fn Doc.add_screens(d: Doc, v: V, mut out: Vec<V>) {
+    let kids = d.get(v, K_CHILDREN)
+    let screen = is_screen_candidate(d, v)
+    let is_row = screen && d.count(kids) > 0 && !d.get(v, K_FILL).is_some()
+    if is_row { for i in 0..kids.len() { if !d.get(d.at(kids, i), K_CHILDREN).is_some() { is_row = false } } }
+    if d.is_section(v) || is_row {
+        for i in 0..d.count(kids) { d.add_screens(d.at(kids, i), mut out) }
+    } else if screen {
+        out.push(v)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Places on a page
+
+/// The ids of the top-level layers of page `at`.
+fn Project.top_ids(p: Project, d: Doc, at: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..p.pages[at].children.len() {
+        let id = d.get(d.at(p.pages[at].children, i), K_ID)
+        if id.tag == STR { out.push(d.text_of(id)) }
+    }
+    out
+}
+
+fn is_placed(d: Doc, v: V) -> bool { [K_X, K_Y, K_RIGHT, K_BOTTOM].any({ k => d.get(v, k).is_some() }) }
+
+fn height_in(sizes: Map<str, Box>, id: str) -> f64 { if sizes.lookup(id) is .Some(b) { b.h.to_f64() } else { 0.0 } }
+
+/// Stacks the new top-level layers `ids` that came without a position below the others.
+fn Open.place_new(mut m: Open, mut st: Studio, at: u64, ids: Vec<str>) needs { std.sys.Fs } {
+    let list = m.p.pages[at].children
+    let unplaced: Vec<str> = []
+    for i in 0..list.len() {
+        let v = m.d.at(list, i)
+        let id = m.d.word(v, K_ID)
+        if ids.contains(id) && !is_placed(m.d, v) { unplaced.push(id) }
+    }
+    if unplaced.len() == 0 { return }
+    let sizes = st.sizes(mut m.d, m.p, m.assets, m.p.top_ids(m.d, at))
+    let bottom: Option<f64> = .None
+    let left: f64 = 0.0
+    for i in 0..list.len() {
+        let v = m.d.at(list, i)
+        let id = m.d.word(v, K_ID)
+        if unplaced.contains(id) { continue }
+        let end = (m.d.number(v, K_Y) ?? 0.0) + height_in(sizes, id)
+        bottom = .Some(if bottom is .Some(b) { std.f64.max(b, end) } else { end })
+        left = std.f64.min(left, m.d.number(v, K_X) ?? 0.0)
+    }
+    let y: f64 = if bottom is .Some(b) { b + SCENARIO_GAP } else { 0.0 }
+    let out: Vec<V> = []
+    for i in 0..list.len() {
+        let v = m.d.at(list, i)
+        let id = m.d.word(v, K_ID)
+        if unplaced.contains(id) {
+            v = m.d.with(m.d.with(v, K_X, V.float(left)), K_Y, V.float(y))
+            y += height_in(sizes, id) + SCENARIO_GAP
+        }
+        out.push(v)
+    }
+    m.p.pages[at].children = m.d.list_of(out)
+}
+
+/// A layer's place on its page: its left, top, right and bottom sides.
+struct Placed { id: str, r: [f32; 4] }
+
+fn overlaps(a: [f32; 4], b: [f32; 4]) -> bool { a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3] }
+
+fn Placed.new(id: str, b: Box) -> Placed { Placed { id: id.clone(), r: [b.x, b.y, b.x + b.w, b.y + b.h] } }
+
+/// The places of a page's top-level layers placed by x/y (not anchored to the right or bottom).
+fn Studio.top_boxes(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, at: u64) -> Vec<Placed> needs { std.sys.Fs } {
+    let ids: Vec<str> = []
+    for i in 0..p.pages[at].children.len() {
+        let v = d.at(p.pages[at].children, i)
+        if d.get(v, K_ID).tag == STR && !d.get(v, K_RIGHT).is_some() && !d.get(v, K_BOTTOM).is_some() { ids.push(d.word(v, K_ID)) }
+    }
+    let boxes = st.boxes(mut sc, mut d, p, at, ids)
+    let out: Vec<Placed> = []
+    for id in ids { if boxes.lookup(id) is .Some(b) { out.push(Placed.new(id, b)) } }
+    out
+}
+
+/// Where layers were before an edit, by id.
+struct Places { by_id: Map<str, [f32; 4]> }
+
+/// Whether two layers overlap and did not before (a new layer did not).
+fn Places.anew(old: Places, a: Placed, b: Placed) -> bool {
+    if !overlaps(a.r, b.r) { return false }
+    let x = old.by_id.lookup(a.id) ?? return true
+    let y = old.by_id.lookup(b.id) ?? return true
+    !overlaps(x, y)
+}
+
+fn some_pair(boxes: Vec<Placed>, touch: |Placed, Placed| -> bool) -> bool {
+    for i in 0..boxes.len() { for j in i + 1..boxes.len() { if touch(boxes[i], boxes[j]) { return true } } }
+    false
+}
+
+/// After an edit of maquette `before`, moves apart the top-level layers it made overlap on each
+/// page (a screen grown into the scenario below it): the layer it ran into moves down with
+/// everything below, or right with everything beside, keeping the gap they had ([[SCENARIO_GAP]]
+/// for a new layer); the Components page is arranged again instead. Layers that overlapped
+/// before the edit stay as they are. What moved, one line a page.
+fn Open.keep_apart(mut m: Open, mut st: Studio, before: Project) -> Vec<str> needs { std.sys.Fs } {
+    // Variables, styles and main components size the layers of every page; otherwise only the
+    // pages whose layers changed can have moved.
+    let shared = m.d.equal(before.variables, m.p.variables) && m.d.equal(before.styles, m.p.styles) && m.d.equal(before.mains(m.d), m.p.mains(m.d))
+    let out: Vec<str> = []
+    for at in 0..m.p.pages.len() {
+        let was: Option<u64> = .None
+        for i in 0..before.pages.len() { if was is .None && before.pages[i].id == m.p.pages[at].id { was = .Some(i) } }
+        if m.p.pages[at].generated(m.d) { continue }
+        if shared { if was is .Some(i) { if m.d.equal(before.pages[i].children, m.p.pages[at].children) { continue } } }
+        let sc = st.scene(mut m.d, m.p, m.assets)
+        let boxes = st.top_boxes(mut sc, mut m.d, m.p, at)
+        if !some_pair(boxes, { a, b => overlaps(a.r, b.r) }) { continue }
+        let old = Places { by_id: Map.new() }
+        if was is .Some(i) {
+            let sc = st.scene(mut m.d, before, m.assets)
+            for b in st.top_boxes(mut sc, mut m.d, before, i) { old.by_id.insert(b.id.clone(), b.r) }
+        }
+        if !some_pair(boxes, { a, b => old.anew(a, b) }) { continue }
+        let page = m.p.pages[at].name.clone()
+        if m.p.pages[at].is_kind(m.d, "components") {
+            let _ = m.arrange_components(mut st, at)
+            out.push("arranged page $page again so its sets no longer overlap")
+            continue
+        }
+        let names = m.push_apart(at, move boxes, old)
+        if names.len() > 0 { out.push("moved ${commas(names)} on page $page so they no longer overlap") }
+    }
+    out
+}
+
+/// The layers of the Components page.
+fn Project.mains(p: Project, d: Doc) -> V { if p.components_page(d) is .Some(i) { p.pages[i].children } else { V.none() } }
+
+/// A move of a layer: on which axis (0 for x, 1 for y), how far.
+@derive(Copy)
+struct Push { axis: u64, by: f32 }
+
+fn shortest(ways: Vec<Push>) -> Option<Push> {
+    let best = ways[0]
+    for w in ways { if w.by.abs() < best.by.abs() { best = w } }
+    .Some(best)
+}
+
+/// How `b` moves off `a`, none when it is `a` that moves, or they do not overlap anew.
+fn Places.step(old: Places, a: Placed, b: Placed) -> Option<Push> {
+    if !old.anew(a, b) { return .None }
+    let (was_a, was_b) = (old.by_id.lookup(a.id), old.by_id.lookup(b.id))
+    // The gap they had on that axis.
+    let gaps: [f32; 2] = [SCENARIO_GAP.to_f32(), SCENARIO_GAP.to_f32()]
+    if was_a is .Some(x) { if was_b is .Some(y) { for k in 0..2 { if y[k] >= x[k + 2] { gaps[k] = y[k] - x[k + 2] } } } }
+    let any_way: Vec<Push> = []
+    for k in 0..2 { any_way.push(Push { axis: k, by: a.r[k + 2] + gaps[k] - b.r[k] }) }
+    for k in 0..2 { any_way.push(Push { axis: k, by: a.r[k] - gaps[k] - b.r[k + 2] }) }
+    let (right_of, under) = (any_way[0], any_way[1])
+    if was_a is .Some(x) {
+        // A new layer on one already there: the new one, the shortest way out.
+        let y = was_b ?? return shortest(any_way)
+        // Two layers already there: the one that was to the right moves right, the one that was
+        // below moves down.
+        let (right, below) = (x[2] <= y[0], x[3] <= y[1])
+        return if right && below { shortest([right_of, under]) } else if right { .Some(right_of) } else if below { .Some(under) } else { .None }
+    }
+    // Two new layers: the lower one, then the more to the right.
+    if was_b is .Some(_) || !(a.r[1] < b.r[1] || (a.r[1] == b.r[1] && a.r[0] < b.r[0])) { return .None }
+    shortest(any_way)
+}
+
+/// Whether the layer at `a` moves before the one at `b`: the layers already there first, then
+/// the highest, then the leftmost.
+fn Places.goes_first(old: Places, a: Placed, b: Placed) -> bool {
+    let (x, y) = (!old.by_id.contains(a.id), !old.by_id.contains(b.id))
+    if x != y { return y }
+    if a.r[1] != b.r[1] { return a.r[1] < b.r[1] }
+    a.r[0] < b.r[0]
+}
+
+/// Resolves the overlaps between `boxes`, top-level layers of page `at`, that `old` did not
+/// have, the highest first; the names of the layers moved.
+fn Open.push_apart(mut m: Open, at: u64, move boxes: Vec<Placed>, old: Places) -> Vec<str> {
+    let names: Vec<str> = []
+    let n = boxes.len()
+    let ranks: Map<str, u64> = Map.new()
+    let layers: Vec<V> = []
+    for i in 0..m.p.pages[at].children.len() {
+        layers.push(m.d.at(m.p.pages[at].children, i))
+        if m.d.get(layers[i], K_ID).tag == STR { ranks.insert(m.d.word(layers[i], K_ID), i) }
+    }
+    // The moves still to make, by pair: of layers equally first, the first pair wins. A step
+    // depends on its two boxes only, so a move plans again just the pairs it changed.
+    let steps: Vec<Option<Push>> = []
+    for i in 0..n { for j in 0..n { steps.push(if i == j { .None } else { old.step(boxes[i], boxes[j]) }) } }
+    for _ in 0..4 * n * n {
+        let next: Option<u64> = .None
+        for k in 0..steps.len() {
+            if steps[k] is .None { continue }
+            if next is .Some(best) { if !old.goes_first(boxes[k % n], boxes[best % n]) { continue } }
+            next = .Some(k)
+        }
+        let k = next ?? break
+        let step = steps[k] ?? break
+        let (i, j) = (k / n, k % n)
+        let (a, b) = (boxes[i].r, boxes[j].r)
+        // A new layer moves alone; one already there moves with what follows it (everything
+        // below it, or everything level with the two and to its right), so rows and gaps stay.
+        let block = old.by_id.contains(boxes[j].id)
+        let (top, bottom) = (min(a[1], b[1]), max(a[3], b[3]))
+        let moved = Vec.filled(n, false)
+        for q in 0..n {
+            let r = boxes[q].r
+            let follows = block && q != i && r[step.axis] >= b[step.axis] - 0.5 && (step.axis == 1 || (r[1] < bottom && r[3] > top))
+            if q != j && !follows { continue }
+            boxes[q].r[step.axis] = r[step.axis] + step.by
+            boxes[q].r[step.axis + 2] = r[step.axis + 2] + step.by
+            moved[q] = true
+            let rank = ranks.lookup(boxes[q].id) ?? continue
+            // A top-level layer's laid-out position is its x / y (written as a number).
+            layers[rank] = m.d.with(layers[rank], if step.axis == 0 { K_X } else { K_Y }, V.float(boxes[q].r[step.axis].to_f64()))
+            let name = if m.d.get(layers[rank], K_NAME).tag == STR { m.d.word(layers[rank], K_NAME) } else { boxes[q].id.clone() }
+            if !names.contains(name) { names.push(name) }
+        }
+        // Two boxes that moved together keep their step: it depends on how they lie relative to
+        // each other.
+        for x in 0..n { for y in 0..n { if moved[x] != moved[y] { steps[x * n + y] = old.step(boxes[x], boxes[y]) } } }
+    }
+    m.p.pages[at].children = m.d.list_of(layers)
+    names
+}

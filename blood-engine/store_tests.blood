@@ -71,7 +71,9 @@ fn Replay.line(mut r: Replay, line: str) -> str needs { std.sys.Clock, std.sys.F
         r.s.open = fresh.open.clone()
         fresh.close()
     } else if !r.on_files(c)? {
-        answer = std.text.from_utf8_lossy(r.s.answer(r.named.compact(args)))
+        // Its fields sorted, as the Rust store's are.
+        let v = r.named.parse_text(r.s.answer(r.named.compact(args)))?
+        answer = std.text.from_utf8_lossy(r.named.compact(v))
     }
     if c.has("as") {
         let v = r.named.parse_text(answer)?
@@ -127,11 +129,17 @@ fn Replay.files(r: Replay, dir: str, mut out: Vec<str>) needs { std.sys.Fs } fai
     }
 }
 
-/// The first line of the script `name` that does not do what the Rust store did, "" for none.
-fn first_difference(name: str) -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail, std.sys.IoError, std.Malformed } {
+/// An empty folder of the test `name`, whose store is its own.
+fn fresh_folder(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     let root = std.path.join(std.sys.Fs.resolve("/tmp")?, "botgma-store-test-$name")
     std.sys.Fs.remove_tree(root)?
     std.sys.Fs.make_dir_all(std.path.join(root, "home"))?
+    root
+}
+
+/// The first line of the script `name` that does not do what the Rust store did, "" for none.
+fn first_difference(name: str) -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail, std.sys.IoError, std.Malformed } {
+    let root = fresh_folder(name)?
     let r = Replay { root: root.clone(), s: opened_in(root), named: Doc.new(), answers: Map.new() }
     let found: Option<str> = try r.replay(name)
     let Replay { s, .. } = move r
@@ -186,3 +194,23 @@ test "an id past any made here is not counted on from" {
     assert p.highest_id(d) == 7
     assert next_after('a', ["a2", "a18446744073709551615"]) == "a3"
 }
+
+/// The name of a maquette after a change that renames it and is refused.
+fn name_after_refusal() -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail, std.sys.IoError } {
+    let root = fresh_folder("refused")?
+    let s = opened_in(root)
+    let _ = s.create("Demo") catch { Fail { why } => {
+        s.close()
+        fail Fail { why }
+    } }
+    let _ = try s.edit("demo") { m => {
+        m.p.name = "Other"
+        fail Fail { why: "no" }
+    } }
+    let name = s.open[0].p.name.clone()
+    s.close()
+    std.sys.Fs.remove_tree(root)?
+    name
+}
+
+test "a refused change leaves the maquette as it was" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert name_after_refusal()? == "Demo" } }

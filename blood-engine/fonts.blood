@@ -205,27 +205,32 @@ fn is_unicode(names: [u8], at: u64) -> bool {
 
 fn is_mac_roman(names: [u8], at: u64) -> bool { be16(names, at) == 1 && be16(names, at + 2) == 0 }
 
+/// The names `id` of a font, the one in American English first.
 fn names_of(names: Vec<u8>, id: u32) -> Vec<str> {
     let out: Vec<str> = []
-    let english = false
+    let english: Option<u64> = .None
     let count = be16(names, 2).to_u64()
     for r in 0..count {
         let at = 6 + r * 12
         if be16(names, at + 6) != id || !is_unicode(names, at) { continue }
         if name_text(names, at) is .Some(text) {
+            if !english.is_some() && be16(names, at) == 3 && be16(names, at + 4) == 0x409 { english = .Some(out.len()) }
             out.push(text)
-            english = english || (be16(names, at) == 3 && be16(names, at + 4) == 0x409)
         }
     }
-    if !english {
+    if !english.is_some() {
         for r in 0..count {
             let at = 6 + r * 12
             if be16(names, at + 6) == id && is_mac_roman(names, at) {
-                if name_text(names, at) is .Some(text) { out.push(text) }
+                if name_text(names, at) is .Some(text) {
+                    if be16(names, at + 4) == 0 { english = .Some(out.len()) }
+                    out.push(text)
+                }
                 break
             }
         }
     }
+    if english is .Some(i) { out.swap(0, i) }
     out
 }
 

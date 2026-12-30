@@ -83,3 +83,22 @@ fn Doc.tailwind(mut d: Doc, name: [u8]) -> V {
     if eq(prefix, "container") { return number_named(TW_CONTAINER, key) }
     V.none()
 }
+
+/// A number, or a text such as "12px".
+fn Doc.pixels(d: Doc, v: V) -> Option<f64> {
+    if v.is_num() { return .Some(v.f64()) }
+    if v.tag != STR { return .None }
+    .Some(std.num.parse_f64_bytes(trim_matches(trim(d.str(v)), "px")) catch { std.Malformed => return .None })
+}
+
+/// Whether `v` is what Tailwind already gives a variable of this name: nothing to export.
+fn Doc.is_tailwind_default(mut d: Doc, name: [u8], v: V) -> bool {
+    let theirs = d.tailwind(name)
+    if !theirs.is_some() { return false }
+    let a = d.pixels(theirs)
+    let b = d.pixels(v)
+    if a is .Some(x) { if b is .Some(y) { return (x - y).abs() < 0.001 } }
+    if theirs.tag != STR || v.tag != STR { return false }
+    let own = lower_text(one_line(d.str(v)))
+    lower_text(d.str(theirs)) == own || (d.is(theirs, "0em") && (own == "0" || own == "0px"))
+}

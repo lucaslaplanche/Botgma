@@ -7,6 +7,25 @@ namespace engine
 @derive(Copy, Eq)
 enum Ty { Page, Frame, Group, Rect, Ellipse, Text, Image, Icon, Svg, Path, Line, Polygon, Star, Boolean }
 
+fn Ty.name(ty: Ty) -> str {
+    match ty {
+        .Page => "page"
+        .Frame => "frame"
+        .Group => "group"
+        .Rect => "rect"
+        .Ellipse => "ellipse"
+        .Text => "text"
+        .Image => "image"
+        .Icon => "icon"
+        .Svg => "svg"
+        .Path => "path"
+        .Line => "line"
+        .Polygon => "polygon"
+        .Star => "star"
+        .Boolean => "boolean"
+    }
+}
+
 /// Auto-layout of a node; `Free`: children at fixed positions.
 @derive(Copy, Eq)
 enum Flow { Free, Row, Column, Grid }

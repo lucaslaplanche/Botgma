@@ -5,12 +5,18 @@ struct BadUsage {}
 /// Draws every page of a maquette that holds layers of its own, `runs` times each, and says how
 /// long it took: `engine <maquette folder> <project> <fonts folder> <icon set> <out folder> [runs]`.
 /// Each page is written to `<out folder>/<page>.txt`: its box, its titles, its parts.
-/// `engine store [<machine folder> <folder of projects>]` answers commands ([[serve]]).
-pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { BadMaquette, BadUsage, std.sys.IoError } {
+/// `engine store [<machine folder> <folder of projects>]` answers commands ([[serve]]);
+/// `engine mcp <resources> [--tools]` is the MCP server for agents ([[serve_mcp]]).
+pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail, BadUsage, std.sys.IoError } {
     let args = std.os.args()
     if args.len() > 0 && args[0] == "store" {
         let home = std.sys.Env.var("HOME") ?? ""
         return serve(if args.len() == 3 { Store.open_at(args[1], args[2], home) } else { Store.open(data_dir(home), home) })?
+    }
+    if args.len() > 1 && args[0] == "mcp" {
+        let home = std.sys.Env.var("HOME") ?? ""
+        let s = Server.open(Store.open(data_dir(home), home), args[1])?
+        return serve_mcp(s, !args.contains("--tools"))?
     }
     if args.len() < 5 {
         std.sys.Stdio.eprintln("usage: engine <maquette folder> <project> <fonts folder> <icon set> <out folder> [runs]")
@@ -19,16 +25,15 @@ pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fa
     let runs = if args.len() > 5 { std.num.parse_u64(args[5]) catch { std.Malformed | std.Overflow => 1 } } else { 1 }
     let started = std.sys.Clock.now()
     let e = Engine.open(args[0], args[1], [args[2].clone()], args[3]) catch {
-        BadMaquette { file } => {
-            std.sys.Stdio.eprintln("cannot read $file")
-            fail BadMaquette { file }
+        Fail { why } => {
+            std.sys.Stdio.eprintln(why)
+            fail Fail { why }
         }
     }
     std.sys.Stdio.write_out("opened in ${ms(started)} ms\n")?
-    for i in 0..e.pages.len() {
-        let kind = e.d.get(e.pages[i].entry, K_KIND)
-        let generated = e.d.is(kind, "design-system") || e.d.is(kind, "icons") || e.d.is(kind, "inspiration")
-        if generated || e.d.count(e.pages[i].layers) == 0 { continue }
+    for i in 0..e.m.p.pages.len() {
+        let pg = e.m.p.pages[i].clone()
+        if pg.generated(e.m.d) || pg.children.n == 0 { continue }
         let times: Vec<f64> = []
         let last = std.bytes.Bytes.new()
         for _ in 0..std.num.max(runs, 1) {
@@ -39,8 +44,8 @@ pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fa
         }
         let first = times[0]
         times.sort()
-        std.sys.Stdio.write_out("${e.pages[i].id}\t${last.len()} bytes\tfirst $first ms\tmedian ${times[times.len() / 2]} ms\n")?
-        std.sys.Fs.write_atomic(std.path.join(args[4], "${e.pages[i].id}.txt"), last)?
+        std.sys.Stdio.write_out("${pg.id}\t${last.len()} bytes\tfirst $first ms\tmedian ${times[times.len() / 2]} ms\n")?
+        std.sys.Fs.write_atomic(std.path.join(args[4], "${pg.id}.txt"), last)?
     }
 }
 
@@ -61,7 +66,7 @@ fn Engine.written(e: Engine, page: Drawing) -> std.bytes.Bytes {
     }
     for p in page.parts {
         out.push_str("part ")
-        out.push_bytes(e.d.str(p.0))
+        out.push_bytes(e.m.d.str(p.0))
         out.push_byte('\n')
         out.push_bytes(page.svg.view_range(p.1, p.2))
         out.push_byte('\n')

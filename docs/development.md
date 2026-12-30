@@ -80,8 +80,10 @@ updater and does not send notes to agent apps; it needs macOS 15. The CI does no
 `blood-engine/` draws a maquette page to the parts the app shows, as `render::page_parts` of
 `botgma-core` does: the same SVG, character for character. It also keeps maquettes on disk as
 `store::Store` does: the same files, messages and locks, so both can change one maquette at the same
-time. It is a program that draws a maquette folder to one text file per page, or answers commands
-on standard input (`commands.blood`); the app does not use it.
+time, and serves the tools of `botgma mcp --tools` with the same answers. It is a program that draws
+a maquette folder to one text file per page, answers commands on standard input (`commands.blood`)
+or is an MCP server (`mcp.blood`); the app does not use it. The server reads its texts, icons and
+skills in a folder that `scripts/blood-resources.sh` puts together.
 
 | File | Role |
 | --- | --- |
@@ -96,6 +98,10 @@ on standard input (`commands.blood`); the app does not use it.
 | `typed.blood`, `project.blood`, `brief.blood` | Reading and writing `maquette.json` and its pages, older ones brought up to date |
 | `disk.blood`, `git.blood`, `store.blood`, `history.blood` | Files; worktrees; the maquettes on disk, their locks and undo steps |
 | `versions.blood`, `notes.blood`, `documents.blood`, `templates.blood`, `find.blood` | Alternatives; annotations; `project.md` and `docs/`; layers found by what they hold |
+| `docs.blood`, `studio.blood`, `outline.blood` | The pages made from the maquette's data; any page or layer laid out and drawn; the outline of a tree |
+| `rules.blood`, `arrange.blood`, `audit.blood`, `warnings.blood` | What each save repairs and where components go; the audit; what is wrong in a drawing |
+| `mcp.blood`, `server.blood` | The MCP server over standard input and output; an agent's session and how a tool runs |
+| `layer_tools.blood`, `style_tools.blood`, `project_tools.blood`, `note_tools.blood` | The tools |
 | `commands.blood`, `main.blood` | The store behind one JSON command a line; the program |
 
 ```sh
@@ -105,10 +111,10 @@ mise run blood-compare store                   # the scripts of blood-engine/fix
 mise run blood-compare store random 100        # made-up scripts
 mise run blood-compare store together 100      # both stores changing one maquette at once
 mise run blood-compare store time botgma       # how long the usual commands take on a copy
+mise run blood-compare tools random 100        # made-up sessions of tool calls, both MCP servers
 ```
 
-What it leaves out: the pages Botgma generates (Design system, Icons, Inspiration) and the Library
-view, warnings, `<style>` sheets in an `svg` layer (dropped, where the Rust engine applies them),
+What it leaves out: the Library view, `<style>` sheets in an `svg` layer (dropped, where the Rust engine applies them),
 the natural size of an image that is not PNG, JPEG, GIF, WebP or SVG, and variable fonts whose
 widths are only in their `gvar` table or that use version 2 of `avar`. Numbers too large for a
 drawing come out as 0 on purpose, rather than `NaN` or `inf`. The store does not download images

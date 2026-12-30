@@ -6,6 +6,8 @@
 # What they keep on disk and answer (crates/botgma-core/examples/compare_store.rs):
 #   scripts/compare-blood.sh store [scripts <folder> | random <count> [first seed] | together <changes>]
 #   scripts/compare-blood.sh store time <project>/botgma [runs]
+# What their MCP servers answer (crates/botgma-core/examples/compare_tools.rs):
+#   scripts/compare-blood.sh tools [random <count> [first seed] | calls <file>]
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$root/target/blood"
@@ -17,9 +19,17 @@ if [ "${1:-}" = store ]; then
   shift
   if [ $# -eq 0 ]; then set -- scripts "$root/blood-engine/fixtures/store"; fi
 fi
+servers=("$out/engine")
+if [ "${1:-}" = tools ]; then
+  example=compare_tools
+  shift
+  "$root/scripts/blood-resources.sh" "$out/resources"
+  cargo build --locked --manifest-path "$root/Cargo.toml" -p botgma
+  servers=("$root/target/debug/botgma" "$out/engine" "$out/resources")
+fi
 if [ $# -eq 0 ]; then set -- random 100; fi
 # Times are only worth reading as the app is built, which takes longer.
 profile=dev folder=debug
 if [ "$1" = time ] || { [ "$1" = maquette ] && [ "${3:-1}" -gt 1 ]; }; then profile=release folder=release; fi
 cargo build --profile "$profile" --locked --manifest-path "$root/Cargo.toml" -p botgma-core --example "$example"
-"$root/target/$folder/examples/$example" "$out/engine" "$@"
+"$root/target/$folder/examples/$example" "${servers[@]}" "$@"
