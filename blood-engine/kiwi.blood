@@ -1,0 +1,320 @@
+namespace engine
+
+// Reader for Figma's native .fig files ("Save local copy" in Figma), the first part of the Rust
+// engine's `fig.rs`.
+//
+// A .fig file is a ZIP with `canvas.fig` (+ `images/<hash>`, `meta.json`). `canvas.fig` is
+// "fig-kiwi" + u32 version + length-prefixed chunks: chunk 0 is the kiwi schema, chunk 1 the
+// message, each compressed with raw deflate or zstd. The schema is embedded, so the message is
+// decoded generically into JSON with the kiwi binary format:
+// https://github.com/evanw/kiwi (js/bb.ts, js/binary.ts, js/js.ts).
+
+struct FigFile {
+    version: u32
+    schema: Schema
+    message: V
+    /// images/<hash> entries of the ZIP.
+    images: Map<str, Vec<u8>>
+    meta: V
+}
+
+/// Data being read. `depth` is the nesting of the definition being decoded: a crafted schema can
+/// nest (or refer to itself) without end, and a stack overflow would stop the whole app. `left` is
+/// how many values it may still make: nested arrays of empty structs (which take no byte) let a
+/// small crafted file announce billions.
+struct Kiwi { data: Vec<u8>, at: u64, depth: u64, left: u64 }
+
+/// Most values decoded from one kiwi buffer: a Figma file holds about 0.3 per byte of its
+/// unpacked data, so this leaves room for 200 MB of it.
+const MAX_VALUES: u64 = 67108864
+
+/// Deepest nesting of kiwi definitions decoded, and of the node tree kept (Figma's own files stay
+/// far below both).
+const MAX_FIG_DEPTH: u64 = 256
+
+fn Kiwi.new(move data: Vec<u8>) -> Kiwi { Kiwi { data, at: 0, depth: 0, left: MAX_VALUES } }
+
+fn data_ends() -> Fail { Fail { why: "unexpected end of kiwi data" } }
+
+fn Kiwi.byte(mut k: Kiwi) -> u8 fails { Fail } {
+    if k.at >= k.data.len() { fail data_ends() }
+    k.at += 1
+    k.data[k.at - 1]
+}
+
+fn Kiwi.uint(mut k: Kiwi) -> u32 fails { Fail } {
+    let value: u32 = 0
+    let shift: u32 = 0
+    loop {
+        let b = k.byte()?
+        value = value | ((b & 127).to_u32() << shift)
+        shift += 7
+        if b & 128 == 0 || shift >= 35 { return value }
+    }
+}
+
+fn Kiwi.long(mut k: Kiwi) -> u64 fails { Fail } {
+    let value: u64 = 0
+    let shift: u64 = 0
+    loop {
+        let b = k.byte()?
+        if b & 128 == 0 || shift >= 56 { return value | (b.to_u64() << shift) }
+        value = value | ((b & 127).to_u64() << shift)
+        shift += 7
+    }
+}
+
+/// The signed number a kiwi integer stands for: its sign is its lowest bit.
+fn unzigzag(v: u64) -> i64 { if v & 1 != 0 { ~(v >> 1).to_i64() } else { (v >> 1).to_i64() } }
+
+fn Kiwi.float(mut k: Kiwi) -> f32 fails { Fail } {
+    if k.byte()? == 0 { return 0.0 }
+    if k.at + 3 > k.data.len() { fail data_ends() }
+    k.at += 3
+    // The exponent is stored in the low bits: move it back into place.
+    std.f32.from_bits(le(k.data, k.at - 4, 4).rotate_left(23))
+}
+
+/// A text, which a zero ends.
+fn Kiwi.text(mut k: Kiwi, mut d: Doc) -> V fails { Fail } {
+    let start = k.at
+    let end = find_from(k.data, 0, start)
+    if end >= k.data.len() { fail data_ends() }
+    k.at = end + 1
+    let s = k.data.view_of()[start..end]
+    if std.bytes.is_valid_utf8(s) { d.new_str(s) } else { d.new_str(std.text.from_utf8_lossy(s)) }
+}
+
+/// Bytes, as a text in base64.
+fn Kiwi.bytes(mut k: Kiwi, mut d: Doc) -> V fails { Fail } {
+    let n = k.uint()?.to_u64()
+    if k.at + n > k.data.len() { fail Fail { why: "byte array out of bounds" } }
+    let at = d.text.len()
+    let end = at + std.enc.base64_encoded_len(n, .Standard)
+    d.text.resize(end, 0)
+    let _ = std.enc.base64_encode_into(k.data.view_of()[k.at..k.at + n], .Standard, mut d.text.slice_mut(at, end))
+    k.at += n
+    d.str_from(at)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Schema
+
+@derive(Copy, Eq)
+enum KiwiShape { Enum, Struct, Message }
+
+/// The types of fields, as the schema numbers them; one from 0 up is the rank of a definition.
+const KIWI_TYPES: [str; 8] = ["bool", "byte", "int", "uint", "float", "string", "int64", "uint64"]
+const T_BOOL: i32 = -1
+const T_BYTE: i32 = -2
+const T_INT: i32 = -3
+const T_UINT: i32 = -4
+const T_FLOAT: i32 = -5
+const T_STRING: i32 = -6
+const T_INT64: i32 = -7
+
+/// A field of a struct or a message, or a value of an enum: `name` as a key and as a value.
+@derive(Copy)
+struct KiwiField { key: u32, name: V, ty: i32, array: bool, tag: u32 }
+
+struct KiwiDef {
+    name: str
+    shape: KiwiShape
+    fields: Vec<KiwiField>
+    /// The rank plus one of an enum's value or a message's field by tag, 0 for none, when the tags
+    /// are small: each value read names its tag.
+    by_tag: Vec<u32>
+}
+
+/// Largest tag a table of fields covers; past it, the fields are searched one by one.
+const MAX_TAG_TABLE: u32 = 4096
+
+struct Schema { defs: Vec<KiwiDef> }
+
+/// The value of an enum, or the field of a message, with tag `tag`.
+fn KiwiDef.field(def: KiwiDef, tag: u32) -> Option<KiwiField> {
+    if def.by_tag.len() == 0 {
+        for f in def.fields { if f.tag == tag { return .Some(f) } }
+        return .None
+    }
+    if tag.to_u64() >= def.by_tag.len() || def.by_tag[tag] == 0 { return .None }
+    .Some(def.fields[def.by_tag[tag] - 1])
+}
+
+fn read_definition(mut k: Kiwi, mut d: Doc) -> KiwiDef fails { Fail } {
+    let name = d.text_of(k.text(mut d)?)
+    let shape: KiwiShape = match k.byte()? {
+        0 => .Enum
+        1 => .Struct
+        2 => .Message
+        other => fail Fail { why: "bad kiwi definition kind $other" }
+    }
+    let def = KiwiDef { name, shape, fields: [], by_tag: [] }
+    let most: u32 = 0
+    for _ in 0..k.uint()? {
+        let name = k.text(mut d)?
+        let ty = unzigzag(k.uint()?.to_u64()).to_i32()
+        let array = k.byte()? & 1 == 1
+        let tag = k.uint()?
+        if shape != .Enum && ty < -8 { fail Fail { why: "bad kiwi type ${~ty}" } }
+        def.fields.push(KiwiField { key: d.key_of(name), name, ty, array, tag })
+        most = std.num.max(most, tag)
+    }
+    if shape == .Struct || most > MAX_TAG_TABLE { return def }
+    def.by_tag = Vec.filled(most.to_u64() + 1, 0u32)
+    // The first field of a tag wins, as a search would find it.
+    for i in 0..def.fields.len() {
+        let tag = def.fields[i].tag
+        if def.by_tag[tag] == 0 { def.by_tag[tag] = i.to_u32() + 1 }
+    }
+    def
+}
+
+fn read_schema(move data: Vec<u8>, mut d: Doc) -> Schema fails { Fail } {
+    let k = Kiwi.new(move data)
+    let s = Schema { defs: [] }
+    for _ in 0..k.uint()? { s.defs.push(read_definition(mut k, mut d)?) }
+    for def in s.defs {
+        if def.shape == .Enum { continue }
+        for f in def.fields { if f.ty >= 0 && f.ty.to_u64() >= s.defs.len() { fail Fail { why: "bad kiwi type index ${f.ty}" } } }
+    }
+    s
+}
+
+/// The schema for a person to read.
+fn Schema.describe(s: Schema, d: Doc) -> str {
+    let out = std.bytes.Bytes.new()
+    for def in s.defs {
+        let shape = match def.shape {
+            .Enum => "Enum"
+            .Struct => "Struct"
+            .Message => "Message"
+        }
+        out.push_str("$shape ${def.name} {\n")
+        for f in def.fields {
+            let ty = if def.shape == .Enum { "" } else if f.ty >= 0 { s.defs[f.ty.to_u64()].name.clone() } else { KIWI_TYPES[(~f.ty).to_u64()].clone() }
+            out.push_str("  ${d.text_of(f.name)} $ty${if f.array { "[]" } else { "" }} = ${f.tag};\n")
+        }
+        out.push_str("}\n")
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+fn Schema.value(s: Schema, mut k: Kiwi, mut d: Doc, ty: i32) -> V fails { Fail } {
+    if k.left == 0 { fail Fail { why: "kiwi data holds too many values" } }
+    k.left -= 1
+    if ty >= 0 { return s.decode(mut k, mut d, ty.to_u64())? }
+    match ty {
+        T_BOOL => V.bool(k.byte()? != 0)
+        T_BYTE => V.int(k.byte()?.to_i64())
+        T_INT => V.int(unzigzag(k.uint()?.to_u64()))
+        T_UINT => V.int(k.uint()?.to_i64())
+        T_FLOAT => {
+            let f = k.float()?
+            V.float(if f.is_finite() { f.to_f64() } else { 0.0 })
+        }
+        T_STRING => k.text(mut d)?
+        T_INT64 => V.int(unzigzag(k.long()?))
+        _ => {
+            let n = k.long()?
+            // Past the whole numbers a document holds.
+            if n > std.i64.MAX.to_u64() { V.float(n.to_f64()) } else { V.number(n) }
+        }
+    }
+}
+
+fn Schema.field_value(s: Schema, mut k: Kiwi, mut d: Doc, f: KiwiField) -> V fails { Fail } {
+    if !f.array { return s.value(mut k, mut d, f.ty)? }
+    if f.ty == T_BYTE { return k.bytes(mut d)? }
+    let n = k.uint()?.to_u64()
+    // Every item but an empty struct takes at least a byte: a count past the data left is corrupt
+    // (and would loop billions of times on empty structs).
+    if n > k.data.len() - k.at { fail Fail { why: "kiwi array longer than its data" } }
+    let base = d.open_items.len()
+    for _ in 0..n {
+        let v = s.value(mut k, mut d, f.ty)?
+        d.open_items.push(v)
+    }
+    d.close_list(base)
+}
+
+/// Decodes a value of the definition `at`. A failure leaves lists and objects open.
+fn Schema.decode(s: Schema, mut k: Kiwi, mut d: Doc, at: u64) -> V fails { Fail } {
+    if k.depth >= MAX_FIG_DEPTH { fail Fail { why: "kiwi data nested too deep" } }
+    if s.defs[at].shape == .Enum {
+        let v = k.uint()?
+        return if s.defs[at].field(v) is .Some(f) { f.name } else { V.int(v.to_i64()) }
+    }
+    k.depth += 1
+    let base = d.open_entries.len()
+    if s.defs[at].shape == .Struct {
+        for f in s.defs[at].fields {
+            let v = s.field_value(mut k, mut d, f)?
+            d.open_entry(base, f.key, v)
+        }
+    } else {
+        loop {
+            let tag = k.uint()?
+            if tag == 0 { break }
+            let f = s.defs[at].field(tag) ?? fail Fail { why: "unknown field $tag in kiwi message ${s.defs[at].name}" }
+            let v = s.field_value(mut k, mut d, f)?
+            d.open_entry(base, f.key, v)
+        }
+    }
+    k.depth -= 1
+    d.close_object(base)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Container
+
+/// Whether `head` starts a raw Figma canvas (a design file or a FigJam board).
+fn is_canvas(head: [u8]) -> bool { starts(head, "fig-kiwi") || starts(head, "fig-jam.") }
+
+/// Decodes a "fig-kiwi" canvas: its version, its schema, its message.
+fn read_canvas(data: [u8], mut d: Doc) -> (u32, Schema, V) fails { Fail } {
+    if data.len() < 12 || !is_canvas(data) { fail Fail { why: "not a Figma canvas (missing fig-kiwi header)" } }
+    let chunks: Vec<(u64, u64)> = []
+    let at: u64 = 12
+    while at + 4 <= data.len() {
+        let end = std.num.min(at + 4 + le(data, at, 4).to_u64(), data.len())
+        chunks.push((at + 4, end))
+        at = end
+    }
+    if chunks.len() < 2 { fail Fail { why: "Figma canvas has no data chunk" } }
+    let schema = read_schema(unpacked(data[chunks[0].0..chunks[0].1])?, mut d)?
+    let payload = unpacked(data[chunks[1].0..chunks[1].1])?
+    let root = schema.defs.find_index({ def => def.name == "Message" }) ?? fail Fail { why: "kiwi schema has no Message type" }
+    d.rank_new_keys()
+    let (items, entries) = (d.open_items.len(), d.open_entries.len())
+    let k = Kiwi.new(move payload)
+    let message = schema.decode(mut k, mut d, root) catch { Fail { why } => {
+        d.open_items.truncate(items)
+        d.open_entries.truncate(entries)
+        fail Fail { why }
+    } }
+    (le(data, 8, 4), schema, message)
+}
+
+/// Reads the .fig file `path` into the document.
+fn read_fig(path: str, mut d: Doc) -> FigFile needs { std.sys.Fs } fails { Fail } {
+    let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot read $path: ${io_text(kind)}" } }
+    read_fig_bytes(bytes, mut d)?
+}
+
+fn read_fig_bytes(bytes: Vec<u8>, mut d: Doc) -> FigFile fails { Fail } {
+    let images: Map<str, Vec<u8>> = Map.new()
+    let meta = V.null()
+    let canvas: Option<Vec<u8>> = .None
+    if starts(bytes, "PK") {
+        for file in move unzipped(bytes, MAX_UNPACKED)? {
+            let (name, data) = move file
+            if name == "canvas.fig" { canvas = .Some(data) } else if name.starts_with("images/") { images.insert(name[7..name.len()].clone(), data) } else if name == "meta.json" {
+                meta = d.parse(data) catch { BadJson { .. } => V.null() }
+            }
+        }
+        if canvas is .None { fail Fail { why: "the .fig archive has no canvas.fig" } }
+    }
+    let (version, schema, message) = read_canvas(canvas ?? bytes, mut d)?
+    FigFile { version, schema, message, images, meta }
+}

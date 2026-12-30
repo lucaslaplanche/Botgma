@@ -253,7 +253,7 @@ fn add_strings(d: Doc, v: V, mut out: Vec<str>) {
 fn is_raw(d: Doc, v: V) -> bool {
     let strings: Vec<str> = []
     add_strings(d, v, mut strings)
-    !strings.any({ s => s.contains("$$") || s.contains("{{") })
+    !strings.any({ s => s.contains("$$") || s.contains("{") })
 }
 
 /// An image paint (or a list of them): an instance showing another image changes its content.

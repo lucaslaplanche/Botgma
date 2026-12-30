@@ -1,5 +1,3 @@
 namespace engine
 
-fn Doc.bad_values(mut d: Doc, o: V) -> Vec<str> { [] }
-fn Project.sources(p: Project, d: Doc) -> Vec<str> { [] }
 fn Server.png(s: Server, r: Rendered, scale: f32) -> std.bytes.Bytes fails { Fail } { fail Fail { why: "the Blood engine makes no images yet" } }

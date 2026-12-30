@@ -1,0 +1,80 @@
+namespace engine
+
+// The values the unit tests of the Rust engine assert (`codegen.rs`, `tokens_export.rs`,
+// `sync.rs`), which come from the documentation of Tailwind CSS and of CSS. Everything else is
+// compared with the Rust engine, on made-up maquettes: its example `compare_code`.
+
+/// A maquette with these variables and text styles, and these layers on its Mobile and Desktop
+/// pages, all as JSON.
+fn made(variables: str, styles: str, mobile: str, desktop: str) -> Engine needs { std.sys.Env, std.sys.Fs } fails { Fail, std.sys.IoError } {
+    let folder = std.r#test.TempDir.with_prefix("code")?
+    defer folder.close_quiet()
+    let dir = folder.path()
+    let pages = std.path.join(dir, "pages")
+    std.sys.Fs.make_dir_all(pages)?
+    std.sys.write_text(std.path.join(pages, "p1.json"), "{\"children\":$mobile}")?
+    std.sys.write_text(std.path.join(pages, "p2.json"), "{\"children\":$desktop}")?
+    let list = "[{\"id\":\"p1\",\"name\":\"Mobile\",\"kind\":\"mobile\",\"device\":[390,844]},{\"id\":\"p2\",\"name\":\"Desktop\",\"kind\":\"desktop\",\"device\":[1440,900]}]"
+    std.sys.write_text(std.path.join(dir, "maquette.json"), "{\"id\":\"t\",\"name\":\"Test\",\"next_id\":100,\"pages\":$list,\"variables\":$variables,\"styles\":{\"text\":$styles}}")?
+    Engine.open(dir, "t", [], ICONS)?
+}
+
+fn Engine.code(mut e: Engine, id: str) -> str needs { std.sys.Fs } fails { Fail } { e.st.code(mut e.m, id, "jsx", true)? }
+
+test "sources are paths in the project" {
+    for good in ["src/components/Button.tsx", "./app/page.tsx"] { assert is_relative_source(good) }
+    for bad in ["/etc/passwd", "../other/x.tsx", "~/x.tsx", " ~/x.tsx", " "] { assert !is_relative_source(bad) }
+}
+
+test "wrong values for the code are said" {
+    let d = Doc.new()
+    let wrong = d.parse_text("{\"as\":\"marquee\",\"scroll\":\"floaty\",\"source\":3}")?
+    assert d.bad_values(wrong).len() == 3
+    let right = d.parse_text("{\"as\":\"button\",\"scroll\":\"sticky\",\"link\":\"Home\",\"source\":\"src/App.tsx\"}")?
+    assert d.bad_values(right).len() == 0
+}
+
+test "device versions merge mobile first" {
+    provide { std.sys.SystemFs, std.sys.Env.Empty } {
+        let e = made(
+            "[]"
+            "{\"body\":{\"size\":16,\"lineHeight\":1.5},\"title\":{\"size\":28,\"desktop\":{\"size\":48}}}"
+            "[{\"id\":\"m1\",\"name\":\"Home\",\"layout\":\"column\",\"gap\":16,\"padding\":16,\"children\":[{\"id\":\"mt\",\"name\":\"Title\",\"text\":\"Welcome\",\"textStyle\":\"body\",\"as\":\"h1\"},{\"id\":\"mp\",\"name\":\"Plans\",\"text\":\"Plans\",\"textStyle\":\"title\"}]}]"
+            "[{\"id\":\"d1\",\"name\":\"Home\",\"layout\":\"row\",\"gap\":32,\"padding\":[32,64],\"children\":[{\"id\":\"dt\",\"name\":\"Title\",\"text\":\"Welcome\",\"textStyle\":\"body\",\"size\":32,\"as\":\"h1\"},{\"id\":\"ds\",\"name\":\"Side\",\"layout\":\"column\",\"w\":320},{\"id\":\"dp\",\"name\":\"Plans\",\"text\":\"Plans\",\"textStyle\":\"title\",\"size\":48}]}]"
+        )?
+        for id in ["m1", "d1"] {
+            let jsx = e.code(id)?
+            assert jsx.contains("<main id=\"home\" className=\"flex flex-col gap-4 items-start p-4 w-full min-h-screen lg:flex-row lg:gap-8 lg:py-8 lg:px-16\">")
+            assert jsx.contains("<h1 className=\"text-body lg:text-[32px] lg:leading-[1.5]\">Welcome</h1>")
+            assert jsx.contains("<div className=\"hidden flex-col items-start w-80 lg:flex\">")
+            // 48 is the style's own size on desktop: `text-title` already has it.
+            assert jsx.contains("<p className=\"text-title\">Plans</p>")
+        }
+    }
+}
+
+test "a spacing that refers to itself writes no class" {
+    provide { std.sys.SystemFs, std.sys.Env.Empty } {
+        let e = made("[{\"name\":\"V\",\"modes\":[\"default\"],\"vars\":{\"odd\":\"$$odd\"}}]", "{}", "[{\"id\":\"m1\",\"name\":\"Home\",\"layout\":\"row\",\"gap\":\"$$odd\"}]", "[]")?
+        assert e.code("m1")?.contains("className=\"flex items-start w-full min-h-screen\"")
+    }
+}
+
+test "variables and text styles follow the screen size" {
+    provide { std.sys.SystemFs, std.sys.Env.Empty } {
+        // Modes listed largest first still give the mobile value as the base.
+        let e = made(
+            "[{\"name\":\"Responsive\",\"modes\":[\"desktop\",\"tablet\",\"mobile\"],\"vars\":{\"font-size.title\":{\"mobile\":28,\"tablet\":36,\"desktop\":48}}},{\"name\":\"Base\",\"modes\":[\"default\"],\"vars\":{\"breakpoint.md\":800,\"breakpoint.lg\":1024}}]"
+            "{\"lead\":{\"size\":18,\"lineHeight\":1.5,\"desktop\":{\"size\":22,\"lineHeight\":1.4}}}"
+            "[]"
+            "[]"
+        )?
+        let (name, css) = e.m.tokens_file("css")?
+        assert name == "tokens.css"
+        assert css.contains(":root {\n  --text-title: 28px;\n")
+        // 800px is the maquette's own `md`; `lg` is Tailwind's 64rem.
+        assert css.contains("\n@media (width >= 800px) {\n  :root {\n    --text-title: 36px;\n  }\n}\n\n@media (width >= 64rem) {\n  :root {\n    --text-title: 48px;\n    --text-lead: 22px;\n    --text-lead--line-height: 1.4;\n  }\n}\n")
+        let old = e.m.tokens_file("tw3") catch { Fail { why } => ("", why) }
+        assert old.1.contains("use 'tailwind'")
+    }
+}

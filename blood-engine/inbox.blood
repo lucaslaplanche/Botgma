@@ -1,0 +1,40 @@
+namespace engine
+
+// Figma files dropped in the inbox of the machine folder: imported by the MCP server while it
+// waits for a message, and by the app. The Rust engine's `viewer.rs`.
+
+/// A Figma file on this machine, imported under the name of the file by default.
+fn Store.import_file(mut s: Store, mut st: Studio, path: str, name: Option<str>) -> Report needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let title = (name ?? file_stem(path)).clone()
+    // A second download of the same file.
+    while name is .None && title.ends_with(" (1)") { title = title[0..title.len() - 4].clone() }
+    s.import_figma(mut st, "local", FigmaOptions { name: .Some(title), refresh: false, detach: false, from_file: .Some(path.clone()), pages: [] })?
+}
+
+/// One pass over the inbox: files are imported, then moved to inbox/imported (or to inbox/failed,
+/// with why beside them).
+fn Store.import_inbox(mut s: Store, mut st: Studio) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let inbox = std.path.join(s.root, "inbox")
+    for e in list_dir(inbox) {
+        let low = lowercase(e.name)
+        if !low.ends_with(".fig") && !low.ends_with(".json") { continue }
+        let path = std.path.join(inbox, e.name)
+        let written = changed_at(path)
+        // Skip files still being written.
+        if written == 0 || now_ms().to_i64() - written / 1000000 < 2000 { continue }
+        // Claim the file first: when two programs watch the inbox, only one imports it.
+        let claimed = std.path.join(inbox, "importing/${e.name}")
+        try_make_dirs(folder_of(claimed))
+        std.sys.Fs.rename(path, claimed) catch { std.sys.IoError => continue }
+        let to = match try s.import_file(mut st, claimed, .None) {
+            .Ok(r) => std.path.join(inbox, "imported/${r.project}-${e.name}")
+            .Err(failed) => {
+                try_make_dirs(std.path.join(inbox, "failed"))
+                write_whole(std.path.join(inbox, "failed/${file_stem(e.name)}.error.txt"), std.bytes.of_str(failed.why)) catch { Fail => () }
+                std.path.join(inbox, "failed/${e.name}")
+            }
+        }
+        try_make_dirs(folder_of(to))
+        std.sys.Fs.rename(claimed, to) catch { std.sys.IoError => () }
+    }
+}

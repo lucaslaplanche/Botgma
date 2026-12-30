@@ -499,7 +499,7 @@ fn Fonts.families(fonts: Fonts) -> Vec<str> {
     out
 }
 
-fn Server.tool_fonts(mut s: Server, c: Call) -> Answer fails { Fail } {
+fn Server.tool_fonts(mut s: Server, c: Call) -> Answer needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
     let action = c.text("action")
     match action {
         "" | "list" => {
@@ -508,7 +508,13 @@ fn Server.tool_fonts(mut s: Server, c: Call) -> Answer fails { Fail } {
             for f in s.studio.g.texts.fonts.families() { if query == "" || lower_text(f).contains(query) { list.push(f.clone()) } }
             said("${list.len()} families: ${commas(list)}")
         }
-        "add" => fail Fail { why: "the Blood engine does not download fonts yet" }
+        "add" => {
+            let family = c.text("family")
+            if family == "" { fail Fail { why: "'family' is required" } }
+            let files = s.store.download_google_font(family)?
+            s.load_fonts()
+            said("installed $family ($files files)")
+        }
         _ => fail unknown_action(action)
     }
 }

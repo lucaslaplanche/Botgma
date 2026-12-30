@@ -515,7 +515,10 @@ fn Store.mark_read(mut s: Store, project: str) -> u64 needs { std.sys.Fs } {
 }
 
 /// The time of the user's newest note when an agent last listed them.
-fn Store.read_mark(s: Store, project: str) -> Option<u64> needs { std.sys.Fs } {
-    let text = read_words(s.read_mark_path(project)) ?? return .None
+fn Store.read_mark(s: Store, project: str) -> Option<u64> needs { std.sys.Fs } { count_in(s.read_mark_path(project)) }
+
+/// The number a file holds.
+fn count_in(path: str) -> Option<u64> needs { std.sys.Fs } {
+    let text = read_words(path) ?? return .None
     .Some(std.num.parse_u64(text) catch { std.Malformed | std.Overflow => return .None })
 }

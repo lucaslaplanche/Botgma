@@ -1,0 +1,279 @@
+namespace engine
+
+// Code from a maquette: a screen or a component as HTML or JSX with Tailwind classes, so an agent
+// starts from markup that already matches the design. It is a faithful starting point: the header
+// lists what the agent still has to do (components, the project files that draw them, what could
+// not be translated or merged). The Rust engine's `codegen.rs`, with `classes.blood` (the
+// classes), `elements.blood` (the markup) and `responsive.blood` (the device versions).
+
+/// Elements `as` can name (semantic HTML).
+const ELEMENTS: [str; 26] = [
+    "a", "article", "aside", "button", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "img",
+    "input", "label", "li", "main", "nav", "ol", "p", "section", "select", "span", "textarea", "ul",
+]
+
+/// The values of the props for code that are not understood (`as`, `scroll`, `source`).
+fn Doc.bad_values(d: Doc, o: V) -> Vec<str> {
+    let out: Vec<str> = []
+    let source = d.named(o, "source")
+    if source.is_some() && !is_relative_source(d.str(source)) { out.push("source ${d.json(source)} (a path in the project, e.g. src/components/Button.tsx)") }
+    let tag = d.named(o, "as")
+    let given = d.text_of(tag)
+    if tag.tag == STR && !ELEMENTS.any({ e => e == given }) { out.push("as \"$given\" (one of ${std.text.join(ELEMENTS.to_vec(), ", ")})") }
+    let scroll = d.named(o, "scroll")
+    let how = d.text_of(scroll)
+    if scroll.tag == STR && how != "fixed" && how != "sticky" { out.push("scroll \"$how\" (fixed or sticky)") }
+    out
+}
+
+/// Code being written: what is known of the maquette, the elements made so far, and what the
+/// header says of them.
+struct Gen {
+    /// JSX, else HTML.
+    jsx: bool
+    p: Project
+    vars: Vars
+    /// The components, the text styles, and the drawings of the vectors.
+    sc: Scene
+    /// The top-level layer last laid out for its vectors.
+    shown: Option<LaidTop>
+    /// JSX name of each component ([[component_names]]).
+    names: Map<str, str>
+    items: Vec<Element>
+    /// Components of the instances ("Button (b1)"), with the project file that draws them.
+    used: Map<str, Option<str>>
+    /// What is not translated.
+    notes: Set<str>
+    /// What the responsive merge could not express: the base version is kept.
+    merge_notes: Vec<str>
+    /// The `note` of the layers: what the designer documented.
+    layer_notes: Set<str>
+    /// Layers drawn by a project file (`source`), by id.
+    sources: Map<str, str>
+    /// Inside a component's definition: `{prop}` placeholders are expressions.
+    in_component: bool
+    /// Inside an element that only takes phrasing content (button, a, h1…): texts are spans.
+    phrasing: bool
+    /// Devices of the merged versions, base first.
+    devices: Vec<str>
+    /// Device of the version being built (its page's kind).
+    device: V
+    /// Components being written out around the current layer.
+    nesting: Nesting
+}
+
+fn Gen.note(mut g: Gen, why: str) { let _ = g.notes.insert(why.clone()) }
+
+fn Studio.generator(mut st: Studio, mut d: Doc, p: Project, assets: str, jsx: bool) -> Gen {
+    let sc = st.scene(mut d, p, assets)
+    let vars = sc.b.vars.clone()
+    let _ = vars.start_page(d, V.none(), V.none())
+    let names = component_names(d, sc.b.lib)
+    Gen {
+        jsx, p: p.clone(), vars, sc, shown: .None, names, items: [], used: Map.new(), notes: Set.new(), merge_notes: []
+        layer_notes: Set.new(), sources: Map.new(), in_component: false, phrasing: false, devices: [], device: V.none()
+        nesting: Nesting.new()
+    }
+}
+
+/// Code of layer `id` (a screen, a component or any other): `format` is "jsx" (also "react",
+/// "tsx") or "html". `responsive`: a screen that has other device versions gives one mobile-first
+/// markup of them all; else only this version, the header naming the others.
+fn Studio.code(mut st: Studio, mut m: Open, id: str, format: str, responsive: bool) -> str needs { std.sys.Fs } fails { Fail } {
+    let jsx = match format {
+        "jsx" | "react" | "tsx" => true
+        "html" => false
+        _ => fail Fail { why: "unknown format '$format': use jsx or html" }
+    }
+    let page = m.p.page_of(m.d, id) ?? fail Fail { why: "node '$id' not found" }
+    let end = m.d.mark()
+    let g = st.generator(mut m.d, m.p, m.assets, jsx)
+    let out = g.write(mut st, mut m.d, page, id, responsive)
+    m.d.reset(end)
+    out
+}
+
+fn Gen.write(mut g: Gen, mut st: Studio, mut d: Doc, page: u64, id: str, responsive: bool) -> str needs { std.sys.Fs } {
+    let node = g.p.find(d, id)
+    let screen = g.p.screen_info(d, page, id)
+    let main = d.get(node, K_COMPONENT)
+    let versions: Vec<DeviceVersion> = []
+    if responsive && main.tag != STR { if screen is .Some(s) { versions = s.merged() } }
+    g.device = g.p.pages[page].kind
+    let on = Within { parent: .None, screen: screen is .Some(_) }
+    let root = if versions.len() > 1 || (versions.len() == 1 && versions[0].id != id) { g.merged_versions(mut st, mut d, versions) } else { g.one_version(mut st, mut d, node, id, on) }
+    let out = std.bytes.Bytes.new()
+    if g.jsx {
+        let start = if main.tag == STR { g.definition(d, node, d.text_of(main)) } else { "export default function ${pascal(named_or(d, node, "Layer"))}() {\n" }
+        out.push_str("$start  return (\n")
+        if root is .Some(r) { g.print(r, 2, mut out) } else { out.push_str("    null\n") }
+        out.push_str("  );\n}\n")
+    } else if root is .Some(r) {
+        g.print(r, 0, mut out)
+    }
+    "${g.header(mut d, page, id, node, screen, versions)}${std.text.from_utf8_lossy(out)}"
+}
+
+fn named_or(d: Doc, o: V, other: str) -> str {
+    let name = d.get(o, K_NAME)
+    if name.tag == STR { d.text_of(name) } else { other.clone() }
+}
+
+fn Gen.one_version(mut g: Gen, mut st: Studio, mut d: Doc, node: V, id: str, on: Within) -> Option<u64> needs { std.sys.Fs } {
+    g.in_component = g.jsx && d.get(node, K_COMPONENT).tag == STR
+    let shown = node
+    if !g.jsx {
+        // A main component shows its default property values.
+        let defaults = d.get(node, K_PROPS)
+        if defaults.tag == OBJ { shown = d.fill(node, defaults, V.none(), false) }
+    }
+    let root = g.build(mut st, mut d, shown, if g.in_component { Within { parent: .None, screen: false } } else { on })
+    g.in_component = false
+    let _ = g.sources.remove(id)
+    root
+}
+
+// ---------------------------------------------------------------------------------------------
+// Names and definitions
+
+/// `Button/Primary` is `ButtonPrimary`, `ボタン` stays `ボタン` (letters of any script are
+/// JavaScript identifier letters); `C` before a name that does not start with a letter.
+fn pascal(name: [u8]) -> str {
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    let first = true
+    while i < name.len() {
+        let c = char_at(name, i)
+        let next = i + char_len(name[i])
+        let kept = is_letter_of_any(c) || (c < 0x80 && is_digit(name[i]))
+        if kept && first { push_upper(mut out, c) } else if kept { out.push_bytes(name[i..next]) }
+        first = !kept
+        i = next
+    }
+    let s = std.text.from_utf8_lossy(out)
+    if out.len() > 0 && is_letter_of_any(char_at(out, 0)) { s } else { "C$s" }
+}
+
+fn is_letter_of_any(c: u32) -> bool { std.text.is_alphabetic(std.text.Char(c)) }
+
+/// The JSX name of each component: [[pascal]], numbered when another component gets the same one
+/// ("Button Primary", then "Button/Primary" is `ButtonPrimary2`), so instances and definitions
+/// agree in every file.
+fn component_names(d: Doc, lib: Library) -> Map<str, str> {
+    let out = Map.new<str, str>()
+    let counts = Map.new<str, u64>()
+    for name in lib.names(d) {
+        let base = pascal(name)
+        let n = (counts.lookup(base) ?? 0) + 1
+        counts.insert(base.clone(), n)
+        out.insert(name.clone(), if n > 1 { "$base$n" } else { base })
+    }
+    out
+}
+
+fn Gen.component_name(g: Gen, name: str) -> str { g.names.lookup(name) ?? pascal(name) }
+
+/// The project file of a component: its main's `source`, else another variant's.
+fn Gen.component_source(g: Gen, d: Doc, name: str, main: V) -> Option<str> {
+    let mains: Vec<V> = [main]
+    mains.append_move(g.sc.b.lib.mains_of(name))
+    for m in mains {
+        let source = d.named(m, "source")
+        if source.tag == STR { return .Some(d.text_of(source)) }
+    }
+    .None
+}
+
+/// A name JS accepts as a parameter, or JSX as an attribute (`hyphens`: `aria-label`). Anything
+/// else (spaces, `=`, braces) in a generated component would change its code.
+fn is_ident(name: [u8], hyphens: bool) -> bool {
+    if name.len() == 0 || is_digit(name[0]) || name[0] == '-' { return false }
+    for c in name { if !(is_letter(c) || is_digit(c) || c == '_' || c == '$' || (hyphens && c == '-')) { return false } }
+    true
+}
+
+/// The start of a main component as a React function: its props (declared defaults, then variant
+/// properties); in its markup, `{prop}` placeholders are expressions.
+fn Gen.definition(g: Gen, d: Doc, main: V, name: str) -> str {
+    let params: Vec<str> = []
+    let props = d.get(main, K_PROPS)
+    for k in d.names_in(props) { if is_ident(k, false) { params.push("$k = ${d.json(d.named(props, k))}") } }
+    let variants = g.sc.b.lib.mains_of(name)
+    let keys = Set.new<str>()
+    let list: Vec<str> = []
+    for m in variants {
+        let variant = d.get(m, K_VARIANT)
+        for k in d.names_in(variant) { let _ = keys.insert(k.clone()) }
+        let id = d.get(m, K_ID)
+        list.push("${if id.tag == STR { d.text_of(id) } else { "?" }} ${if variant.is_some() { d.json(variant) } else { "" }}")
+    }
+    let sorted = keys.items()
+    sorted.sort()
+    for k in sorted { if is_ident(k, false) { params.push("$k = ${d.json(d.named(d.get(main, K_VARIANT), k).or(V.null()))}") } }
+    let out = ""
+    if variants.len() > 1 { out.push("// ${comment_text("Variants (call `code` on each id for its markup): ${std.text.join(list, " · ")}")}\n") }
+    out.push("export function ${g.component_name(name)}({ ${std.text.join(params, ", ")} }) {\n")
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Header
+
+/// What the agent has to know of the code, as a comment before it.
+fn Gen.header(g: Gen, mut d: Doc, page: u64, id: str, node: V, screen: Option<DeviceScreen>, merged: Vec<DeviceVersion>) -> str {
+    let lines: Vec<str> = ["${named_or(d, node, id)} ($id) — ${g.p.name} · page ${g.p.pages[page].name}"]
+    lines.push("Classes use the Tailwind theme of `export_tokens` (tailwind): add it to the project first.")
+    // The project file that already draws it: edit that one.
+    if g.own_source(d, id, node, merged) is .Some(source) { lines.push("Code: $source — edit this file rather than creating a new one.") }
+    if screen is .Some(s) { g.device_lines(mut d, s, id, merged, mut lines) }
+    if g.used.len() > 0 { lines.push(g.used_line()) }
+    if g.sources.len() > 0 {
+        let ids = g.sources.keys()
+        ids.sort()
+        let list: Vec<str> = []
+        for one in ids { list.push(g.sources.lookup(one) ?? "") }
+        lines.push("Layers drawn by project files: ${std.text.join(list, "; ")}.")
+    }
+    let base = if merged.len() > 0 { merged[0].device.clone() } else { "base" }
+    for n in g.merge_notes { lines.push("Not merged (kept the $base version): $n") }
+    for n in sorted_items(g.notes) { lines.push("Note: $n") }
+    for n in sorted_items(g.layer_notes) { lines.push("Layer note — $n") }
+    let out = if g.jsx { "" } else { "<!--\n" }
+    let mark = if g.jsx { "// " } else { "  " }
+    for line in lines { out.push("$mark${comment_text(line)}\n") }
+    if !g.jsx { out.push("-->\n") }
+    out
+}
+
+fn sorted_items(s: Set<str>) -> Vec<str> {
+    let out = s.items()
+    out.sort()
+    out
+}
+
+fn Gen.own_source(g: Gen, d: Doc, id: str, node: V, merged: Vec<DeviceVersion>) -> Option<str> {
+    let source = d.named(node, "source")
+    if source.tag == STR { return .Some(d.text_of(source)) }
+    for v in merged {
+        let there = d.named(g.p.find(d, v.id), "source")
+        if there.tag == STR { return .Some(d.text_of(there)) }
+    }
+    let name = d.get(node, K_COMPONENT)
+    if name.tag == STR { g.component_source(d, d.text_of(name), node) } else { .None }
+}
+
+fn Gen.used_line(g: Gen) -> str {
+    let names = g.used.keys()
+    names.sort()
+    let list: Vec<str> = []
+    let rest = ""
+    for name in names {
+        if (g.used.lookup(name) ?? .None) is .Some(source) {
+            list.push("$name → $source: reuse it")
+            continue
+        }
+        list.push(name.clone())
+        if !name.ends_with("(lucide-react)") { rest = " — `code` on a component id gives its definition." }
+    }
+    "Components: ${std.text.join(list, "; ")}$rest"
+}

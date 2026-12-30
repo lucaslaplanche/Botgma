@@ -265,11 +265,7 @@ fn name_text(names: [u8], at: u64) -> Option<str> {
 
 /// Installed families for a CSS generic name or an Apple name, in order of preference.
 fn system_alias(family: [u8]) -> Vec<str> {
-    let t = trim(family)
-    let (a, b) = (0u64, t.len())
-    while a < b && (t[a] == '\'' || t[a] == '"') { a += 1 }
-    while b > a && (t[b - 1] == '\'' || t[b - 1] == '"') { b -= 1 }
-    let low = lower_text(t[a..b])
+    let low = lower_text(unquoted(family))
     match low {
         "system-ui" | "-apple-system" | "blinkmacsystemfont" | "system" | "ui-sans-serif" | "sf pro" | "sf pro text"
         | "sf pro display" | "san francisco" | "system font" =>

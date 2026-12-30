@@ -86,6 +86,18 @@ fn Layout.find(g: Layout, d: Doc, l: Laid, id: [u8], px: f32, py: f32) -> Option
     .None
 }
 
+/// Adds to `above` the boxes of `l` that hold `node`; whether it is in `l`.
+fn Layout.push_above(g: Layout, l: Laid, node: u32, mut above: Vec<u32>) -> bool {
+    if l.node == node { return true }
+    for i in l.first..l.first + l.count {
+        if g.push_above(g.kids[i.to_u64()], node, mut above) {
+            above.push(l.node)
+            return true
+        }
+    }
+    false
+}
+
 /// Fills in `found` the boxes of the layers it names, the first layer of an id winning.
 fn Layout.note_boxes(g: Layout, d: Doc, l: Laid, px: f32, py: f32, mut found: Map<str, Option<Box>>) {
     let (x, y) = (px + l.x, py + l.y)
@@ -214,14 +226,19 @@ struct Rendered { svg: std.bytes.Bytes, area: Box, warnings: Vec<str> }
 /// Layer `id` and what it holds, cropped to its box.
 fn Studio.draw_layer(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, id: str, background: str) -> Rendered needs { std.sys.Fs } fails { Fail } {
     let at = st.page_holding(mut d, p, id) ?? fail Fail { why: "node '$id' not found" }
+    let laid = st.lay_out_layer(mut sc, mut d, p, at, id)
+    st.draw_found(d, p.id, laid, id, background)?
+}
+
+/// The boxes to draw layer `id` of page `at` from.
+fn Studio.lay_out_layer(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, at: u64, id: str) -> Laid needs { std.sys.Fs } {
     let (root, alone) = st.build_for(mut sc, mut d, p, at, id)
     // A backdrop blur shows what is below the layer, other top-level layers included.
     if alone && st.g.has_backdrop(d) {
         let layers = st.layers(mut d, p, at)
         root = st.build(mut sc, mut d, p.pages[at], layers)
     }
-    let laid = st.lay_out(d, root)
-    st.draw_found(d, p.id, laid, id, background)?
+    st.lay_out(d, root)
 }
 
 /// [[Studio.draw_layer]] in this maquette, over nothing.
@@ -231,6 +248,7 @@ fn Open.draw(mut m: Open, mut st: Studio, mut sc: Scene, id: str) -> Rendered ne
 fn Studio.draw_found(mut st: Studio, d: Doc, project: str, laid: Laid, id: str, background: str) -> Rendered needs { std.sys.Fs } fails { Fail } {
     let f = st.g.find(d, laid, id, 0.0, 0.0) ?? fail Fail { why: "node '$id' is not rendered (hidden or inside a hidden parent?)" }
     let pen = Emitter.new(project, laid)
+    st.g.push_above(laid, f.l.node, mut pen.above)
     // The layer is drawn in its parent, itself at its place on the page.
     pen.out.push_str("<g transform=\"translate(")
     push_plain(mut pen.out, f.px)

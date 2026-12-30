@@ -1,0 +1,633 @@
+namespace engine
+
+// A decoded .fig file as the REST API of Figma gives one: the import (`figma.blood`) understands
+// that format, so the nodes of a .fig are mapped onto it. The second part of the Rust engine's
+// `fig.rs`.
+
+/// Everything the import needs from a decoded .fig.
+struct FigDoc {
+    /// The file as the REST API gives it.
+    rest: V
+    /// Raw nodes by "session:local" id.
+    nodes: Map<str, V>
+    parent: Map<str, str>
+    children: Map<str, Vec<str>>
+    /// Image bytes by hex hash.
+    images: Map<str, Vec<u8>>
+    /// Variable id ("VariableID:s:l") -> maquette variable name.
+    var_names: Map<str, str>
+    /// The collections of variables, as a maquette holds them, and how many variables they have.
+    variables: Vec<V>
+    variable_count: u64
+    /// Component property definition id -> REST-style key "Name#s:l".
+    prop_keys: Map<str, str>
+    blobs: V
+}
+
+/// The id of a node, or the one a reference gives.
+fn Doc.gid(d: Doc, v: V) -> Option<str> {
+    let g = d.named(v, "guid").or(v)
+    let session = d.named(g, "sessionID").count_of() ?? return .None
+    let local = d.named(g, "localID").count_of() ?? return .None
+    .Some("$session:$local")
+}
+
+/// A field that is a list, as its items.
+fn Doc.items_in(d: Doc, o: V, name: str) -> Vec<V> {
+    let list = d.named(o, name)
+    if list.tag == ARR { d.items.view_of()[list.a..list.a + list.len()].to_vec() } else { [] }
+}
+
+fn FigDoc.new(move fig: FigFile, file_name: str, mut d: Doc) -> FigDoc {
+    let FigFile { message, images, .. } = move fig
+    let doc = FigDoc {
+        rest: V.null(), nodes: Map.new(), parent: Map.new(), children: Map.new(), images, var_names: Map.new(), variables: [], variable_count: 0
+        prop_keys: Map.new(), blobs: d.named(message, "blobs")
+    }
+    // A node listed twice keeps its last state.
+    for n in d.items_in(message, "nodeChanges") {
+        let id = d.gid(n) ?? continue
+        if !d.says(n, "phase", "REMOVED") { doc.nodes.insert(id, n) }
+    }
+    doc.hang(d)
+    doc.read_variables(mut d)
+    doc.read_prop_keys(d)
+    doc.rest = doc.file(mut d, file_name)
+    doc
+}
+
+/// Finds the children of each node, in order. The tree is drawn recursively: it keeps what hangs
+/// from a root, at most MAX_FIG_DEPTH deep, whatever the order of the file. Nodes in a cycle (each
+/// other's parent, only in a crafted file) hang from no root and are left out.
+fn FigDoc.hang(mut doc: FigDoc, d: Doc) {
+    let kids: Map<str, Vec<(str, str)>> = Map.new()
+    let has_parent: Set<str> = Set.new()
+    doc.nodes.for_each { id, n =>
+        let place = d.named(n, "parentIndex")
+        if d.gid(place) is .Some(p) {
+            kids.push_entry(p, (d.text_in(place, "position"), id.clone()))
+            let _ = has_parent.insert(id.clone())
+        }
+    }
+    let todo: Vec<(str, u64)> = []
+    for p in kids.keys_view() { if !has_parent.contains(p) { todo.push((p.clone(), 0)) } }
+    while (try todo.pop()).ok() is .Some(next) {
+        if next.1 >= MAX_FIG_DEPTH { continue }
+        let list = kids.lookup(next.0) ?? continue
+        list.sort_by { a, b => match std.text.cmp(a.0, b.0) {
+            .Equal => std.text.cmp(a.1, b.1)
+            other => other
+        } }
+        let ids: Vec<str> = []
+        for k in list {
+            doc.parent.insert(k.1.clone(), next.0.clone())
+            todo.push((k.1.clone(), next.1 + 1))
+            ids.push(k.1.clone())
+        }
+        doc.children.insert(next.0.clone(), ids)
+    }
+}
+
+/// A variable collection of the file: its id, name, modes (id, name) and variables.
+struct VarSet { id: str, name: str, modes: Vec<(str, str)>, vars: Fields }
+
+/// Reads the variables: their names are local in .fig files, unlike the REST API.
+fn FigDoc.read_variables(mut doc: FigDoc, mut d: Doc) {
+    let sets: Vec<VarSet> = []
+    let variables: Vec<V> = []
+    for i in 0..doc.nodes.len() {
+        let (id, n) = (doc.nodes.keys_view()[i].clone(), doc.nodes.values_view()[i])
+        if d.says(n, "type", "VARIABLE_SET") {
+            let modes: Vec<(str, str)> = []
+            for m in d.items_in(n, "variableSetModes") {
+                let mode = d.gid(d.named(m, "id")) ?? continue
+                if d.named(m, "name").tag == STR { modes.push((mode, d.text_in(m, "name"))) }
+            }
+            sets.push(VarSet { id, name: d.text_or(n, "name", "Variables"), modes, vars: Fields.new() })
+        } else if d.says(n, "type", "VARIABLE") {
+            doc.var_names.insert("VariableID:$id", token_name(d.text_or(n, "name", id)))
+            variables.push(n)
+        }
+    }
+    sets.sort_by { a, b => std.text.cmp(a.id, b.id) }
+    for n in variables {
+        let id = d.gid(d.named(n, "variableSetID")) ?? continue
+        let at = sets.find_index({ s => s.id == id }) ?? continue
+        let value = doc.variable_value(mut d, n, sets[at].modes)
+        if value.tag != NULL { sets[at].vars.put(d.key(token_name(d.text_or(n, "name", "var"))), value) }
+    }
+    for s in move sets {
+        let VarSet { name, modes, vars, .. } = move s
+        if vars.is_empty() { continue }
+        doc.variable_count += vars.list.len()
+        let names: Vec<str> = []
+        for m in modes { names.push(m.1.clone()) }
+        if names.len() == 0 { names.push("default") }
+        doc.variables.push(d.record([("name", d.new_str(name)), ("modes", d.text_list(names)), ("vars", d.built(move vars))]))
+    }
+}
+
+/// What a maquette holds of variable `n`, whose collection has these modes; null for nothing.
+fn FigDoc.variable_value(doc: FigDoc, mut d: Doc, n: V, modes: Vec<(str, str)>) -> V {
+    let per_mode = Fields.new()
+    for e in d.items_in(d.named(n, "variableDataValues"), "entries") {
+        let id = d.gid(d.named(e, "modeID")) ?? ""
+        let mode = "default"
+        if modes.find_index({ m => m.0 == id }) is .Some(i) { mode = modes[i].1.clone() }
+        let value = doc.variable_datum(mut d, d.named(d.named(e, "variableData"), "value"))
+        if value.tag != NULL { d.put(mut per_mode, mode, value) }
+    }
+    let values = d.built(move per_mode)
+    let first = if values.n == 0 { V.null() } else { d.entries[values.a].v }
+    let same = true
+    for i in values.a..values.a + values.len() { same = same && d.equal(first, d.entries[i].v) }
+    let value = if same { first } else { values }
+    let scope = d.variable_scope(d.items_in(n, "variableScopes"))
+    if scope == "" { return value }
+    d.object_of([(if value.tag == OBJ { "values" } else { "value" }, value), ("scope", d.new_str(scope))])
+}
+
+fn FigDoc.variable_datum(doc: FigDoc, mut d: Doc, v: V) -> V {
+    let color = d.named(v, "colorValue")
+    if color.is_some() { return d.new_str(hex(d, color, 1.0)) }
+    for name in ["floatValue", "boolValue", "textValue"] {
+        let found = d.named(v, name)
+        if found.is_some() { return found }
+    }
+    let id = d.gid(d.named(v, "alias")) ?? return V.null()
+    if doc.var_names.lookup("VariableID:$id") is .Some(name) { d.new_str("$$${name}") } else { V.null() }
+}
+
+/// What the only scope of a variable makes of it, "" for nothing in particular.
+fn Doc.variable_scope(d: Doc, scopes: Vec<V>) -> str {
+    let named: Vec<str> = []
+    for s in scopes { if s.tag == STR { named.push(d.text_of(s)) } }
+    match std.text.join(named, " ") {
+        "CORNER_RADIUS" => "radius"
+        "GAP" | "GAP WIDTH_HEIGHT" | "WIDTH_HEIGHT GAP" => "spacing"
+        "FONT_SIZE" => "font-size"
+        "LINE_HEIGHT" => "leading"
+        "LETTER_SPACING" => "tracking"
+        "FONT_WEIGHT" | "FONT_STYLE" => "weight"
+        "FONT_FAMILY" => "font"
+        _ => ""
+    }
+}
+
+/// Component property keys ("Name#id"); a variant's nameless definition takes its set's.
+fn FigDoc.read_prop_keys(mut doc: FigDoc, d: Doc) {
+    let parents: Vec<(str, str)> = []
+    for n in doc.nodes.values_view() {
+        for def in d.items_in(n, "componentPropDefs") {
+            let id = d.gid(d.named(def, "id")) ?? continue
+            if d.named(def, "name").tag == STR { doc.prop_keys.insert(id.clone(), "${d.text_in(def, "name")}#$id") }
+            if d.gid(d.named(def, "parentPropDefId")) is .Some(p) { parents.push((id, p)) }
+        }
+    }
+    for p in parents {
+        if doc.prop_keys.contains(p.0) { continue }
+        if doc.prop_keys.lookup(p.1) is .Some(key) { doc.prop_keys.insert(p.0.clone(), key) }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The file
+
+fn FigDoc.file(doc: FigDoc, mut d: Doc, file_name: str) -> V {
+    let (components, sets, styles) = (Fields.new(), Fields.new(), Fields.new())
+    let document = ""
+    for i in 0..doc.nodes.len() {
+        let (id, n) = (doc.nodes.keys_view()[i].clone(), doc.nodes.values_view()[i])
+        // Ids are unique: no search for one already there.
+        let key = d.key(id)
+        let name = d.new_str(d.text_in(n, "name"))
+        if d.says(n, "type", "SYMBOL") {
+            let set = V.none()
+            if doc.parent.lookup(id) is .Some(p) { if d.flag(doc.node_of(p), "isStateGroup") { set = d.new_str(p) } }
+            components.list.push(Entry { key, v: d.object_of([("name", name), ("componentSetId", set)]) })
+        }
+        if d.flag(n, "isStateGroup") { sets.list.push(Entry { key, v: d.object_of([("name", name)]) }) }
+        let style = d.named(n, "styleType")
+        if style.tag == STR { styles.list.push(Entry { key, v: d.object_of([("name", name), ("styleType", style)]) }) }
+        if document == "" && d.says(n, "type", "DOCUMENT") { document = id }
+    }
+    if document == "" { document = "0:0" }
+    // Pages: canvases under the document, without Figma's internal canvas.
+    let pages: Vec<V> = []
+    for id in doc.children.lookup(document) ?? [] {
+        let n = doc.node_of(id)
+        if d.says(n, "type", "CANVAS") && !d.flag(n, "internalOnly") { pages.push(doc.node_from(mut d, id, n, true)) }
+    }
+    let root = d.object_of([("id", d.new_str(document)), ("type", d.new_str("DOCUMENT")), ("children", d.list_of(pages))])
+    d.object_of([("name", d.new_str(file_name)), ("document", root), ("components", d.built(move components)), ("componentSets", d.built(move sets)), ("styles", d.built(move styles))])
+}
+
+/// The raw node `id`, none for one the file does not have.
+fn FigDoc.node_of(doc: FigDoc, id: str) -> V { doc.nodes.lookup(id) ?? V.none() }
+
+/// The raw node that field `name` of `n` refers to.
+fn FigDoc.style_of(doc: FigDoc, d: Doc, n: V, name: str) -> V {
+    let id = d.gid(d.named(n, name)) ?? return V.none()
+    doc.node_of(id)
+}
+
+fn Doc.paint_value(mut d: Doc, p: V) -> V {
+    let o = Fields.new()
+    d.put_text(mut o, "type", d.text_or(p, "type", "SOLID"))
+    d.put(mut o, "visible", d.named(p, "visible").or(V.bool(true)))
+    d.put(mut o, "opacity", d.named(p, "opacity").or(V.float(1.0)))
+    d.put(mut o, "color", d.named(p, "color"))
+    d.put(mut o, "gradientStops", d.named(p, "stops"))
+    let t = d.named(p, "transform")
+    if t.is_some() { d.put(mut o, "gradientHandlePositions", d.handles(t)) }
+    let image = d.named(p, "image")
+    if image.is_some() {
+        let hash = d.named(image, "hash")
+        if hash.tag == STR { if (try std.enc.base64_decode_vec(d.str(hash), .Standard)) is .Ok(bytes) { d.put_text(mut o, "imageRef", std.enc.hex_str(bytes)) } }
+        let mode = d.named(p, "imageScaleMode")
+        d.put(mut o, "scaleMode", if mode.is_some() { mode } else { d.new_str("FILL") })
+    }
+    if d.gid(d.alias_in(d.named(p, "colorVar"))) is .Some(id) { d.put(mut o, "boundVariables", d.object_of([("color", d.variable_alias(id))])) }
+    d.built(move o)
+}
+
+/// The variable that a value of a .fig stands for.
+fn Doc.alias_in(d: Doc, v: V) -> V { d.named(d.named(v, "value"), "alias") }
+
+fn Doc.variable_alias(mut d: Doc, id: str) -> V { d.object_of([("type", d.new_str("VARIABLE_ALIAS")), ("id", d.new_str("VariableID:$id"))]) }
+
+/// Handles are the inverse gradient transform applied to the gradient's own start (0, .5), end
+/// (1, .5) and width (0, 1) points; none for a transform without inverse.
+fn Doc.handles(mut d: Doc, t: V) -> V {
+    let (a, b, c) = (d.named(t, "m00").or_zero(), d.named(t, "m10").or_zero(), d.named(t, "m01").or_zero())
+    let (e, f, g) = (d.named(t, "m11").or_zero(), d.named(t, "m02").or_zero(), d.named(t, "m12").or_zero())
+    let det = a * e - b * c
+    if det.abs() <= 1e-9 { return V.none() }
+    let out: Vec<V> = []
+    for p in [(0.0f64, 0.5f64), (1.0, 0.5), (0.0, 1.0)] {
+        let (x, y) = (p.0 - f, p.1 - g)
+        out.push(d.object_of([("x", V.finite((e * x - c * y) / det)), ("y", V.finite((-b * x + a * y) / det))]))
+    }
+    d.list_of(out)
+}
+
+fn Doc.paint_values(mut d: Doc, o: V, name: str) -> V {
+    let out: Vec<V> = []
+    for p in d.items_in(o, name) { out.push(d.paint_value(p)) }
+    d.list_of(out)
+}
+
+/// Path commands of a fill/stroke geometry blob, as SVG path data; none for anything else.
+/// Layout: repeated [command byte][f32 LE coordinates]: 0 close, 1 move (x y), 2 line (x y),
+/// 3 quadratic (x1 y1 x y), 4 cubic (x1 y1 x2 y2 x y).
+fn blob_to_path(bytes: [u8]) -> Option<std.bytes.Bytes> {
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < bytes.len() {
+        let command = bytes[i].to_u64()
+        i += 1
+        if command > 4 { return .None }
+        out.push_byte("ZMLQC".byte(command))
+        let count: u64 = [0u64, 2, 2, 4, 6][command]
+        if i + count * 4 > bytes.len() { return .None }
+        for k in 0..count {
+            if k > 0 { out.push_byte(' ') }
+            push_thousandths(mut out, std.f32.from_bits(le(bytes, i, 4)))
+            i += 4
+        }
+    }
+    .Some(out)
+}
+
+fn push_thousandths(mut out: std.bytes.Bytes, v: f32) {
+    let r = (v * 1000.0).round() / 1000.0
+    if r.is_nan() { out.push_str("NaN") } else if r == r.trunc() { out.push_i64(r.to_i64()) } else { push_plain(mut out, r) }
+}
+
+fn FigDoc.geometry(doc: FigDoc, mut d: Doc, n: V, name: str) -> V {
+    let out: Vec<V> = []
+    for g in d.items_in(n, name) {
+        let at = d.named(g, "commandsBlob").count_of() ?? continue
+        if at >= d.count(doc.blobs) { continue }
+        let bytes = std.enc.base64_decode_vec(d.str(d.named(d.at(doc.blobs, at), "bytes")), .Standard) catch { std.Malformed => [] }
+        let path = blob_to_path(bytes) ?? continue
+        out.push(d.object_of([("path", d.new_str(path)), ("windingRule", d.new_str(if d.says(g, "windingRule", "ODD") { "EVENODD" } else { "NONZERO" }))]))
+    }
+    d.list_of(out)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Nodes
+
+/// "Semi Bold Italic" -> (600, true)
+fn Doc.font_style(mut d: Doc, style: str) -> (u32, bool) {
+    let s = std.text.ascii_lower_str(style).replace("-", " ").replace("_", " ")
+    let weight = d.new_str(s.replace("italic", "").replace("oblique", ""))
+    (parse_weight(d, weight), s.contains("italic") || s.contains("oblique"))
+}
+
+fn Doc.text_style_value(mut d: Doc, n: V, mut out: Fields) {
+    let font = d.named(n, "fontName")
+    if font.is_some() {
+        d.put(mut out, "fontFamily", d.named(font, "family"))
+        let (weight, italic) = d.font_style(d.text_or(font, "style", "Regular"))
+        d.put(mut out, "fontWeight", V.int(weight.to_i64()))
+        if italic { d.put(mut out, "italic", V.bool(true)) }
+    }
+    let size = d.named(n, "fontSize")
+    d.put(mut out, "fontSize", size)
+    let spacing = d.named(n, "letterSpacing")
+    if spacing.is_some() {
+        let v = d.named(spacing, "value").or_zero()
+        d.put(mut out, "letterSpacing", V.finite(if d.says(spacing, "units", "PERCENT") { v / 100.0 * size.or_zero() } else { v }))
+    }
+    let height = d.named(n, "lineHeight")
+    if height.is_some() {
+        let v = d.named(height, "value").or_zero()
+        if d.says(height, "units", "RAW") {
+            d.put_text(mut out, "lineHeightUnit", "FONT_SIZE_%")
+            d.put(mut out, "lineHeightPercentFontSize", V.finite(v * 100.0))
+        } else if d.says(height, "units", "PIXELS") {
+            d.put_text(mut out, "lineHeightUnit", "PIXELS")
+            d.put(mut out, "lineHeightPx", V.float(v))
+        } else {
+            // Percent of the font's own (intrinsic) line height; 100% = auto.
+            d.put_text(mut out, "lineHeightUnit", "INTRINSIC_%")
+        }
+    }
+    for k in ["textAlignHorizontal", "textAlignVertical", "textCase", "textDecoration"] { d.copy_field(mut out, n, k, k) }
+}
+
+/// Copies field `name` of `n`, if it has it, as `to`.
+fn Doc.copy_field(mut d: Doc, mut out: Fields, n: V, name: str, to: str) {
+    let v = d.named(n, name)
+    if v.is_some() { d.put(mut out, to, v) }
+}
+
+/// The type the REST API gives a raw node.
+fn Doc.rest_type(d: Doc, n: V) -> str {
+    match d.text_or(n, "type", "FRAME") {
+        "SYMBOL" => "COMPONENT"
+        "ROUNDED_RECTANGLE" => "RECTANGLE"
+        "FRAME" => if d.flag(n, "isStateGroup") { "COMPONENT_SET" } else if d.flag(n, "resizeToFit") { "GROUP" } else { "FRAME" }
+        other => other.clone()
+    }
+}
+
+/// A raw node, which may carry instance overrides, as the REST API gives one.
+fn FigDoc.node_from(doc: FigDoc, mut d: Doc, id: str, raw: V, with_children: bool) -> V {
+    let n = doc.with_styles(mut d, raw)
+    let o = Fields.new()
+    let raw_type = d.text_or(n, "type", "FRAME")
+    let ty = d.rest_type(n)
+    d.put_text(mut o, "id", id)
+    d.put_text(mut o, "type", ty)
+    for k in ["name", "visible", "opacity", "blendMode", "componentPropertyDefinitions", "size", "arcData"] { d.copy_field(mut o, n, k, k) }
+    if d.flag(n, "mask") { d.put(mut o, "isMask", V.bool(true)) }
+    let t = d.named(n, "transform")
+    if t.is_some() { d.put(mut o, "relativeTransform", d.list_of([d.numbers_in(t, ["m00", "m01", "m02"]), d.numbers_in(t, ["m10", "m11", "m12"])])) }
+    if raw_type == "CANVAS" { d.copy_field(mut o, n, "backgroundColor", "backgroundColor") }
+    d.put_look(mut o, n)
+    if ty == "FRAME" || ty == "COMPONENT" || ty == "COMPONENT_SET" || ty == "INSTANCE" || ty == "SECTION" { d.put(mut o, "clipsContent", V.bool(!d.flag(n, "frameMaskDisabled"))) }
+    d.put_layout(mut o, n)
+    if raw_type == "TEXT" { d.put_characters(mut o, n) }
+    for k in ["fillGeometry", "strokeGeometry"] { if d.named(n, k).is_some() { d.put(mut o, k, doc.geometry(mut d, n, k)) } }
+    d.put_bound(mut o, n)
+    doc.put_component(mut d, mut o, n)
+    if raw_type == "INSTANCE" {
+        let data = d.named(n, "symbolData")
+        if d.gid(d.named(data, "symbolID")) is .Some(symbol) { d.put_text(mut o, "componentId", symbol) }
+        d.put(mut o, "componentProperties", doc.assignments(mut d, n))
+        let overrides = d.named(data, "symbolOverrides")
+        d.put(mut o, "figOverrides", if overrides.is_some() { overrides } else { d.empty_list() })
+    } else if with_children {
+        let kids: Vec<V> = []
+        for k in doc.children.lookup(id) ?? [] {
+            let kid = doc.node_of(k)
+            if !d.says(kid, "type", "VARIABLE") && !d.says(kid, "type", "VARIABLE_SET") { kids.push(doc.node_from(mut d, k, kid, true)) }
+        }
+        d.put(mut o, "children", d.list_of(kids))
+    }
+    d.built(move o)
+}
+
+/// The numbers of these fields, 0 for a missing one.
+fn Doc.numbers_in(mut d: Doc, o: V, names: [str]) -> V {
+    let out: Vec<V> = []
+    for name in names { out.push(V.float(d.named(o, name).or_zero())) }
+    d.list_of(out)
+}
+
+/// Fills, strokes, corners and effects.
+fn Doc.put_look(mut d: Doc, mut o: Fields, n: V) {
+    d.put(mut o, "fills", d.paint_values(n, "fillPaints"))
+    d.put(mut o, "strokes", d.paint_values(n, "strokePaints"))
+    for k in ["strokeWeight", "strokeAlign", "strokeCap", "strokeJoin", "cornerRadius"] { d.copy_field(mut o, n, k, k) }
+    d.copy_field(mut o, n, "dashPattern", "strokeDashes")
+    if d.flag(n, "borderStrokeWeightsIndependent") {
+        let sides = Fields.new()
+        for side in [("top", "borderTopWeight"), ("right", "borderRightWeight"), ("bottom", "borderBottomWeight"), ("left", "borderLeftWeight")] {
+            d.put(mut sides, side.0, V.float(d.named(n, side.1).or_zero()))
+        }
+        d.put(mut o, "individualStrokeWeights", d.built(move sides))
+    }
+    if d.flag(n, "rectangleCornerRadiiIndependent") {
+        d.put(mut o, "rectangleCornerRadii", d.numbers_in(n, ["rectangleTopLeftCornerRadius", "rectangleTopRightCornerRadius", "rectangleBottomRightCornerRadius", "rectangleBottomLeftCornerRadius"]))
+    }
+    let effects = d.items_in(n, "effects")
+    for i in 0..effects.len() {
+        if d.says(effects[i], "type", "FOREGROUND_BLUR") { effects[i] = d.with_word(effects[i], K_TYPE, "LAYER_BLUR") }
+    }
+    d.put(mut o, "effects", d.list_of(effects))
+}
+
+/// Auto-layout, and the node's place in its parent's.
+fn Doc.put_layout(mut d: Doc, mut o: Fields, n: V) {
+    let stack = d.text_in(n, "stackMode")
+    if stack == "HORIZONTAL" || stack == "VERTICAL" || stack == "GRID" {
+        d.put_text(mut o, "layoutMode", stack)
+        d.put(mut o, "itemSpacing", V.float(d.named(n, "stackSpacing").or_zero()))
+        let (h, v) = (d.named(n, "stackHorizontalPadding").or_zero(), d.named(n, "stackVerticalPadding").or_zero())
+        d.put(mut o, "paddingLeft", V.float(h))
+        d.put(mut o, "paddingTop", V.float(v))
+        d.put(mut o, "paddingRight", V.float(d.number_in(n, "stackPaddingRight", h)))
+        d.put(mut o, "paddingBottom", V.float(d.number_in(n, "stackPaddingBottom", v)))
+        d.put_text(mut o, "primaryAxisAlignItems", match d.text_in(n, "stackPrimaryAlignItems") {
+            "CENTER" => "CENTER"
+            "MAX" => "MAX"
+            "SPACE_EVENLY" | "SPACE_BETWEEN" => "SPACE_BETWEEN"
+            _ => "MIN"
+        })
+        d.put_text(mut o, "counterAxisAlignItems", match d.text_in(n, "stackCounterAlignItems") {
+            "CENTER" => "CENTER"
+            "MAX" => "MAX"
+            _ => "MIN"
+        })
+        // Defaults when the field is absent (checked against the REST API on real files): the
+        // primary axis hugs its content, the counter axis is fixed.
+        d.put_text(mut o, "primaryAxisSizingMode", if d.says(n, "stackPrimarySizing", "FIXED") { "FIXED" } else { "AUTO" })
+        d.put_text(mut o, "counterAxisSizingMode", if d.text_or(n, "stackCounterSizing", "FIXED") == "FIXED" { "FIXED" } else { "AUTO" })
+        if d.says(n, "stackWrap", "WRAP") {
+            d.put_text(mut o, "layoutWrap", "WRAP")
+            d.put(mut o, "counterAxisSpacing", V.float(d.named(n, "stackCounterSpacing").or_zero()))
+        }
+        if d.flag(n, "bordersTakeSpace") { d.put(mut o, "strokesIncludedInLayout", V.bool(true)) }
+    }
+    let grow = d.named(n, "stackChildPrimaryGrow")
+    if grow.is_num() { d.put(mut o, "layoutGrow", V.float(grow.f64())) }
+    if d.says(n, "stackChildAlignSelf", "STRETCH") { d.put_text(mut o, "layoutAlign", "STRETCH") }
+    if d.says(n, "stackPositioning", "ABSOLUTE") { d.put_text(mut o, "layoutPositioning", "ABSOLUTE") }
+    for k in [("minSize", "minWidth", "minHeight"), ("maxSize", "maxWidth", "maxHeight")] {
+        let size = d.named(n, k.0)
+        let v = d.named(size, "value").or(size)
+        let (x, y) = (d.named(v, "x").or_zero(), d.named(v, "y").or_zero())
+        if x > 0.0 { d.put(mut o, k.1, V.float(x)) }
+        if y > 0.0 { d.put(mut o, k.2, V.float(y)) }
+    }
+}
+
+/// The text of a node, its style, and the styles of parts of it.
+fn Doc.put_characters(mut d: Doc, mut o: Fields, n: V) {
+    let data = d.named(n, "textData")
+    let characters = d.named(data, "characters")
+    d.put(mut o, "characters", if characters.is_some() { characters } else { d.new_str("") })
+    let style = Fields.new()
+    d.text_style_value(n, mut style)
+    d.put(mut o, "style", d.built(move style))
+    let resize = d.named(n, "textAutoResize")
+    d.put(mut o, "textAutoResize", if resize.is_some() { resize } else { d.new_str("NONE") })
+    d.copy_field(mut o, n, "maxLines", "maxLines")
+    let ids = d.named(data, "characterStyleIDs")
+    if !ids.is_some() { return }
+    d.put(mut o, "characterStyleOverrides", ids)
+    let table = Fields.new()
+    for s in d.items_in(data, "styleOverrideTable") {
+        let st = Fields.new()
+        d.text_style_value(s, mut st)
+        if d.named(s, "fillPaints").is_some() { d.put(mut st, "fills", d.paint_values(s, "fillPaints")) }
+        for k in ["textAlignHorizontal", "textAlignVertical", "lineHeightUnit", "lineHeightPx", "lineHeightPercentFontSize"] { d.put(mut st, k, V.none()) }
+        d.put(mut table, "${d.named(s, "styleID").count_of() ?? 0}", d.built(move st))
+    }
+    d.put(mut o, "styleOverrideTable", d.built(move table))
+}
+
+/// The styles and variables a node uses.
+fn Doc.put_bound(mut d: Doc, mut o: Fields, n: V) {
+    let styles = Fields.new()
+    for k in [("styleIdForFill", "fill"), ("styleIdForStrokeFill", "stroke"), ("styleIdForText", "text"), ("styleIdForEffect", "effect")] {
+        if d.gid(d.named(n, k.0)) is .Some(id) { d.put_text(mut styles, k.1, id) }
+    }
+    if !styles.is_empty() { d.put(mut o, "styles", d.built(move styles)) }
+    let bound = Fields.new()
+    for e in d.items_in(d.named(n, "parameterConsumptionMap"), "entries") {
+        let id = d.gid(d.alias_in(d.named(e, "variableData"))) ?? continue
+        let field = match d.text_in(e, "variableField") {
+            "STACK_SPACING" => "itemSpacing"
+            "STACK_PADDING_LEFT" => "paddingLeft"
+            "STACK_PADDING_TOP" => "paddingTop"
+            "STACK_PADDING_RIGHT" => "paddingRight"
+            "STACK_PADDING_BOTTOM" => "paddingBottom"
+            "CORNER_RADIUS" => "cornerRadius"
+            "RECTANGLE_TOP_LEFT_CORNER_RADIUS" => "topLeftRadius"
+            "FONT_SIZE" => "fontSize"
+            _ => continue
+        }
+        d.put(mut bound, field, d.variable_alias(id))
+    }
+    if !bound.is_empty() { d.put(mut o, "boundVariables", d.built(move bound)) }
+}
+
+/// The field of a layer that a component property sets, "" for one the import leaves out.
+fn property_field(named: str) -> str {
+    match named {
+        "TEXT_DATA" => "characters"
+        "VISIBLE" => "visible"
+        "OVERRIDDEN_SYMBOL_ID" => "mainComponent"
+        _ => ""
+    }
+}
+
+/// The component properties a node defines, and those its fields take.
+fn FigDoc.put_component(doc: FigDoc, mut d: Doc, mut o: Fields, n: V) {
+    let defs = Fields.new()
+    for def in d.items_in(n, "componentPropDefs") {
+        let id = d.gid(d.named(def, "id")) ?? continue
+        if d.named(def, "name").tag != STR { continue }
+        let ty = match d.text_in(def, "type") {
+            "BOOL" => "BOOLEAN"
+            "TEXT" => "TEXT"
+            "INSTANCE_SWAP" => "INSTANCE_SWAP"
+            "VARIANT" => "VARIANT"
+            _ => continue
+        }
+        let initial = d.named(def, "initialValue")
+        let value = d.named(d.named(initial, "textValue"), "characters").or(d.named(initial, "boolValue"))
+        if !value.is_some() { value = if d.gid(d.named(initial, "guidValue")) is .Some(swap) { d.new_str(swap) } else { V.null() } }
+        d.put(mut defs, "${d.text_in(def, "name")}#$id", d.object_of([("type", d.new_str(ty)), ("defaultValue", value)]))
+    }
+    if !defs.is_empty() { d.put(mut o, "componentPropertyDefinitions", d.built(move defs)) }
+    let refs = Fields.new()
+    // Newer files bind component properties through parameterConsumptionMap (PROP_REF).
+    for e in d.items_in(d.named(n, "parameterConsumptionMap"), "entries") {
+        let given = d.named(d.named(d.named(d.named(e, "variableData"), "value"), "propRefValue"), "defId")
+        doc.put_reference(mut d, mut refs, given, d.text_in(e, "variableField"))
+    }
+    for r in d.items_in(n, "componentPropRefs") { doc.put_reference(mut d, mut refs, d.named(r, "defID"), d.text_in(r, "componentPropNodeField")) }
+    if !refs.is_empty() { d.put(mut o, "componentPropertyReferences", d.built(move refs)) }
+}
+
+fn FigDoc.put_reference(doc: FigDoc, mut d: Doc, mut refs: Fields, def: V, named: str) {
+    let id = d.gid(def) ?? return
+    let key = doc.prop_keys.lookup(id) ?? return
+    let field = property_field(named)
+    if field != "" { d.put_text(mut refs, field, key) }
+}
+
+const TEXT_STYLE_FIELDS: [str; 6] = ["fontName", "fontSize", "letterSpacing", "lineHeight", "textCase", "textDecoration"]
+
+/// A node with the values of the styles it uses: its own style fields can be stale, the referenced
+/// text / fill / effect style nodes hold the real values.
+fn FigDoc.with_styles(doc: FigDoc, mut d: Doc, n: V) -> V {
+    let o = d.fields(n)
+    let st = doc.style_of(d, n, "styleIdForText")
+    for k in TEXT_STYLE_FIELDS { d.copy_field(mut o, st, k, k) }
+    d.copy_field(mut o, doc.style_of(d, n, "styleIdForFill"), "fillPaints", "fillPaints")
+    d.copy_field(mut o, doc.style_of(d, n, "styleIdForStrokeFill"), "fillPaints", "strokePaints")
+    d.copy_field(mut o, doc.style_of(d, n, "styleIdForEffect"), "effects", "effects")
+    // Character overrides that use a text style.
+    let data = d.named(n, "textData")
+    let table = d.items_in(data, "styleOverrideTable")
+    for i in 0..table.len() {
+        let st = doc.style_of(d, table[i], "styleIdForText")
+        if !st.is_some() { continue }
+        let entry = d.fields(table[i])
+        for k in TEXT_STYLE_FIELDS { if !d.named(table[i], k).is_some() { d.copy_field(mut entry, st, k, k) } }
+        table[i] = d.built(move entry)
+    }
+    if table.len() > 0 { d.put(mut o, "textData", d.with(data, d.key("styleOverrideTable"), d.list_of(table))) }
+    d.built(move o)
+}
+
+/// componentPropAssignments -> REST componentProperties.
+fn FigDoc.assignments(doc: FigDoc, mut d: Doc, n: V) -> V {
+    let out = Fields.new()
+    for a in d.items_in(n, "componentPropAssignments") {
+        let id = d.gid(d.named(a, "defID")) ?? continue
+        let key = doc.prop_keys.lookup(id) ?? continue
+        let (ty, value) = d.assigned(d.named(a, "value")) ?? continue
+        d.put(mut out, key, d.object_of([("type", d.new_str(ty)), ("value", value)]))
+    }
+    d.built(move out)
+}
+
+/// The type and the value that an instance gives a property.
+fn Doc.assigned(mut d: Doc, given: V) -> Option<(str, V)> {
+    let (text, flag) = (d.named(given, "textValue"), d.named(given, "boolValue"))
+    if text.is_some() {
+        let characters = d.named(text, "characters")
+        return .Some(("TEXT", if characters.is_some() { characters } else { d.new_str("") }))
+    }
+    if flag.is_some() { return .Some(("BOOLEAN", flag)) }
+    let swap = d.gid(d.named(given, "guidValue")) ?? return .None
+    .Some(("INSTANCE_SWAP", d.new_str(swap)))
+}

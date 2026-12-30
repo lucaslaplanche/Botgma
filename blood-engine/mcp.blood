@@ -4,21 +4,26 @@ namespace engine
 // the Rust command's `mcp/mod.rs`. Two ways to serve the tools: code mode (`search` and `execute`
 // run the agent's JavaScript), or one tool per operation.
 
+/// How often the server looks at the inbox while it waits for a message.
+const INBOX_MS: i32 = 3000
+
 /// Why a message gets an error in place of a result.
 struct Refused { code: i64, why: str }
 
 /// Serves the messages of standard input, a line each, until it ends.
-fn serve_mcp(move s: Server, code_mode: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+fn serve_mcp(move s: Server, code_mode: bool) needs { JsHost, std.os.Libc, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let done = try s.answer_messages(code_mode)
     s.store.close()
     done?
 }
 
-fn Server.answer_messages(mut s: Server, code_mode: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+fn Server.answer_messages(mut s: Server, code_mode: bool) needs { JsHost, std.os.Libc, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let input = std.bytes.Bytes.new()
     loop {
         let end = find(input, '\n')
         if end == input.len() {
+            // Files dropped in the inbox are imported even when the app is closed.
+            while std.os.term_poll(0, std.os.POLLIN, INBOX_MS) == 0 { s.store.import_inbox(mut s.studio) }
             if std.sys.Stdio.read_in(mut input)? == 0 { return }
             continue
         }
@@ -33,7 +38,7 @@ fn Server.answer_messages(mut s: Server, code_mode: bool) needs { std.sys.Clock,
 }
 
 /// The answer to one message, empty for a notification.
-fn Server.answer_message(mut s: Server, line: [u8], code_mode: bool) -> std.bytes.Bytes needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+fn Server.answer_message(mut s: Server, line: [u8], code_mode: bool) -> std.bytes.Bytes needs { JsHost, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
     let d = Doc.new()
     let msg = d.parse_text(line) catch { Fail => return d.message(V.null(), "error", d.refusal(-32700, "parse error")) }
     let id = d.named(msg, "id")
@@ -53,7 +58,7 @@ fn Doc.message(mut d: Doc, id: V, kind: str, v: V) -> std.bytes.Bytes {
     d.compact(made)
 }
 
-fn Server.result_of(mut s: Server, method: str, mut c: Call, code_mode: bool) -> V needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Refused } {
+fn Server.result_of(mut s: Server, method: str, mut c: Call, code_mode: bool) -> V needs { JsHost, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Refused } {
     match method {
         "initialize" => s.welcome(mut c, code_mode) catch { Fail { why } => fail Refused { code: -32603, why } }
         "ping" => c.d.empty_object()
@@ -95,7 +100,7 @@ fn Server.tool_list(s: Server, mut c: Call, code_mode: bool) -> V needs { std.sy
     c.d.object_of([("tools", list)])
 }
 
-fn Server.tool_result(mut s: Server, mut c: Call, code_mode: bool) -> V needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+fn Server.tool_result(mut s: Server, mut c: Call, code_mode: bool) -> V needs { JsHost, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
     let tool = c.d.word(c.args, K_NAME)
     let args = c.d.named(c.args, "arguments")
     c.args = if args.tag == OBJ { args } else { c.d.empty_object() }
@@ -140,10 +145,14 @@ fn Doc.image_part(mut d: Doc, png: [u8]) -> V {
     d.object_of([("type", d.new_str("image")), ("mimeType", d.new_str("image/png")), ("data", data)])
 }
 
-fn Server.answer_call(mut s: Server, tool: str, mut c: Call, code_mode: bool) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+fn Server.answer_call(mut s: Server, tool: str, mut c: Call, code_mode: bool) -> Answer needs { JsHost, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
     if code_mode {
         s.set_agent(tool, c, false)
-        fail Fail { why: "unknown tool '$tool' (code mode: search, execute)" }
+        return match tool {
+            "search" => s.search(c)?
+            "execute" => s.execute(c)?
+            _ => fail Fail { why: "unknown tool '$tool' (code mode: search, execute)" }
+        }
     }
     let as_json = tool == "get_tree" && c.text("format") == "json"
     let out = s.call(tool, mut c)?

@@ -1,0 +1,144 @@
+namespace engine
+
+// The parts of the Figma import that a comparison with the Rust engine does not reach
+// (`compare_figma`, an example of `botgma-core`, compares the rest on made-up files).
+
+fn figma_link(url: str) -> str {
+    let (key, node) = parse_figma_url(url) catch { Fail { why } => return why }
+    "$key ${node ?? "-"}"
+}
+
+test "a link names a file, and maybe a node of it" {
+    assert figma_link("https://www.figma.com/design/KMo9NyPHNPyWHJWTJRxbaM/Kwitzy?node-id=2055-4910&p=f") == "KMo9NyPHNPyWHJWTJRxbaM 2055:4910"
+    assert figma_link(" https://www.figma.com/file/ABC123/Name\n") == "ABC123 -"
+    // A branch link names the branch's file, not the main one.
+    assert figma_link("https://www.figma.com/design/MAIN1/branch/BRANCH2/Name?node-id=1%3A2") == "BRANCH2 1:2"
+    assert figma_link("ABC123") == "ABC123 -"
+    assert figma_link("https://example.com/x") == "cannot read a Figma file key from 'https://example.com/x'"
+    assert figma_link("") == "cannot read a Figma file key from ''"
+}
+
+fn refusal(status: u64, retry_after: str, plan: str, body: str) -> str {
+    let d = Doc.new()
+    let _ = d.read_answer(WebAnswer { status, retry_after: retry_after.clone(), plan: plan.clone(), body: std.bytes.of_str(body) }) catch { Fail { why } => return why }
+    ""
+}
+
+test "an answer of Figma that is not a file says why" {
+    assert refusal(200, "", "", "{\"name\": 1}") == ""
+    assert refusal(200, "", "", "<html>").starts_with("bad Figma JSON: ")
+    assert refusal(403, "", "", "").starts_with("Figma refused the token (invalid, expired")
+    assert refusal(404, "", "", "").starts_with("Figma file not found (check the URL")
+    assert refusal(429, "61", "starter", "").starts_with("Figma API rate limit reached (plan: starter). Retry in 2 min. Files")
+    assert refusal(429, "216000", "", "").starts_with("Figma API rate limit reached (plan: unknown). Retry in 2.5 days. Files")
+    assert refusal(429, "soon", "", "").contains("Retry in a while. ")
+    assert refusal(500, "", "", "é".repeat(400)) == "Figma API error 500: ${"é".repeat(300)}"
+}
+
+/// What is said without a token, then the token kept and the mode of its file.
+fn token_story(root: str) -> (str, str, u16) needs { std.sys.Env, std.sys.Fs } fails { Fail, std.sys.IoError } {
+    let s = Store.open_at(std.path.join(root, "machine"), std.path.join(root, "ws"), "")
+    defer s.close()
+    let missing = s.figma_token() catch { Fail { why } => why }
+    // A file that others can read, from before: the new one must not take its mode.
+    std.sys.write_text(token_path(s), "old")?
+    let path = s.save_token(" made-up \n")?
+    (missing, s.figma_token()?, std.sys.Fs.stat(path)?.mode & 0o777)
+}
+
+test "the token is kept for the user only" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("botgma-figma-token")?
+        // Without the variables of whoever runs this: their own token stays unread.
+        let story: Option<(str, str, u16)> = provide { std.sys.Env.Empty } { try token_story(dir.path()) }
+        dir.close_quiet()
+        let (missing, kept, mode) = story ?? ("", "", 0u16)
+        assert missing.starts_with("no Figma token: ")
+        assert kept == "made-up"
+        assert mode == 0o600
+    }
+}
+
+/// Kiwi data: a definition of a schema.
+fn definition(name: str, shape: u8, fields: Vec<(str, Vec<u8>)>) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_str(name)
+    out.push_bytes([0u8, shape, fields.len().to_u8()])
+    for f in fields {
+        out.push_str(f.0)
+        out.push_byte(0)
+        // Its type, whether it is a list, its tag.
+        out.push_bytes(f.1)
+    }
+    out
+}
+
+/// What `data` holds, read as the definition `at` of a crafted schema: struct S { s S },
+/// struct E {}, message M { e E[] = 1 }.
+fn crafted(data: Vec<u8>, at: u64, left: u64) -> str {
+    let schema = std.bytes.Bytes.new()
+    schema.push_byte(3)
+    schema.push_bytes(definition("S", 1, [("s", [0u8, 0, 1])]))
+    schema.push_bytes(definition("E", 1, []))
+    schema.push_bytes(definition("M", 2, [("e", [2u8, 1, 1])]))
+    let d = Doc.new()
+    try {
+        let s = read_schema(std.bytes.Bytes.into_vec(move schema), mut d)?
+        let k = Kiwi.new(data.clone())
+        k.left = left
+        let v = s.decode(mut k, mut d, at)?
+        "${d.count(d.named(v, "e"))} items"
+    } catch { Fail { why } => why }
+}
+
+test "crafted schemas fail instead of crashing" {
+    // A struct holding itself reads no byte: without a limit it would never end.
+    assert crafted([], 0, MAX_VALUES) == "kiwi data nested too deep"
+    // 4 billion empty structs announced by 5 bytes.
+    assert crafted([1u8, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F, 0], 2, MAX_VALUES) == "kiwi array longer than its data"
+    // As many empty structs as bytes left: read, but each counts against the values the reader
+    // may make, so a small file never fills the memory.
+    let many: Vec<u8> = Vec.filled(1003, 0u8)
+    many[0] = 1
+    many[1] = 0xE8
+    many[2] = 0x07
+    assert crafted(many, 2, MAX_VALUES) == "1000 items"
+    assert crafted(many, 2, 999) == "kiwi data holds too many values"
+}
+
+/// The deepest layer that a document of `count` frames, each in the one before, keeps.
+fn deepest(count: u64) -> u64 fails { Fail } {
+    let d = Doc.new()
+    let text = "{\"nodeChanges\": [{\"guid\": {\"sessionID\": 1, \"localID\": 0}, \"type\": \"DOCUMENT\"}"
+    // From the deepest up, then two that are each other's parent.
+    for i in 0..count { text.push(", ${chained(count - i, count - i - 1)}") }
+    text.push(", ${chained(9001, 9002)}, ${chained(9002, 9001)}]}")
+    let message = d.parse_text(text)?
+    let doc = FigDoc.new(FigFile { version: 1, schema: Schema { defs: [] }, message, images: Map.new(), meta: V.null() }, "t", mut d)
+    if doc.parent.contains("1:9001") || doc.parent.contains("1:9002") { return 0 }
+    doc.parent.len()
+}
+
+fn chained(id: u64, parent: u64) -> str { "{\"guid\": {\"sessionID\": 1, \"localID\": $id}, \"type\": \"FRAME\", \"parentIndex\": {\"guid\": {\"sessionID\": 1, \"localID\": $parent}, \"position\": \"a\"}}" }
+
+test "a loop of parents is cut, and a chain past the depth limit" {
+    assert deepest(5)? == 5
+    assert deepest(MAX_FIG_DEPTH + 50)? == MAX_FIG_DEPTH
+}
+
+test "unpacking stops at the limit" {
+    let packed = std.compress.deflate.deflate(Vec.filled(4096, 0u8))
+    assert inflated(packed, 4096, "t")?.len() == 4096
+    let refused = try {
+        let _ = inflated(packed, 4095, "t")?
+        ""
+    } catch { Fail { why } => why }
+    assert refused == "t: more than 0 MB once unpacked"
+}
+
+test "a style of a font gives a weight" {
+    let d = Doc.new()
+    assert d.font_style("Semi Bold") == (600u32, false)
+    assert d.font_style("Bold Italic") == (700u32, true)
+    assert d.font_style("Regular") == (400u32, false)
+}

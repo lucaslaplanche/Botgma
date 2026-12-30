@@ -399,7 +399,7 @@ fn Media.add(mut m: Media, rank: u64, name: str, value: str) { m.bodies[rank].pu
 fn Media.css(m: Media, widths: Vec<Option<str>>) -> str {
     let out = ""
     for i in 0..m.bodies.len() {
-        if m.bodies[i] != "" { out.push("\n@media (width >= ${widths[i] ?? ""}) {{\n  :root {{\n${m.bodies[i]}  }\n}\n") }
+        if m.bodies[i] != "" { out.push("\n@media (width >= ${widths[i] ?? ""}) {\n  :root {\n${m.bodies[i]}  }\n}\n") }
     }
     out
 }
@@ -427,7 +427,8 @@ fn Theme.mode_blocks(th: Theme, d: Doc, p: Project, v4: bool, mut media: Media) 
             for m in 1..t.css.len() {
                 let v = t.css[m].clone() ?? continue
                 if c.is_responsive(d) {
-                    if th.width(t.modes[m]) is .Some(_) { media.add(device_rank(t.modes[m]) ?? 0, name, v) }
+                    // A variable another collection has too brings the modes of both.
+                    if c.modes.any({ own => d.is(own, t.modes[m]) }) && th.width(t.modes[m]) is .Some(_) { media.add(device_rank(t.modes[m]) ?? 0, name, v) }
                     continue
                 }
                 let selector = mode_selector(d.text_of(c.name), t.modes[m])
@@ -435,10 +436,10 @@ fn Theme.mode_blocks(th: Theme, d: Doc, p: Project, v4: bool, mut media: Media) 
             }
         }
     }
-    let out = if root == "" { "" } else { "\n:root {{\n$root}\n" }
+    let out = if root == "" { "" } else { "\n:root {\n$root}\n" }
     let selectors = by_mode.keys_view().to_vec()
     selectors.sort()
-    for s in selectors { out.push("\n$s {{\n${by_mode.lookup(s) ?? ""}}\n") }
+    for s in selectors { out.push("\n$s {\n${by_mode.lookup(s) ?? ""}}\n") }
     out
 }
 
@@ -597,7 +598,7 @@ fn Token.w3c_type(t: Token) -> str {
 }
 
 fn Token.w3c_value(t: Token, mut d: Doc, i: u64, ty: str) -> V {
-    if t.alias[i] is .Some(name) { return d.new_str("{{$name}") }
+    if t.alias[i] is .Some(name) { return d.new_str("{$name}") }
     let v = t.values[i]
     if v.is_num() && ty == "dimension" { return d.new_str("${d.json(v)}px") }
     if v.tag == STR && ty == "color" { if d.safe_css(v, "color") is .Some(css) { return d.new_str(css) } }
@@ -624,7 +625,7 @@ fn Theme.typography(mut th: Theme, mut d: Doc, style: V) -> V {
         let raw = d.get(style, p.0)
         if !raw.is_some() { continue }
         let name = th.multi_ref(d, raw)
-        let v = if name != "" { d.new_str("{{$name}") } else { th.vars.apply(mut d, raw, 0) }
+        let v = if name != "" { d.new_str("{$name}") } else { th.vars.apply(mut d, raw, 0) }
         if v.is_num() && (p.0 == K_SIZE || p.0 == K_LETTER_SPACING) { v = d.new_str("${d.json(v)}px") }
         out.push((p.1.clone(), v))
     }

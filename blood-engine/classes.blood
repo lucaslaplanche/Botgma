@@ -1,0 +1,804 @@
+namespace engine
+
+// The Tailwind classes of a layer: auto-layout becomes flex and grid, variables become the
+// utilities of the theme `tokens.blood` writes (`$space.4` is `p-4`), text styles become
+// `text-<style>`. The first half of the Rust engine's `codegen.rs`.
+
+/// A class and the CSS property it sets (its group): two classes of one group never sit on the
+/// same element and breakpoint. Side groups (`pt`, `border-b`…) hold only the value.
+struct Cls { group: str, value: str }
+
+struct Classes { list: Vec<Cls> }
+
+/// Sets the class of a group: a later one replaces an earlier one.
+fn Classes.add(mut c: Classes, group: str, value: str) {
+    for i in 0..c.list.len() {
+        if c.list[i].group == group {
+            c.list[i].value = value.clone()
+            return
+        }
+    }
+    c.list.push(Cls { group: group.clone(), value: value.clone() })
+}
+
+/// [[Classes.add]] of `prefix` then `value`, when there is one.
+fn Classes.add_some(mut c: Classes, group: str, prefix: str, value: Option<str>) {
+    if value is .Some(v) { c.add(group, "$prefix$v") }
+}
+
+fn Classes.get(c: Classes, group: str) -> Option<str> {
+    for one in c.list { if one.group == group { return .Some(one.value.clone()) } }
+    .None
+}
+
+fn Classes.has(c: Classes, group: str) -> bool { c.list.any({ one => one.group == group }) }
+
+fn Classes.remove(mut c: Classes, group: str) { c.list.retain { one => one.group != group } }
+
+/// Groups set per side, written back as the shortest classes: top, right, bottom, left.
+const PADDINGS: [str; 4] = ["pt", "pr", "pb", "pl"]
+const BORDERS: [str; 4] = ["border-t", "border-r", "border-b", "border-l"]
+
+/// `p`, `y` and `4` is `py-4`; `border`, `b` and `[2px]` is `border-b-[2px]`, `border-b` with "".
+fn side_class(family: str, which: str, v: str) -> str {
+    if family == "p" { return "p$which-$v" }
+    let base = if which == "" { family.clone() } else { "$family-$which" }
+    if v == "" { base } else { "$base-$v" }
+}
+
+/// The shortest classes for the sides that are set: `p-4`, `py-3 px-5`, `pt-2 pl-4`…
+fn compress(family: str, groups: [str; 4], c: Classes) -> Vec<str> {
+    let sides: Vec<Option<str>> = []
+    for g in groups { sides.push(c.get(g)) }
+    let vertical = sides[0] is .Some(_) && same_css(sides[0], sides[2])
+    let horizontal = sides[1] is .Some(_) && same_css(sides[1], sides[3])
+    if vertical && horizontal && same_css(sides[0], sides[1]) { return [side_class(family, "", sides[0].clone() ?? "")] }
+    let names: [str; 4] = [if vertical { "y" } else { "t" }, if horizontal { "x" } else { "r" }, "b", "l"]
+    let out: Vec<str> = []
+    for i in 0..sides.len() {
+        if (i == 2 && vertical) || (i == 3 && horizontal) { continue }
+        if sides[i] is .Some(v) { out.push(side_class(family, names[i], v)) }
+    }
+    out
+}
+
+/// The texts of the classes, each with `prefix:` (a breakpoint) when given.
+fn Classes.written(c: Classes, prefix: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let done: Vec<str> = []
+    for one in c.list {
+        let classes: Vec<str> = []
+        let family = if PADDINGS.any({ g => g == one.group }) { "p" } else if BORDERS.any({ g => g == one.group }) { "border" } else { "" }
+        if family != "" {
+            if done.contains(family) { continue }
+            done.push(family.clone())
+            classes = compress(family, if family == "p" { PADDINGS } else { BORDERS }, c)
+        } else if one.value.starts_with("~") {
+            // Set by another class at this breakpoint: written only to restore it on a larger one.
+            if prefix == "" { continue }
+            classes.push(one.value[1..].clone())
+        } else {
+            classes = std.text.split_whitespace(one_line(one.value))
+        }
+        for name in classes {
+            let whole = if prefix == "" { name.clone() } else { "$prefix:$name" }
+            if !out.contains(whole) { out.push(whole) }
+        }
+    }
+    out
+}
+
+/// Every group the generator sets, besides `display`, and the class that gives it back its
+/// initial value, for one set on a smaller breakpoint and absent on a larger one (Tailwind CSS v4
+/// utilities). Side groups hold only the value.
+const RESETS: [(str, str); 60] = [
+    ("flex-direction", "flex-row"), ("flex-wrap", "flex-nowrap"), ("grid-template-columns", "grid-cols-none"),
+    ("gap", "gap-0"), ("row-gap", "gap-y-0"), ("column-gap", "gap-x-0"), ("align-items", "items-stretch"),
+    ("justify-content", "justify-normal"), ("align-content", "content-normal"), ("align-self", "self-auto"),
+    ("pt", "0"), ("pr", "0"), ("pb", "0"), ("pl", "0"), ("width", "w-auto"), ("height", "h-auto"),
+    ("size", "size-auto"), ("min-width", "min-w-auto"), ("min-height", "min-h-auto"), ("max-width", "max-w-none"),
+    ("max-height", "max-h-none"), ("flex", "flex-initial"), ("grid-column", "col-auto"), ("position", "static"),
+    ("left", "left-auto"), ("top", "top-auto"), ("right", "right-auto"), ("bottom", "bottom-auto"),
+    ("translate-x", "translate-x-0"), ("translate-y", "translate-y-0"), ("background-color", "bg-transparent"),
+    ("border-radius", "rounded-none"), ("border-t", "0"), ("border-r", "0"), ("border-b", "0"), ("border-l", "0"),
+    ("border-color", "border-current"), ("border-style", "border-solid"), ("box-shadow", "shadow-none"),
+    ("opacity", "opacity-100"), ("overflow", "overflow-visible"), ("rotate", "rotate-0"), ("scale-x", "scale-x-100"),
+    ("scale-y", "scale-y-100"), ("mix-blend", "mix-blend-normal"), ("blur", "blur-none"),
+    ("backdrop-blur", "backdrop-blur-none"),
+    // Botgma's default text: 16px, line height and letter spacing of the font, weight 400.
+    ("font-size", "text-[16px]"), ("font-weight", "font-normal"), ("line-height", "leading-[normal]"),
+    ("letter-spacing", "tracking-normal"), ("font-family", "font-sans"), ("color", "text-inherit"),
+    ("font-style", "not-italic"), ("text-align", "text-left"), ("text-transform", "normal-case"),
+    ("text-decoration-line", "no-underline"), ("line-clamp", "line-clamp-none"), ("list-style-type", "list-none"),
+    ("object-fit", "object-fill"),
+]
+
+// ---------------------------------------------------------------------------------------------
+// Values to utilities
+
+/// A number with a few decimals: `scale` is 100 for two.
+fn rounded(n: f64, scale: f64) -> str {
+    let r = (n * scale).round() / scale
+    if r.fract() == 0.0 { "${r.to_i64()}" } else { shown(r) }
+}
+
+/// A number with up to two decimals.
+fn short(n: f64) -> str { rounded(n, 100.0) }
+
+/// A number prop for the arithmetic of class names.
+fn Doc.size_in(d: Doc, v: V) -> Option<f64> { if as_num(d, v) is .Some(n) { .Some(n.to_f64()) } else { .None } }
+
+/// The variable that `v` refers to, none when it is no reference.
+fn Doc.ref_name(d: Doc, v: V) -> Option<str> {
+    let s = d.str(v)
+    if starts(s, "$$") { .Some(std.text.from_utf8_lossy(s[1..s.len()])) } else { .None }
+}
+
+/// The two halves of `s` around its first "/", the second none without one.
+fn split_opacity(s: str) -> (str, Option<str>) {
+    let i = find(s, '/')
+    if i == s.len() { (s.clone(), .None) } else { (s[0..i].clone(), .Some(s[i + 1..].clone())) }
+}
+
+/// The theme's key of the variable `v` refers to when it is of the namespace `space`; else the
+/// value it stands for.
+fn Gen.followed(g: Gen, mut d: Doc, v: V, space: str) -> (Option<str>, V) {
+    let v = v
+    // A value can name another variable once its own references are replaced ("$$a").
+    for _ in 0..MAX_CHAIN {
+        let name = d.ref_name(v) ?? break
+        let (own, key) = g.vars.utility(mut d, name)
+        if own == space { return (.Some(key), v) }
+        let next = g.vars.resolve(mut d, name, 0)
+        if !next.is_some() { break }
+        v = next
+    }
+    (.None, v)
+}
+
+/// The spacing utilities: `$space.4` is `4`, 16 is `4`, 13 is `[13px]`.
+fn Gen.spacing(g: Gen, mut d: Doc, v: V) -> Option<str> {
+    let (key, v) = g.followed(mut d, v, "spacing")
+    if key is .Some(_) { return key }
+    let n = d.size_in(v) ?? return .None
+    // Tailwind v4 spacing utilities take any multiple of 0.25rem (4px), halves included.
+    .Some(if n >= 0.0 && (n / 2.0).fract() == 0.0 { short(n / 4.0) } else { "[${short(n)}px]" })
+}
+
+/// A color as the end of a utility: `$color.text` is `text`, `$color.primary/50` is
+/// `primary/50`, `#ff0000` is `[#ff0000]`, `#000/10` is `[#0000001a]`.
+fn Gen.color(mut g: Gen, mut d: Doc, v: V) -> Option<str> {
+    if v.tag != STR { return .None }
+    let s = trimmed(d.text_of(v))
+    if s.starts_with("$$") {
+        let (name, alpha) = split_opacity(s[1..].clone())
+        let (space, key) = g.vars.utility(mut d, name)
+        if space != "color" { key = slug(name) }
+        return .Some(if alpha is .Some(a) { "$key/$a" } else { key })
+    }
+    if s == "currentColor" { return .Some("current") }
+    if eq_fold(s, b"transparent") { return .Some("transparent") }
+    // Not "none": a paint of nothing gets no class.
+    if css_color(s) is .Some(css) {
+        return .Some(match css {
+            "#ffffff" => "white"
+            "#000000" => "black"
+            _ => "[$css]"
+        })
+    }
+    g.note("paint '$s' has no utility: see `render`")
+    .None
+}
+
+/// The color `s` in CSS, none for "none" or what is no color.
+fn css_color(s: str) -> Option<str> {
+    if eq_fold(s, b"none") { return .None }
+    .Some((parse_color(s) catch { BadValue => return .None }).css())
+}
+
+/// The theme's key of variable `name`, or its slug when it has no namespace.
+fn Gen.key(g: Gen, mut d: Doc, name: str) -> str {
+    let (space, key) = g.vars.utility(mut d, name)
+    if space == "" { slug(name) } else { key }
+}
+
+/// The CSS variable of variable `name`: `radius.lg` is `var(--radius-lg)`.
+fn Gen.css_var(g: Gen, mut d: Doc, name: str) -> str {
+    let (space, key) = g.vars.utility(mut d, name)
+    if space == "" { "var(--${slug(name)})" } else { "var(--$space-$key)" }
+}
+
+/// A color inside an arbitrary value (`shadow-[…]`): `$color.x` is `var(--color-x)`, `#000/10`
+/// is `#0000001a`; another word (`inset`, `none`) stays as it is.
+fn Gen.inline_color(g: Gen, mut d: Doc, s: str) -> str {
+    if !s.starts_with("$$") { return css_color(s) ?? s.clone() }
+    let (name, alpha) = split_opacity(s[1..].clone())
+    let own = g.css_var(mut d, name)
+    if alpha is .Some(a) { "color-mix(in_oklab,${own}_$a%,transparent)" } else { own }
+}
+
+fn Gen.radius(g: Gen, mut d: Doc, v: V) -> Option<str> {
+    if d.ref_name(v) is .Some(name) {
+        let (space, key) = g.vars.utility(mut d, name)
+        return .Some(if space == "radius" { "rounded-$key" } else { "rounded-[var(--${slug(name)})]" })
+    }
+    if is_pill(d, v) { return .Some("rounded-full") }
+    if v.tag == ARR {
+        let parts: Vec<str> = []
+        for i in 0..v.len() {
+            let one = d.at(v, i)
+            if d.ref_name(one) is .Some(name) {
+                parts.push(g.css_var(mut d, name))
+                continue
+            }
+            let n = d.size_in(one) ?? 0.0
+            parts.push(if n == 0.0 { "0" } else { "${short(n)}px" })
+        }
+        return .Some("rounded-[${std.text.join(parts, "_")}]")
+    }
+    let n = d.size_in(v) ?? return .None
+    if n <= 0.0 { return .None }
+    .Some(if n >= 999.0 { "rounded-full" } else { "rounded-[${short(n)}px]" })
+}
+
+fn Gen.weight(g: Gen, mut d: Doc, v: V) -> str {
+    let (key, v) = g.followed(mut d, v, "font-weight")
+    if key is .Some(k) { return "font-$k" }
+    match parse_weight(d, v) {
+        100 => "font-thin"
+        200 => "font-extralight"
+        300 => "font-light"
+        400 => "font-normal"
+        500 => "font-medium"
+        600 => "font-semibold"
+        700 => "font-bold"
+        800 => "font-extrabold"
+        900 => "font-black"
+        w => "font-[$w]"
+    }
+}
+
+/// `size`: `$font-size.xl` is `text-xl`, 14 is `text-[14px]`.
+fn Gen.font_size(g: Gen, mut d: Doc, v: V) -> Option<str> {
+    if d.ref_name(v) is .Some(name) { return .Some("text-${g.key(mut d, name)}") }
+    .Some("text-[${short(d.size_in(v) ?? return .None)}px]")
+}
+
+/// `lineHeight`: a multiplier up to 4 (1.4), else pixels (24), or "24px", "150%".
+fn Gen.leading(g: Gen, mut d: Doc, v: V) -> Option<str> {
+    if d.ref_name(v) is .Some(name) { return .Some("leading-${g.key(mut d, name)}") }
+    let s = trimmed(d.text_of(v))
+    if s.ends_with("%") { return .Some("leading-[$s]") }
+    let n = d.size_in(v) ?? return .None
+    .Some(if n <= 4.0 { "leading-[${short(n)}]" } else { "leading-[${short(n)}px]" })
+}
+
+/// `letterSpacing`: pixels (1), "2%" of the font size (0.02em) or "0.05em".
+fn Gen.tracking(g: Gen, mut d: Doc, v: V) -> Option<str> {
+    if d.ref_name(v) is .Some(name) {
+        let (space, key) = g.vars.utility(mut d, name)
+        if space != "" { return .Some("tracking-$key") }
+        let plain = slug(name)
+        while plain.starts_with("tracking-") { plain = plain[9..].clone() }
+        return .Some("tracking-$plain")
+    }
+    let s = trimmed(d.text_of(v))
+    if s.ends_with("%") {
+        let percent = std.num.parse_f64_bytes(trim_matches(s, "%")) catch { std.Malformed => return .None }
+        return .Some("tracking-[${rounded(percent / 100.0, 10000.0)}em]")
+    }
+    if s.ends_with("em") { return .Some("tracking-[$s]") }
+    .Some("tracking-[${short(d.size_in(v) ?? return .None)}px]")
+}
+
+/// `font`: `$font.sans` is `font-sans`, "Inter Tight" is `font-[Inter_Tight]`.
+fn Gen.family(g: Gen, mut d: Doc, f: str) -> str {
+    if f.starts_with("$$") { "font-${g.key(mut d, f[1..].clone())}" } else { "font-[${std.text.replace(f, " ", "_")}]" }
+}
+
+/// One CSS shadow: numbers in px, variables as CSS variables.
+fn Gen.shadow_one(g: Gen, mut d: Doc, s: str) -> str {
+    let numbers: u64 = 0
+    let out: Vec<str> = []
+    for word in std.text.split_whitespace(one_line(s)) {
+        let is_number = (try std.num.parse_f64_bytes(word)) is .Ok(_)
+        if is_number && numbers < 4 {
+            numbers += 1
+            out.push(if word == "0" { "0" } else { "${word}px" })
+        } else if as_num_str(word) is .Some(_) {
+            numbers += 1
+            out.push(word.clone())
+        } else {
+            out.push(g.inline_color(mut d, word))
+        }
+    }
+    std.text.join(out, "_")
+}
+
+/// `shadow`: a variable, CSS shadows ("0 4 12 0 #0002, inset 0 1 2 #fff"), an object
+/// `{x, y, blur, spread, color, inset}` or a list of them.
+fn Gen.shadow(g: Gen, mut d: Doc, v: V) -> Option<str> {
+    if d.ref_name(v) is .Some(name) { return .Some("shadow-${g.key(mut d, name)}") }
+    let given: Vec<str> = []
+    if v.tag == STR {
+        let s = d.text_of(v)
+        for part in split_top(s, ',') { given.push(s[part.0..part.1].clone()) }
+    } else if v.tag == ARR {
+        for i in 0..v.len() { given.push(d.shadow_words(d.at(v, i))) }
+    } else {
+        given.push(d.shadow_words(v))
+    }
+    let list: Vec<str> = []
+    for s in given {
+        let one = g.shadow_one(mut d, s)
+        if one != "" { list.push(one) }
+    }
+    if list.len() == 0 { .None } else { .Some("shadow-[${std.text.join(list, ",")}]") }
+}
+
+/// A shadow as CSS words, "" for what is none.
+fn Doc.shadow_words(d: Doc, o: V) -> str {
+    if o.tag != OBJ { return d.text_of(o) }
+    let color = d.get(o, K_COLOR)
+    let out = if d.get(o, K_INSET).is_true() { "inset " } else { "" }
+    for key in [K_X, K_Y, K_BLUR, K_SPREAD] { out.push("${short(d.size_in(d.get(o, key)) ?? 0.0)} ") }
+    out.push(if color.tag == STR { d.text_of(color) } else { "#00000040" })
+    out
+}
+
+/// The `stroke` of a box, as read for a border.
+struct Border { width: f64, color: V, style: str, sides: [bool; 4], align: str }
+
+fn Border.read_words(mut b: Border, mut d: Doc, s: str) {
+    for word in std.text.split_whitespace(one_line(s)) {
+        let low = std.text.ascii_lower_str(word)
+        if as_num_str(word) is .Some(n) {
+            b.width = n.to_f64()
+            continue
+        }
+        match low {
+            "solid" | "dashed" | "dotted" => b.style = low.clone()
+            "inside" | "outside" | "center" => b.align = low.clone()
+            _ => b.color = d.new_str(word)
+        }
+    }
+}
+
+fn Gen.read_border(mut g: Gen, d: Doc, mut b: Border, o: V, label: str) {
+    b.color = d.get(o, K_COLOR).or(d.get(o, K_PAINT)).or(d.get(o, K_FILL))
+    b.width = d.size_in(d.get(o, K_WIDTH)) ?? b.width
+    b.style = d.word(o, K_STYLE)
+    let dash = d.get(o, K_DASH)
+    if dash.is_some() && dash.tag != NULL && !(dash.tag == ARR && dash.n == 0) {
+        b.style = "dashed"
+        g.note("dash ${d.json(dash)} of $label: border-dashed draws the browser's dashes")
+    }
+    let sides = d.named(o, "sides")
+    if sides.tag == ARR { b.sides = [has_word(d, sides, "top"), has_word(d, sides, "right"), has_word(d, sides, "bottom"), has_word(d, sides, "left")] }
+    b.align = d.word(o, K_ALIGN)
+    if d.get(o, K_CAP).is_some() || d.get(o, K_JOIN).is_some() { g.note("stroke cap / join of $label are not translated") }
+}
+
+/// `stroke` of a box: width, color, style and sides as border classes.
+fn Gen.stroke(mut g: Gen, mut d: Doc, v: V, mut c: Classes, label: str) {
+    if d.count(v) > 1 { g.note("$label has ${v.len()} strokes: only the first is a border") }
+    let first = if v.tag == ARR { if v.n == 0 { V.none() } else { d.at(v, 0) } } else { v }
+    let b = Border { width: 1.0, color: V.none(), style: "", sides: [true, true, true, true], align: "" }
+    if first.tag == STR { b.read_words(mut d, d.text_of(first)) } else if first.is_num() { b.width = first.f64() } else if first.tag == OBJ { g.read_border(d, mut b, first, label) } else { return }
+    if b.width <= 0.0 { return }
+    let value = if b.width == 1.0 { "" } else { "[${short(b.width)}px]" }
+    for i in 0..BORDERS.len() { if b.sides[i] { c.add(BORDERS[i], value) } }
+    c.add_some("border-color", "border-", g.color(mut d, b.color))
+    if b.style == "dashed" || b.style == "dotted" { c.add("border-style", "border-${b.style}") }
+    if b.align == "outside" || b.align == "center" { g.note("stroke of $label is ${b.align}: a border is drawn inside the box (use outline or ring)") }
+}
+
+/// The value of each side of a padding, top, right, bottom, left, none where it has none:
+/// n | [v, h] | [t, h, b] | [t, r, b, l] | {top, right, bottom, left, x, y}.
+fn Doc.sides_of(d: Doc, v: V) -> [V; 4] {
+    if v.tag == OBJ {
+        let x = d.get(v, K_X)
+        let y = d.get(v, K_Y)
+        return [d.get(v, K_TOP).or(y), d.get(v, K_RIGHT).or(x), d.get(v, K_BOTTOM).or(y), d.get(v, K_LEFT).or(x)]
+    }
+    if v.tag != ARR { return [v, v, v, v] }
+    if v.n == 0 { return [V.none(), V.none(), V.none(), V.none()] }
+    let top = d.at(v, 0)
+    let right = if v.n > 1 { d.at(v, 1) } else { top }
+    [top, right, if v.n > 2 { d.at(v, 2) } else { top }, if v.n > 3 { d.at(v, 3) } else { right }]
+}
+
+// ---------------------------------------------------------------------------------------------
+// Boxes
+
+/// The layout engine's type of a layer, none for an instance or an unknown type.
+fn Doc.ty_of(d: Doc, o: V) -> Option<Ty> {
+    let named = d.get(o, K_TYPE)
+    if named.tag == STR { parse_ty(d.str(named)) } else { infer_ty(d, o) }
+}
+
+/// Auto-layout of a frame, as the layout engine reads it.
+fn Doc.flow_of(d: Doc, o: V) -> Flow {
+    let given = d.get(o, K_LAYOUT)
+    if given.tag == STR { return parse_flow(d.str(given)) }
+    if d.get(o, K_COLUMNS).is_some() { if d.ty_of(o) is .Some(ty) { if ty == .Frame { return .Grid } } }
+    .Free
+}
+
+/// `align` or `alignSelf` as the end of `items-` and `self-` (CSS also has `baseline`).
+fn cross_align(s: str) -> Option<str> {
+    if s == "baseline" { return .Some("baseline") }
+    let at = align_of(s) ?? return .None
+    .Some(match at {
+        .Start => "start"
+        .Center => "center"
+        .End => "end"
+        .Stretch => "stretch"
+    })
+}
+
+/// `justify` as the end of `justify-`.
+fn main_align(s: str) -> Option<str> {
+    let at = justify_of(s) ?? return .None
+    .Some(match at {
+        .Start => "start"
+        .Center => "center"
+        .End => "end"
+        .Between => "between"
+        .Around => "around"
+        .Evenly => "evenly"
+    })
+}
+
+/// Where a layer is: the layout of its parent (none at the top), the screen itself or not.
+@derive(Copy)
+struct Within { parent: Option<Flow>, screen: bool }
+
+/// Whether a layer is placed on its own: over an auto-layout, or in a frame without one.
+fn Doc.is_placed(d: Doc, o: V, on: Within) -> bool {
+    d.get(o, K_ABSOLUTE).is_true() || (!on.screen && (on.parent is .Some(flow) && flow == .Free))
+}
+
+/// Box classes common to every element: layout, size, position, paint.
+fn Gen.box_classes(mut g: Gen, mut d: Doc, o: V, on: Within, label: str) -> Classes {
+    let c = Classes { list: [] }
+    g.flow_classes(mut d, o, mut c, label)
+    g.size_classes(mut d, o, mut c, on, label)
+    g.place_classes(mut d, o, mut c, on)
+    g.paint_classes(mut d, o, mut c, label)
+    g.effect_classes(mut d, o, mut c, label)
+    c
+}
+
+/// How a frame lays its children out.
+fn Gen.flow_classes(mut g: Gen, mut d: Doc, o: V, mut c: Classes, label: str) {
+    let flow = d.flow_of(o)
+    if flow != .Free { c.add("display", if flow == .Grid { "grid" } else { "flex" }) }
+    if flow == .Column { c.add("flex-direction", "flex-col") }
+    if flow == .Grid { c.add("grid-template-columns", "grid-cols-${d.tracks(d.get(o, K_COLUMNS))}") }
+    let gap = d.get(o, K_GAP)
+    let spread = d.is(gap, "auto")
+    if !spread { c.add_some("gap", "gap-", g.spacing(mut d, gap)) }
+    c.add_some("row-gap", "gap-y-", g.spacing(mut d, d.get(o, K_ROW_GAP)))
+    c.add_some("column-gap", "gap-x-", g.spacing(mut d, d.get(o, K_COL_GAP)))
+    if d.get(o, K_WRAP).is_true() { c.add("flex-wrap", "flex-wrap") }
+    if flow != .Free {
+        // Children keep their own cross size unless told to stretch (Botgma's default).
+        let align = d.get(o, K_ALIGN)
+        let known = cross_align(d.text_of(align))
+        if align.tag == STR && known is .None { g.note("align \"${d.text_of(align)}\" of $label is not a Botgma value: start") }
+        c.add("align-items", "items-${known ?? "start"}")
+        // `gap: "auto"` spaces the children out, whatever `justify` says.
+        let justify = d.get(o, K_JUSTIFY)
+        if spread { c.add("justify-content", "justify-between") } else if justify.tag == STR {
+            let known = main_align(d.text_of(justify))
+            if known is .None { g.note("justify \"${d.text_of(justify)}\" of $label is not a Botgma value: start") }
+            c.add("justify-content", "justify-${known ?? "start"}")
+        }
+    }
+    let sides = d.sides_of(d.get(o, K_PADDING))
+    for i in 0..4 { if g.spacing(mut d, sides[i]) is .Some(s) { if s != "0" { c.add(PADDINGS[i], s) } } }
+}
+
+/// The columns of a grid as the layout engine reads them: px, "<n>fr", "auto", else 1fr; two
+/// equal ones by default.
+fn Doc.tracks(d: Doc, v: V) -> str {
+    if !v.is_some() { return "2" }
+    if v.tag != ARR { return short(std.num.max(d.size_in(v) ?? 2.0, 1.0).trunc()) }
+    let parts: Vec<str> = []
+    for i in 0..v.len() {
+        let one = d.at(v, i)
+        let s = d.text_of(one)
+        if s.ends_with("fr") || s == "auto" { parts.push(s) } else if d.size_in(one) is .Some(n) { parts.push("${short(n)}px") } else { parts.push("1fr") }
+    }
+    "[${std.text.join(parts, "_")}]"
+}
+
+/// The bounds of a size: key, group, utility.
+const LIMITS: [(u32, str, str); 4] = [
+    (K_MIN_W, "min-width", "min-w-"), (K_MAX_W, "max-width", "max-w-"), (K_MIN_H, "min-height", "min-h-"),
+    (K_MAX_H, "max-height", "max-h-"),
+]
+
+fn Gen.size_classes(mut g: Gen, mut d: Doc, o: V, mut c: Classes, on: Within, label: str) {
+    // A screen takes the viewport's width: its own is the device's.
+    if on.screen {
+        c.add("width", "w-full")
+        c.add("min-height", "min-h-screen")
+    } else {
+        g.side_size(mut d, o, mut c, on, true)
+        g.side_size(mut d, o, mut c, on, false)
+        for limit in LIMITS { c.add_some(limit.1, limit.2, g.spacing(mut d, d.get(o, limit.0))) }
+    }
+    let own = d.get(o, K_ALIGN_SELF)
+    if own.tag == STR {
+        let word = d.text_of(own)
+        let known = if word == "auto" { Option<str>.Some("auto") } else { cross_align(word) }
+        if known is .None { g.note("alignSelf \"$word\" of $label is not a Botgma value") }
+        c.add_some("align-self", "self-", known)
+    }
+    if d.size_in(d.get(o, K_COL_SPAN)) is .Some(n) { c.add("grid-column", "col-span-${short(n)}") }
+}
+
+/// The width or the height of a layer.
+fn Gen.side_size(mut g: Gen, mut d: Doc, o: V, mut c: Classes, on: Within, wide: bool) {
+    let axis = if wide { "w" } else { "h" }
+    let group = if wide { "width" } else { "height" }
+    let v = d.get(o, if wide { K_W } else { K_H })
+    if !v.is_some() {
+        // Without a size, the layout engine's default (shapes are 100 × 100).
+        let ty = d.ty_of(o) ?? return
+        let own = default_dim(ty, as_num(d, d.get(o, K_SIZE)), wide && !d.get(o, K_X2).is_some())
+        if own.kind != .Fixed { return }
+        v = V.float(own.n.to_f64())
+    }
+    let size = parse_dim(d, v)
+    match size.kind {
+        .Hug => ()
+        .Pct => c.add(group, "$axis-[${trimmed(d.text_of(v))}]")
+        .Fill => {
+            if d.is_placed(o, on) { return }
+            let along: Flow = if wide { .Row } else { .Column }
+            if on.parent is .Some(flow) && flow == along {
+                c.add("flex", if size.n == 1.0 { "flex-1" } else { "flex-[${short(size.n.to_f64())}]" })
+                c.add("min-$group", "min-$axis-0")
+            } else {
+                c.add(group, "$axis-full")
+            }
+        }
+        _ => c.add_some(group, "$axis-", g.spacing(mut d, v))
+    }
+}
+
+/// The offsets of a layer: key, group.
+const OFFSETS: [(u32, str); 4] = [(K_X, "left"), (K_Y, "top"), (K_RIGHT, "right"), (K_BOTTOM, "bottom")]
+
+/// Position: absolute over an auto-layout, free in a frame without one, or fixed and sticky when
+/// scrolling.
+fn Gen.place_classes(mut g: Gen, mut d: Doc, o: V, mut c: Classes, on: Within) {
+    let given = d.named(o, "scroll")
+    let scroll = d.text_of(given)
+    let placed = d.is_placed(o, on)
+    if scroll == "fixed" || scroll == "sticky" { c.add("position", scroll) } else if placed { c.add("position", "absolute") }
+    if placed || given.tag == STR {
+        for at in OFFSETS {
+            let v = d.get(o, at.0)
+            if at.0 == K_Y && !v.is_some() && scroll == "sticky" { c.add("top", "top-0") } else { g.offset(mut d, v, mut c, at.0, at.1) }
+        }
+    }
+    if placed {
+        // Without an offset, an absolute layer sits at its parent's top left; a `fill` size
+        // stretches it between both edges.
+        g.pin(mut c, "left", "right", !on.screen && parse_dim(d, d.get(o, K_W)).kind == .Fill)
+        g.pin(mut c, "top", "bottom", !on.screen && parse_dim(d, d.get(o, K_H)).kind == .Fill)
+        return
+    }
+    // A frame with children placed on their own is their containing block.
+    let kids = d.get(o, K_CHILDREN)
+    let holds = d.count(kids) > 0 && d.flow_of(o) == .Free
+    for i in 0..d.count(kids) { holds = holds || d.get(d.at(kids, i), K_ABSOLUTE).is_true() }
+    if holds && given.tag != STR { c.add("position", "relative") }
+}
+
+/// Keeps a placed layer at its near edge when nothing says where it is, at both when it fills.
+fn Gen.pin(g: Gen, mut c: Classes, near: str, far: str, fills: bool) {
+    if !c.has(near) && (fills || !c.has(far)) { c.add(near, "$near-0") }
+    if fills && !c.has(far) { c.add(far, "$far-0") }
+}
+
+/// The offset `v` of a layer from the edge `group`.
+fn Gen.offset(g: Gen, mut d: Doc, v: V, mut c: Classes, key: u32, group: str) {
+    let s = d.text_of(v)
+    if s == "center" {
+        // From any edge but `x`, the vertical middle.
+        let near = if key == K_X { "left" } else { "top" }
+        let axis = if key == K_X { "x" } else { "y" }
+        c.add(near, "$near-1/2")
+        c.add("translate-$axis", "-translate-$axis-1/2")
+    } else if (key == K_X || key == K_Y) && (s == "right" || s == "bottom" || s == "end") {
+        // Against the far edge.
+        if key == K_X { c.add("right", "right-0") } else { c.add("bottom", "bottom-0") }
+    } else if trimmed(s).ends_with("%") {
+        c.add(group, "$group-[${trimmed(s)}]")
+    } else {
+        c.add_some(group, "$group-", g.spacing(mut d, v))
+    }
+}
+
+/// What a list of one value holds, any other value as it is.
+fn Doc.lone(d: Doc, v: V) -> V { if d.count(v) == 1 { d.at(v, 0) } else { v } }
+
+fn Gen.paint_classes(mut g: Gen, mut d: Doc, o: V, mut c: Classes, label: str) {
+    let is_text = d.ty_of(o) is .Some(ty) && ty == .Text
+    let fill = d.lone(d.get(o, K_FILL))
+    if !is_text && fill.is_some() && fill.tag != NULL {
+        if fill.tag == STR && !holds(d.str(fill), "gradient(") {
+            c.add_some("background-color", "bg-", g.color(mut d, fill))
+        } else {
+            g.note("gradient or image fills are not translated: see `render` / `export`")
+        }
+    }
+    if g.radius(mut d, d.get(o, K_RADIUS)) is .Some(r) { c.add("border-radius", r) }
+    let stroke = d.get(o, K_STROKE)
+    if stroke.is_some() {
+        if is_text { g.note("text outline (stroke) of $label is not translated") } else { g.stroke(mut d, stroke, mut c, label) }
+    }
+    let shadow = d.get(o, K_SHADOW)
+    if shadow.is_some() { if g.shadow(mut d, shadow) is .Some(s) { c.add("box-shadow", s) } }
+    if d.size_in(d.get(o, K_OPACITY)) is .Some(n) { if n < 1.0 { c.add("opacity", "opacity-[${short(n)}]") } }
+    // Frames clip by default in Botgma; in code only an explicit `clip: true` needs it.
+    if d.get(o, K_CLIP).is_true() { c.add("overflow", "overflow-hidden") }
+}
+
+/// The blend modes that have a utility.
+const BLENDS: [str; 17] = [
+    "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light",
+    "difference", "exclusion", "hue", "saturation", "color", "luminosity", "plus-darker", "plus-lighter",
+]
+
+fn Gen.effect_classes(mut g: Gen, mut d: Doc, o: V, mut c: Classes, label: str) {
+    let turned = d.size_in(d.get(o, K_ROTATION)) ?? 0.0
+    if turned != 0.0 { c.add("rotate", "rotate-[${short(turned)}deg]") }
+    if d.get(o, K_FLIP_X).is_true() { c.add("scale-x", "-scale-x-100") }
+    if d.get(o, K_FLIP_Y).is_true() { c.add("scale-y", "-scale-y-100") }
+    let blend = d.word(o, K_BLEND)
+    if BLENDS.any({ b => b == blend }) {
+        c.add("mix-blend", "mix-blend-$blend")
+    } else if d.get(o, K_BLEND).tag == STR && blend != "normal" && blend != "pass-through" {
+        g.note("blend \"$blend\" of $label has no utility")
+    }
+    for (key, group) in [(K_BLUR, "blur"), (K_BACKDROP_BLUR, "backdrop-blur")] {
+        let v = d.get(o, key)
+        if d.ref_name(v) is .Some(name) {
+            c.add(group, "$group-${g.key(mut d, name)}")
+        } else if d.size_in(v) is .Some(n) {
+            if n > 0.0 { c.add(group, "$group-[${short(n)}px]") }
+        }
+    }
+    if d.get(o, K_FILTER).tag == STR { g.note("filter \"${d.word(o, K_FILTER)}\" of $label: use Tailwind's filter utilities (blur in px)") }
+    if d.get(o, K_MASK).is_true() { g.note("$label masks its following siblings: use an SVG mask or `export` the layer") }
+    if (d.size_in(d.get(o, K_CORNER_SMOOTHING)) ?? 0.0) > 0.0 { g.note("cornerSmoothing of $label (squircle) has no CSS equivalent: rounded corners") }
+    if d.get(o, K_ARC).is_some() { g.note("arc of $label (pie / donut) is not translated: export it as SVG") }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Texts
+
+/// Typography of a text: its style (`text-<style>`, over the `default` style every text has),
+/// then what the layer changes. Returns what its styles give it: the layer's own props win over
+/// these, as in the renderer.
+fn Gen.text_classes(mut g: Gen, mut d: Doc, o: V, mut c: Classes, mut resets: Vec<Cls>, label: str) -> V {
+    // Styles as they apply on this version's device.
+    let rank = device_rank(d.str(g.device)) ?? 0
+    let named = d.get(o, K_TEXT_STYLE)
+    let asked = named.tag == STR
+    let base = d.get(g.sc.b.texts, K_DEFAULT)
+    let own = if asked { d.get_named(g.sc.b.texts, d.str(named)) } else { base }
+    let chosen = d.device_style(V.none(), own, rank)
+    let name = if asked { d.text_of(named) } else { "default" }
+    if asked && !chosen.is_some() { g.note("text style \"$name\" of $label does not exist") }
+    let under = d.device_style(V.none(), base, rank)
+    let style = if asked { d.device_style(under, own, rank) } else { under }
+    let look = Look { own: o, style, chosen, name: slug(name), carried: false }
+    // The text-<style> utility sets size, line height, letter spacing and weight. A layer that
+    // changes the size (or a style without one) gets explicit values instead: two font-size
+    // utilities on one element follow Tailwind's sort, not the order of the classes.
+    let size = look.get(d, K_SIZE)
+    look.carried = (asked || chosen.is_some()) && d.get(chosen, K_SIZE).is_some() && d.equal(size, d.get(chosen, K_SIZE))
+    if look.carried { c.add("font-size", "text-${look.name}") } else { c.add_some("font-size", "", g.font_size(mut d, size)) }
+    g.type_classes(mut d, look, mut c)
+    g.font_class(mut d, look, mut c, mut resets)
+    g.ink_classes(mut d, look, mut c, label)
+    style
+}
+
+/// The props of a text: its own, over those of its styles. `chosen` is the style its
+/// `text-<name>` utility stands for, `carried` whether that utility is used.
+struct Look { own: V, style: V, chosen: V, name: str, carried: bool }
+
+fn Look.get(l: Look, d: Doc, key: u32) -> V { d.get(l.own, key).or(d.get(l.style, key)) }
+
+/// The props the style's utility carries besides the size; their groups are named like their
+/// variables.
+fn Gen.type_classes(g: Gen, mut d: Doc, look: Look, mut c: Classes) {
+    for (key, group) in TEXT_PROPS {
+        let v = look.get(d, key)
+        if key == K_SIZE || !v.is_some() { continue }
+        if look.carried && d.equal(v, d.get(look.chosen, key)) {
+            // Written only where a larger breakpoint must restore it after an explicit value.
+            let own = "--text-${look.name}--$group"
+            c.add(group, match key {
+                K_LINE_HEIGHT => "~leading-($own)"
+                K_LETTER_SPACING => "~tracking-($own)"
+                _ => "~font-[weight:var($own)]"
+            })
+            continue
+        }
+        c.add_some(group, "", match key {
+            K_LINE_HEIGHT => g.leading(mut d, v)
+            K_LETTER_SPACING => g.tracking(mut d, v)
+            _ => .Some(g.weight(mut d, v))
+        })
+    }
+}
+
+fn Gen.font_class(g: Gen, mut d: Doc, look: Look, mut c: Classes, mut resets: Vec<Cls>) {
+    let font = look.get(d, K_FONT)
+    let given = d.get(look.chosen, K_FONT)
+    let from_style = if given.tag == STR { g.style_font(mut d, given) } else { "" }
+    if font.tag == STR { c.add("font-family", if given.tag == STR && d.equal(font, given) { from_style.clone() } else { g.family(mut d, d.text_of(font)) }) }
+    if given.tag == STR { resets.push(Cls { group: "font-family", value: from_style }) }
+}
+
+/// The class of a style's font: its family is in the theme (`--font-<name>`).
+fn Gen.style_font(g: Gen, mut d: Doc, font: V) -> str {
+    let name = d.text_of(font)
+    if name.starts_with("$$") { g.family(mut d, name) } else { "font-${slug(name)}" }
+}
+
+/// Color, alignment and the other marks of a text.
+fn Gen.ink_classes(mut g: Gen, mut d: Doc, look: Look, mut c: Classes, label: str) {
+    // `fill` wins over `color`, as in the renderer.
+    let paint = d.lone(look.get(d, K_FILL).or_none().or(look.get(d, K_COLOR)))
+    if paint.tag == STR && !holds(d.str(paint), "gradient(") {
+        c.add_some("color", "text-", g.color(mut d, paint))
+    } else if paint.is_some() && paint.tag != NULL {
+        g.note("gradient text of $label is not translated (bg-clip-text)")
+    }
+    if look.get(d, K_ITALIC).is_true() { c.add("font-style", "italic") }
+    let align = look.get(d, K_ALIGN)
+    match d.text_of(align) {
+        "left" | "start" => c.add("text-align", "text-left")
+        "center" | "middle" => c.add("text-align", "text-center")
+        "right" | "end" => c.add("text-align", "text-right")
+        "justify" => c.add("text-align", "text-justify")
+        other => if align.tag == STR { g.note("text align \"$other\" of $label is not a Botgma value") }
+    }
+    let transform = d.text_of(look.get(d, K_TRANSFORM))
+    if is_transform(transform) { c.add("text-transform", transform) }
+    let line = d.text_of(look.get(d, K_DECORATION))
+    if line == "underline" || line == "line-through" || line == "overline" { c.add("text-decoration-line", line) }
+    let lines = d.size_in(look.get(d, K_MAX_LINES)) ?? 0.0
+    if lines >= 1.0 { c.add("line-clamp", "line-clamp-${short(lines.trunc())}") }
+}
+
+fn is_transform(s: str) -> bool { s == "uppercase" || s == "lowercase" || s == "capitalize" }
+
+/// Classes of a rich text span: its own typography.
+fn Gen.span_classes(mut g: Gen, mut d: Doc, o: V) -> Vec<str> {
+    let out: Vec<str> = []
+    if g.font_size(mut d, d.get(o, K_SIZE)) is .Some(s) { out.push(s) }
+    let weight = d.get(o, K_WEIGHT)
+    if weight.is_some() { out.push(g.weight(mut d, weight)) }
+    if g.tracking(mut d, d.get(o, K_LETTER_SPACING)) is .Some(s) { out.push(s) }
+    let font = d.get(o, K_FONT)
+    if font.tag == STR { out.push(g.family(mut d, d.text_of(font))) }
+    if g.color(mut d, d.get(o, K_FILL).or(d.get(o, K_COLOR))) is .Some(s) { out.push("text-$s") }
+    let italic = d.get(o, K_ITALIC)
+    if italic.is_true() { out.push("italic") } else if italic.tag == FALSE { out.push("not-italic") }
+    let line = d.word(o, K_DECORATION)
+    if line == "underline" || line == "line-through" { out.push(line) } else if line == "none" { out.push("no-underline") }
+    let transform = d.word(o, K_TRANSFORM)
+    if is_transform(transform) { out.push(transform) } else if transform == "none" { out.push("normal-case") }
+    out
+}

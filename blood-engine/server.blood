@@ -2,7 +2,8 @@ namespace engine
 
 // What an agent's session works with, and how its tool calls run: the maquette each works on, its
 // lock, the activity the app shows. The Rust command's `mcp/mod.rs`; the tools are in
-// `layer_tools.blood`, `style_tools.blood`, `project_tools.blood` and `note_tools.blood`.
+// `layer_tools.blood`, `style_tools.blood`, `project_tools.blood`, `note_tools.blood` and
+// `export_tools.blood`.
 
 /// Part of an answer.
 enum Part { Text(str), Image(std.bytes.Bytes) }
@@ -63,6 +64,9 @@ fn Server.load_fonts(mut s: Server) needs { std.sys.Env, std.sys.Fs } { s.studio
 
 /// An argument, none when missing or null.
 fn Call.arg(c: Call, name: str) -> V { c.d.named(c.args, name).or_none() }
+
+/// A text argument, none when missing or empty.
+fn Call.given(c: Call, name: str) -> Option<str> { if c.text(name) == "" { .None } else { .Some(c.text(name)) } }
 
 fn Call.is_true(c: Call, name: str) -> bool { c.arg(name).is_true() }
 
@@ -336,6 +340,9 @@ fn Server.run_tool(mut s: Server, tool: str, mut c: Call) -> Answer needs { std.
         "brief" => s.tool_brief(mut c)?
         "selection" => s.tool_selection()?
         "reference" => s.tool_reference(c)?
+        "code" => s.tool_code(c)?
+        "import_figma" => s.tool_import_figma(c)?
+        "export_tokens" => s.tool_export_tokens(c)?
         _ => fail Fail { why: "unknown tool '$tool'" }
     }
 }

@@ -61,7 +61,7 @@ fn compare(engine: &str, work: &Path, folder: &Path, runs: usize) -> Fallible<us
     let _ = fs::remove_dir_all(&out);
     fs::create_dir_all(&out)?;
     let icons = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/lucide-icons.tsv");
-    let done = Command::new(engine).args([folder.as_path(), Path::new(&name), &data.join("fonts"), &icons, &out]).arg(runs.to_string()).output()?;
+    let done = Command::new(engine).arg("draw").args([folder.as_path(), Path::new(&name), &data.join("fonts"), &icons, &out]).arg(runs.to_string()).output()?;
     if !done.status.success() {
         return Err(format!("the Blood engine stopped: {}", String::from_utf8_lossy(&done.stderr)).into());
     }

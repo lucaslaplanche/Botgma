@@ -35,21 +35,29 @@ enum Align { Start, Center, End, Stretch }
 @derive(Copy, Eq)
 enum Justify { Start, Center, End, Between, Around, Evenly }
 
-fn parse_align_items(s: [u8]) -> Align {
-    if eq(s, "center") || eq(s, "middle") { return .Center }
-    if eq(s, "end") || eq(s, "bottom") || eq(s, "right") || eq(s, "flex-end") { return .End }
-    if eq(s, "stretch") || eq(s, "fill") { return .Stretch }
-    .Start
+/// How a layer sits across the auto-layout around it, none for a word that is no `align`.
+fn align_of(s: [u8]) -> Option<Align> {
+    if eq(s, "start") || eq(s, "top") || eq(s, "left") || eq(s, "flex-start") { return .Some(.Start) }
+    if eq(s, "center") || eq(s, "middle") { return .Some(.Center) }
+    if eq(s, "end") || eq(s, "bottom") || eq(s, "right") || eq(s, "flex-end") { return .Some(.End) }
+    if eq(s, "stretch") || eq(s, "fill") { return .Some(.Stretch) }
+    .None
 }
 
-fn parse_justify(s: [u8]) -> Justify {
-    if eq(s, "center") || eq(s, "middle") { return .Center }
-    if eq(s, "end") || eq(s, "right") || eq(s, "bottom") || eq(s, "flex-end") { return .End }
-    if eq(s, "between") || eq(s, "space-between") { return .Between }
-    if eq(s, "around") || eq(s, "space-around") { return .Around }
-    if eq(s, "evenly") || eq(s, "space-evenly") { return .Evenly }
-    .Start
+fn parse_align_items(s: [u8]) -> Align { align_of(s) ?? .Start }
+
+/// How layers share the length of their auto-layout, none for a word that is no `justify`.
+fn justify_of(s: [u8]) -> Option<Justify> {
+    if eq(s, "start") || eq(s, "left") || eq(s, "top") || eq(s, "flex-start") { return .Some(.Start) }
+    if eq(s, "center") || eq(s, "middle") { return .Some(.Center) }
+    if eq(s, "end") || eq(s, "right") || eq(s, "bottom") || eq(s, "flex-end") { return .Some(.End) }
+    if eq(s, "between") || eq(s, "space-between") { return .Some(.Between) }
+    if eq(s, "around") || eq(s, "space-around") { return .Some(.Around) }
+    if eq(s, "evenly") || eq(s, "space-evenly") { return .Some(.Evenly) }
+    .None
 }
+
+fn parse_justify(s: [u8]) -> Justify { justify_of(s) ?? .Start }
 
 /// The pixels of a side that does not depend on the content.
 @inline

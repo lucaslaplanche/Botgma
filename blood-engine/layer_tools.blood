@@ -135,7 +135,7 @@ fn Doc.layer_warnings(mut d: Doc, v: V, mut warnings: Vec<str>) {
 }
 
 /// Imports the image sources found anywhere in `v` into the maquette's assets.
-fn Store.import_images(mut s: Store, i: u64, v: V, mut warnings: Vec<str>) -> V needs { std.sys.Fs } {
+fn Store.import_images(mut s: Store, i: u64, v: V, mut warnings: Vec<str>) -> V needs { std.sys.Fs, std.sys.Process } {
     let project = s.open[i].id.clone()
     if v.tag == ARR {
         let items: Vec<V> = []
@@ -366,7 +366,7 @@ fn Hit.line(h: Hit, d: Doc) -> str {
     out
 }
 
-fn Server.tool_add(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+fn Server.tool_add(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     let i = s.maquette(c)?
     let before = s.store.open[i].p.clone()
     let given = c.d.named(c.args, "nodes")
@@ -434,7 +434,7 @@ fn Server.tool_add(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs } fa
 /// Most layers an `update` answers with their outline; a larger batch gets one line.
 const OUTLINED: u64 = 3
 
-fn Server.tool_update(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+fn Server.tool_update(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     let i = s.maquette(c)?
     let before = s.store.open[i].p.clone()
     let given = c.d.named(c.args, "updates")

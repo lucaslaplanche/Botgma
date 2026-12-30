@@ -1,0 +1,43 @@
+namespace engine
+
+// The tools that give what a maquette holds to other programs: the code of its layers and its
+// tokens. The Rust command's `mcp/tools.rs`.
+
+/// JSX or HTML with Tailwind classes, for a screen, a component or any layer.
+fn Server.tool_code(mut s: Server, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let id = c.text("id")
+    if id == "" { fail Fail { why: "missing `id`: a screen, a component or any layer (ids from get_tree)" } }
+    let format = if c.text("format") == "" { "jsx" } else { c.text("format") }
+    // A screen with other device versions gives one mobile-first markup unless told not to.
+    let responsive = c.arg("responsive").tag != FALSE
+    said(s.studio.code(mut s.store.open[i], id, format, responsive)?)
+}
+
+/// Writes the variables and text styles in a file, whose content is not repeated in the answer.
+fn Server.tool_export_tokens(mut s: Server, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let (name, content) = s.store.open[i].tokens_file(if c.text("format") == "" { "tailwind" } else { c.text("format") })?
+    // `path`: the file, or a folder to write it in (named after the format).
+    let path = s.store.expanded(c.text("path"))
+    if path == "" { path = s.store.exports_dir(s.store.open[i].id) }
+    if is_dir(path) || !((try std.path.extension(path)) is .Ok(_)) { path = std.path.join(path, name) }
+    s.store.may_write(s.store.open[i].id, path, c)?
+    make_dirs(folder_of(path))?
+    std.sys.Fs.write(path, std.bytes.of_str(content)) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    said("wrote $path (${std.text.lines(content).len()} lines)\n")
+}
+
+/// The folder of what the user and the agents export from a maquette.
+fn Store.exports_dir(mut s: Store, project: str) -> str needs { std.sys.Fs } { std.path.join(s.project_dir(project), "exports") }
+
+/// Refuses to replace a file outside the maquette's exports/ unless the agent says `overwrite`:
+/// an agent's `path` could name any file of the user's.
+fn Store.may_write(mut s: Store, project: str, path: str, c: Call) needs { std.sys.Fs } fails { Fail } {
+    if c.is_true("overwrite") { return }
+    // A link to nowhere counts: writing it would create its target.
+    if !((try std.sys.Fs.stat(path)) is .Ok(_)) { return }
+    // Resolved, so that neither `..` nor a link leads out of exports/.
+    if resolved(s.exports_dir(project)) is .Some(dir) { if resolved(path) is .Some(file) { if file == dir || file.starts_with("$dir/") { return } } }
+    fail Fail { why: "$path already exists: nothing written; pass `overwrite: true` to replace it, or another `path`" }
+}

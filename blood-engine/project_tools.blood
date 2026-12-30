@@ -317,8 +317,22 @@ fn Server.tool_selection(mut s: Server) -> Answer needs { std.sys.Fs } fails { F
 // The reference
 
 /// A text of the resources folder.
-fn Server.resource(s: Server, name: str) -> str needs { std.sys.Fs } fails { Fail } {
-    text_at(std.path.join(s.resources, name)) ?? fail Fail { why: "$name is missing from ${s.resources}: install Botgma again" }
+/// Imports a Figma file into a new maquette.
+fn Server.tool_import_figma(mut s: Server, c: Call) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let (url, file) = (c.text("url"), c.text("file"))
+    if url == "" && file == "" { fail Fail { why: "give a .fig `file` (Figma > File > Save local copy) or a Figma `url`" } }
+    let opts = FigmaOptions {
+        name: c.given("name"), refresh: c.is_true("refresh"), detach: c.is_true("detach"), pages: c.strings("pages") ?? []
+        from_file: if file == "" { .None } else { .Some(s.store.expanded(file)) }
+    }
+    let r = s.store.import_figma(mut s.studio, if url == "" { "local" } else { url }, opts)?
+    said("${r.text()}\nopen in the Botgma app; use get_tree / render to inspect it")
+}
+
+fn Server.resource(s: Server, name: str) -> str needs { std.sys.Fs } fails { Fail } { resource_text(s.resources, name)? }
+
+fn resource_text(folder: str, name: str) -> str needs { std.sys.Fs } fails { Fail } {
+    text_at(std.path.join(folder, name)) ?? fail Fail { why: "$name is missing from $folder: install Botgma again" }
 }
 
 /// The topic of a section of the reference: its first word.
@@ -439,11 +453,11 @@ fn Server.tool_skills(s: Server, c: Call) -> Answer needs { std.sys.Env, std.sys
             let lines = s.install_skills(if given == "" { std.path.join(s.store.home, ".claude/skills") } else { s.store.expanded(given) })?
             // With the skills, the hook that keeps the maquette in step with new code (not for a
             // custom skills folder: another tool than Claude Code).
-            if given == "" { lines.push(s.install_hook(false) catch { Fail { why } => "Claude Code hook: not added, $why" }) }
+            if given == "" { lines.push(install_hook(s.store.home, false) catch { Fail { why } => "Claude Code hook: not added, $why" }) }
             "${std.text.join(lines, "\n")}\nThey take effect in the next Claude Code session."
         }
-        "hook" => s.install_hook(false)?
-        "stop_hook" => s.install_hook(true)?
+        "hook" => install_hook(s.store.home, false)?
+        "stop_hook" => install_hook(s.store.home, true)?
         _ => fail Fail { why: "unknown action '$action' (list, read, install, hook, stop_hook)" }
     })
 }
@@ -485,9 +499,9 @@ fn is_link(path: str) -> bool needs { std.sys.Fs } {
 
 /// Adds the hook that runs `botgma hook` to Claude Code's user settings, everything else in the
 /// file kept: after the agent's edits, or (`stop`) when it stops. Nothing when it is there.
-fn Server.install_hook(s: Server, stop: bool) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+fn install_hook(home: str, stop: bool) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
     let command = "'${std.text.replace(hook_program(), "'", "'\\''")}' hook"
-    add_hook(std.path.join(s.store.home, ".claude/settings.json"), command, stop)?
+    add_hook(std.path.join(home, ".claude/settings.json"), command, stop)?
 }
 
 /// This program, as found on the PATH (stable across upgrades), else as started. Claude Code may

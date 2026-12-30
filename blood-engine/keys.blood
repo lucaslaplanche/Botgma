@@ -21,6 +21,7 @@ const NAME_KEYS: u32 = 10
 const K_ID: u32 = 0
 const K_NAME: u32 = 1
 const K_COMPONENT: u32 = 2
+const K_NOTE: u32 = 3
 const K_TEXT_STYLE: u32 = 4
 const K_OF: u32 = 5
 const K_OVERRIDES: u32 = 6

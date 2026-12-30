@@ -28,22 +28,18 @@ fn Call.texts(c: Call, name: str) -> Vec<str> {
     out
 }
 
-/// Answers one command, given as a line of JSON.
-fn Store.answer(mut s: Store, line: [u8]) -> std.bytes.Bytes needs { std.sys.Clock, std.sys.Fs } {
+/// Answers one command, given as a line of JSON: `{"ok": …}`, or `{"error": …}`.
+fn Store.answer(mut s: Store, line: [u8]) -> std.bytes.Bytes needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
     let c = Call { d: Doc.new(), args: V.none() }
-    let out = V.none()
     try {
         c.args = c.d.parse_text(line)?
-        out = s.run(mut c)?
-        out = c.d.object_of([("ok", out)])
-    } catch { Fail { why } => {
-        let text = c.d.new_str(why)
-        out = c.d.object_of([("error", text)])
-    } }
-    c.d.compact(out)
+        c.answered("ok", s.run(mut c)?)
+    } catch { Fail { why } => c.answered("error", c.d.new_str(why)) }
 }
 
-fn Store.run(mut s: Store, mut c: Call) -> V needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+fn Call.answered(mut c: Call, how: str, v: V) -> std.bytes.Bytes { c.d.compact(c.d.object_of([(how.clone(), v)])) }
+
+fn Store.run(mut s: Store, mut c: Call) -> V needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fail } {
     s.drop_heavy()
     let name = c.text("do")
     let project = c.text("project")
@@ -70,7 +66,7 @@ fn Store.whole(mut s: Store, mut c: Call, i: u64) -> V {
 }
 
 /// The commands that change no maquette or only its documents, or lock what they change themselves.
-fn Store.run_reading(mut s: Store, mut c: Call, name: str, project: str) -> Option<V> needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+fn Store.run_reading(mut s: Store, mut c: Call, name: str, project: str) -> Option<V> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fail } {
     .Some(match name {
         "load" => {
             let i = s.load(project)?
@@ -260,14 +256,15 @@ fn Store.run_brief(mut s: Store, mut c: Call, project: str) -> V needs { std.sys
     c.list(warnings)
 }
 
-/// Answers the commands of standard input, a line each, until it ends.
-fn serve(move s: Store) needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let done = try s.answer_all()
+/// Answers the commands of standard input on the machine's maquettes, until it ends.
+fn serve(move s: Store) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let done = try answer_lines() { line => s.answer(line) }
     s.close()
     done?
 }
 
-fn Store.answer_all(mut s: Store) needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+/// Writes what `answer` gives for each line of standard input, a line each.
+fn answer_lines(answer: |[u8]| -> std.bytes.Bytes) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let input = std.bytes.Bytes.new()
     loop {
         let end = find(input, '\n')
@@ -275,9 +272,33 @@ fn Store.answer_all(mut s: Store) needs { std.sys.Clock, std.sys.Fs, std.sys.Std
             if std.sys.Stdio.read_in(mut input)? == 0 { return }
             continue
         }
-        let out = s.answer(input.view_range(0, end))
+        let out = answer(input.view_range(0, end))
         input.consume(end + 1)
         out.push_byte('\n')
         std.sys.Stdio.write_out(out)?
+    }
+}
+
+/// [[Store.answer]] on one maquette: its tokens and its code ("tokens", "code", "bad_values",
+/// "sources").
+fn Engine.answer(mut e: Engine, line: [u8]) -> std.bytes.Bytes needs { std.sys.Fs } {
+    let c = Call { d: Doc.new(), args: V.none() }
+    try {
+        c.args = c.d.parse_text(line)?
+        c.answered("ok", e.run(mut c)?)
+    } catch { Fail { why } => c.answered("error", c.d.new_str(why)) }
+}
+
+fn Engine.run(mut e: Engine, mut c: Call) -> V needs { std.sys.Fs } fails { Fail } {
+    let id = c.text("id")
+    match c.text("do") {
+        "tokens" => {
+            let (name, content) = e.m.tokens_file(c.text("format"))?
+            c.list([name, content])
+        }
+        "code" => c.str(e.st.code(mut e.m, id, c.text("format"), c.d.named(c.args, "responsive").is_true())?)
+        "bad_values" => c.list(e.m.d.bad_values(e.m.p.find(e.m.d, id)))
+        "sources" => c.list(e.m.p.sources(e.m.d))
+        name => fail Fail { why: "unknown command '$name'" }
     }
 }

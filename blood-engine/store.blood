@@ -907,14 +907,14 @@ fn Store.set_active(mut s: Store, project: str, page: str) needs { std.sys.Clock
 // ---------------------------------------------------------------------------------------------
 // Images
 
-/// Imports an image (a file, a data URI) into the maquette's assets: "asset:<file>".
-fn Store.import_asset(mut s: Store, project: str, src: str) -> str needs { std.sys.Fs } fails { Fail } {
+/// Imports an image (a file, an address, a data URI) into the maquette's assets: "asset:<file>".
+fn Store.import_asset(mut s: Store, project: str, src: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     if src == "placeholder" { return src.clone() }
     if src.starts_with("asset:") {
         if asset_file(src).len() == 0 { fail Fail { why: "bad image reference '$src'" } }
         return src.clone()
     }
-    if src.starts_with("http://") || src.starts_with("https://") { fail Fail { why: "download failed: the Blood engine does not download yet" } }
+    if src.starts_with("http://") || src.starts_with("https://") { return s.store_asset(project, downloaded_image(src)?, src)? }
     if src.starts_with("data:") {
         let at = src.find(";base64,") catch { std.NotFound => fail Fail { why: "only base64 data URIs are supported" } }
         let bytes = std.enc.base64_decode_vec(trim(src[at + 8..src.len()]), .Standard) catch { std.Malformed => fail Fail { why: "not base64" } }
@@ -928,11 +928,13 @@ fn Store.import_asset(mut s: Store, project: str, src: str) -> str needs { std.s
     s.store_asset(project, bytes, src)?
 }
 
-fn Store.store_asset(mut s: Store, project: str, bytes: Vec<u8>, src: str) -> str needs { std.sys.Fs } fails { Fail } {
+fn Store.store_asset(mut s: Store, project: str, bytes: Vec<u8>, src: str) -> str needs { std.sys.Fs } fails { Fail } { store_image(s.assets_dir(project), bytes, src)? }
+
+/// Keeps an image in the folder `dir`; its reference. `src` says where it comes from.
+fn store_image(dir: str, bytes: Vec<u8>, src: str) -> str needs { std.sys.Fs } fails { Fail } {
     let ext = image_kind(bytes)
     if ext == "" { fail Fail { why: "'$src' is not a supported image (png, jpg, gif, webp, svg)" } }
     let name = "${hash_name(bytes)}.$ext"
-    let dir = s.assets_dir(project)
     make_dirs(dir)?
     let file = std.path.join(dir, name)
     if !exists(file) { write_whole(file, bytes)? }

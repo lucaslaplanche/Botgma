@@ -3,4 +3,13 @@ Package {
     name: "engine"
     entry: "engine.main"
     caps: [.Clock, .Env, .Fs, .Stdio, .Process]
+    // The JavaScript of agents: QuickJS-ng 0.18.0 and the C that runs it. `std.os.Libc` says when a
+    // file was made (`born_ms`), which std's file service does not.
+    ffi: Ffi {
+        symbols: ["botgma_js_*"]
+        common: Link {
+            c_sources: ["sandbox.c", "vendor/quickjs/quickjs.c", "vendor/quickjs/libregexp.c", "vendor/quickjs/libunicode.c", "vendor/quickjs/dtoa.c"]
+            c_flags: ["-std=gnu11", "-D_GNU_SOURCE", "-DNDEBUG", "-w"]
+        }
+    }
 }

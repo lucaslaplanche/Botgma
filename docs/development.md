@@ -77,13 +77,11 @@ updater and does not send notes to agent apps; it needs macOS 15. The CI does no
 
 ## The Blood engine
 
-`blood-engine/` draws a maquette page to the parts the app shows, as `render::page_parts` of
-`botgma-core` does: the same SVG, character for character. It also keeps maquettes on disk as
-`store::Store` does: the same files, messages and locks, so both can change one maquette at the same
-time, and serves the tools of `botgma mcp --tools` with the same answers. It is a program that draws
-a maquette folder to one text file per page, answers commands on standard input (`commands.blood`)
-or is an MCP server (`mcp.blood`); the app does not use it. The server reads its texts, icons and
-skills in a folder that `scripts/blood-resources.sh` puts together.
+`blood-engine/` is the `botgma` command in Blood, without what makes images: the same answers as the
+Rust one, the same files on disk and the same locks, so both can change one maquette at the same
+time, and the same SVG for a page as `render::page_parts` of `botgma-core`, character for character.
+The app does not use it. It reads its texts, icons and skills in a folder that
+`scripts/blood-resources.sh` puts together: `resources` beside the program, or `BOTGMA_RESOURCES`.
 
 | File | Role |
 | --- | --- |
@@ -101,8 +99,15 @@ skills in a folder that `scripts/blood-resources.sh` puts together.
 | `docs.blood`, `studio.blood`, `outline.blood` | The pages made from the maquette's data; any page or layer laid out and drawn; the outline of a tree |
 | `rules.blood`, `arrange.blood`, `audit.blood`, `warnings.blood` | What each save repairs and where components go; the audit; what is wrong in a drawing |
 | `mcp.blood`, `server.blood` | The MCP server over standard input and output; an agent's session and how a tool runs |
-| `layer_tools.blood`, `style_tools.blood`, `project_tools.blood`, `note_tools.blood` | The tools |
-| `commands.blood`, `main.blood` | The store behind one JSON command a line; the program |
+| `layer_tools.blood`, `style_tools.blood`, `project_tools.blood`, `note_tools.blood`, `export_tools.blood` | The tools |
+| `sandbox.blood`, `sandbox.c`, `vendor/quickjs` | Code mode: the agent's JavaScript in [QuickJS-ng](https://github.com/quickjs-ng/quickjs) 0.18.0 (MIT), whose C is part of the program |
+| `codegen.blood`, `classes.blood`, `elements.blood`, `responsive.blood`, `tokens.blood` | JSX and HTML of a layer: its Tailwind classes, its elements, the device versions of a screen in one; the tokens files |
+| `sync.blood` | Which layers draw a project file, and the hook of Claude Code |
+| `figma.blood`, `figma_convert.blood`, `figma_link.blood`, `figma_values.blood`, `figma_api.blood`, `inbox.blood` | The Figma import: its passes, layers, instances and values; the REST API; files dropped in the inbox |
+| `fig.blood`, `kiwi.blood`, `unpack.blood`, `object.blood` | Reading a `.fig`: its layers, its binary format, the zip around it; a JSON object made field by field |
+| `web.blood` | Downloads, by the system's `curl` |
+| `cli.blood`, `main.blood` | The `botgma` command; the program, and what the comparisons run |
+| `commands.blood` | The store behind one JSON command a line |
 
 ```sh
 mise run blood-compare random 100              # made-up maquettes, both engines
@@ -112,13 +117,17 @@ mise run blood-compare store random 100        # made-up scripts
 mise run blood-compare store together 100      # both stores changing one maquette at once
 mise run blood-compare store time botgma       # how long the usual commands take on a copy
 mise run blood-compare tools random 100        # made-up sessions of tool calls, both MCP servers
+mise run blood-compare tools code 100          # made-up JavaScript for code mode
+mise run blood-compare tools commands 2        # the terminal, the inbox, imports, images by address
+mise run blood-compare code random 100         # the code and tokens of made-up maquettes
+mise run blood-compare code maquette botgma    # of a real one
+mise run blood-compare figma fig 100           # made-up .fig files (`rest`: answers of the API; `broken`: cut ones)
 ```
 
 What it leaves out: the Library view, `<style>` sheets in an `svg` layer (dropped, where the Rust engine applies them),
 the natural size of an image that is not PNG, JPEG, GIF, WebP or SVG, and variable fonts whose
 widths are only in their `gvar` table or that use version 2 of `avar`. Numbers too large for a
-drawing come out as 0 on purpose, rather than `NaN` or `inf`. The store does not download images
-from a URL, and says so.
+drawing come out as 0 on purpose, rather than `NaN` or `inf`.
 
 ## How the app stays live
 

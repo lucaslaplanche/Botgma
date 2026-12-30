@@ -259,7 +259,7 @@ fn Index.hint(index: Index) -> str {
     "\n\nThe maquette's versions (`versions`): ${commas(list)}; it is now ${version_label(index.current)}.${if bare { " Describe those without a description from what they hold (`versions` action=describe)." } else { "" }} Once the user keeps or drops an alternative, write in Decisions what it tried and why."
 }
 
-fn Server.tool_brief(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+fn Server.tool_brief(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     let i = s.maquette(c)?
     let action = c.text("action")
     match action {
@@ -304,7 +304,7 @@ fn Server.write_document_of(mut s: Server, id: str, c: Call) -> str needs { std.
 }
 
 /// Changes the inspiration images of the maquette.
-fn Server.change_references(mut s: Server, i: u64, action: str, mut c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+fn Server.change_references(mut s: Server, i: u64, action: str, mut c: Call) -> Answer needs { std.sys.Fs, std.sys.Process } fails { Fail } {
     let before = s.store.open[i].p.clone()
     let old = s.store.open[i].reference_ids()
     let brief = s.store.open[i].p.brief
@@ -353,7 +353,7 @@ fn Open.reference_ids(m: Open) -> Vec<str> {
 
 /// Reference `r` with its image in the maquette's assets; one whose image could not be read keeps
 /// its link and its note, and is none when it has neither: a warning says why.
-fn Server.imported_reference(mut s: Server, i: u64, r: V, mut warnings: Vec<str>) -> Option<V> needs { std.sys.Fs } {
+fn Server.imported_reference(mut s: Server, i: u64, r: V, mut warnings: Vec<str>) -> Option<V> needs { std.sys.Fs, std.sys.Process } {
     let src = s.store.open[i].d.text_of(s.store.open[i].d.named(r, "src"))
     if src == "" { return .Some(r) }
     match try s.store.import_asset(s.store.open[i].id.clone(), src) {

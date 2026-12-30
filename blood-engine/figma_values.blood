@@ -1,0 +1,47 @@
+namespace engine
+
+// Values of a Figma file as a maquette writes them.
+
+/// To two decimals.
+fn hundredths(f: f64) -> f64 { (f * 100.0).round() / 100.0 }
+
+fn V.rounded(f: f64) -> V { V.finite(hundredths(f)) }
+
+/// A Figma color (`{r, g, b, a}`, from 0 to 1) at `opacity`, in CSS ([[Color.css]]).
+fn hex(d: Doc, c: V, opacity: f64) -> str {
+    Color { r: d.shade(c, "r"), g: d.shade(c, "g"), b: d.shade(c, "b"), a: std.f64.clamp(d.number_in(c, "a", 1.0) * opacity, 0.0, 1.0).to_f32() }.css()
+}
+
+/// One of the parts of a Figma color, from 0 to 255.
+fn Doc.shade(d: Doc, c: V, part: str) -> u8 { (std.f64.clamp(d.number_in(c, part, 0.0), 0.0, 1.0) * 255.0).round().to_u8() }
+
+/// "Brand/Primary 500" -> "brand.primary-500".
+fn token_name(style: str) -> str {
+    let parts: Vec<str> = []
+    for p in std.text.split(style, "/") {
+        let s = slug(p)
+        if s != "" { parts.push(s) }
+    }
+    std.text.join(parts, ".")
+}
+
+/// "Label#12:3" -> "Label".
+fn prop_name(key: str) -> str { trimmed(key[0..find(key, '#')]) }
+
+/// "Size=Large, State=Hover" -> {"Size": "Large", "State": "Hover"}.
+fn Doc.parse_variant(mut d: Doc, name: str) -> V {
+    let out = Fields.new()
+    for p in std.text.split(name, ",") {
+        let at = find(p, '=')
+        if at < p.len() { d.put_text(mut out, trimmed(p[0..at]), trimmed(p[at + 1..p.len()])) }
+    }
+    d.built(move out)
+}
+
+/// A shadow of a converted layer in CSS (`+ 0.0`: no "-0").
+fn shadow_css(d: Doc, s: V) -> str {
+    let out = if d.get(s, K_INSET).is_true() { "inset " } else { "" }
+    for k in [K_X, K_Y, K_BLUR, K_SPREAD] { out.push("${shown(d.get(s, k).or_zero() + 0.0)} ") }
+    out.push(d.text_of(d.get(s, K_COLOR)))
+    out
+}

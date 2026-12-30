@@ -58,7 +58,7 @@ fn Replay.on_files(mut r: Replay, c: Call) -> bool needs { std.sys.Fs } fails { 
 }
 
 /// Runs a line of the script: the answer, ready to compare.
-fn Replay.line(mut r: Replay, line: str) -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail, std.sys.IoError, std.Malformed } {
+fn Replay.line(mut r: Replay, line: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fail, std.sys.IoError, std.Malformed } {
     let d = Doc.new()
     let args = r.filled(d, d.parse_text(line)?)
     let c = Call { d: r.named.clone(), args }
@@ -138,7 +138,7 @@ fn fresh_folder(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError }
 }
 
 /// The first line of the script `name` that does not do what the Rust store did, "" for none.
-fn first_difference(name: str) -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail, std.sys.IoError, std.Malformed } {
+fn first_difference(name: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fail, std.sys.IoError, std.Malformed } {
     let root = fresh_folder(name)?
     let r = Replay { root: root.clone(), s: opened_in(root), named: Doc.new(), answers: Map.new() }
     let found: Option<str> = try r.replay(name)
@@ -148,7 +148,7 @@ fn first_difference(name: str) -> str needs { std.sys.Clock, std.sys.Fs } fails 
     found ?? "the script stopped"
 }
 
-fn Replay.replay(mut r: Replay, name: str) -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail, std.sys.IoError, std.Malformed } {
+fn Replay.replay(mut r: Replay, name: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fail, std.sys.IoError, std.Malformed } {
     let script = std.sys.Fs.read_text("fixtures/store/$name.jsonl")?
     let expected = std.text.lines(std.sys.Fs.read_text("fixtures/store/$name.expected")?)
     let at: u64 = 0
@@ -166,25 +166,25 @@ fn Replay.replay(mut r: Replay, name: str) -> str needs { std.sys.Clock, std.sys
     if at + 1 + files.len() == expected.len() { "" } else { "a file is missing" }
 }
 
-test "maquettes are found, made and moved in their folders as the Rust store does" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("folders")? == "" } }
+test "maquettes are found, made and moved in their folders as the Rust store does" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("folders")? == "" } }
 
-test "a git worktree stands for the main checkout" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("worktrees")? == "" } }
+test "a git worktree stands for the main checkout" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("worktrees")? == "" } }
 
-test "what older versions wrote is brought up to date, and undone" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("older")? == "" } }
+test "what older versions wrote is brought up to date, and undone" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("older")? == "" } }
 
-test "maquettes of the first version move to folders of their own" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("first-layout")? == "" } }
+test "maquettes of the first version move to folders of their own" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("first-layout")? == "" } }
 
-test "files that cannot be read are errors, never written over" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("unreadable")? == "" } }
+test "files that cannot be read are errors, never written over" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("unreadable")? == "" } }
 
-test "versions of a maquette" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("versions")? == "" } }
+test "versions of a maquette" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("versions")? == "" } }
 
-test "notes and their replies" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("notes")? == "" } }
+test "notes and their replies" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("notes")? == "" } }
 
-test "documents of a maquette" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("documents")? == "" } }
+test "documents of a maquette" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("documents")? == "" } }
 
-test "documents of an older maquette lose no word" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("older-documents")? == "" } }
+test "documents of an older maquette lose no word" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("older-documents")? == "" } }
 
-test "layers found, inspiration images and standard pages" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("search")? == "" } }
+test "layers found, inspiration images and standard pages" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("search")? == "" } }
 
 test "an id past any made here is not counted on from" {
     let d = Doc.new()
@@ -213,4 +213,4 @@ fn name_after_refusal() -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail,
     name
 }
 
-test "a refused change leaves the maquette as it was" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert name_after_refusal()? == "Demo" } }
+test "a refused change leaves the maquette as it was" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert name_after_refusal()? == "Demo" } }

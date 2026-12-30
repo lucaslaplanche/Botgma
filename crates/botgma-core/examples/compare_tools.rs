@@ -3,10 +3,13 @@
 //! answer, then the files they leave:
 //!
 //!     compare_tools <botgma> <blood engine> <resources> random <count> [first seed]
+//!     compare_tools <botgma> <blood engine> <resources> code <count> [first seed]
 //!     compare_tools <botgma> <blood engine> <resources> calls <file>
+//!     compare_tools <botgma> <blood engine> <resources> commands <count>
 //!
-//! `random` makes up a session per seed; `calls` sends the messages of a file, a JSON one a line
-//! (`{"name": …, "arguments": …}` for a tool call). `TRACE=1` prints each message. Times are not
+//! `random` makes up a session per seed, `code` one of JavaScript for code mode; `calls` sends the messages of a file, a JSON one a line
+//! (`{"name": …, "arguments": …}` for a tool call); `commands` runs what a user types in a terminal
+//! on that many made-up maquettes. `TRACE=1` prints each message. Times are not
 //! compared. `KEEP=<folder>` keeps two answers that differ and the folder they are about.
 mod made_up;
 
@@ -17,22 +20,92 @@ use std::{fs, io::{BufRead, BufReader, Write}, path::{Path, PathBuf}, process::{
 /// Messages of a made-up session.
 const CALLS: usize = 40;
 
+/// Code as agents may write it, good and bad, for `execute`; `CALLS` stands for calls made up.
+const CODE: &[&str] = &[
+    "async () => { const out = []; for (const f of [CALLS]) out.push(await f()); return out; }",
+    "async () => { const out = []; for (const f of [CALLS]) { try { out.push(await f()); } catch (e) { console.log(e.message, e.name, e); } } return out.join('\\n'); };",
+    "async () => Promise.all([CALLS].map(f => f()))",
+    "async () => Promise.allSettled([CALLS].map(f => f()))",
+    "async () => { const r = await [CALLS][0](); return {type: typeof r, id: r.id, ids: r.ids, layers: r.layers, hits: r.hits, total: r.total, project: r.project, size: r.length, text: `${r}`}; }",
+    "async () => { const r = await [CALLS][0](); console.log(r); console.info({r}); return r; }",
+    "async () => { for (const f of [CALLS]) f(); return 1; }",
+    "async () => { for (const f of [CALLS]) f();\n  throw new Error('after');\n}",
+    "async () => [CALLS][0]().then(t => typeof t).catch(e => 'caught: ' + e.message)",
+    "() => 3", "() => 'text'", "async () => undefined", "async () => null", "() => {}", "42", "", "   ", "'a'", "async () => {\n  const x = ;\n}", "async () => {", "})", "async () => 1;;;",
+    "async (b) => b === botgma && Object.isFrozen(b) && Object.keys(b)",
+    "async () => { throw 'a text' }", "async () => { throw {a: 1} }", "async () => { throw null }", "async () => { throw undefined }", "() => { throw new TypeError('sync') }", "async () => { throw 12n }", "async () => { const e = new Error('m'); e.name = 3; throw e; }",
+    "async () => { class Own extends Error { get name() { return 'Own' } } throw new Own('mine'); }", "async () => { const e = new Error(); e.message = undefined; throw e; }",
+    "function named() { return botgma.nope() }", "async () => { null.x }", "async () => { undefinedName }", "async () => { const f = () => { throw new RangeError('deep') }; const g = () => f();\n g() }",
+    "async () => { console.log('a', 1, {b: [1, 2]}, null, undefined, true, () => 1, Symbol('s'), 2n, new Error('x'), new Date(0), /r/g, new Map([[1, 2]]), new Set([1])); console.warn(); console.error(''); console.debug('é', '😀'); }",
+    "async () => { const a = {}; a.self = a; console.log(a); return a; }", "async () => 5n", "async () => () => 1", "async () => Symbol('x')", "async () => new String('boxed')", "async () => ({s: new String('in')})", "async () => new Error('returned')", "async () => [undefined, () => 1, NaN, Infinity, -0, 1e21, 1e-7, 0.1 + 0.2]",
+    "async () => ({toJSON() { return 'own' }})", "async () => ({toJSON() { throw new Error('no') }})", "async () => ({toJSON() { return undefined }})", "async () => '\\ud800'", "async () => ['\\ud800']", "async () => { console.log('\\ud800', 'after') }", "async () => 'a\\u0000b'",
+    "async () => new Promise(() => {})", "async () => { (async () => { throw new Error('lost'); })(); return 1; }", "async () => { (async () => { await null; await null; throw new Error('late'); })(); return 1; }", "async () => { const p = Promise.reject(new Error('x')); await null; return p.catch(() => 'handled'); }",
+    "async () => { Promise.reject(1); Promise.reject(2); return 1; }", "async () => ({then(f) { f('thenable') }})", "() => ({then(f) { f('not a promise') }})",
+    "async () => botgma.get_tree('Home')", "async () => botgma.get_tree([1])", "async () => botgma.get_tree(null)", "async () => botgma.get_tree(() => 1)", "async () => botgma.get_tree(3)", "async () => botgma.get_tree(5n)", "async () => { const a = {}; a.a = a; await botgma.get_tree(a) }", "async () => botgma.get_tree(new Date(0))", "async () => botgma.get_tree({toJSON() { return {page: 'Nowhere'} }})",
+    "async () => { await botgma.remove({ids: ['n1']}); await botgma.get_tre({}); }", "async () => botgma.selct({})", "async () => { mybotgma.x(); botgma.zzzzzz ({}); }", "async () => { botgma.add = 1; }", "async () => { botgma.x.y }", "async () => 'botgma.remove(' + undefined.not",
+    "async () => [typeof require, typeof process, typeof std, typeof os, typeof fetch, typeof setTimeout, typeof api, typeof Proxy, typeof Uint8Array, typeof BigInt, typeof WeakMap, typeof WeakRef, typeof Intl, typeof eval, typeof globalThis, typeof performance, typeof queueMicrotask]",
+    "async () => Object.getOwnPropertyNames(globalThis).sort()", "async () => eval('1 + 1')", "async () => new Function('return 2')()", "async () => /(?<y>\\d{4})/u.exec('in 2026').groups.y", "async () => [3, 1, 2].toSorted().at(-1) + 'ab'.padStart(5, '-') + 'x'.localeCompare('y')",
+    "async () => { const a = []; while (true) a.push('x'.repeat(1e6) + a.length); }", "async () => 'x'.repeat(300000)", "async () => 'é'.repeat(80000)", "async () => { for (let i = 0; i < 30000; i++) console.log('line', i); return 'end'; }", "async () => { const f = () => f(); f(); }", "async () => { const f = () => 1 + f(); return f(); }",
+    "async () => { for (let i = 0; ; i++) await botgma.selection(); }", "async () => { for (let i = 0; i < 203; i++) botgma.selection().catch(() => 0); return 'all'; }",
+];
+
+/// Tool calls that read files or addresses: `IMPORT` is a Figma file, `WEB` a web server.
+const ASKED: &[&str] = &[
+    r#"{"name": "add", "arguments": {"project": "drawn", "nodes": [{"name": "Photo", "src": "WEB/pic.svg", "w": 40, "h": 40}]}}"#,
+    r#"{"name": "add", "arguments": {"project": "drawn", "nodes": [{"name": "Photo", "src": "WEB/text", "w": 40, "h": 40}, {"name": "Photo", "src": "WEB/missing", "w": 40, "h": 40}]}}"#,
+    r#"{"name": "brief", "arguments": {"action": "add", "project": "drawn", "references": [{"src": "WEB/pic.svg", "note": "N"}, {"src": "WEB/missing"}]}}"#,
+    r#"{"name": "import_figma", "arguments": {}}"#,
+    r#"{"name": "import_figma", "arguments": {"file": "IMPORT", "name": "Imported"}}"#,
+    r#"{"name": "import_figma", "arguments": {"file": "IMPORT", "detach": true, "pages": "Nothing"}}"#,
+    r#"{"name": "import_figma", "arguments": {"file": "ROOT/none.fig"}}"#,
+    r#"{"name": "import_figma", "arguments": {"url": "https://www.figma.com/design/KEY/Name"}}"#,
+    r#"{"name": "get_tree", "arguments": {"page": "Components"}}"#,
+    r#"{"name": "fonts", "arguments": {"action": "add", "family": "../x"}}"#,
+];
+
+/// Commands of a terminal; `ROOT` is the folder of the run.
+const COMMANDS: &[&[&str]] = &[
+    &[], &["help"], &["nothing"], &["--version"], &["-V"], &["open", "ROOT/home/app"], &["open", "~/app"], &["open", "ROOT/ws"], &["open", "ROOT/ws/drawn/botgma"], &["open", "ROOT/home/two/deep"],
+    &["workspace"], &["workspace", "ROOT/home/mine"], &["tokens"], &["tokens", "drawn"], &["tokens", "Drawn", "--format", "css"], &["tokens", "drawn", "--format", "json"],
+    &["tokens", "drawn", "--format"], &["tokens", "drawn", "--format", "tw3"], &["tokens", "nowhere"], &["hook"], &["hook", "install"], &["hook", "install"], &["hook", "install", "--stop"],
+    &["import"], &["import", "IMPORT"], &["import", "IMPORT", "--name", "Third"], &["import", "ROOT/none.fig"], &["import-figma"], &["import-figma", "local", "--from-file", "IMPORT", "--name", "Fourth", "--detach", "--what"],
+    &["import-figma", "https://www.figma.com/design/KEY/Name"], &["figma-token"], &["fig-dump"], &["fig-dump", "ROOT/none.fig"],
+];
+
+/// The same for `search`.
+const SEARCHES: &[&str] = &[
+    "async () => api.filter(t => t.name.startsWith('get')).map(t => t.name)", "async (api, reference) => reference.split('\\n## ').length + api.length", "async () => reference", "async () => api", "() => typeof botgma", "async (a, r, x) => [a === api, r === reference, x]",
+    "async () => reference.split('\\n## ').slice(0, 3).join('\\n## ')", "async () => api.filter(t => /variable|style/.test(t.name)).map(t => ({name: t.name, params: t.inputSchema.properties}))", "async () => { console.log(api.length); return api.nope.x; }", "async () => botgma.add({})", "async () => { api.push(1); return api.length }",
+];
+
 fn main() -> Fallible<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map(String::as_str);
     let (Some(rust), Some(blood), Some(resources), Some(what), Some(subject)) = (arg(0), arg(1), arg(2), arg(3), arg(4)) else {
-        return Err("usage: compare_tools <botgma> <blood engine> <resources> random <count> [first seed] | calls <file>".into());
+        return Err("usage: compare_tools <botgma> <blood engine> <resources> random|code <count> [first seed] | calls <file> | commands <count>".into());
     };
+    // Read by the Blood engine only; the Rust command holds its own.
     let resources = Path::new(resources).canonicalize()?;
-    let servers = [vec![rust, "mcp", "--tools"], vec![blood, "mcp", resources.to_str().ok_or("the folder's name")?, "--tools"]];
+    let code = what == "code";
+    let mode: &[&str] = if code { &[] } else { &["--tools"] };
+    let servers = [rust, blood].map(|program| Program { path: program, mode, resources: &resources });
     let work = std::env::temp_dir().canonicalize()?.join(format!("compare-tools-{}", std::process::id()));
     let mut different = 0;
-    if what == "random" {
+    if what == "commands" {
+        for seed in 1..=subject.parse()? {
+            different += compare_commands(&servers, &work, seed)?;
+        }
+        println!("{} commands, {different} differences", COMMANDS.len());
+    } else if what != "calls" {
         let first: u64 = arg(5).map_or(Ok(1), str::parse)?;
         let count: u64 = subject.parse()?;
         for seed in first..first + count {
             let mut session = Session::new(seed);
-            let found = compare(&servers, &work, seed, &mut |folder, i| if i < CALLS { session.message(folder, i).map(Some) } else { Ok(None) })?;
+            let found = compare(&servers, &work, seed, &mut |folder, i| match i {
+                CALLS.. => Ok(None),
+                1.. if code => session.code(folder).map(Some),
+                _ => session.message(folder, i).map(Some),
+            })?;
             if found > 0 {
                 println!("seed {seed}: {found} differences");
             }
@@ -48,18 +121,51 @@ fn main() -> Fallible<()> {
     if different > 0 { Err("the servers differ".into()) } else { Ok(()) }
 }
 
+/// How to start a server.
+struct Program<'a> {
+    path: &'a str,
+    mode: &'a [&'a str],
+    resources: &'a Path,
+}
+
 /// A server and its folder.
 struct Side {
+    program: String,
     root: PathBuf,
     child: Child,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
 }
 
+impl Program<'_> {
+    /// The program, on the machine folder and the projects of `root`.
+    fn command(&self, root: &Path) -> Command {
+        let mut command = Command::new(self.path);
+        command
+            .env("BOTGMA_RESOURCES", self.resources)
+            .env("BOTGMA_DATA", root.join("machine"))
+            .env("BOTGMA_WORKSPACE", root.join("ws"))
+            .env("HOME", root.join("home"))
+            .env_remove("T3CODE_THREAD_ID")
+            .env_remove("FIGMA_TOKEN")
+            .current_dir(root.join("home"));
+        command
+    }
+
+    /// What the program prints and how it ends, run with `args` in the folder of `side`.
+    fn run(&self, side: &Side, args: &[&str]) -> Fallible<String> {
+        let import = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/figma-components.json");
+        let args = args.iter().map(|a| a.replace("ROOT", &side.root.to_string_lossy()).replace("IMPORT", import));
+        let done = self.command(&side.root).args(args).stdin(Stdio::null()).output()?;
+        let printed = format!("{}\n{}\n{}", done.status, String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
+        Ok(side.plain(&printed))
+    }
+}
+
 impl Side {
-    fn new(root: PathBuf, command: &[&str], seed: u64) -> Fallible<Side> {
+    fn new(root: PathBuf, program: &Program, seed: u64) -> Fallible<Side> {
         let _ = fs::remove_dir_all(&root);
-        for folder in ["machine", "home", "ws/drawn"] {
+        for folder in ["machine/inbox", "home", "ws/drawn"] {
             fs::create_dir_all(root.join(folder))?;
         }
         write_maquette(&mut Random::new(seed), &root.join("ws/drawn/botgma"))?;
@@ -70,19 +176,16 @@ impl Side {
             fs::write(&page, layers.to_string())?;
         }
         fs::write(root.join("machine/config.json"), json!({"projects": {"drawn": root.join("ws/drawn")}}).to_string())?;
-        let mut child = Command::new(command[0])
-            .args(&command[1..])
-            .env("BOTGMA_DATA", root.join("machine"))
-            .env("BOTGMA_WORKSPACE", root.join("ws"))
-            .env("HOME", root.join("home"))
-            .env_remove("T3CODE_THREAD_ID")
-            .current_dir(root.join("home"))
+        let mut child = program
+            .command(&root)
+            .arg("mcp")
+            .args(program.mode)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
         let input = child.stdin.take().ok_or("no input")?;
         let output = BufReader::new(child.stdout.take().ok_or("no output")?);
-        Ok(Side { root, child, input, output })
+        Ok(Side { program: program.path.to_string(), root, child, input, output })
     }
 
     fn answer(&mut self, message: &Value) -> Fallible<String> {
@@ -98,7 +201,7 @@ impl Side {
     }
 
     fn plain(&self, s: &str) -> String {
-        without_times(&s.replace(&*self.root.to_string_lossy(), "ROOT"))
+        without_times(&s.replace(&*self.root.to_string_lossy(), "ROOT").replace(&self.program, "PROGRAM"))
     }
 
     /// Every file but the locks and the made-up maquette's own images: its path, its content.
@@ -160,8 +263,9 @@ fn sorted(v: &Value) -> Value {
 
 /// Sends the messages `next` gives (from the maquette's folder, as the Rust server left it) to both servers, until
 /// one is answered differently: how many answers and files differ.
-fn compare(servers: &[Vec<&str>; 2], work: &Path, seed: u64, next: &mut dyn FnMut(&Path, usize) -> Fallible<Option<Value>>) -> Fallible<usize> {
-    let mut rust = Side::new(work.join("rust"), &servers[0], seed)?;
+fn compare(servers: &[Program; 2], work: &Path, seed: u64, next: &mut dyn FnMut(&Path, usize) -> Fallible<Option<Value>>) -> Fallible<usize> {
+    // Names of one length: places in code that holds a path are compared too.
+    let mut rust = Side::new(work.join("rust-"), &servers[0], seed)?;
     let mut blood = Side::new(work.join("blood"), &servers[1], seed)?;
     let maquette = rust.root.join("ws/drawn/botgma");
     let mut i = 0;
@@ -193,6 +297,78 @@ fn compare(servers: &[Vec<&str>; 2], work: &Path, seed: u64, next: &mut dyn FnMu
         // Files changed in one millisecond would be told apart by their order.
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
+    compare_files(&rust, &blood)
+}
+
+/// A web server on this machine: a picture, a text, and nothing at any other address.
+fn serve_images() -> Fallible<String> {
+    let server = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let address = format!("http://{}", server.local_addr()?);
+    std::thread::spawn(move || {
+        for mut client in server.incoming().flatten() {
+            let mut line = String::new();
+            let _ = BufReader::new(&client).read_line(&mut line);
+            let (status, body) = match line.split(' ').nth(1) {
+                Some("/pic.svg") => ("200 OK", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"/>"),
+                Some("/text") => ("200 OK", "a text"),
+                _ => ("404 Not Found", "none"),
+            };
+            let _ = write!(client, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        }
+    });
+    Ok(address)
+}
+
+/// Runs what a user does outside the maquettes with both programs (files in the inbox, imports,
+/// images by address, commands of a terminal): how many answers and files differ.
+fn compare_commands(programs: &[Program; 2], work: &Path, seed: u64) -> Fallible<usize> {
+    let mut rust = Side::new(work.join("rust-"), &programs[0], seed)?;
+    let mut blood = Side::new(work.join("blood"), &programs[1], seed)?;
+    let mut different = 0;
+    // A file dropped in the inbox, long enough ago to be whole.
+    let import = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/figma-components.json");
+    for side in [&rust, &blood] {
+        for (name, bytes) in [("Shop (1).JSON", fs::read(&import)?), ("Empty.json", b"{}".to_vec())] {
+            let file = side.root.join("machine/inbox").join(name);
+            fs::write(&file, bytes)?;
+            fs::File::open(&file)?.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(5))?;
+        }
+    }
+    for side in [&rust, &blood] {
+        let done = || side.root.join("machine/inbox/failed/Empty.json").exists() && fs::read_dir(side.root.join("machine/inbox/imported")).is_ok_and(|d| d.count() > 0);
+        for _ in 0..100 {
+            if done() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        if !done() {
+            return Err("the inbox is not imported".into());
+        }
+    }
+    different += compare_files(&rust, &blood)?;
+    let web = serve_images()?;
+    for (i, message) in ASKED.iter().enumerate() {
+        let message = message.replace("WEB", &web).replace("IMPORT", &import.to_string_lossy());
+        let message: Value = serde_json::from_str(&message)?;
+        let message = json!({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": message});
+        let (r, b) = (rust.answer(&message)?, blood.answer(&message)?);
+        if r != b {
+            println!("{message}\n{}", difference(&r, &b));
+            different += 1;
+        }
+    }
+    for args in COMMANDS {
+        let (r, b) = (programs[0].run(&rust, args)?, programs[1].run(&blood, args)?);
+        if r != b {
+            println!("botgma {}\n{}", args.join(" "), difference(&r, &b));
+            different += 1;
+        }
+    }
+    Ok(different + compare_files(&rust, &blood)?)
+}
+
+fn compare_files(rust: &Side, blood: &Side) -> Fallible<usize> {
     let (r, b) = (rust.files()?, blood.files()?);
     let mut different = 0;
     for (name, content) in &r {
@@ -388,6 +564,21 @@ impl Session {
         Ok(json!({"name": name, "arguments": args}))
     }
 
+    /// Some code for code mode, that calls operations or tries the sandbox.
+    fn code(&mut self, folder: &Path) -> Fallible<Value> {
+        self.read(folder)?;
+        if self.random.one_in(8) {
+            return Ok(json!({"name": "search", "arguments": {"code": SEARCHES[self.random.below(SEARCHES.len())]}}));
+        }
+        let code = CODE[self.random.below(CODE.len())];
+        let calls: Vec<String> = (0..1 + self.random.below(3)).map(|_| {
+            let (name, mut args) = self.call();
+            args["project"] = json!("drawn");
+            format!("() => botgma.{name}({args})")
+        }).collect();
+        Ok(json!({"name": "execute", "arguments": {"code": code.replace("CALLS", &calls.join(", "))}}))
+    }
+
     /// `args` with some of `more`, each about one time in three.
     fn with(&mut self, mut args: Value, more: &[(&str, Value)]) -> Value {
         for (key, value) in more {
@@ -403,7 +594,7 @@ impl Session {
         let small = json!(self.random.below(400) as f64 / 2.0);
         let text = json!(self.random.text(8));
         let (layer, page, name) = (self.layer(), self.page(), self.name());
-        match self.random.below(60) {
+        match self.random.below(66) {
             0..=4 => {
                 let json = self.random.one_in(5);
                 let args = match self.random.below(5) {
@@ -501,6 +692,15 @@ impl Session {
                 let kind = self.random.of(&json!(["mobile", "tablet", "desktop", "components", "canvas", "x"]));
                 let modes = self.random.of(&json!([{"Theme": "dark"}, {"Theme": "nope"}, {}, {"Nope": "x"}]));
                 ("pages", self.with(json!({"action": action, "page": page, "name": "Fresh page", "background": "#eee", "modes": modes}), &[("kind", kind), ("w", json!(800)), ("h", json!(600.5)), ("w", json!(0))]))
+            }
+            59..=62 => {
+                let format = self.random.of(&json!(["jsx", "html", "html", "react", "x"]));
+                ("code", self.with(json!({"id": layer}), &[("format", format), ("responsive", json!(false))]))
+            }
+            63 | 64 => {
+                let format = self.random.of(&json!(["tailwind", "css", "json", "tw3"]));
+                let path = self.random.of(&json!(["ROOT/home/out", "ROOT/home/out/theme.css", "ROOT/ws/drawn/botgma/exports/../project.md", "ROOT/ws/drawn/botgma/exports/mine.css", "ROOT/ws", ""]));
+                ("export_tokens", self.with(json!({}), &[("format", format), ("path", path.clone()), ("path", path), ("overwrite", json!(true))]))
             }
             _ => ("projects", {
                 let folder = self.random.of(&json!(["ROOT/ws/other", "ROOT/home/app", "", "relative"]));

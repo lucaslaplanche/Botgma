@@ -1,0 +1,99 @@
+namespace engine
+
+// Figma's REST API (https://developers.figma.com/docs/rest-api/): links, the token, the answers
+// and their cache.
+
+const API: str = "https://api.figma.com/v1"
+
+fn token_path(s: Store) -> str { std.path.join(s.root, "figma-token") }
+
+/// Keeps the Figma token, readable by the user only; the file written.
+fn Store.save_token(s: Store, token: str) -> str needs { std.sys.Fs } fails { Fail } {
+    let path = token_path(s)
+    // Made again, private from the start: an older file may be readable by others.
+    remove_file(path)
+    std.sys.Fs.write(path, std.bytes.of_str(trimmed(token))) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    path
+}
+
+fn Store.figma_token(s: Store) -> str needs { std.sys.Env, std.sys.Fs } fails { Fail } {
+    let own = trimmed(std.sys.Env.var("FIGMA_TOKEN") ?? "")
+    if own != "" { return own }
+    let kept = trimmed(text_at(token_path(s)) ?? "")
+    if kept == "" { fail Fail { why: "no Figma token: create a personal access token (scope file_content:read) at https://www.figma.com/settings, then run `botgma figma-token` and paste it" } }
+    kept
+}
+
+/// The key of the file a Figma link leads to (or `url` itself, a bare key), and the node it is
+/// about, as "1:2".
+fn parse_figma_url(url: str) -> (str, Option<str>) fails { Fail } {
+    let url = trimmed(url)
+    let key = url.clone()
+    for mark in ["/design/", "/file/", "/proto/", "/board/"] {
+        let around = std.text.split(url, mark)
+        if around.len() < 2 { continue }
+        let path = around[1][0..std.num.min(find(around[1], '?'), find(around[1], '#'))].clone()
+        let parts = std.text.split(path, "/")
+        // A branch link (/design/KEY/branch/BRANCHKEY/…) names the branch's own file.
+        key = if parts.len() > 2 && parts[1] == "branch" && parts[2] != "" { parts[2].clone() } else { parts[0].clone() }
+        break
+    }
+    if key == "" || key.contains("/") || key.contains(":") || key.contains("?") { fail Fail { why: "cannot read a Figma file key from '$url'" } }
+    for part in std.text.split(url.replace("?", "&"), "&") {
+        if !part.starts_with("node-id=") { continue }
+        let node = part[8..part.len()].clone().replace("%3A", ":").replace("-", ":")
+        return (key, if node == "" { .None } else { .Some(node) })
+    }
+    (key, .None)
+}
+
+/// The JSON that Figma serves at `url`.
+fn Doc.get_json(mut d: Doc, url: str, token: str) -> V needs { std.sys.Process } fails { Fail } {
+    // A big file's JSON can take minutes.
+    let a = fetch(url, token, 300, MAX_ANSWER) catch { Fail { why } => fail Fail { why: "Figma API request failed: $why" } }
+    d.read_answer(a)?
+}
+
+fn Doc.read_answer(mut d: Doc, a: WebAnswer) -> V fails { Fail } {
+    if a.status == 200 { return d.figma_json(a.body)? }
+    fail Fail { why: match a.status {
+        403 => "Figma refused the token (invalid, expired, or missing the file_content:read scope)"
+        404 => "Figma file not found (check the URL, and that the token's account can open the file)"
+        429 => "Figma API rate limit reached (plan: ${if a.plan == "" { "unknown" } else { a.plan }}). Retry in ${wait_text(a.retry_after)}. Files on Starter plans only allow a few API calls per month (https://developers.figma.com/docs/rest-api/rate-limits/); Botgma caches each download, so re-import without refresh=true to reuse it."
+        _ => "Figma API error ${a.status}: ${first_chars(std.text.from_utf8_lossy(a.body), 300)}"
+    } }
+}
+
+fn Doc.figma_json(mut d: Doc, text: [u8]) -> V fails { Fail } { d.parse_text(text) catch { Fail { why } => fail Fail { why: "bad Figma JSON: $why" } } }
+
+/// A `retry-after` header (seconds), for people.
+fn wait_text(header: str) -> str {
+    let seconds = std.num.parse_u64(header) catch { std.Malformed | std.Overflow => return "a while" }
+    if seconds > 7200 { "${std.text.fmt_f64_fixed_ties_even(seconds.to_f64() / 86400.0, 1)} days" } else { "${(seconds + 59) / 60} min" }
+}
+
+fn first_chars(s: str, most: u64) -> str {
+    let bytes = std.bytes.of_str(s)
+    let at: u64 = 0
+    for _ in 0..most { if at < bytes.len() { at += char_len(bytes[at]) } }
+    s[0..at].clone()
+}
+
+/// The JSON at `url`, and whether it comes from the cache. Figma's limits are tight: every answer
+/// is kept in the machine folder, and used again unless `refresh`.
+fn Store.cached_json(s: Store, mut d: Doc, token: str, name: str, url: str, refresh: bool) -> (V, bool) needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let file = name.clone()
+    for c in [":", "/", ",", "?", "&", "="] { file = file.replace(c, "_") }
+    let path = std.path.join(s.root, "figma-cache/$file.json")
+    if !refresh { if (try d.read_json(path)) is .Ok(v) { return (v, true) } }
+    let v = d.get_json(url, token)?
+    // A cache that cannot be written only costs a request next time.
+    write_whole(path, d.compact(v)) catch { Fail => () }
+    (v, false)
+}
+
+/// A Figma JSON saved on this machine.
+fn Doc.read_json(mut d: Doc, path: str) -> V needs { std.sys.Fs } fails { Fail } {
+    let text = std.sys.Fs.read(path) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot read $path: ${io_text(kind)}" } }
+    d.figma_json(text)?
+}
