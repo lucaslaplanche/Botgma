@@ -1,0 +1,305 @@
+namespace engine
+
+// The outlines of layers as SVG paths, and the transforms that place them. The Rust engine's
+// `svg.rs`, "shapes".
+
+/// A transform, as in SVG: x' = a·x + c·y + e, y' = b·x + d·y + f.
+@derive(Copy)
+struct Matrix { a: f32, b: f32, c: f32, d: f32, e: f32, f: f32 }
+
+fn shift(x: f32, y: f32) -> Matrix { Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: x, f: y } }
+
+fn Matrix.times(m: Matrix, n: Matrix) -> Matrix {
+    Matrix {
+        a: m.a * n.a + m.c * n.b, b: m.b * n.a + m.d * n.b
+        c: m.a * n.c + m.c * n.d, d: m.b * n.c + m.d * n.d
+        e: m.a * n.e + m.c * n.f + m.e, f: m.b * n.e + m.d * n.f + m.f
+    }
+}
+
+const RADIAN: f32 = 0.017453292519943295
+
+/// From a node to its parent: its position, its rotation and its flips around its center.
+fn node_matrix(d: Doc, n: Node, l: Laid) -> Matrix {
+    let (cx, cy) = (l.w / 2.0, l.h / 2.0)
+    let m = shift(l.x + cx, l.y + cy)
+    let turn = d.num_or(n.p, K_ROTATION, 0.0)
+    if turn != 0.0 {
+        let (s, c) = (turn * RADIAN).sin_cos()
+        m = m.times(Matrix { a: c, b: s, c: 0.0 - s, d: c, e: 0.0, f: 0.0 })
+    }
+    let fx: f32 = if d.get(n.p, K_FLIP_X).is_true() { -1.0 } else { 1.0 }
+    let fy: f32 = if d.get(n.p, K_FLIP_Y).is_true() { -1.0 } else { 1.0 }
+    m = m.times(Matrix { a: fx, b: 0.0, c: 0.0, d: fy, e: 0.0, f: 0.0 })
+    m.times(shift(0.0 - cx, 0.0 - cy))
+}
+
+fn push_matrix(mut out: std.bytes.Bytes, m: Matrix) {
+    if m.a == 1.0 && m.b == 0.0 && m.c == 0.0 && m.d == 1.0 {
+        if m.e == 0.0 && m.f == 0.0 { return }
+        out.push_str(" transform=\"translate(")
+        push_point(mut out, m.e, m.f)
+        out.push_str(")\"")
+        return
+    }
+    out.push_str(" transform=\"matrix(")
+    push_point(mut out, m.a, m.b)
+    out.push_byte(' ')
+    push_point(mut out, m.c, m.d)
+    out.push_byte(' ')
+    push_point(mut out, m.e, m.f)
+    out.push_str(")\"")
+}
+
+/// Two numbers, one space apart.
+fn push_point(mut out: std.bytes.Bytes, x: f32, y: f32) {
+    push_num(mut out, x)
+    out.push_byte(' ')
+    push_num(mut out, y)
+}
+
+/// An outline: its path data is a range of the emitter's `paths`. `radii` is set for a box
+/// (top left, top right, bottom right, bottom left).
+@derive(Copy)
+struct Shape { at: u64, end: u64, evenodd: bool, closed: bool, radii: Option<[f32; 4]>, ellipse: bool, smooth: f32 }
+
+fn plain_shape(at: u64, end: u64) -> Shape { Shape { at, end, evenodd: false, closed: true, radii: .None, ellipse: false, smooth: 0.0 } }
+
+/// The radius of a pill: larger than any box, so the drawing rounds it to half the shorter side.
+const PILL: f32 = 1000000.0
+
+/// The outline of a layer, its path added to `out`; none for one without (a text, a group…).
+fn Layout.shape(g: Layout, d: Doc, l: Laid, mut out: std.bytes.Bytes) -> Option<Shape> {
+    let n = g.tree.nodes[l.node.to_u64()]
+    let at = out.len()
+    match n.ty {
+        .Frame | .Rect | .Image => {
+            let radius = d.get(n.p, K_RADIUS)
+            let r = if is_pill(d, radius) { [PILL, PILL, PILL, PILL] } else { parse_box(d, radius) }
+            let smooth = d.num_or(n.p, K_CORNER_SMOOTHING, 0.0)
+            if smooth > 1.0 { smooth = smooth / 100.0 }
+            smooth = clamp(smooth, 0.0, 1.0)
+            push_rounded(mut out, 0.0, 0.0, l.w, l.h, r, smooth)
+            return .Some(Shape { radii: .Some(r), smooth, ..plain_shape(at, out.len()) })
+        }
+        .Ellipse => {
+            let arc = d.get(n.p, K_ARC)
+            if arc.tag != OBJ {
+                push_ellipse(mut out, 0.0, 0.0, l.w, l.h)
+                return .Some(Shape { ellipse: true, ..plain_shape(at, out.len()) })
+            }
+            let inner = d.num_or(arc, K_INNER, 0.0)
+            push_arc(mut out, l.w, l.h, d.num_or(arc, K_START, 0.0), d.num_or(arc, K_END, 360.0), if inner > 1.0 { inner / 100.0 } else { inner })
+            return .Some(Shape { evenodd: inner > 0.0, ..plain_shape(at, out.len()) })
+        }
+        .Polygon | .Star => push_star(d, n, l, mut out)
+        .Path => {
+            let path = d.str(d.get(n.p, K_D))
+            let m = Matrix { a: 1.0, ..shift(0.0, 0.0) }
+            let box = parse_viewbox(d, d.get(n.p, K_VIEW_BOX))
+            let by_box = false
+            if box is .Some(b) {
+                if b[2] > 0.0 && b[3] > 0.0 {
+                    by_box = true
+                    m = Matrix { a: l.w / b[2], d: l.h / b[3], ..m }.times(shift(0.0 - b[0], 0.0 - b[1]))
+                }
+            }
+            if !by_box {
+                let b = path_bounds(path)
+                m = Matrix { a: if b.2 > 0.0 { l.w / b.2 } else { 1.0 }, d: if b.3 > 0.0 { l.h / b.3 } else { 1.0 }, ..m }
+            }
+            push_path(mut out, parse_path(path), m)
+            let end = trimmed_end(path)
+            return .Some(Shape {
+                evenodd: d.is(d.get(n.p, K_FILL_RULE), "evenodd")
+                closed: end > 0 && (path[end - 1] | 32) == 'z'
+                ..plain_shape(at, out.len())
+            })
+        }
+        .Line => {
+            let (x1, y1, x2, y2) = line_points(d, n, l.w, l.h)
+            out.push_byte('M')
+            push_point(mut out, x1, y1)
+            out.push_byte('L')
+            push_point(mut out, x2, y2)
+            return .Some(Shape { closed: false, ..plain_shape(at, out.len()) })
+        }
+        .Boolean => {
+            let all = std.bytes.Bytes.new()
+            for i in l.first..l.first + l.count { g.push_part(d, g.kids[i.to_u64()], mut out, mut all) }
+            out.push_bytes(all)
+            return .Some(Shape { evenodd: d.is(d.get(n.p, K_OP), "exclude"), ..plain_shape(at, out.len()) })
+        }
+        _ => return .None
+    }
+    .Some(plain_shape(at, out.len()))
+}
+
+/// Adds the outline of a visible child of a boolean to `all`, in the place of its parent; false
+/// when it has none. `paths` is where shapes are written meanwhile.
+fn Layout.push_part(g: Layout, d: Doc, c: Laid, mut paths: std.bytes.Bytes, mut all: std.bytes.Bytes) -> bool {
+    let n = g.tree.nodes[c.node.to_u64()]
+    if !n.visible { return false }
+    let mark = paths.len()
+    let .Some(s) = g.shape(d, c, mut paths) else { return false }
+    let path = parse_path(paths.view_range(s.at, s.end))
+    paths.truncate(mark)
+    push_path(mut all, path, node_matrix(d, n, c))
+    true
+}
+
+/// Path data with a transform applied.
+fn push_path(mut out: std.bytes.Bytes, path: Vec<PathSeg>, m: Matrix) {
+    for p in path {
+        match p.kind {
+            .Move => out.push_byte('M')
+            .Line => out.push_byte('L')
+            .Curve => {
+                out.push_byte('C')
+                push_moved(mut out, m, p.x1, p.y1)
+                out.push_byte(' ')
+                push_moved(mut out, m, p.x2, p.y2)
+                out.push_byte(' ')
+            }
+            .Quad => {
+                out.push_byte('Q')
+                push_moved(mut out, m, p.x1, p.y1)
+                out.push_byte(' ')
+            }
+            .Close => {
+                out.push_byte('Z')
+                continue
+            }
+        }
+        push_moved(mut out, m, p.x, p.y)
+    }
+}
+
+fn push_moved(mut out: std.bytes.Bytes, m: Matrix, x64: f64, y64: f64) {
+    let (x, y) = (x64.to_f32(), y64.to_f32())
+    push_point(mut out, m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f)
+}
+
+/// A rounded box; `smooth` (0 to 1) gives continuous corners like Figma's corner smoothing (an
+/// approximation: each corner spreads over (1 + smooth) × radius).
+fn push_rounded(mut out: std.bytes.Bytes, x: f32, y: f32, w: f32, h: f32, r: [f32; 4], smooth: f32) {
+    let most = max(min(w, h) / 2.0, 0.0)
+    if smooth <= 0.0 || (r[0] <= 0.0 && r[1] <= 0.0 && r[2] <= 0.0 && r[3] <= 0.0) {
+        push_box(mut out, x, y, w, h, [clamp(r[0], 0.0, most), clamp(r[1], 0.0, most), clamp(r[2], 0.0, most), clamp(r[3], 0.0, most)])
+        return
+    }
+    // Each corner: its place, then the directions along its two sides, then its radius.
+    let corners: [[f32; 7]; 4] = [
+        [x + w, y, -1.0, 0.0, 0.0, 1.0, r[1]],
+        [x + w, y + h, 0.0, -1.0, -1.0, 0.0, r[2]],
+        [x, y + h, 1.0, 0.0, 0.0, -1.0, r[3]],
+        [x, y, 0.0, 1.0, 1.0, 0.0, r[0]],
+    ]
+    for i in 0..4 {
+        let k = corners[i]
+        let p = min(clamp(k[6], 0.0, most) * (1.0 + smooth), most)
+        let c = p * 0.4477 / (1.0 + smooth * 0.5)
+        out.push_byte(if i == 0 { 'M' } else { 'L' })
+        push_point(mut out, k[0] + k[2] * p, k[1] + k[3] * p)
+        if p > 0.0 {
+            out.push_byte('C')
+            push_point(mut out, k[0] + k[2] * c, k[1] + k[3] * c)
+            out.push_byte(' ')
+            push_point(mut out, k[0] + k[4] * c, k[1] + k[5] * c)
+            out.push_byte(' ')
+            push_point(mut out, k[0] + k[4] * p, k[1] + k[5] * p)
+        }
+    }
+    out.push_byte('Z')
+}
+
+/// A quarter turn of radius `r` to (x, y).
+fn push_turn(mut out: std.bytes.Bytes, r: f32, x: f32, y: f32) {
+    if r <= 0.0 { return }
+    out.push_byte('A')
+    push_point(mut out, r, r)
+    out.push_str(" 0 0 1 ")
+    push_point(mut out, x, y)
+}
+
+fn push_box(mut out: std.bytes.Bytes, x: f32, y: f32, w: f32, h: f32, r: [f32; 4]) {
+    let square = r[0] + r[1] + r[2] + r[3] == 0.0
+    out.push_byte('M')
+    push_point(mut out, x + r[0], y)
+    out.push_byte('H')
+    push_num(mut out, x + w - r[1])
+    push_turn(mut out, r[1], x + w, y + r[1])
+    out.push_byte('V')
+    push_num(mut out, y + h - r[2])
+    push_turn(mut out, r[2], x + w - r[2], y + h)
+    out.push_byte('H')
+    push_num(mut out, x + r[3])
+    push_turn(mut out, r[3], x, y + h - r[3])
+    if !square {
+        out.push_byte('V')
+        push_num(mut out, y + r[0])
+        push_turn(mut out, r[0], x + r[0], y)
+    }
+    out.push_byte('Z')
+}
+
+fn push_ellipse(mut out: std.bytes.Bytes, x: f32, y: f32, w: f32, h: f32) {
+    let (rx, ry) = (w / 2.0, h / 2.0)
+    let cy = y + ry
+    out.push_byte('M')
+    push_point(mut out, x, cy)
+    for end in [x + w, x] {
+        out.push_byte('A')
+        push_point(mut out, rx, ry)
+        out.push_str(" 0 1 0 ")
+        push_point(mut out, end, cy)
+    }
+    out.push_byte('Z')
+}
+
+/// Arc, pie or ring in a w×h ellipse. Angles in degrees, 0 = 3 o'clock, clockwise.
+fn push_arc(mut out: std.bytes.Bytes, w: f32, h: f32, start: f32, end: f32, inner: f32) {
+    let (cx, cy, rx, ry) = (w / 2.0, h / 2.0, w / 2.0, h / 2.0)
+    let sweep = clamp(end - start, -360.0, 360.0)
+    if sweep.abs() >= 359.99 {
+        push_ellipse(mut out, 0.0, 0.0, w, h)
+        if inner > 0.0 { push_ellipse(mut out, cx - rx * inner, cy - ry * inner, w * inner, h * inner) }
+        return
+    }
+    let large: str = if sweep.abs() > 180.0 { "1" } else { "0" }
+    let (s0, c0) = (start * RADIAN).sin_cos()
+    let (s1, c1) = ((start + sweep) * RADIAN).sin_cos()
+    out.push_byte('M')
+    push_point(mut out, cx + rx * c0, cy + ry * s0)
+    out.push_byte('A')
+    push_point(mut out, rx, ry)
+    out.push_str(" 0 $large ${if sweep >= 0.0 { "1" } else { "0" }} ")
+    push_point(mut out, cx + rx * c1, cy + ry * s1)
+    out.push_byte('L')
+    if inner > 0.0 {
+        push_point(mut out, cx + rx * inner * c1, cy + ry * inner * s1)
+        out.push_byte('A')
+        push_point(mut out, rx * inner, ry * inner)
+        out.push_str(" 0 $large ${if sweep >= 0.0 { "0" } else { "1" }} ")
+        push_point(mut out, cx + rx * inner * c0, cy + ry * inner * s0)
+    } else {
+        push_point(mut out, cx, cy)
+    }
+    out.push_byte('Z')
+}
+
+/// A regular polygon, or a star whose inner points are at a fraction of the outer ones.
+fn push_star(d: Doc, n: Node, l: Laid, mut out: std.bytes.Bytes) {
+    let star = n.ty == .Star
+    let sides = d.num_or(n.p, K_SIDES, if star { 5.0 } else { 3.0 })
+    let count = clamp(if star { d.num_or(n.p, K_POINTS, sides) } else { sides }, 3.0, 1000.0).to_u64()
+    let inner = d.num_or(n.p, K_INNER_RADIUS, 0.5)
+    let steps = if star { count * 2 } else { count }
+    for i in 0..steps {
+        let a = 0.0 - std.f32.HALF_PI + i.to_f32() * std.f32.TAU / steps.to_f32()
+        let k: f32 = if star && i % 2 == 1 { inner } else { 1.0 }
+        out.push_byte(if i == 0 { 'M' } else { 'L' })
+        push_point(mut out, l.w / 2.0 + a.cos() * l.w / 2.0 * k, l.h / 2.0 + a.sin() * l.h / 2.0 * k)
+    }
+    out.push_byte('Z')
+}

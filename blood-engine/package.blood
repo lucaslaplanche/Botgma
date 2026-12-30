@@ -1,0 +1,6 @@
+/// Botgma's display engine in Blood: a maquette page to the SVG parts the app shows.
+Package {
+    name: "engine"
+    entry: "engine.main"
+    caps: [.Clock, .Env, .Fs, .Stdio]
+}

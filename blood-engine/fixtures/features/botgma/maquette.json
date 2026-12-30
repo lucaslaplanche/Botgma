@@ -1,0 +1,13 @@
+{
+  "id": "features", "name": "Features", "next_id": 1000,
+  "pages": [
+    {"id": "p1", "name": "Components", "kind": "components"},
+    {"id": "p2", "name": "Desktop", "kind": "desktop", "device": [1440, 900], "modes": {"Theme": "dark"}}
+  ],
+  "variables": [
+    {"name": "Theme", "modes": ["light", "dark"], "vars": {"color.bg": {"light": "#ffffff", "dark": "#0b0b0f"}, "color.text": {"light": "$ink", "dark": "#f9fafb"}, "shadow.card": "0 4 12 0 #0000001a"}},
+    {"name": "Base", "modes": ["default"], "vars": {"ink": "#111827", "copy.cta": "Buy"}},
+    {"name": "Responsive", "modes": ["mobile", "tablet", "desktop"], "vars": {"font-size.title": {"mobile": 28, "tablet": 36, "desktop": 48}}}
+  ],
+  "styles": {"text": {"title": {"size": "$font-size.title", "weight": 700, "lineHeight": 1.2, "letterSpacing": "-1%"}, "body": {"size": 14, "lineHeight": 1.5, "color": "$color.text", "desktop": {"size": 15}}}}
+}

@@ -7,6 +7,7 @@
 | `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`), sending notes to the agent apps installed (`agent_apps.rs`: T3 Code through its `t3` command, Claude Code and Codex in a terminal) |
 | `crates/botgma-ffi` | `botgma-core` behind a C ABI, for the Blood shell: the viewer's routes, the page's commands on maquettes (`commands.rs`), live events |
 | `blood-app` | Trial desktop app for macOS whose shell is written in [Blood](https://github.com/anomalyco/blood) ([The Blood shell](#the-blood-shell)) |
+| `blood-engine` | Trial of the display engine in Blood ([The Blood engine](#the-blood-engine)) |
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
 The app's own maquette is in `botgma/` (open this repository's folder in Botgma): its screens
@@ -67,12 +68,42 @@ or Swift file.
 | `smoke.blood` | A second entry that runs part of the page's commands in the real app and writes what they answered in a note; run it with `BOTGMA_DATA` on a copy of a maquette, never yours |
 
 ```sh
-mise run blood-test               # needs Blood in ~/.blood/bin or on the PATH
+mise run blood-test               # this one and the engine; needs Blood in ~/.blood/bin or on the PATH
 mise run blood-app                # "Botgma Blood.app", next to Botgma.app
 ```
 
 A symbol, class or selector that Blood calls must be listed in `package.blood`. The shell has no
 updater and does not send notes to agent apps; it needs macOS 15. The CI does not build it.
+
+## The Blood engine
+
+`blood-engine/` draws a maquette page to the parts the app shows, as `render::page_parts` of
+`botgma-core` does: the same SVG, character for character. It is a program that reads a maquette
+folder and writes one text file per page; the app does not use it.
+
+| File | Role |
+| --- | --- |
+| `json.blood`, `keys.blood`, `bytes.blood` | A maquette's JSON, kept in one store its copies share; the names the engine reads; bytes |
+| `vars.blood`, `tailwind.blood` | Variables, modes, and the Tailwind defaults |
+| `components.blood`, `nodes.blood` | Components and instances; the tree of a page's layers |
+| `fonts.blood`, `text.blood`, `case.blood` | The fonts installed and their widths; lines of text; upper and lower case |
+| `layout.blood`, `files.blood` | Auto-layout; the maquette's images and the icon set |
+| `values.blood`, `path.blood`, `shapes.blood`, `markup.blood` | Colors, paints, strokes, shadows; path data; the outline of a layer; SVG an agent wrote |
+| `svg.blood`, `write.blood` | The markup of a layer, its numbers and texts |
+| `page.blood`, `main.blood` | A page: its box, its titles, its parts; the program |
+
+```sh
+mise run blood-compare random 100              # made-up maquettes, both engines
+mise run blood-compare maquette botgma 15      # a real one, 15 times, with the time of each page
+```
+
+What it leaves out: the pages Botgma generates (Design system, Icons, Inspiration) and the Library
+view, warnings, `<style>` sheets in an `svg` layer (dropped, where the Rust engine applies them),
+the natural size of an image that is not PNG, JPEG, GIF, WebP or SVG, and variable fonts whose
+widths are only in their `gvar` table or that use version 2 of `avar`. Two results differ on
+purpose: a font written in another case (`arial`) is always measured as that font, where the
+Rust engine depends on the spelling it met first; and numbers too large for a drawing come out
+as 0 rather than `NaN` or `inf`.
 
 ## How the app stays live
 

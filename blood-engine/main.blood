@@ -1,0 +1,68 @@
+namespace engine
+
+struct BadUsage {}
+
+/// Draws every page of a maquette that holds layers of its own, `runs` times each, and says how
+/// long it took: `engine <maquette folder> <project> <fonts folder> <icon set> <out folder> [runs]`.
+/// Each page is written to `<out folder>/<page>.txt`: its box, its titles, its parts.
+pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { BadMaquette, BadUsage, std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() < 5 {
+        std.sys.Stdio.eprintln("usage: engine <maquette folder> <project> <fonts folder> <icon set> <out folder> [runs]")
+        fail BadUsage {}
+    }
+    let runs = if args.len() > 5 { std.num.parse_u64(args[5]) catch { std.Malformed | std.Overflow => 1 } } else { 1 }
+    let started = std.sys.Clock.now()
+    let e = Engine.open(args[0], args[1], [args[2].clone()], args[3]) catch {
+        BadMaquette { file } => {
+            std.sys.Stdio.eprintln("cannot read $file")
+            fail BadMaquette { file }
+        }
+    }
+    std.sys.Stdio.write_out("opened in ${ms(started)} ms\n")?
+    for i in 0..e.pages.len() {
+        let kind = e.d.get(e.pages[i].entry, K_KIND)
+        let generated = e.d.is(kind, "design-system") || e.d.is(kind, "icons") || e.d.is(kind, "inspiration")
+        if generated || e.d.count(e.pages[i].layers) == 0 { continue }
+        let times: Vec<f64> = []
+        let last = std.bytes.Bytes.new()
+        for _ in 0..std.num.max(runs, 1) {
+            let start = std.sys.Clock.now()
+            let page = e.draw(i)
+            times.push(ms(start))
+            last = e.written(page)
+        }
+        let first = times[0]
+        times.sort()
+        std.sys.Stdio.write_out("${e.pages[i].id}\t${last.len()} bytes\tfirst $first ms\tmedian ${times[times.len() / 2]} ms\n")?
+        std.sys.Fs.write_atomic(std.path.join(args[4], "${e.pages[i].id}.txt"), last)?
+    }
+}
+
+fn Engine.written(e: Engine, page: Drawing) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_str("bounds")
+    for b in page.bounds {
+        out.push_byte(' ')
+        push_plain(mut out, b)
+    }
+    out.push_byte('\n')
+    let at: u64 = 0
+    while at < page.frames.len() {
+        let end = find_from(page.frames, '\n', at) + 1
+        out.push_str("frame ")
+        out.push_bytes(page.frames.view_range(at, end))
+        at = end
+    }
+    for p in page.parts {
+        out.push_str("part ")
+        out.push_bytes(e.d.str(p.0))
+        out.push_byte('\n')
+        out.push_bytes(page.svg.view_range(p.1, p.2))
+        out.push_byte('\n')
+    }
+    out
+}
+
+/// Milliseconds since `start`.
+fn ms(start: u64) -> f64 needs { std.sys.Clock } { (std.sys.Clock.now() - start).to_f64() / 1e6 }

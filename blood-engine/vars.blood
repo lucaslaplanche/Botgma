@@ -1,0 +1,295 @@
+namespace engine
+
+// Variables: collections with modes, aliases ("$other"), and the modes in effect at each node.
+// The Rust engine's `vars.rs`.
+
+/// Longest text a variable reference is replaced in, in bytes.
+const MAX_VALUE_LEN: u64 = 100000
+
+/// Most variables one can go through to its value.
+const MAX_CHAIN: u64 = 16
+
+struct Collection { name: V, modes: Vec<V> }
+
+struct Var { col: u64, def: V }
+
+/// The variables of a maquette. `modes` holds the mode sets in use, one mode number per
+/// collection each: a set is named by its place in the list.
+struct Vars {
+    cols: Vec<Collection>
+    list: Vec<Var>
+    index: Map<str, u64>
+    modes: Vec<u64>
+    /// Values already found, by mode set then variable ([[Vars.subst]]).
+    known: Vec<Option<V>>
+}
+
+/// One resolution: the variables being resolved around the current one (a reference back to one
+/// has no value), and those it resolved.
+struct Walk { chain: Vec<u64>, done: Vec<(u64, V)> }
+
+/// Screen-size order of a device mode, smallest first; none for any other mode (light, dark…).
+fn device_rank(mode: [u8]) -> Option<u64> {
+    if eq_fold(mode, b"mobile") { return .Some(0) }
+    if eq_fold(mode, b"sm") { return .Some(1) }
+    if eq_fold(mode, b"tablet") || eq_fold(mode, b"md") { return .Some(2) }
+    if eq_fold(mode, b"desktop") || eq_fold(mode, b"lg") { return .Some(3) }
+    if eq_fold(mode, b"xl") { return .Some(4) }
+    if eq_fold(mode, b"2xl") { return .Some(5) }
+    .None
+}
+
+@inline
+fn is_name_char(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || is_digit(c) || c == '_' || c == '.' || c == '-'
+}
+
+fn lower_text(s: [u8]) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for c in s { out.push_byte(lower(c)) }
+    std.text.from_utf8_lossy(out)
+}
+
+/// The variables of `list`, the `variables` of a maquette file.
+fn Vars.new(d: Doc, list: V) -> Vars {
+    let vars = Vars { cols: [], list: [], index: Map.new<str, u64>(), modes: [], known: [] }
+    for i in 0..d.count(list) {
+        let c = d.at(list, i)
+        let modes: Vec<V> = []
+        let named = d.get(c, K_MODES)
+        for m in 0..d.count(named) { modes.push(d.at(named, m)) }
+        let defs = d.get(c, K_VARS)
+        if defs.tag == OBJ {
+            for e in defs.a..defs.a + defs.len() {
+                let entry = d.entries[e]
+                let name = d.key_text(entry.key)
+                let id = vars.list.len()
+                vars.list.push(Var { col: i, def: entry.v })
+                // The first definition of a name wins, its exact spelling first.
+                if !vars.index.contains_str(name) { vars.index.insert(name.to_owned(), id) }
+                let low = lower_text(name)
+                if !vars.index.contains_str(low) { vars.index.insert(move low, id) }
+            }
+        }
+        vars.cols.push(Collection { name: d.get(c, K_NAME), modes })
+    }
+    vars
+}
+
+fn Vars.lookup(vars: Vars, name: [u8]) -> Option<u64> {
+    if vars.index.lookup_bytes(name) is .Some(id) { return .Some(id) }
+    vars.index.lookup_str(lower_text(name))
+}
+
+/// A new mode set: `from` with the modes that `chosen` ({collection: mode}) sets.
+fn Vars.with_modes(mut vars: Vars, d: Doc, r#from: u64, chosen: V) -> u64 {
+    let n = vars.cols.len()
+    if n == 0 || chosen.tag != OBJ || chosen.n == 0 { return r#from }
+    let base = vars.modes.len()
+    for i in 0..n {
+        let m = vars.modes[r#from * n + i]
+        vars.modes.push(m)
+    }
+    for e in chosen.a..chosen.a + chosen.len() {
+        let entry = d.entries[e]
+        if entry.v.tag != STR { continue }
+        for i in 0..n {
+            if !eq_fold(d.str(vars.cols[i].name), d.key_text(entry.key)) { continue }
+            // A mode the collection does not have is its first one.
+            let mode: u64 = 0
+            for m in 0..vars.cols[i].modes.len() {
+                if eq_fold(d.str(vars.cols[i].modes[m]), d.str(entry.v)) {
+                    mode = m
+                    break
+                }
+            }
+            vars.modes[base + i] = mode
+        }
+    }
+    vars.add_known()
+    base / n
+}
+
+fn Vars.add_known(mut vars: Vars) { for _ in 0..vars.list.len() { vars.known.push(.None) } }
+
+/// Starts a page over: its first mode set is the one of a page of `device` (a responsive
+/// collection takes the largest mode that applies at that size), with the modes the page sets.
+fn Vars.start_page(mut vars: Vars, d: Doc, device: V, chosen: V) -> u64 {
+    vars.modes = []
+    vars.known = []
+    for c in vars.cols {
+        let mode: u64 = 0
+        let responsive = c.modes.len() > 1
+        for m in c.modes { if device_rank(d.str(m)) is .None { responsive = false } }
+        if responsive { if device_rank(d.str(device)) is .Some(rank) {
+            let best: Option<u64> = .None
+            for m in 0..c.modes.len() {
+                let r = device_rank(d.str(c.modes[m])) ?? 0
+                if r <= rank && (best is .None || r >= (best ?? 0)) {
+                    best = .Some(r)
+                    mode = m
+                }
+            }
+        } }
+        vars.modes.push(mode)
+    }
+    vars.add_known()
+    vars.with_modes(d, 0, chosen)
+}
+
+/// Value of a definition in the mode in effect, its references kept.
+fn Vars.raw(vars: Vars, d: Doc, id: u64, modes: u64) -> V {
+    let def = vars.list[id].def
+    if def.tag != OBJ { return def }
+    let value = d.get(def, K_VALUE)
+    if value.is_some() { return value }
+    let c = vars.cols[vars.list[id].col]
+    let by_mode = d.get(def, K_VALUES)
+    if by_mode.is_some() {
+        if by_mode.tag != OBJ { return by_mode }
+    } else {
+        for m in c.modes { if d.get_named(def, d.str(m)).is_some() { by_mode = def } }
+        if !by_mode.is_some() { return def }
+    }
+    if c.modes.len() > 0 {
+        let v = d.get_named(by_mode, d.str(c.modes[vars.modes[modes * vars.cols.len() + vars.list[id].col]]))
+        if v.is_some() { return v }
+        v = d.get_named(by_mode, d.str(c.modes[0]))
+        if v.is_some() { return v }
+    } else {
+        let v = d.get(by_mode, K_DEFAULT)
+        if v.is_some() { return v }
+    }
+    if by_mode.n > 0 { d.entries[by_mode.a].v } else { V.null() }
+}
+
+/// Full value of a variable in a mode set, none when it refers back to itself.
+fn Vars.resolve_in(vars: Vars, mut d: Doc, id: u64, modes: u64, mut walk: Walk) -> V {
+    for known in walk.done { if known.0 == id { return known.1 } }
+    if walk.chain.len() > MAX_CHAIN || walk.chain.contains(id) { return V.none() }
+    let raw = vars.raw(d, id, modes)
+    if raw.tag != STR || find(d.str(raw), '$') == raw.len() { return raw }
+    walk.chain.push(id)
+    let v = vars.subst_in(mut d, raw, modes, mut walk)
+    walk.chain.truncate(walk.chain.len() - 1)
+    walk.done.push((id, v))
+    v
+}
+
+/// The value of variable `name` in a walk.
+fn Vars.named_in(vars: Vars, mut d: Doc, name: [u8], modes: u64, mut walk: Walk) -> V {
+    if vars.lookup(name) is .Some(id) { vars.resolve_in(mut d, id, modes, mut walk) } else { d.tailwind(name) }
+}
+
+/// Whether `s` is an opacity suffix such as "/50".
+fn is_opacity(s: [u8]) -> bool {
+    if s.len() < 2 || s[0] != '/' { return false }
+    let _ = std.num.parse_f32_bytes(trim_matches(s[1..s.len()], "%")) catch { std.Malformed => return false }
+    true
+}
+
+/// Text `v` with its variable references replaced. A text that is exactly "$name" takes the
+/// variable's value, whatever its type; "$name/50" keeps the opacity suffix for colors.
+fn Vars.subst(mut vars: Vars, mut d: Doc, v: V, modes: u64) -> V {
+    // The common case, a lone "$name": found without copying anything.
+    let s = d.str(v)
+    if s.len() > 1 && s[0] == '$' && s[1] != '$' {
+        let i: u64 = 1
+        while i < s.len() && is_name_char(s[i]) { i += 1 }
+        if i == s.len() {
+            if vars.lookup(s[1..i]) is .Some(id) {
+                let slot = modes * vars.list.len() + id
+                if vars.known[slot] is .Some(known) { return known }
+                let found = vars.resolve_in(mut d, id, modes, mut Walk { chain: [], done: [] })
+                if found.is_some() {
+                    vars.known[slot] = .Some(found)
+                    return found
+                }
+            }
+        }
+    }
+    vars.subst_in(mut d, v, modes, mut Walk { chain: [], done: [] })
+}
+
+fn Vars.subst_in(vars: Vars, mut d: Doc, v: V, modes: u64, mut walk: Walk) -> V {
+    let s = d.str(v).to_vec()
+    if s.len() > 0 && s[0] == '$' && !(s.len() > 1 && s[1] == '$') {
+        let end: u64 = 1
+        while end < s.len() && is_name_char(s[end]) { end += 1 }
+        let suffixed = is_opacity(s.view_of()[end..s.len()])
+        if end == s.len() || suffixed {
+            let found = vars.named_in(mut d, s.view_of()[1..end], modes, mut walk)
+            if found.is_some() {
+                if !suffixed || found.tag != STR { return found }
+                let at = d.text.len()
+                d.push_str_value(found)
+                d.text.push_bytes(s.view_of()[end..s.len()])
+                return d.str_from(at)
+            }
+        }
+    }
+    if find(s, '$') == s.len() { return v }
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let at: u64 = 0
+    loop {
+        let i = find_from(s, '$', at)
+        // Variables made of many references to others would grow without bound: the rest stays
+        // as written.
+        if i == s.len() || out.len() > MAX_VALUE_LEN { break }
+        out.push_bytes(s.view_of()[at..i])
+        at = i + 1
+        // "$$" is an escaped, literal "$".
+        if at < s.len() && s[at] == '$' {
+            out.push_byte('$')
+            at += 1
+            continue
+        }
+        let end = at
+        while end < s.len() && is_name_char(s[end]) { end += 1 }
+        // Trailing dots belong to the sentence, not to the name.
+        while end > at && (s[end - 1] == '.' || s[end - 1] == '-') { end -= 1 }
+        let found = if end > at { vars.named_in(mut d, s.view_of()[at..end], modes, mut walk) } else { V.none() }
+        if found.is_some() {
+            d.push_text_of(found, mut out)
+            at = end
+        } else {
+            out.push_byte('$')
+        }
+    }
+    out.push_bytes(s.view_of()[at..s.len()])
+    d.new_str(out)
+}
+
+/// A value as it reads inside a text: a text as it is, anything else as JSON.
+fn Doc.push_text_of(d: Doc, v: V, mut out: std.bytes.Bytes) {
+    if v.tag == STR { out.push_bytes(d.str(v)) } else { d.write(v, mut out) }
+}
+
+/// `v` with every variable reference in it replaced.
+fn Vars.apply(mut vars: Vars, mut d: Doc, v: V, modes: u64) -> V {
+    if v.tag == STR { return if find(d.str(v), '$') < v.len() { vars.subst(mut d, v, modes) } else { v } }
+    if v.tag == ARR {
+        let base = d.open_items.len()
+        let changed = false
+        for i in 0..v.len() {
+            let old = d.at(v, i)
+            let new = vars.apply(mut d, old, modes)
+            changed = changed || !old.same(new)
+            d.open_items.push(new)
+        }
+        if changed { return d.close_list(base) }
+        d.open_items.truncate(base)
+    } else if v.tag == OBJ {
+        let base = d.open_entries.len()
+        let changed = false
+        for i in v.a..v.a + v.len() {
+            let old = d.entries[i]
+            let new = vars.apply(mut d, old.v, modes)
+            changed = changed || !old.v.same(new)
+            d.open_entries.push(Entry { key: old.key, v: new })
+        }
+        if changed { return d.close_object(base) }
+        d.open_entries.truncate(base)
+    }
+    v
+}

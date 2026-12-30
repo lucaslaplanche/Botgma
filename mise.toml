@@ -29,9 +29,12 @@ description = "Build the trial app whose shell is written in Blood (--out <dir>,
 run = "scripts/bundle-blood.sh"
 
 [tasks.blood-test]
-description = "Tests of the Blood shell (blood-app/)"
-dir = "blood-app"
-run = "blood test"
+description = "Tests of the Blood shell (blood-app/) and of the Blood engine (blood-engine/)"
+run = ["cd blood-app && blood test", "cd blood-engine && blood test"]
+
+[tasks.blood-compare]
+description = "Check that the Blood engine draws like the Rust one: random <count> [first seed] | maquette <project>/botgma [runs]"
+run = "scripts/compare-blood.sh"
 
 [tasks.install]
 description = "botgma CLI, MCP server in Claude Code, skills (--copy to copy instead of link)"

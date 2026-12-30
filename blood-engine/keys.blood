@@ -1,0 +1,132 @@
+namespace engine
+
+/// The keys the engine reads by name, in the order of their `K_` numbers.
+const KEYS: [str; 113] = [
+    "id", "name", "component", "note", "textStyle", "of", "overrides", "props", "variant", "modes", "type",
+    "children", "text", "spans", "icon", "src", "svg", "d", "x2", "y2", "layout", "x", "y", "w", "h",
+    "right", "bottom", "minW", "maxW", "minH", "maxH", "visible", "absolute", "columns", "colSpan", "gap",
+    "rowGap", "colGap", "padding", "align", "justify", "wrap", "alignSelf", "fill", "stroke", "shadow",
+    "radius", "opacity", "blend", "blur", "backdropBlur", "filter", "rotation", "flipX", "flipY", "mask",
+    "clip", "size", "color", "font", "weight", "italic", "letterSpacing", "decoration", "lineHeight",
+    "transform", "list", "maxLines", "paragraphSpacing", "valign", "strokeWidth", "viewBox", "fillRule",
+    "arc", "start", "end", "inner", "points", "sides", "innerRadius", "cornerSmoothing", "op", "arrow",
+    "fit", "stops", "angle", "cx", "cy", "r", "pos", "offset", "paint", "width", "style", "dash", "cap",
+    "join", "spread", "inset", "top", "left", "value", "values", "default", "tablet", "desktop", "set",
+    "variables", "vars", "styles", "pages", "kind", "device",
+]
+
+/// Keys numbered below this one hold names, never variable references.
+const NAME_KEYS: u32 = 10
+
+const K_ID: u32 = 0
+const K_NAME: u32 = 1
+const K_COMPONENT: u32 = 2
+const K_TEXT_STYLE: u32 = 4
+const K_OF: u32 = 5
+const K_OVERRIDES: u32 = 6
+const K_PROPS: u32 = 7
+const K_VARIANT: u32 = 8
+const K_MODES: u32 = 9
+const K_TYPE: u32 = 10
+const K_CHILDREN: u32 = 11
+const K_TEXT: u32 = 12
+const K_SPANS: u32 = 13
+const K_ICON: u32 = 14
+const K_SRC: u32 = 15
+const K_SVG: u32 = 16
+const K_D: u32 = 17
+const K_X2: u32 = 18
+const K_Y2: u32 = 19
+const K_LAYOUT: u32 = 20
+const K_X: u32 = 21
+const K_Y: u32 = 22
+const K_W: u32 = 23
+const K_H: u32 = 24
+const K_RIGHT: u32 = 25
+const K_BOTTOM: u32 = 26
+const K_MIN_W: u32 = 27
+const K_MAX_W: u32 = 28
+const K_MIN_H: u32 = 29
+const K_MAX_H: u32 = 30
+const K_VISIBLE: u32 = 31
+const K_ABSOLUTE: u32 = 32
+const K_COLUMNS: u32 = 33
+const K_COL_SPAN: u32 = 34
+const K_GAP: u32 = 35
+const K_ROW_GAP: u32 = 36
+const K_COL_GAP: u32 = 37
+const K_PADDING: u32 = 38
+const K_ALIGN: u32 = 39
+const K_JUSTIFY: u32 = 40
+const K_WRAP: u32 = 41
+const K_ALIGN_SELF: u32 = 42
+const K_FILL: u32 = 43
+const K_STROKE: u32 = 44
+const K_SHADOW: u32 = 45
+const K_RADIUS: u32 = 46
+const K_OPACITY: u32 = 47
+const K_BLEND: u32 = 48
+const K_BLUR: u32 = 49
+const K_BACKDROP_BLUR: u32 = 50
+const K_FILTER: u32 = 51
+const K_ROTATION: u32 = 52
+const K_FLIP_X: u32 = 53
+const K_FLIP_Y: u32 = 54
+const K_MASK: u32 = 55
+const K_CLIP: u32 = 56
+const K_SIZE: u32 = 57
+const K_COLOR: u32 = 58
+const K_FONT: u32 = 59
+const K_WEIGHT: u32 = 60
+const K_ITALIC: u32 = 61
+const K_LETTER_SPACING: u32 = 62
+const K_DECORATION: u32 = 63
+const K_LINE_HEIGHT: u32 = 64
+const K_TRANSFORM: u32 = 65
+const K_LIST: u32 = 66
+const K_MAX_LINES: u32 = 67
+const K_PARAGRAPH_SPACING: u32 = 68
+const K_VALIGN: u32 = 69
+const K_STROKE_WIDTH: u32 = 70
+const K_VIEW_BOX: u32 = 71
+const K_FILL_RULE: u32 = 72
+const K_ARC: u32 = 73
+const K_START: u32 = 74
+const K_END: u32 = 75
+const K_INNER: u32 = 76
+const K_POINTS: u32 = 77
+const K_SIDES: u32 = 78
+const K_INNER_RADIUS: u32 = 79
+const K_CORNER_SMOOTHING: u32 = 80
+const K_OP: u32 = 81
+const K_ARROW: u32 = 82
+const K_FIT: u32 = 83
+const K_STOPS: u32 = 84
+const K_ANGLE: u32 = 85
+const K_CX: u32 = 86
+const K_CY: u32 = 87
+const K_R: u32 = 88
+const K_POS: u32 = 89
+const K_OFFSET: u32 = 90
+const K_PAINT: u32 = 91
+const K_WIDTH: u32 = 92
+const K_STYLE: u32 = 93
+const K_DASH: u32 = 94
+const K_CAP: u32 = 95
+const K_JOIN: u32 = 96
+const K_SPREAD: u32 = 97
+const K_INSET: u32 = 98
+const K_TOP: u32 = 99
+const K_LEFT: u32 = 100
+const K_VALUE: u32 = 101
+const K_VALUES: u32 = 102
+const K_DEFAULT: u32 = 103
+const K_TABLET: u32 = 104
+const K_DESKTOP: u32 = 105
+const K_SET: u32 = 106
+const K_VARIABLES: u32 = 107
+const K_VARS: u32 = 108
+const K_STYLES: u32 = 109
+const K_PAGES: u32 = 110
+const K_KIND: u32 = 111
+const K_DEVICE: u32 = 112

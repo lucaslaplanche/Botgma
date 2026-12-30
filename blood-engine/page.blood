@@ -1,0 +1,236 @@
+namespace engine
+
+// A maquette page as the app shows it: its box, the titles of its frames, and one group of SVG
+// per top-level layer. The Rust engine's `render::page_parts`.
+
+struct Page { id: str, entry: V, layers: V }
+
+/// A maquette read from its folder, and what drawing its pages keeps from one to the next.
+struct Engine {
+    d: Doc
+    /// Where the maquette ends in `d`: a drawing's own values are dropped after it.
+    end: Mark
+    project: str
+    maquette: V
+    pages: Vec<Page>
+    b: Builder
+    g: Layout
+}
+
+struct BadMaquette { file: str }
+
+/// The drawing of a page, over the last one of its [[Emitter]].
+struct Drawing {
+    /// x, y, width, height.
+    bounds: [f32; 4]
+    /// Titles for the viewer, one JSON object per line.
+    frames: std.bytes.Bytes
+    /// The parts one after the other in `svg`: the id of a top-level layer, where its markup is.
+    svg: std.bytes.Bytes
+    parts: Vec<(V, u64, u64)>
+}
+
+/// Opens the maquette of `dir`, whose images are served as those of `project`. `fonts` are the
+/// font folders besides the system's, `icons` the icon set.
+fn Engine.open(dir: str, project: str, fonts: Vec<str>, icons: str) -> Engine needs { std.sys.Env, std.sys.Fs } fails { BadMaquette } {
+    let d = Doc.new()
+    let maquette = d.read(std.path.join(dir, "maquette.json"))?
+    let pages: Vec<Page> = []
+    let lists: Vec<V> = []
+    let named = d.get(maquette, K_PAGES)
+    for i in 0..d.count(named) {
+        let entry = d.at(named, i)
+        let id = std.text.from_utf8_lossy(d.str(d.get(entry, K_ID)))
+        let file = std.path.join(std.path.join(dir, "pages"), "$id.json")
+        // A page without its file is empty.
+        let there = std.sys.Fs.exists(file) catch { std.sys.IoError => true }
+        let layers = if there { d.get(d.read(file)?, K_CHILDREN) } else { V.none() }
+        pages.push(Page { id, entry, layers })
+        lists.push(layers)
+    }
+    d.rank_keys()
+    let files = Files.open(std.path.join(dir, "assets"), icons) catch { std.sys.IoError => fail BadMaquette { file: icons.clone() } }
+    Engine {
+        end: d.mark(), project: project.clone(), maquette, pages
+        b: Builder { styles: [], nesting: Nesting { chain: [], expanded: 0 }, tree: Tree.new(), vars: Vars.new(d, d.get(maquette, K_VARIABLES)), lib: Library.new(d, lists) }, d
+        g: Layout { tree: Tree.new(), texts: Texts.new(Fonts.load(fonts)), files, kids: [], open: [], known: [], known_of: [], block_of: [] }
+    }
+}
+
+fn Doc.read(mut d: Doc, path: str) -> V needs { std.sys.Fs } fails { BadMaquette } {
+    let text = std.sys.Fs.read(path) catch { std.sys.IoError => fail BadMaquette { file: path.clone() } }
+    d.parse(text) catch { BadJson => fail BadMaquette { file: path.clone() } }
+}
+
+/// Lays page `at` out, its top-level layers the children of the box returned.
+fn Engine.lay_out(mut e: Engine, at: u64) -> Laid needs { std.sys.Fs } {
+    e.d.reset(e.end)
+    let page = e.pages[at]
+    let device = e.d.get(page.entry, K_KIND)
+    let modes = e.b.vars.start_page(e.d, device, e.d.get(page.entry, K_MODES))
+    e.b.styles = page_styles(mut e.d, e.d.get(e.d.get(e.maquette, K_STYLES), K_TEXT), device)
+    e.b.nesting.expanded = 0
+    e.b.tree = Tree.new()
+    let root = e.b.page(mut e.d, page.layers, modes)
+    std.mem.swap(mut e.g.tree, mut e.b.tree)
+    e.g.start()
+    e.g.compute(e.d, root, .None, .None)
+}
+
+/// Forgets the boxes of the last page.
+fn Layout.start(mut g: Layout) {
+    g.texts.clear()
+    g.kids.clear()
+    g.open.clear()
+    g.known.clear()
+    g.known_of = Vec.filled(g.tree.nodes.len(), NOWHERE)
+    g.block_of = Vec.filled(g.tree.nodes.len(), NOWHERE)
+}
+
+/// Draws page `at`.
+fn Engine.draw(mut e: Engine, at: u64) -> Drawing needs { std.sys.Fs } {
+    let root = e.lay_out(at)
+    let bounds = e.g.page_bounds(e.d, root)
+    let out = Drawing {
+        bounds: [bounds[0], bounds[1], max(bounds[2], 1.0), max(bounds[3], 1.0)]
+        frames: std.bytes.Bytes.new(), svg: std.bytes.Bytes.new(), parts: []
+    }
+    e.push_frames(e.pages[at], root, mut out.frames)
+    let pen = Emitter.new(e.project, root)
+    for i in root.first..root.first + root.count {
+        let l = e.g.kids[i.to_u64()]
+        let id = e.g.tree.nodes[l.node.to_u64()].id
+        let prefix = std.bytes.Bytes.new()
+        prefix.push_byte('p')
+        prefix.push_str(std.text.fmt_hex_u64(std.hash.fnv1a(e.d.str(id)), 1))
+        prefix.push_byte('_')
+        pen.start(std.text.from_utf8_lossy(prefix))
+        pen.emit(mut e.g, e.d, l, 0.0, 0.0)
+        let from = out.svg.len()
+        out.svg.push_str("<g data-part=\"")
+        push_escaped(mut out.svg, e.d.str(id))
+        out.svg.push_str("\"><defs>")
+        out.svg.push_bytes(pen.defs)
+        out.svg.push_str("</defs>")
+        out.svg.push_bytes(pen.out)
+        out.svg.push_str("</g>")
+        out.parts.push((id, r#from, out.svg.len()))
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Titles
+
+/// Authored layers by id, for the ids looked up; the first one in tree order wins.
+struct Authored { by_id: Map<str, V> }
+
+fn Authored.expect(mut a: Authored, g: Layout, d: Doc, l: Laid, depth: u64) {
+    for i in l.first..l.first + l.count {
+        let c = g.kids[i.to_u64()]
+        a.by_id.insert(std.text.from_utf8_lossy(d.str(g.tree.nodes[c.node.to_u64()].id)), V.none())
+        if depth > 1 { a.expect(g, d, c, depth - 1) }
+    }
+}
+
+fn Authored.find(mut a: Authored, d: Doc, list: V) {
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        let id = d.get(v, K_ID)
+        if id.tag == STR { if a.by_id.lookup_bytes(d.str(id)) is .Some(known) {
+            if !known.is_some() { a.by_id.insert(std.text.from_utf8_lossy(d.str(id)), v) }
+        } }
+        a.find(d, d.get(v, K_CHILDREN))
+    }
+}
+
+fn Authored.of(a: Authored, d: Doc, id: V) -> V { a.by_id.lookup_bytes(d.str(id)) ?? V.none() }
+
+/// Whether a section only says what the view already says ("Screens"): it gets no title.
+fn is_generic(name: [u8]) -> bool {
+    let low = std.bytes.Bytes.new()
+    push_transformed(mut low, trim(name), b"lowercase")
+    for word in ["", "screens", "écrans", "ecrans", "components", "composants"] { if eq(low, word) { return true } }
+    false
+}
+
+/// Titles for the viewer: scenarios (sections), screens, component sets and variants.
+fn Engine.push_frames(e: Engine, page: Page, root: Laid, mut out: std.bytes.Bytes) {
+    let authored = Authored { by_id: Map.new<str, V>() }
+    // A layer, one of its section, a variant of a set there.
+    authored.expect(e.g, e.d, root, 3)
+    authored.find(e.d, page.layers)
+    let none = V.none()
+    for i in root.first..root.first + root.count {
+        let c = e.g.kids[i.to_u64()]
+        let n = e.g.tree.nodes[c.node.to_u64()]
+        if !n.visible || n.ty != .Frame { continue }
+        let raw = authored.of(e.d, n.id)
+        if e.d.get(raw, K_SET).is_some() {
+            e.push_set(authored, c, c.x, c.y, none, mut out)
+        } else if e.d.is(e.d.get(raw, K_TYPE), "section") {
+            if !is_generic(e.d.str(e.d.get(n.p, K_NAME))) { e.push_title("section", c, c.x, c.y, none, mut out) }
+            for j in c.first..c.first + c.count {
+                let k = e.g.kids[j.to_u64()]
+                let m = e.g.tree.nodes[k.node.to_u64()]
+                if !m.visible || m.ty != .Frame { continue }
+                if e.d.get(authored.of(e.d, m.id), K_SET).is_some() {
+                    e.push_set(authored, k, c.x + k.x, c.y + k.y, n.id, mut out)
+                } else {
+                    e.push_title("screen", k, c.x + k.x, c.y + k.y, n.id, mut out)
+                }
+            }
+        } else {
+            e.push_title(if e.d.get(page.entry, K_DEVICE).tag == ARR { "screen" } else { "frame" }, c, c.x, c.y, none, mut out)
+        }
+    }
+}
+
+/// The titles of a component set and of its variants.
+fn Engine.push_set(e: Engine, authored: Authored, l: Laid, x: f32, y: f32, section: V, mut out: std.bytes.Bytes) {
+    e.push_title("set", l, x, y, section, mut out)
+    for i in l.first..l.first + l.count {
+        let k = e.g.kids[i.to_u64()]
+        let n = e.g.tree.nodes[k.node.to_u64()]
+        if !n.visible { continue }
+        let variant = e.d.get(authored.of(e.d, n.id), K_VARIANT)
+        if variant.tag != OBJ || variant.n == 0 {
+            e.push_title("variant", k, x + k.x, y + k.y, section, mut out)
+            continue
+        }
+        let name = std.bytes.Bytes.new()
+        for j in variant.a..variant.a + variant.len() {
+            let set = e.d.entries[j]
+            if j > variant.a { name.push_str(", ") }
+            name.push_str(e.d.key_text(set.key))
+            name.push_byte('=')
+            name.push_bytes(e.d.str(set.v))
+        }
+        e.push_named_title("variant", name, k, x + k.x, y + k.y, section, mut out)
+    }
+}
+
+fn Engine.push_title(e: Engine, kind: str, l: Laid, x: f32, y: f32, section: V, mut out: std.bytes.Bytes) {
+    e.push_named_title(kind, e.d.str(e.d.get(e.g.tree.nodes[l.node.to_u64()].p, K_NAME)), l, x, y, section, mut out)
+}
+
+/// The keys in alphabetical order, as the Rust engine writes them.
+fn Engine.push_named_title(e: Engine, kind: str, name: [u8], l: Laid, x: f32, y: f32, section: V, mut out: std.bytes.Bytes) {
+    out.push_str("{\"h\":")
+    push_f64(mut out, l.h.to_f64())
+    out.push_str(",\"id\":")
+    std.json.push_str_bytes(mut out, e.d.str(e.g.tree.nodes[l.node.to_u64()].id))
+    out.push_str(",\"kind\":\"$kind\",\"name\":")
+    std.json.push_str_bytes(mut out, name)
+    if section.is_some() {
+        out.push_str(",\"section\":")
+        std.json.push_str_bytes(mut out, e.d.str(section))
+    }
+    out.push_str(",\"w\":")
+    push_f64(mut out, l.w.to_f64())
+    out.push_str(",\"x\":")
+    push_f64(mut out, x.to_f64())
+    out.push_str(",\"y\":")
+    push_f64(mut out, y.to_f64())
+    out.push_str("}\n")
+}

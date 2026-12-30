@@ -1,0 +1,644 @@
+namespace engine
+
+// Installed fonts and the widths of their glyphs. A family resolves to the face the Rust engine
+// picks (the `fontdb` crate's rules, CSS font matching), and widths are those it measures (the
+// `skrifa` crate's, FreeType's fixed-point arithmetic), so that texts wrap at the same place.
+
+const DEFAULT_FONT: str = "Helvetica Neue"
+const FALLBACKS: [str; 3] = ["Helvetica Neue", "Helvetica", "Arial"]
+
+/// Characters below this one keep their width in a table, the others in a map.
+const TABLE_CHARS: u32 = 0x2200
+
+const TTC: u32 = 0x74746366
+const TAG_CMAP: u32 = 0x636D6170
+const TAG_HEAD: u32 = 0x68656164
+const TAG_HHEA: u32 = 0x68686561
+const TAG_HMTX: u32 = 0x686D7478
+const TAG_MAXP: u32 = 0x6D617870
+const TAG_NAME: u32 = 0x6E616D65
+const TAG_OS2: u32 = 0x4F532F32
+const TAG_POST: u32 = 0x706F7374
+const TAG_FVAR: u32 = 0x66766172
+const TAG_AVAR: u32 = 0x61766172
+const TAG_HVAR: u32 = 0x48564152
+const TAG_MVAR: u32 = 0x4D564152
+const TAG_WGHT: u32 = 0x77676874
+const TAG_HASC: u32 = 0x68617363
+const TAG_HDSC: u32 = 0x68647363
+
+@derive(Copy, Eq)
+enum Slant { Normal, Italic, Oblique }
+
+/// A face of a font file: `start` is where its table directory is.
+struct Face { file: str, start: u64, families: Vec<str>, slant: Slant, weight: u32, stretch: u32 }
+
+/// A face at a weight, ready to measure. `coords` places it on the axes of a variable font,
+/// empty at its default place; `scalars` is how much each region of its widths then counts.
+struct Font {
+    upem: f32
+    ascent: f32
+    descent: f32
+    glyphs: u32
+    cmap: Vec<u8>
+    /// The character table in use in `cmap`: its place (0: none), and whether it is a symbol one.
+    map_at: u64
+    symbol: bool
+    hmtx: Vec<u8>
+    wide: u64
+    hvar: Vec<u8>
+    scalars: Vec<i64>
+    /// Widths already measured, negative when not yet.
+    table: Vec<f32>
+    others: Map<u32, f32>
+}
+
+struct Fonts {
+    faces: Vec<Face>
+    fonts: Vec<Font>
+    /// The font of each "family weight style" asked for.
+    found: Map<str, u32>
+    seen: Map<str, bool>
+}
+
+@inline
+fn be16(s: [u8], at: u64) -> u32 { if at + 2 > s.len() { 0 } else { (s[at].to_u32() << 8) | s[at + 1].to_u32() } }
+
+@inline
+fn be32(s: [u8], at: u64) -> u32 { (be16(s, at) << 16) | be16(s, at + 2) }
+
+/// The signed value of 16 bits.
+@inline
+fn signed(x: u32) -> i64 { if x >= 0x8000 { x.to_i64() - 0x10000 } else { x.to_i64() } }
+
+@inline
+fn signed32(x: u32) -> i64 { if x >= 0x80000000 { x.to_i64() - 0x100000000 } else { x.to_i64() } }
+
+// ---------------------------------------------------------------------------------------------
+// The installed faces
+
+/// The fonts of the system, of the user, then of `dirs`.
+fn Fonts.load(dirs: Vec<str>) -> Fonts needs { std.sys.Fs, std.sys.Env } {
+    let fonts = Fonts { faces: [], fonts: [], found: Map.new(), seen: Map.new() }
+    fonts.add_dir("/Library/Fonts")
+    fonts.add_dir("/System/Library/Fonts")
+    // Downloadable fonts.
+    let assets = "/System/Library/AssetsV2"
+    for e in list_dir(assets) {
+        if e.name.starts_with("com_apple_MobileAsset_Font") { fonts.add_dir(std.path.join(assets, e.name)) }
+    }
+    fonts.add_dir("/Network/Library/Fonts")
+    if std.sys.Env.var("HOME") is .Some(home) { fonts.add_dir(std.path.join(home, "Library/Fonts")) }
+    for dir in dirs { fonts.add_dir(dir) }
+    fonts
+}
+
+/// What a folder holds, nothing when it cannot be read.
+fn list_dir(dir: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } {
+    std.sys.Fs.list(dir) catch { std.sys.IoError => [] }
+}
+
+fn Fonts.add_dir(mut fonts: Fonts, dir: str) needs { std.sys.Fs } {
+    for e in list_dir(dir) {
+        let path = std.path.join(dir, e.name)
+        let kind = e.kind
+        if kind == .Symlink {
+            path = std.sys.Fs.resolve(path) catch { std.sys.IoError => continue }
+            let st = std.sys.Fs.stat(path) catch { std.sys.IoError => continue }
+            kind = st.kind
+        }
+        if fonts.seen.contains_str(path) { continue }
+        fonts.seen.insert(path.clone(), true)
+        if kind == .Dir {
+            fonts.add_dir(path)
+        } else if kind == .File && is_font_file(path) {
+            fonts.add_file(path)
+        }
+    }
+}
+
+fn is_font_file(path: [u8]) -> bool {
+    ends(path, ".ttf") || ends(path, ".ttc") || ends(path, ".otf") || ends(path, ".otc")
+        || ends(path, ".TTF") || ends(path, ".TTC") || ends(path, ".OTF") || ends(path, ".OTC")
+}
+
+/// Part of a file, empty when it is not there.
+fn read_part(fd: std.os.Fd, at: u64, len: u64) -> Vec<u8> needs { std.sys.Fs } {
+    std.sys.Fs.read_exact_at(fd, at, len) catch { std.sys.IoError => [] }
+}
+
+/// The table directory of the face at `start`.
+fn read_tables(fd: std.os.Fd, start: u64) -> Vec<u8> needs { std.sys.Fs } {
+    let head = read_part(fd, start, 12)
+    read_part(fd, start + 12, be16(head, 4).to_u64() * 16)
+}
+
+fn read_table(fd: std.os.Fd, tables: Vec<u8>, tag: u32) -> Vec<u8> needs { std.sys.Fs } {
+    read_start(fd, tables, tag, std.u64.MAX)
+}
+
+/// The first bytes of a table, `most` of them at most.
+fn read_start(fd: std.os.Fd, tables: Vec<u8>, tag: u32, most: u64) -> Vec<u8> needs { std.sys.Fs } {
+    let at: u64 = 0
+    while at < tables.len() {
+        if be32(tables, at) == tag { return read_part(fd, be32(tables, at + 8).to_u64(), std.num.min(be32(tables, at + 12).to_u64(), most)) }
+        at += 16
+    }
+    []
+}
+
+fn Fonts.add_file(mut fonts: Fonts, path: str) needs { std.sys.Fs } {
+    let fd = std.sys.Fs.open(path, .Read) catch { std.sys.IoError => return }
+    defer std.sys.Fs.close_quiet(move fd)
+    let head = read_part(fd, 0, 12)
+    if be32(head, 0) == TTC {
+        let starts = read_part(fd, 12, be32(head, 8).to_u64() * 4)
+        for i in 0..starts.len() / 4 { fonts.add_face(fd, path, be32(starts, i * 4).to_u64()) }
+    } else if head.len() == 12 {
+        fonts.add_face(fd, path, 0)
+    }
+}
+
+fn Fonts.add_face(mut fonts: Fonts, fd: std.os.Fd, path: str, start: u64) needs { std.sys.Fs } {
+    let tables = read_tables(fd, start)
+    let families = family_names(read_table(fd, tables, TAG_NAME))
+    if families.len() == 0 { return }
+    // It draws every character as a box: never a font a design means.
+    for f in families { if f.contains("LastResort") || f.contains("Last Resort") { return } }
+    let face = Face { file: path.clone(), start, families, slant: .Normal, weight: 400, stretch: 5 }
+    let os2 = read_table(fd, tables, TAG_OS2)
+    if os2.len() >= 68 {
+        let selection = be16(os2, 62)
+        if selection & 1 != 0 { face.slant = .Italic } else if be16(os2, 0) >= 4 && selection & 0x200 != 0 { face.slant = .Oblique }
+        face.weight = be16(os2, 4)
+        let width = be16(os2, 6)
+        if width >= 1 && width <= 9 { face.stretch = width }
+    }
+    let post = read_start(fd, tables, TAG_POST, 8)
+    if face.slant == .Normal && post.len() > 0 && be32(post, 4) != 0 { face.slant = .Italic }
+    fonts.faces.push(face)
+}
+
+/// The names of a face's family, empty for a face without a family or a PostScript name.
+fn family_names(names: Vec<u8>) -> Vec<str> {
+    let out = names_of(names, 16)
+    // Without a typographic family, the plain one.
+    if out.len() == 0 { out = names_of(names, 1) }
+    for r in 0..be16(names, 2).to_u64() {
+        let at = 6 + r * 12
+        if be16(names, at + 6) == 6 && (is_unicode(names, at) || is_mac_roman(names, at)) {
+            return if name_text(names, at) is .Some(_) { out } else { [] }
+        }
+    }
+    []
+}
+
+fn is_unicode(names: [u8], at: u64) -> bool {
+    let platform = be16(names, at)
+    platform == 0 || (platform == 3 && be16(names, at + 2) <= 1)
+}
+
+fn is_mac_roman(names: [u8], at: u64) -> bool { be16(names, at) == 1 && be16(names, at + 2) == 0 }
+
+fn names_of(names: Vec<u8>, id: u32) -> Vec<str> {
+    let out: Vec<str> = []
+    let english = false
+    let count = be16(names, 2).to_u64()
+    for r in 0..count {
+        let at = 6 + r * 12
+        if be16(names, at + 6) != id || !is_unicode(names, at) { continue }
+        if name_text(names, at) is .Some(text) {
+            out.push(text)
+            english = english || (be16(names, at) == 3 && be16(names, at + 4) == 0x409)
+        }
+    }
+    if !english {
+        for r in 0..count {
+            let at = 6 + r * 12
+            if be16(names, at + 6) == id && is_mac_roman(names, at) {
+                if name_text(names, at) is .Some(text) { out.push(text) }
+                break
+            }
+        }
+    }
+    out
+}
+
+/// The text of the name record at `at`; none when it is not well-formed.
+fn name_text(names: [u8], at: u64) -> Option<str> {
+    let from = be16(names, 4).to_u64() + be16(names, at + 10).to_u64()
+    let len = be16(names, at + 8).to_u64()
+    if from + len > names.len() { return .None }
+    let out = std.bytes.Bytes.new()
+    if is_mac_roman(names, at) {
+        // Only its ASCII half names families here.
+        for i in 0..len { if names[from + i] < 0x80 { out.push_byte(names[from + i]) } else { let _ = out.push_scalar(0xFFFD) } }
+        return .Some(std.text.from_utf8_lossy(out))
+    }
+    let i: u64 = 0
+    while i + 1 < len {
+        let c = be16(names, from + i)
+        i += 2
+        if c >= 0xD800 && c < 0xE000 {
+            let low = if i + 1 < len { be16(names, from + i) } else { 0 }
+            if c >= 0xDC00 || low < 0xDC00 || low > 0xDFFF { return .None }
+            i += 2
+            c = 0x10000 + ((c - 0xD800) << 10) + (low - 0xDC00)
+        }
+        let _ = out.push_scalar(c)
+    }
+    .Some(std.text.from_utf8_lossy(out))
+}
+
+// ---------------------------------------------------------------------------------------------
+// The face a design asks for
+
+/// Installed families for a CSS generic name or an Apple name, in order of preference.
+fn system_alias(family: [u8]) -> Vec<str> {
+    let t = trim(family)
+    let (a, b) = (0u64, t.len())
+    while a < b && (t[a] == '\'' || t[a] == '"') { a += 1 }
+    while b > a && (t[b - 1] == '\'' || t[b - 1] == '"') { b -= 1 }
+    let low = lower_text(t[a..b])
+    match low {
+        "system-ui" | "-apple-system" | "blinkmacsystemfont" | "system" | "ui-sans-serif" | "sf pro" | "sf pro text"
+        | "sf pro display" | "san francisco" | "system font" =>
+            [".SF NS", "SF Pro", "SF Pro Text", "Segoe UI", "Roboto", "Helvetica Neue"]
+        "ui-monospace" | "sf mono" | "monospace" => [".SF NS Mono", "SF Mono", "Menlo", "Consolas"]
+        "ui-rounded" | "sf pro rounded" => [".SF NS Rounded", "SF Pro Rounded"]
+        "ui-serif" | "new york" | "serif" => ["New York", ".New York", "Georgia", "Times New Roman"]
+        _ => []
+    }
+}
+
+/// CSS font stack of a system alias, from the first family it stands for.
+fn system_stack(first: str) -> str {
+    match first {
+        ".SF NS" => "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+        ".SF NS Mono" => "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        ".SF NS Rounded" => "ui-rounded, system-ui, sans-serif"
+        _ => "ui-serif, 'New York', Georgia, serif"
+    }
+}
+
+/// The font that measures `family` at a weight: a fallback when it is not installed, NOWHERE
+/// when no fallback is either.
+fn Fonts.find(mut fonts: Fonts, family: [u8], weight: u32, italic: bool) -> u32 needs { std.sys.Fs } {
+    let key = std.bytes.Bytes.new()
+    key.push_str(lower_text(family))
+    key.push_byte(if italic { 1 } else { 0 })
+    key.push_u64(weight.to_u64())
+    if fonts.found.lookup_bytes(key) is .Some(font) { return font }
+    let name = std.text.from_utf8_lossy(family)
+    let face = fonts.query(name, weight, italic)
+    for alias in system_alias(family) { if face is .None { face = fonts.query(alias, weight, italic) } }
+    for f in FALLBACKS { if face is .None { face = fonts.query(f, weight, italic) } }
+    let font = NOWHERE
+    if face is .Some(i) {
+        font = fonts.fonts.len().to_u32()
+        let loaded = open_font(fonts.faces.get_view(i) ?? return NOWHERE, weight)
+        fonts.fonts.push(loaded)
+    }
+    fonts.found.insert(std.text.from_utf8_lossy(key), font)
+    font
+}
+
+/// CSS font matching: the closest width to normal, then the slant, then the weight.
+fn Fonts.query(fonts: Fonts, name: str, weight: u32, italic: bool) -> Option<u64> {
+    let set: Vec<u64> = []
+    for i in 0..fonts.faces.len() {
+        for f in fonts.faces[i].families {
+            if eq_fold(f, name) {
+                set.push(i)
+                break
+            }
+        }
+    }
+    if set.len() == 0 { return .None }
+    // Normal, else the closest narrower one, else the closest wider one.
+    let stretch: u32 = 0
+    for i in set { if fonts.faces[i].stretch <= 5 && fonts.faces[i].stretch > stretch { stretch = fonts.faces[i].stretch } }
+    if stretch == 0 {
+        stretch = 99
+        for i in set { stretch = std.num.min(stretch, fonts.faces[i].stretch) }
+    }
+    set = set.filter { i => fonts.faces[i].stretch == stretch }
+    let slants: [Slant; 3] = if italic { [.Italic, .Oblique, .Normal] } else { [.Normal, .Oblique, .Italic] }
+    for slant in slants {
+        let same = set.filter { i => fonts.faces[i].slant == slant }
+        if same.len() > 0 {
+            set = same
+            break
+        }
+    }
+    let best = set[0]
+    for i in set { if weight_rank(fonts.faces[i].weight, weight) < weight_rank(fonts.faces[best].weight, weight) { best = i } }
+    .Some(best)
+}
+
+/// How far weight `w` is from the one wanted, in the order CSS tries them.
+fn weight_rank(w: u32, wanted: u32) -> u32 {
+    if w == wanted { return 0 }
+    if (wanted >= 400 && wanted < 450 && w == 500) || (wanted >= 450 && wanted <= 500 && w == 400) { return 1 }
+    let lighter_first = wanted <= 500
+    if w < wanted { return (wanted - w) + (if lighter_first { 1 } else { 100000 }) }
+    (w - wanted) + (if lighter_first { 100000 } else { 1 })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Measures
+
+fn open_font(face: Face, weight: u32) -> Font needs { std.sys.Fs } {
+    let font = Font {
+        upem: 1000.0, ascent: 0.0, descent: 0.0, glyphs: 0, cmap: [], map_at: 0, symbol: false, hmtx: [], wide: 0
+        hvar: [], scalars: [], table: Vec.filled(TABLE_CHARS.to_u64(), -1.0), others: Map.new()
+    }
+    let fd = std.sys.Fs.open(face.file, .Read) catch { std.sys.IoError => return font }
+    defer std.sys.Fs.close_quiet(move fd)
+    let tables = read_tables(fd, face.start)
+    font.upem = be16(read_table(fd, tables, TAG_HEAD), 18).to_f32()
+    font.glyphs = be16(read_table(fd, tables, TAG_MAXP), 4)
+    let hhea = read_table(fd, tables, TAG_HHEA)
+    font.wide = be16(hhea, 34).to_u64()
+    font.hmtx = read_table(fd, tables, TAG_HMTX)
+    font.cmap = read_table(fd, tables, TAG_CMAP)
+    font.choose_map()
+    // Line metrics, chosen as FreeType does.
+    let os2 = read_table(fd, tables, TAG_OS2)
+    let up = signed(be16(hhea, 4))
+    let down = signed(be16(hhea, 6))
+    if be16(os2, 62) & 0x80 != 0 || (up == 0 && down == 0) {
+        up = signed(be16(os2, 68))
+        down = signed(be16(os2, 70))
+        if be16(os2, 62) & 0x80 == 0 && up == 0 && down == 0 {
+            up = be16(os2, 74).to_i64()
+            down = 0 - be16(os2, 76).to_i64()
+        }
+    }
+    let coords = place_on_axes(read_table(fd, tables, TAG_FVAR), read_table(fd, tables, TAG_AVAR), weight)
+    if coords.any({ c => c != 0 }) {
+        font.hvar = read_table(fd, tables, TAG_HVAR)
+        font.scalars = region_scalars(font.hvar, be32(font.hvar, 4).to_u64(), coords)
+        let mvar = read_table(fd, tables, TAG_MVAR)
+        let store = be16(mvar, 10).to_u64()
+        if store > 0 {
+            let scalars = region_scalars(mvar, store, coords)
+            for i in 0..be16(mvar, 8).to_u64() {
+                let at = 12 + i * be16(mvar, 6).to_u64()
+                let tag = be32(mvar, at)
+                if tag != TAG_HASC && tag != TAG_HDSC { continue }
+                let delta = store_delta(mvar, store, scalars, be16(mvar, at + 4).to_u64(), be16(mvar, at + 6).to_u64())
+                if tag == TAG_HASC { up += delta } else { down += delta }
+            }
+        }
+    }
+    font.ascent = up.to_f32() / font.upem
+    font.descent = (0.0 - down.to_f32()) / font.upem
+    font
+}
+
+/// Picks the character table: a symbol one, else one of all Unicode, else one of its first plane.
+fn Font.choose_map(mut font: Font) {
+    let kind: u32 = 0
+    let i = be16(font.cmap, 2).to_u64()
+    while i > 0 {
+        i -= 1
+        let at = 4 + i * 8
+        let platform = be16(font.cmap, at)
+        let encoding = be16(font.cmap, at + 2)
+        let table = be32(font.cmap, at + 4).to_u64()
+        let format = be16(font.cmap, table)
+        if format != 4 && format != 12 { continue }
+        let k: u32 = 0
+        if platform == 3 && encoding == 0 { k = 3 }
+        if (platform == 3 && encoding == 10) || (platform == 0 && encoding == 4) { k = 2 }
+        if k == 0 && (platform == 2 || (platform == 0 && encoding != 5) || (platform == 3 && encoding == 1)) { k = 1 }
+        if k > kind {
+            kind = k
+            font.map_at = table
+        }
+    }
+    font.symbol = kind == 3
+}
+
+/// The glyph of a character, 0 when the font has none.
+fn Font.glyph(font: Font, c: u32) -> u32 {
+    if font.map_at == 0 { return 0 }
+    let g = font.mapped(c)
+    if g == 0 && font.symbol && c <= 0xFF { font.mapped(c + 0xF000) } else { g }
+}
+
+fn Font.mapped(font: Font, c: u32) -> u32 {
+    let m = font.cmap.view_range(font.map_at, font.cmap.len())
+    let lo: u64 = 0
+    if be16(m, 0) == 12 {
+        let hi = be32(m, 12).to_u64()
+        while lo < hi {
+            let i = (lo + hi) / 2
+            let start = be32(m, 16 + i * 12)
+            if c < start { hi = i } else if c > be32(m, 20 + i * 12) { lo = i + 1 } else { return be32(m, 24 + i * 12) + (c - start) }
+        }
+        return 0
+    }
+    if c > 0xFFFF { return 0 }
+    let twice = be16(m, 6).to_u64()
+    let hi = twice / 2
+    while lo < hi {
+        let i = (lo + hi) / 2
+        let start = be16(m, 16 + twice + i * 2)
+        if c < start {
+            hi = i
+        } else if c > be16(m, 14 + i * 2) {
+            lo = i + 1
+        } else {
+            let delta = be16(m, 16 + twice * 2 + i * 2)
+            let place = 16 + twice * 3 + i * 2
+            let offset = be16(m, place).to_u64()
+            if offset == 0 { return (c + delta) & 0xFFFF }
+            let g = be16(m, place + offset + (c - start).to_u64() * 2)
+            return if g == 0 { 0 } else { (g + delta) & 0xFFFF }
+        }
+    }
+    0
+}
+
+/// Width of a character in em.
+@inline
+fn Font.advance(mut font: Font, c: u32) -> f32 {
+    if c < TABLE_CHARS {
+        let w = font.table[c.to_u64()]
+        if w >= 0.0 { return w }
+    }
+    font.measure(c)
+}
+
+fn Font.measure(mut font: Font, c: u32) -> f32 {
+    if c >= TABLE_CHARS { if font.others.lookup(c) is .Some(w) { return w } }
+    let g = font.glyph(c)
+    // A glyph from another font is drawn: about as wide as a letter, or as an emoji.
+    let w: f32 = if c > 0x2000 { 1.1 } else { 0.55 }
+    if g != 0 && g < font.glyphs {
+        let last = if font.wide > 0 { font.wide - 1 } else { 0 }
+        let units = be16(font.hmtx, std.num.min(g.to_u64(), last) * 4).to_i64()
+        w = (units + font.width_delta(g)).to_f32() / font.upem
+    }
+    if c < TABLE_CHARS { font.table[c.to_u64()] = w } else { font.others.insert(c, w) }
+    w
+}
+
+/// How much wider a glyph is at this place on the font's axes.
+fn Font.width_delta(font: Font, g: u32) -> i64 {
+    let store = be32(font.hvar, 4).to_u64()
+    if store == 0 { return 0 }
+    let map = be32(font.hvar, 8).to_u64()
+    let (outer, inner) = (0u64, g.to_u64())
+    if map > 0 {
+        let entry_format = be16(font.hvar, map) & 0xFF
+        let long = be16(font.hvar, map) >> 8 != 0
+        let count = if long { be32(font.hvar, map + 2) } else { be16(font.hvar, map + 2) }
+        if count > 0 {
+            let size = ((entry_format >> 4) & 3).to_u64() + 1
+            let bits = (entry_format & 15) + 1
+            let at = map + (if long { 6 } else { 4 }) + std.num.min(g, count - 1).to_u64() * size
+            let entry: u64 = 0
+            for i in 0..size { entry = entry * 256 + (font.hvar.get(at + i) ?? 0).to_u64() }
+            outer = entry >> bits.to_u64()
+            inner = entry & ((1u64 << bits.to_u64()) - 1)
+        }
+    }
+    store_delta(font.hvar, store, font.scalars, outer, inner)
+}
+
+// Numbers with 16 bits of fraction, computed as FreeType does: other rounding would move a width
+// by a unit.
+
+const ONE: i64 = 65536
+
+fn fixed_div(a: i64, b: i64) -> i64 {
+    if b == 0 { return if a < 0 { -0x7FFFFFFF } else { 0x7FFFFFFF } }
+    let q = ((a.abs() << 16) + (b.abs() >> 1)) / b.abs()
+    if (a < 0) != (b < 0) { 0 - q } else { q }
+}
+
+fn mul_div(s: i64, a: i64, b: i64) -> i64 {
+    if b == 0 { return 0x7FFFFFFF }
+    let q = (s.abs() * a.abs() + (b.abs() >> 1)) / b.abs()
+    if ((s < 0) != (a < 0)) != (b < 0) { 0 - q } else { q }
+}
+
+/// Where a weight is on the axes of a font, in 2.14 numbers; empty for a font without weight axis.
+fn place_on_axes(fvar: Vec<u8>, avar: Vec<u8>, weight: u32) -> Vec<i64> {
+    let out: Vec<i64> = []
+    let has_weight = false
+    let curves: u64 = 8
+    for i in 0..be16(fvar, 8).to_u64() {
+        let at = be16(fvar, 4).to_u64() + i * be16(fvar, 10).to_u64()
+        let v: i64 = 0
+        if be32(fvar, at) == TAG_WGHT {
+            has_weight = true
+            let low = signed32(be32(fvar, at + 4))
+            let normal = signed32(be32(fvar, at + 8))
+            let high = std.num.max(signed32(be32(fvar, at + 12)), low)
+            let x = std.num.max(low, std.num.min(high, weight.to_i64() * ONE))
+            if x < normal { v = 0 - fixed_div(normal - x, normal - low) }
+            if x > normal { v = fixed_div(x - normal, high - normal) }
+            v = std.num.max(-ONE, std.num.min(ONE, v))
+        }
+        if avar.len() > 0 && i < be16(avar, 6).to_u64() {
+            let curve: Vec<(i64, i64)> = []
+            for _ in 0..be16(avar, curves) {
+                curve.push((signed(be16(avar, curves + 2)) * 4, signed(be16(avar, curves + 4)) * 4))
+                curves += 4
+            }
+            curves += 2
+            v = along_curve(curve, v)
+        }
+        out.push((v + 2) >> 2)
+    }
+    if has_weight { out } else { [] }
+}
+
+/// A place on an axis moved by the font's own curve: its `avar` table, as (from, to) points.
+fn along_curve(curve: Vec<(i64, i64)>, v: i64) -> i64 {
+    if curve.len() == 0 { return v }
+    if curve.len() == 1 { return v - curve[0].0 + curve[0].1 }
+    let start: u64 = 0
+    let end = curve.len()
+    // A repeated end, as some fonts have.
+    if curve[0].0 == -ONE && curve[0].1 == -ONE && curve[1].0 == -ONE { start = 1 }
+    if curve[end - 1].0 == ONE && curve[end - 1].1 == ONE && curve[end - 2].0 == ONE { end -= 1 }
+    let k = start
+    while k < end && v > curve[k].0 { k += 1 }
+    if k < end && v == curve[k].0 {
+        let j = k
+        while j + 1 < end && v == curve[j + 1].0 { j += 1 }
+        if j == k + 2 { return curve[k + 1].1 }
+        // Of two points at one place, the one nearer to the default.
+        if v < 0 || (v == 0 && curve[j].1.abs() <= curve[k].1.abs()) { return curve[j].1 }
+        return curve[k].1
+    }
+    if k == 0 { return v - curve[0].0 + curve[0].1 }
+    let (before, before_to) = curve[k - 1]
+    if k == end { return v - before + before_to }
+    let (after, after_to) = curve[k]
+    before_to + mul_div(after_to - before_to, v - before, after - before)
+}
+
+/// How much each region of the variation store at `store` counts at `coords`.
+fn region_scalars(table: Vec<u8>, store: u64, coords: Vec<i64>) -> Vec<i64> {
+    if store == 0 { return [] }
+    let list = store + be32(table, store + 2).to_u64()
+    let axes = be16(table, list).to_u64()
+    let out: Vec<i64> = []
+    for r in 0..be16(table, list + 2).to_u64() {
+        let scalar = ONE
+        for a in 0..axes {
+            let at = list + 4 + (r * axes + a) * 6
+            let start = signed(be16(table, at)) * 4
+            let peak = signed(be16(table, at + 2)) * 4
+            let end = signed(be16(table, at + 4)) * 4
+            if peak == 0 || start > peak || peak > end || (start < 0 && end > 0) { continue }
+            let v = if a < coords.len() { coords[a] * 4 } else { 0 }
+            if v < start || v > end {
+                scalar = 0
+                break
+            }
+            if v < peak { scalar = mul_div(scalar, v - start, peak - start) }
+            if v > peak { scalar = mul_div(scalar, end - v, end - peak) }
+        }
+        out.push(scalar)
+    }
+    out
+}
+
+/// The change of value (outer, inner) of a variation store.
+fn store_delta(table: [u8], store: u64, scalars: Vec<i64>, outer: u64, inner: u64) -> i64 {
+    if outer >= be16(table, store + 6).to_u64() { return 0 }
+    let data = store + be32(table, store + 8 + outer * 4).to_u64()
+    if inner >= be16(table, data).to_u64() { return 0 }
+    let words = be16(table, data + 2)
+    let long = words & 0x8000 != 0
+    let wide = (words & 0x7FFF).to_u64()
+    let regions = be16(table, data + 4).to_u64()
+    let small = if regions > wide { regions - wide } else { 0 }
+    let row = (if long { 2 } else { 1 }) * (wide * 2 + small)
+    let at = data + 6 + regions * 2 + inner * row
+    let sum: i64 = 0
+    for i in 0..regions {
+        let delta: i64 = 0
+        if i < wide && long {
+            delta = signed32(be32(table, at))
+            at += 4
+        } else if i < wide || long {
+            delta = signed(be16(table, at))
+            at += 2
+        } else {
+            let b = if at < table.len() { table[at].to_i64() } else { 0 }
+            delta = if b >= 128 { b - 256 } else { b }
+            at += 1
+        }
+        let r = be16(table, data + 6 + i * 2).to_u64()
+        if r < scalars.len() { sum += delta * scalars[r] }
+    }
+    (sum + 0x8000) >> 16
+}
