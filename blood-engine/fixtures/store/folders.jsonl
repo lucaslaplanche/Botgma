@@ -29,6 +29,14 @@
 {"do": "import_asset", "project": "demo", "src": "ROOT/pic.svg"}
 {"do": "write_file", "path": "ROOT/not.svg", "text": "<svgx/>"}
 {"do": "import_asset", "project": "demo", "src": "ROOT/not.svg"}
+{"do": "write_file", "path": "ROOT/odd.bin", "bytes": [255, 254, 60, 0]}
+{"do": "import_asset", "project": "demo", "src": "ROOT/odd.bin"}
+{"do": "write_file", "path": "ROOT/odd.bin", "bytes": [255, 251, 1, 2]}
+{"do": "import_asset", "project": "demo", "src": "ROOT/odd.bin"}
+{"do": "write_file", "path": "ROOT/odd.bin", "bytes": [255]}
+{"do": "import_asset", "project": "demo", "src": "ROOT/odd.bin"}
+{"do": "write_file", "path": "ROOT/odd.bin", "bytes": [60, 115, 118, 103, 255]}
+{"do": "import_asset", "project": "demo", "src": "ROOT/odd.bin"}
 {"do": "write_file", "path": "ROOT/ws/demo/botgma/pages/notes.txt", "text": "keep"}
 {"do": "write_file", "path": "ROOT/ws/demo/botgma/pages/gone.json", "text": "[]"}
 {"do": "save", "project": "demo", "maquette": {"id": "demo", "name": "Demo", "variables": [], "styles": {"text": {}}, "pages": [{"id": "p1", "name": "Components", "kind": "components", "children": [{"id": "n1"}]}, {"id": "p2", "name": "Design system", "kind": "design-system", "children": []}, {"id": "p4", "name": "Mobile", "kind": "mobile", "children": [], "device": [390.0, 844.0]}, {"id": "p7", "name": "Inspiration", "kind": "inspiration", "children": []}], "next_id": 7}}
@@ -42,6 +50,8 @@
 {"do": "project_at", "folder": "ROOT/code/kwitzy/src"}
 {"do": "project_at", "folder": "ROOT"}
 {"do": "project_at", "folder": "ROOT/none"}
+{"do": "open", "folder": "ROOT/CODE/Kwitzy"}
+{"do": "project_at", "folder": "ROOT/CODE/KWITZY/src"}
 {"do": "open", "folder": "ROOT/other/kwitzy"}
 {"do": "create", "name": "Fresh idea"}
 {"do": "create", "name": "Fresh idea"}
@@ -67,6 +77,7 @@
 {"do": "state"}
 {"do": "load", "project": "Fresh Idea"}
 {"do": "load", "project": "nothing"}
+{"do": "link", "path": "ROOT/ws/demo/botgma/assets/linked.svg", "to": "ROOT/pic.svg"}
 {"do": "duplicate", "project": "demo", "name": "Demo copy"}
 {"do": "load", "project": "demo-copy"}
 {"do": "trash", "project": "kwitzy"}

@@ -89,7 +89,7 @@ fn Doc.new() -> Doc {
 fn Doc.mark(d: Doc) -> Mark { Mark { text: d.text.len(), items: d.items.len(), entries: d.entries.len() } }
 
 /// About how much memory the values take, in bytes.
-fn Doc.size(d: Doc) -> u64 { d.text.len() + (d.items.len() + d.entries.len()) * 16 }
+fn Doc.size(d: Doc) -> u64 { d.text.len() + (d.items.len() + d.entries.len()) * 16 + d.keys.len() * 64 }
 
 /// Drops every value made since `m`.
 fn Doc.reset(mut d: Doc, m: Mark) {
@@ -260,7 +260,12 @@ fn Doc.merged(mut d: Doc, under: V, over: V) -> V {
 fn Doc.parse(mut d: Doc, src: [u8]) -> V fails { BadJson } {
     if !std.bytes.is_valid_utf8(src) { fail BadJson { at: 0 } }
     let at: u64 = 0
-    let v = d.parse_value(src, mut at, 0)?
+    let (items, entries) = (d.open_items.len(), d.open_entries.len())
+    let v = d.parse_value(src, mut at, 0) catch { BadJson { at } => {
+        d.open_items.truncate(items)
+        d.open_entries.truncate(entries)
+        fail BadJson { at }
+    } }
     skip_blank(src, mut at)
     if at != src.len() { fail BadJson { at } }
     v

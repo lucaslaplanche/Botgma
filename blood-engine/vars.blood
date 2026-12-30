@@ -40,8 +40,11 @@ fn device_rank(mode: [u8]) -> Option<u64> {
 }
 
 @inline
+fn is_letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
+
+@inline
 fn is_name_char(c: u8) -> bool {
-    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || is_digit(c) || c == '_' || c == '.' || c == '-'
+    is_letter(c) || is_digit(c) || c == '_' || c == '.' || c == '-'
 }
 
 fn lower_text(s: [u8]) -> str {
@@ -263,6 +266,25 @@ fn Vars.subst_in(vars: Vars, mut d: Doc, v: V, modes: u64, mut walk: Walk) -> V 
 /// A value as it reads inside a text: a text as it is, anything else as JSON.
 fn Doc.push_text_of(d: Doc, v: V, mut out: std.bytes.Bytes) {
     if v.tag == STR { out.push_bytes(d.str(v)) } else { d.write(v, mut out) }
+}
+
+/// The names that values of `v` start with a reference to and that are no variable.
+fn Vars.unknown_refs(vars: Vars, mut d: Doc, v: V) -> Vec<str> {
+    let out: Vec<str> = []
+    vars.find_unknown(mut d, v, mut out)
+    out
+}
+
+fn Vars.find_unknown(vars: Vars, mut d: Doc, v: V, mut out: Vec<str>) {
+    if v.tag == ARR { for i in 0..v.len() { vars.find_unknown(mut d, d.at(v, i), mut out) } }
+    if v.tag == OBJ { for i in v.a..v.a + v.len() { vars.find_unknown(mut d, d.entries[i].v, mut out) } }
+    let s = d.str(v)
+    if s.len() < 2 || s[0] != '$' || !is_letter(s[1]) { return }
+    let end: u64 = 1
+    while end < s.len() && is_name_char(s[end]) { end += 1 }
+    if vars.lookup(s[1..end]) is .Some(_) { return }
+    let name = std.text.from_utf8_lossy(s[1..end])
+    if !d.tailwind(std.bytes.of_str(name)).is_some() && !out.contains(name) { out.push(name) }
 }
 
 /// `v` with every variable reference in it replaced.

@@ -177,3 +177,12 @@ test "documents of a maquette" { provide { std.sys.SystemFs, std.sys.Clock.Live 
 test "documents of an older maquette lose no word" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("older-documents")? == "" } }
 
 test "layers found, inspiration images and standard pages" { provide { std.sys.SystemFs, std.sys.Clock.Live } { assert first_difference("search")? == "" } }
+
+test "an id past any made here is not counted on from" {
+    let d = Doc.new()
+    let v = d.parse_text(b"{\"id\":\"a\",\"name\":\"A\",\"next_id\":18446744073709551615,\"pages\":[{\"id\":\"p3\",\"name\":\"P\",\"children\":[{\"id\":\"n9999999999999999999\"},{\"id\":\"n7\"}]}]}")?
+    let p = d.read_project(v)?
+    assert p.next_id == 0
+    assert p.highest_id(d) == 7
+    assert next_after('a', ["a2", "a18446744073709551615"]) == "a3"
+}

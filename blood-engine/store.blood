@@ -231,6 +231,14 @@ fn Store.lock_path(mut s: Store, id: str) -> str needs { std.sys.Fs } fails { Fa
     std.path.join(s.root, "locks/$name.lock")
 }
 
+/// Takes the lock of maquette `id` (or of that name), to [[Store.release]] after.
+fn Store.lock(mut s: Store, id: str) -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let path = s.lock_path(id)?
+    let file = std.path.file_name(path) catch { std.NotFound => "" }
+    s.take(path, "maquette '${file.replace(".lock", "")}'", LOCK_WAIT)?
+    path
+}
+
 /// The lock of a machine file: a name with a leading dot, which no maquette's lock has.
 fn Store.machine_lock(s: Store, file: str) -> str { std.path.join(s.root, "locks/.$file.lock") }
 
@@ -412,7 +420,7 @@ fn Store.free_id(s: Store, name: str) -> str needs { std.sys.Fs } {
 /// missing; a worktree of a repository opens the main checkout's. Its rank in `s.open`.
 fn Store.open_folder(mut s: Store, given: str) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
     make_folder(given)?
-    let folder = std.sys.Fs.resolve(given) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$given: ${io_text(kind)}" } }
+    let folder = resolved(given) ?? fail Fail { why: "$given: ${io_text(.NotFound)}" }
     s.refresh_registry()
     let known = false
     for p in s.registry { if p.1 == folder { known = true } }
@@ -479,12 +487,6 @@ fn Store.load(mut s: Store, id: str) -> u64 needs { std.sys.Fs } fails { Fail } 
     }
     let at = s.rank(id)
     if at is .Some(i) { if s.open[i].stamp == stamp { return i } }
-    // Values pile up in the document as the maquette changes: past a few times its size, it is
-    // read again whole.
-    if at is .Some(i) { if s.open[i].d.size() > s.open[i].base * 4 + 1000000 {
-        s.forget(id)
-        at = .None
-    } }
     let fresh = at is .None
     let i = at ?? s.open.len()
     if fresh {
@@ -511,6 +513,10 @@ fn Store.rank(s: Store, id: str) -> Option<u64> {
 
 /// Drops maquette `id` from memory: it is read again from its files.
 fn Store.forget(mut s: Store, id: str) { s.open.retain { m => m.id != id } }
+
+/// Drops the maquettes whose documents grew past a few times their size: values pile up there as
+/// they change. Between two commands only: a command keeps their ranks and values.
+fn Store.drop_heavy(mut s: Store) { s.open.retain { m => m.d.size() <= m.base * 4 + 1000000 } }
 
 /// Reads the maquette whose `maquette.json` is `meta` from its files, as they are at `stamp`.
 fn Open.read_files(mut m: Open, meta: str, stamp: Stamp) -> Project needs { std.sys.Fs } fails { Fail } {
@@ -619,8 +625,7 @@ fn Open.whole(mut m: Open) -> V { m.d.project_record(m.p.clone(), true) }
 /// Writes a new maquette; its rank in `s.open`.
 fn Store.write_new_project(mut s: Store, move d: Doc, move p: Project) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
     let id = p.id.clone()
-    let lock = s.lock_path(id)?
-    s.take(lock, "maquette '$id'", LOCK_WAIT)?
+    let lock = s.lock(id)?
     s.forget(id)
     let base = d.size()
     s.open.push(Open { id: id.clone(), stamp: Stamp { meta: FileStat { at: 0, len: 0 }, pages_dir: 0, pages: [] }, d, p, base })
@@ -698,11 +703,23 @@ fn Store.create(mut s: Store, name: str) -> u64 needs { std.sys.Clock, std.sys.F
         n += 1
     }
     let i = s.open_folder(folder)?
-    if s.open[i].p.name != name {
-        let before = s.open[i].p.clone()
-        s.open[i].p.name = name.clone()
-        s.write_files(i, .Some(before.clone()))?
-    }
+    if s.open[i].p.name == name { return i }
+    let id = s.open[i].id.clone()
+    let lock = s.lock(id)?
+    let done = try s.rename_new(id, name)
+    s.release(lock)
+    done?
+}
+
+/// Names a new maquette, without an undo step; its lock is held.
+fn Store.rename_new(mut s: Store, id: str, name: str) -> u64 needs { std.sys.Fs } fails { Fail } {
+    let i = s.load(id)?
+    let before = s.open[i].p.clone()
+    s.open[i].p.name = name.clone()
+    s.write_files(i, .Some(before.clone())) catch { Fail { why } => {
+        s.open[i].p = before.clone()
+        fail Fail { why }
+    } }
     i
 }
 

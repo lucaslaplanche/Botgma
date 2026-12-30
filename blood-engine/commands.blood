@@ -51,11 +51,11 @@ fn Store.answer(mut s: Store, line: [u8]) -> std.bytes.Bytes needs { std.sys.Clo
 }
 
 fn Store.run(mut s: Store, mut c: Call) -> V needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    s.drop_heavy()
     let name = c.text("do")
     if !is_change(name) { return s.run_reading(mut c, name, c.text("project"))? }
     let project = c.text("project")
-    let lock = s.lock_path(project)?
-    s.take(lock, "maquette '$project'", LOCK_WAIT)?
+    let lock = s.lock(project)?
     let done = try s.run_change(mut c, name, project)
     s.release(lock)
     done?

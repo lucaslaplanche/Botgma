@@ -114,7 +114,7 @@ fn Doc.read_project(mut d: Doc, v: V) -> Project fails { Fail } {
     if named.tag != ARR { fail bad_field("pages", "a list") }
     let pages: Vec<Sheet> = []
     for i in 0..named.len() { pages.push(d.read_sheet(d.at(named, i))?) }
-    Project { id: d.text_of(id), name: d.text_of(name), variables, styles, brief, tokens: d.named(v, "tokens").or_none(), pages, next_id: d.count_or_zero(v, "next_id")? }
+    Project { id: d.text_of(id), name: d.text_of(name), variables, styles, brief, tokens: d.named(v, "tokens").or_none(), pages, next_id: d.read_next_id(v)? }
 }
 
 fn Doc.sheet_record(mut d: Doc, pg: Sheet, layers: bool) -> V {
@@ -359,12 +359,24 @@ fn Project.new_id(mut p: Project, prefix: str) -> str {
     "$prefix${p.next_id}"
 }
 
+/// The number of the last id made; 0 (counted again) for one past those made here.
+fn Doc.read_next_id(d: Doc, v: V) -> u64 fails { Fail } {
+    let n = d.named(v, "next_id")
+    if n.is_num() && n.f64() >= MAX_ID.to_f64() { return 0 }
+    d.count_or_zero(v, "next_id")?
+}
+
+/// The highest number an id can have.
+const MAX_ID: u64 = 1000000000000000
+
 /// The number of an id with this prefix, none for another one.
 fn number_after(id: [u8], prefix: u8) -> Option<u64> {
     if id.len() < 2 || id[0] != prefix { return .None }
     let digits = id[if id[1] == '+' && id.len() > 2 { 2 } else { 1 }..id.len()]
     for c in digits { if !is_digit(c) { return .None } }
-    .Some(std.num.parse_u64(std.text.from_utf8_lossy(digits)) catch { std.Malformed | std.Overflow => return .None })
+    let n = std.num.parse_u64(std.text.from_utf8_lossy(digits)) catch { std.Malformed | std.Overflow => return .None }
+    // No number made here comes near that: counting on from it would overflow.
+    if n < MAX_ID { .Some(n) } else { .None }
 }
 
 fn Doc.highest_in(d: Doc, list: V) -> u64 {

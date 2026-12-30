@@ -33,10 +33,26 @@ fn stat_of(path: str) -> Option<std.sys.Stat> needs { std.sys.Fs } {
     .Some(std.sys.Fs.stat(target) catch { std.sys.IoError => return .None })
 }
 
-/// The whole path of something there, its links followed.
+/// The whole path of something there, its links followed and its names as the disk writes them:
+/// a folder typed in another case is the same folder.
 fn resolved(path: str) -> Option<str> needs { std.sys.Fs } {
     if !exists(path) { return .None }
-    .Some(std.sys.Fs.resolve(path) catch { std.sys.IoError => return .None })
+    let real = std.sys.Fs.resolve(path) catch { std.sys.IoError => return .None }
+    let out = "/"
+    for name in std.text.split(real, "/") { if name != "" { out = std.path.join(out, name_on_disk(out, name)) } }
+    .Some(out)
+}
+
+/// The name that `folder` gives to what it holds as `name`.
+fn name_on_disk(folder: str, name: str) -> str needs { std.sys.Fs } {
+    let inside = list_dir(folder)
+    if inside.any({ e => e.name == name }) { return name.clone() }
+    let .Some(wanted) = stat_of(std.path.join(folder, name)) else { return name.clone() }
+    for e in inside {
+        if e.kind == .Symlink { continue }
+        if stat_of(std.path.join(folder, e.name)) is .Some(st) { if st.file_id() == wanted.file_id() { return e.name.clone() } }
+    }
+    name.clone()
 }
 
 /// When a file last changed (ns since 1970), 0 when it is missing.
@@ -53,10 +69,10 @@ fn remove_all(path: str) needs { std.sys.Fs } { std.sys.Fs.remove_tree(path) cat
 
 /// Writes a file whole, then renames it into place: a reader never sees half of it.
 fn write_whole(path: str, data: [u8]) needs { std.sys.Fs } fails { Fail } {
-    let name = std.path.file_name(path) catch { std.NotFound => "" }
-    let seed = std.sys.Fs.temp_seed(name)
-    let tmp = std.path.join(folder_of(path), ".$name.${seed.0}-${seed.1}.tmp")
-    write_new(tmp, data) catch { std.sys.IoError { kind, .. } => {
+    // Without the file's own name, which can be as long as a name can be.
+    let seed = std.sys.Fs.temp_seed(path)
+    let tmp = std.path.join(folder_of(path), ".botgma-${seed.0}-${seed.1}.tmp")
+    write_new(tmp, data, false) catch { std.sys.IoError { kind, .. } => {
         remove_file(tmp)
         fail Fail { why: "cannot write $path: ${io_text(kind)}" }
     } }
@@ -66,11 +82,13 @@ fn write_whole(path: str, data: [u8]) needs { std.sys.Fs } fails { Fail } {
     } }
 }
 
-/// Writes a file that must not be there yet.
-fn write_new(path: str, data: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+/// Writes a file that must not be there yet; `keep`: it is on the disk itself on return, not only
+/// in the system's memory.
+fn write_new(path: str, data: [u8], keep: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(path, .CreateNew)?
     defer std.sys.Fs.close_quiet(move fd)
     std.sys.Fs.write_all(fd, data)?
+    if keep { std.sys.Fs.sync(fd, .Stable)? }
 }
 
 /// The folder holding `path`.
@@ -97,8 +115,10 @@ fn copy_folder(r#from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoErro
     }
 }
 
-/// Copies a file over another, or not at all when it cannot be.
-fn copy_over(r#from: str, to: str) needs { std.sys.Fs } { let _ = std.sys.Fs.copy_file(r#from, to) catch { std.sys.IoError => 0 } }
+/// Copies a file, or the one a link leads to, over another; not at all when it cannot be.
+fn copy_over(r#from: str, to: str) needs { std.sys.Fs } {
+    let _ = try { std.sys.Fs.copy_file(std.sys.Fs.resolve(r#from)?, to)? } catch { std.sys.IoError => 0 }
+}
 
 /// Copies a file where there is none.
 fn copy_new(r#from: str, to: str) needs { std.sys.Fs } { if !exists(to) { copy_over(r#from, to) } }
@@ -108,9 +128,6 @@ fn hash_name(data: [u8]) -> str { std.text.fmt_hex_u64(std.hash.fnv1a(data), 16)
 
 /// A file or folder name that stays inside its folder.
 fn safe_name(f: str) -> bool { f != "" && !f.contains("/") && !f.contains("\\") && !f.contains("..") && !f.starts_with(".") }
-
-/// Whether a byte is a letter from A to Z, in either case.
-fn is_letter(c: u8) -> bool { lower(c) >= 'a' && lower(c) <= 'z' }
 
 /// A name as an id ("My App" → "my-app"), "" when nothing is left.
 fn slug(name: str) -> str {
@@ -145,7 +162,9 @@ fn image_kind(b: [u8]) -> str {
 /// Whether the first element of a file is <svg>, after a byte order mark, the XML declaration,
 /// comments and a doctype.
 fn is_svg(b: [u8]) -> bool {
-    let rest = b[0..std.num.min(b.len(), 4096)]
+    // Any file comes here: not all of them are text.
+    let head = std.text.from_utf8_lossy(b[0..std.num.min(b.len(), 4096)])
+    let rest: [u8] = std.bytes.of_str(head)
     if std.bytes.starts_with(rest, b"\xef\xbb\xbf") { rest = rest[3..rest.len()] }
     loop {
         rest = rest[trimmed_start(rest)..rest.len()]
