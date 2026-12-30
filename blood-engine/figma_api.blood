@@ -10,9 +10,9 @@ fn token_path(s: Store) -> str { std.path.join(s.root, "figma-token") }
 /// Keeps the Figma token, readable by the user only; the file written.
 fn Store.save_token(s: Store, token: str) -> str needs { std.sys.Fs } fails { Fail } {
     let path = token_path(s)
-    // Made again, private from the start: an older file may be readable by others.
-    remove_file(path)
-    std.sys.Fs.write(path, std.bytes.of_str(trimmed(token))) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    // A new file in its place, private from the start: the old one may be readable by others, and
+    // stays when the new one cannot be written.
+    write_in_place(path, std.bytes.of_str(trimmed(token)), PRIVATE)?
     path
 }
 
@@ -48,9 +48,14 @@ fn parse_figma_url(url: str) -> (str, Option<str>) fails { Fail } {
 }
 
 /// The JSON that Figma serves at `url`.
-fn Doc.get_json(mut d: Doc, url: str, token: str) -> V needs { std.sys.Process } fails { Fail } {
+fn Doc.get_json(mut d: Doc, url: str, token: str) -> V needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    // By a file only the user reads, not by the arguments of curl, which every program sees.
+    let seed = std.sys.Fs.temp_seed("/tmp/botgma")
+    let header = "/tmp/.botgma-${seed.0}-${seed.1}.header"
+    write_new(header, std.bytes.of_str("X-Figma-Token: $token"), PRIVATE, false) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot write $header: ${io_text(kind)}" } }
+    defer remove_file(header)
     // A big file's JSON can take minutes.
-    let a = fetch(url, token, 300, MAX_ANSWER) catch { Fail { why } => fail Fail { why: "Figma API request failed: $why" } }
+    let a = fetch(url, header, 300, MAX_ANSWER) catch { Fail { why } => fail Fail { why: "Figma API request failed: $why" } }
     d.read_answer(a)?
 }
 

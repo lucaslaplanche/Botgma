@@ -10,19 +10,15 @@ const MAX_ANSWER: u64 = 1 << 30
 /// Font files are far smaller.
 const MAX_FONT: u64 = 20 << 20
 
-/// An answer of a server, whatever its status. The headers are "" when it does not send them.
+/// An answer of a server, whatever its status. The headers read are "" when it does not send them.
 struct WebAnswer { status: u64, retry_after: str, plan: str, body: Vec<u8> }
 
-/// A GET request that gives up after `seconds`, or past `most` bytes. `token`: sent to Figma as
-/// `X-Figma-Token`, "" for none.
-fn fetch(url: str, token: str, seconds: u64, most: u64) -> WebAnswer needs { std.sys.Process } fails { Fail } {
+/// A GET request that gives up after `seconds`, or past `most` bytes. `header`: a file with a line
+/// to send, "" for none: the server gets it and no other, so no redirect is followed then.
+fn fetch(url: str, header: str, seconds: u64, most: u64) -> WebAnswer needs { std.sys.Process } fails { Fail } {
     let c = curl(seconds)
     c.args.append_move(["--write-out", "%{stderr}\n%{http_code}\n%header{retry-after}\n%header{x-figma-plan-tier}", "--max-filesize", "$most"])
-    // By the environment (curl 8.3): arguments are read by every program of the machine.
-    if token != "" {
-        c.args.append_move(["--variable", "%FIGMA_TOKEN", "--expand-header", "X-Figma-Token: {{FIGMA_TOKEN}}"])
-        c.env = .Some(["FIGMA_TOKEN=$token"])
-    }
+    if header == "" { c.args.push("--location") } else { c.args.append_move(["--header", "@$header"]) }
     c.args.append_move(["--url", url.clone()])
     let out = std.sys.run_bytes(c, most) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$CURL: ${io_text(kind)}" } }
     // What curl says when it fails, then the three lines asked for.
@@ -34,10 +30,10 @@ fn fetch(url: str, token: str, seconds: u64, most: u64) -> WebAnswer needs { std
     WebAnswer { status, retry_after: trimmed(lines[n - 2]), plan: trimmed(lines[n - 1]), body: out.stdout }
 }
 
-/// curl without the user's settings, that follows links to other web addresses only.
+/// curl without the user's settings; told to follow redirects, to other web addresses only.
 fn curl(seconds: u64) -> std.sys.Command {
     let c = std.sys.command(CURL)
-    c.args = ["--disable", "--silent", "--show-error", "--globoff", "--location", "--max-redirs", "10", "--proto", "=http,https", "--max-time", "$seconds"]
+    c.args = ["--disable", "--silent", "--show-error", "--globoff", "--max-redirs", "10", "--proto", "=http,https", "--max-time", "$seconds"]
     c
 }
 
@@ -76,11 +72,17 @@ fn Store.download_google_font(s: Store, name: str) -> u64 needs { std.sys.Fs, st
     // The CSS API rejects a request if any asked weight is missing, and families cover different
     // weight ranges: one request for each weight and style, over one connection.
     let c = curl(60)
-    c.args.append_move(["--fail", "--user-agent", "curl/8.0"])
+    c.args.append_move(["--fail", "--location", "--user-agent", "curl/8.0"])
+    // `--max-time` is for each request.
+    c.timeout_ns = 120000000000
     for italic in 0..2 { for w in 1..10 { c.args.push("https://fonts.googleapis.com/css2?family=${percent(family)}:ital,wght@$italic,${w * 100}") } }
     let css = std.sys.run_bytes(c, MAX_FONT) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$CURL: ${io_text(kind)}" } }
     let blocks = std.text.split(std.text.from_utf8_lossy(css.stdout), "@font-face")
-    if blocks.len() < 2 { fail Fail { why: "Google Fonts has no family '$family'" } }
+    if blocks.len() < 2 {
+        // 22: a page that is not there, as `--fail` has it.
+        if css.status != .Code(0) && css.status != .Code(22) { fail Fail { why: "Google Fonts: ${curl_error(std.text.split(std.text.from_utf8_lossy(css.stderr), "\n"))}" } }
+        fail Fail { why: "Google Fonts has no family '$family'" }
+    }
     let count: u64 = 0
     for block in blocks[1..blocks.len()] {
         let src = between(block, "url(", ")")

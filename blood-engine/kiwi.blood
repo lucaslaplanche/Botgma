@@ -250,7 +250,7 @@ fn Schema.decode(s: Schema, mut k: Kiwi, mut d: Doc, at: u64) -> V fails { Fail 
     if s.defs[at].shape == .Struct {
         for f in s.defs[at].fields {
             let v = s.field_value(mut k, mut d, f)?
-            d.open_entry(base, f.key, v)
+            d.open_entries.push(Entry { key: f.key, v })
         }
     } else {
         loop {
@@ -258,11 +258,11 @@ fn Schema.decode(s: Schema, mut k: Kiwi, mut d: Doc, at: u64) -> V fails { Fail 
             if tag == 0 { break }
             let f = s.defs[at].field(tag) ?? fail Fail { why: "unknown field $tag in kiwi message ${s.defs[at].name}" }
             let v = s.field_value(mut k, mut d, f)?
-            d.open_entry(base, f.key, v)
+            d.open_entries.push(Entry { key: f.key, v })
         }
     }
     k.depth -= 1
-    d.close_object(base)
+    d.close_unsorted(base)
 }
 
 // ---------------------------------------------------------------------------------------------

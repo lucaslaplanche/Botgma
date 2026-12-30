@@ -200,6 +200,23 @@ fn Doc.close_object(mut d: Doc, base: u64) -> V {
     V { tag: OBJ, n: (d.entries.len() - at).to_u32(), a: at }
 }
 
+/// [[Doc.close_object]] for entries read in any order, the last one of a key kept.
+fn Doc.close_unsorted(mut d: Doc, base: u64) -> V {
+    let sorted = true
+    for i in base + 1..d.open_entries.len() { if !d.key_before(d.open_entries[i - 1].key, d.open_entries[i].key) { sorted = false } }
+    if !sorted {
+        let list: Vec<Entry> = []
+        for i in base..d.open_entries.len() { list.push(d.open_entries[i]) }
+        list.sort_by({ a, b => if a.key == b.key { .Equal } else if d.key_before(a.key, b.key) { .Less } else { .Greater } })
+        d.open_entries.truncate(base)
+        for e in list {
+            let n = d.open_entries.len()
+            if n > base && d.open_entries[n - 1].key == e.key { d.open_entries[n - 1] = e } else { d.open_entries.push(e) }
+        }
+    }
+    d.close_object(base)
+}
+
 /// Opens an entry at its place among those open from `base` on; one of the same key is replaced.
 /// That place always exists: `insert` cannot fail.
 fn Doc.open_entry(mut d: Doc, base: u64, key: u32, v: V) {
@@ -305,14 +322,14 @@ fn Doc.parse_value(mut d: Doc, src: [u8], mut at: u64, depth: u64) -> V fails { 
             if at >= src.len() || src[at] != ':' { fail BadJson { at } }
             at += 1
             let v = d.parse_value(src, mut at, depth + 1)?
-            d.open_entry(base, key, v)
+            d.open_entries.push(Entry { key, v })
             skip_blank(src, mut at)
             if at >= src.len() { fail BadJson { at } }
             at += 1
             if src[at - 1] == '}' { break }
             if src[at - 1] != ',' { fail BadJson { at } }
         }
-        return d.close_object(base)
+        return d.close_unsorted(base)
     }
     if c == '[' {
         let base = d.open_items.len()

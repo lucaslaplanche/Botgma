@@ -184,9 +184,18 @@ fn Gen.component_source(g: Gen, d: Doc, name: str, main: V) -> Option<str> {
     .None
 }
 
+/// Words JavaScript keeps for itself in a module: none names a parameter.
+const RESERVED: [str; 48] = [
+    "arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum",
+    "eval", "export", "extends", "false", "finally", "for", "function", "if", "implements", "import", "in", "instanceof", "interface",
+    "let", "new", "null", "package", "private", "protected", "public", "return", "static", "super", "switch", "this", "throw", "true",
+    "try", "typeof", "var", "void", "while", "with", "yield",
+]
+
 /// A name JS accepts as a parameter, or JSX as an attribute (`hyphens`: `aria-label`). Anything
 /// else (spaces, `=`, braces) in a generated component would change its code.
 fn is_ident(name: [u8], hyphens: bool) -> bool {
+    if !hyphens && RESERVED.any({ w => eq(name, w) }) { return false }
     if name.len() == 0 || is_digit(name[0]) || name[0] == '-' { return false }
     for c in name { if !(is_letter(c) || is_digit(c) || c == '_' || c == '$' || (hyphens && c == '-')) { return false } }
     true
@@ -194,10 +203,7 @@ fn is_ident(name: [u8], hyphens: bool) -> bool {
 
 /// The start of a main component as a React function: its props (declared defaults, then variant
 /// properties); in its markup, `{prop}` placeholders are expressions.
-fn Gen.definition(g: Gen, d: Doc, main: V, name: str) -> str {
-    let params: Vec<str> = []
-    let props = d.get(main, K_PROPS)
-    for k in d.names_in(props) { if is_ident(k, false) { params.push("$k = ${d.json(d.named(props, k))}") } }
+fn Gen.definition(mut g: Gen, d: Doc, main: V, name: str) -> str {
     let variants = g.sc.b.lib.mains_of(name)
     let keys = Set.new<str>()
     let list: Vec<str> = []
@@ -209,7 +215,15 @@ fn Gen.definition(g: Gen, d: Doc, main: V, name: str) -> str {
     }
     let sorted = keys.items()
     sorted.sort()
-    for k in sorted { if is_ident(k, false) { params.push("$k = ${d.json(d.named(d.get(main, K_VARIANT), k).or(V.null()))}") } }
+    let given: Vec<(str, V)> = []
+    // A variant property goes before a prop of the same name.
+    let props = d.get(main, K_PROPS)
+    for k in d.names_in(props) { if !sorted.contains(k) { given.push((k.clone(), d.named(props, k))) } }
+    for k in sorted { given.push((k.clone(), d.named(d.get(main, K_VARIANT), k).or(V.null()))) }
+    let params: Vec<str> = []
+    for (k, v) in given {
+        if is_ident(k, false) { params.push("$k = ${d.json(v)}") } else { g.note("$name: '$k' cannot name a parameter in JavaScript: left out") }
+    }
     let out = ""
     if variants.len() > 1 { out.push("// ${comment_text("Variants (call `code` on each id for its markup): ${std.text.join(list, " · ")}")}\n") }
     out.push("export function ${g.component_name(name)}({ ${std.text.join(params, ", ")} }) {\n")

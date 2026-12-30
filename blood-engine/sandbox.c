@@ -28,6 +28,8 @@ typedef struct {
     Text console, result;
     Call *queue;
     size_t queued, answered;
+    // Bytes of the arguments of the calls not answered yet, and how many there can be.
+    size_t waiting, memory;
     Unhandled *unhandled;
     size_t rejected;
     // What the code is called with.
@@ -86,7 +88,7 @@ static void pause_clock(Sandbox *s) { s->left = s->end - now(); }
 static int interrupt(JSContext *ctx, void *opaque) {
     Sandbox *s = opaque;
     if (now() > s->end) s->late = true;
-    return now() > s->end;
+    return s->late;
 }
 
 // Appends a JavaScript string; nothing for one that is no Unicode text (half of a surrogate pair).
@@ -204,11 +206,20 @@ static void push_thrown(JSContext *ctx, Text *out, JSValueConst v) {
 static void rejection(JSContext *ctx, JSValueConst promise, JSValueConst reason, bool handled, void *opaque) {
     Sandbox *s = opaque;
     if (!handled) {
+        // Reading the reason runs the agent's getters, which can reject other promises: the list
+        // is only touched after.
+        Unhandled one = {JS_DupValue(ctx, promise), {0}};
+        push_thrown(ctx, &one.why, reason);
+        // One is reported: the texts of a flood are cut.
+        if (s->rejected >= 8 && one.why.len > 4096) {
+            Text cut = {0};
+            push(&cut, one.why.at, 4096);
+            clear(&one.why);
+            one.why = cut;
+        }
         s->unhandled = realloc(s->unhandled, (s->rejected + 1) * sizeof(Unhandled));
         if (!s->unhandled) abort();
-        Unhandled *one = &s->unhandled[s->rejected++];
-        *one = (Unhandled){JS_DupValue(ctx, promise), {0}};
-        push_thrown(ctx, &one->why, reason);
+        s->unhandled[s->rejected++] = one;
         return;
     }
     for (size_t i = 0; i < s->rejected; i++) {
@@ -220,23 +231,26 @@ static void rejection(JSContext *ctx, JSValueConst promise, JSValueConst reason,
     }
 }
 
-// `console.log` and the others: one line per call.
+// `console.log` and the others: one line per call, none once the console is full. The memory limit
+// of the code does not count these texts: a line stops growing past a megabyte.
 static JSValue console_line(JSContext *ctx, JSValueConst this, int argc, JSValueConst *argv) {
     Sandbox *s = JS_GetContextOpaque(ctx);
+    if (s->console.len > s->max_console) return JS_UNDEFINED;
     Text line = {0};
-    for (int i = 0; i < argc; i++) {
+    for (int i = 0; i < argc && line.len < 1 << 20; i++) {
         if (i) push_str(&line, " ");
         push_shown(ctx, &line, argv[i]);
     }
     push_str(&line, "\n");
-    if (s->console.len <= s->max_console) push(&s->console, line.at, line.len);
+    push(&s->console, line.at, line.len);
     clear(&line);
     return JS_UNDEFINED;
 }
 
 static JSValue refused(JSContext *ctx, JSValueConst error, const char *why, size_t len) {
     JSValue e = JS_DupValue(ctx, error);
-    JS_SetPropertyStr(ctx, e, "message", JS_NewStringLen(ctx, why, len));
+    // Defined, not set: a setter or a frozen prototype of the agent's has no say.
+    if (JS_DefinePropertyValueStr(ctx, e, "message", JS_NewStringLen(ctx, why, len), JS_PROP_C_W_E) < 0) JS_FreeValue(ctx, JS_GetException(ctx));
     return e;
 }
 
@@ -273,7 +287,9 @@ static JSValue call(JSContext *ctx, JSValueConst this, int argc, JSValueConst *a
             return e;
         }
     }
-    JSValue promise = JS_NewPromiseCapability(ctx, one.settle);
+    // The limit of the runtime does not see these copies.
+    bool full = s->waiting + one.args.len > s->memory;
+    JSValue promise = full ? JS_ThrowOutOfMemory(ctx) : JS_NewPromiseCapability(ctx, one.settle);
     if (JS_IsException(promise)) {
         clear(&one.name);
         clear(&one.args);
@@ -283,6 +299,7 @@ static JSValue call(JSContext *ctx, JSValueConst this, int argc, JSValueConst *a
     s->queue = realloc(s->queue, (s->queued + 1) * sizeof(Call));
     if (!s->queue) abort();
     s->queue[s->queued++] = one;
+    s->waiting += one.args.len;
     return promise;
 }
 
@@ -325,7 +342,7 @@ Sandbox *botgma_js_new(uint64_t memory, uint64_t ms, uint64_t max_console, uint3
         JS_FreeRuntime(rt);
         return NULL;
     }
-    *s = (Sandbox){.rt = rt, .ctx = ctx, .left = (int64_t)ms * 1000000, .max_console = max_console, .max_calls = max_calls, .answer = JS_UNDEFINED, .value = JS_UNDEFINED};
+    *s = (Sandbox){.rt = rt, .ctx = ctx, .left = (int64_t)ms * 1000000, .max_console = max_console, .memory = memory, .max_calls = max_calls, .answer = JS_UNDEFINED, .value = JS_UNDEFINED};
     JS_SetContextOpaque(ctx, s);
     // Only the language: no Proxy, typed arrays or timers. Eval compiles the code itself.
     JS_AddIntrinsicBaseObjects(ctx);
@@ -473,7 +490,11 @@ bool botgma_js_step(Sandbox *s) {
 void botgma_js_answer(Sandbox *s, bool ok, const char *text, size_t len) {
     if (!answer_waits(s)) return;
     JSContext *ctx = s->ctx;
-    Call *one = &s->queue[s->answered++];
+    s->waiting -= s->queue[s->answered].args.len;
+    clear(&s->queue[s->answered].name);
+    clear(&s->queue[s->answered].args);
+    // By value: the agent's setters run below and can call operations, which moves the queue.
+    Call one = s->queue[s->answered++];
     // The code is over: nothing of it goes on.
     if (s->failed) return;
     begin(s);
@@ -484,8 +505,8 @@ void botgma_js_answer(Sandbox *s, bool ok, const char *text, size_t len) {
         JS_FreeValue(ctx, r);
         ok = !JS_IsException(v);
         if (!ok) v = JS_GetException(ctx);
-    } else v = refused(ctx, one->error, text, len);
-    JS_FreeValue(ctx, JS_Call(ctx, one->settle[ok ? 0 : 1], JS_UNDEFINED, 1, (JSValueConst *)&v));
+    } else v = refused(ctx, one.error, text, len);
+    JS_FreeValue(ctx, JS_Call(ctx, one.settle[ok ? 0 : 1], JS_UNDEFINED, 1, (JSValueConst *)&v));
     JS_FreeValue(ctx, v);
     pause_clock(s);
 }

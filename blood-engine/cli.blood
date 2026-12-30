@@ -33,7 +33,7 @@ Environment:
 fn run_command(args: Vec<str>) needs { JsHost, std.os.Libc, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     let name = if args.len() == 0 { "" } else { args[0].clone() }
     // Runs after every file edit of the agent, in any folder: nothing is opened unless needed.
-    if name == "hook" && !args.contains("install") { return answer_hook()? }
+    if name == "hook" && (args.len() < 2 || args[1] != "install") { return answer_hook()? }
     match try command_text(name, args) {
         .Ok(text) => if text != "" { std.sys.Stdio.write_out(std.bytes.of_str("$text\n"))? }
         .Err(e) => {

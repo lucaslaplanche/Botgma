@@ -69,7 +69,7 @@ fn Js.outcome(js: Js) -> str needs { JsHost } fails { Fail } {
     let ok = JsHost.ok(js)
     let result = std.text.from_utf8_lossy(js.text(RESULT))
     let console = std.text.from_utf8_lossy(js.text(CONSOLE))
-    if JsHost.late(js) { result = "time limit: the code ran for more than $JS_SECONDS s of JavaScript" } else if !ok && result.contains("out of memory") { result = "$result (limit $JS_MEGABYTES MB)" }
+    if !ok && JsHost.late(js) { result = "time limit: the code ran for more than $JS_SECONDS s of JavaScript" } else if !ok && result.contains("out of memory") { result = "$result (limit $JS_MEGABYTES MB)" }
     let text = if console == "" { result } else if ok { "console:\n$console\nreturned:\n$result" } else { "$result\n\nconsole:\n$console" }
     if text.len() > MAX_OUTPUT { text = "${text[0..char_floor(text, MAX_OUTPUT)]}\n… truncated (${text.len()} bytes): return less data" }
     if !ok { fail Fail { why: text } }
@@ -89,8 +89,7 @@ fn Server.search(s: Server, c: Call) -> Answer needs { JsHost, std.sys.Fs } fail
     let reference = d.compact(d.new_str(s.resource("reference.md")?))
     let js = new_sandbox()?
     defer JsHost.free(js)
-    let _ = JsHost.give(js, c"api", std.bytes.of_str(api))
-    let _ = JsHost.give(js, c"reference", reference)
+    if !JsHost.give(js, c"api", std.bytes.of_str(api)) || !JsHost.give(js, c"reference", reference) { fail Fail { why: "cannot start JavaScript" } }
     js.start(code)
     let _ = JsHost.step(js)
     said(js.outcome()?)
@@ -104,7 +103,7 @@ fn Server.execute(mut s: Server, c: Call) -> Answer needs { JsHost, std.sys.Cloc
     let d = Doc.new()
     let js = new_sandbox()?
     defer JsHost.free(js)
-    let _ = JsHost.operations(js, d.compact(d.text_list(names)))
+    if !JsHost.operations(js, d.compact(d.text_list(names))) { fail Fail { why: "cannot start JavaScript" } }
     js.start(code)
     let images: Vec<Part> = []
     while JsHost.step(js) {

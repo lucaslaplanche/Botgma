@@ -201,8 +201,11 @@ fn Gen.name_expanded(mut g: Gen, at: u64, key: str, label: str, name: str) {
 }
 
 fn Gen.component_element(mut g: Gen, mut d: Doc, o: V, on: Within, main: V, move e: Element) -> Option<u64> {
-    for given in [d.get(o, K_VARIANT), d.get(o, K_PROPS)] {
+    let variant = d.get(o, K_VARIANT)
+    for (given, is_prop) in [(variant, false), (d.get(o, K_PROPS), true)] {
         for k in d.names_in(given) {
+            // A variant property goes before a prop of the same name.
+            if is_prop && d.named(variant, k).is_some() { continue }
             if !is_ident(k, true) {
                 g.note("instance ${d.word(o, K_ID)}: '$k' is not a prop name React accepts: left out")
                 continue
@@ -244,8 +247,9 @@ fn is_vector(ty: str) -> bool {
 /// The inline SVG of a layer as rendered, or a comment saying why there is none.
 fn Gen.vector(mut g: Gen, mut st: Studio, mut d: Doc, id: str, name: str) -> str needs { std.sys.Fs } {
     let svg = g.drawn(mut st, mut d, id) catch { Fail { why } => return g.comment("$name: $why") }
-    if name == "" { return svg }
-    "<svg aria-label=\"${escaped(name)}\" role=\"img\"${svg[4..]}"
+    if name != "" { svg = "<svg aria-label=\"${escaped(name)}\" role=\"img\"${svg[4..]}" }
+    // Braces are JavaScript in JSX: a drawing's own (a text, an attribute) are references.
+    svg.replace("{", "&#123;").replace("}", "&#125;")
 }
 
 fn Gen.drawn(mut g: Gen, mut st: Studio, mut d: Doc, id: str) -> str needs { std.sys.Fs } fails { Fail } {

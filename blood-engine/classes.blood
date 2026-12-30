@@ -220,7 +220,7 @@ fn Gen.inline_color(g: Gen, mut d: Doc, s: str) -> str {
 fn Gen.radius(g: Gen, mut d: Doc, v: V) -> Option<str> {
     if d.ref_name(v) is .Some(name) {
         let (space, key) = g.vars.utility(mut d, name)
-        return .Some(if space == "radius" { "rounded-$key" } else { "rounded-[var(--${slug(name)})]" })
+        return .Some(if space == "radius" { "rounded-$key" } else { "rounded-[${g.css_var(mut d, name)}]" })
     }
     if is_pill(d, v) { return .Some("rounded-full") }
     if v.tag == ARR {

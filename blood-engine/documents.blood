@@ -122,7 +122,7 @@ fn Store.upgrade_documents(mut s: Store, project: str) needs { std.sys.Fs } fail
     let text = if parts.len() == 0 { TEMPLATE } else { "# Project\n\n$MERGED\n\n${std.text.join(parts, "\n\n")}\n" }
     // project.md comes first, and only if no one else made it meanwhile: the older files leave
     // only once their words are in.
-    write_new(file, text, true) catch { std.sys.IoError { kind, .. } => {
+    write_new(file, text, SHARED, true) catch { std.sys.IoError { kind, .. } => {
         if kind == .Exists { return }
         fail Fail { why: "could not write $PROJECT_FILE: ${io_text(kind)}" }
     } }

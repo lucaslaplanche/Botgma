@@ -601,16 +601,37 @@ fn Store.write_files(mut s: Store, i: u64, before: Vec<Sheet>) needs { std.sys.F
     s.open[i].stamp = stamp_of(meta) ?? s.open[i].stamp.clone()
 }
 
+/// Most lists and objects one in the other in a layer, about two a level of layers: a file is read
+/// back up to 127, those that hold the layer included.
+const MAX_LEVELS: u64 = 120
+
+/// How many lists and objects of `v` are one in the other.
+fn Doc.nesting(d: Doc, v: V) -> u64 {
+    let most: u64 = 0
+    if v.tag == ARR { for i in 0..v.len() { most = std.num.max(most, d.nesting(d.at(v, i))) } } else if v.tag == OBJ {
+        for i in v.a..v.a + v.len() { most = std.num.max(most, d.nesting(d.entries[i].v)) }
+    } else { return 0 }
+    most + 1
+}
+
 /// Writes the pages that are not as in `before` to the folder `dir`; files of deleted ones go.
 fn Open.write_pages(mut m: Open, dir: str, before: Vec<Sheet>) needs { std.sys.Fs } fails { Fail } {
-    for n in 0..m.p.pages.len() {
-        let (id, children) = (m.p.pages[n].id.clone(), m.p.pages[n].children)
-        if !safe_name(id) { fail Fail { why: "bad page id '$id'" } }
+    let kept: Vec<bool> = []
+    for pg in m.p.pages {
+        if !safe_name(pg.id) { fail Fail { why: "bad page id '${pg.id}'" } }
         let same = false
-        for o in before { if o.id == id {
-            same = m.d.equal(o.children, children)
+        for o in before { if o.id == pg.id {
+            same = m.d.equal(o.children, pg.children)
             break
         } }
+        // The list of the page is one more.
+        if !same && m.d.nesting(pg.children) > MAX_LEVELS + 1 {
+            fail Fail { why: "page \"${pg.name}\": too many layers one in the other (about ${MAX_LEVELS / 2} at most), nothing written" }
+        }
+        kept.push(same)
+    }
+    for n in 0..m.p.pages.len() {
+        let (id, children, same) = (m.p.pages[n].id.clone(), m.p.pages[n].children, kept[n])
         let file = std.path.join(dir, "$id.json")
         if same && exists(file) { continue }
         let mark = m.d.mark()

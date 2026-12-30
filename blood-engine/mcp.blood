@@ -24,10 +24,15 @@ fn Server.answer_messages(mut s: Server, code_mode: bool) needs { JsHost, std.os
         if end == input.len() {
             // Files dropped in the inbox are imported even when the app is closed.
             while std.os.term_poll(0, std.os.POLLIN, INBOX_MS) == 0 { s.store.import_inbox(mut s.studio) }
-            if std.sys.Stdio.read_in(mut input)? == 0 { return }
+            if std.sys.Stdio.read_in(mut input)? > 0 { continue }
+            // The last message may have no end of line.
+            if input.len() == 0 { return }
+            input.push_byte('\n')
             continue
         }
-        let line = trim(input.view_range(0, end)).to_vec()
+        // Text that is no UTF-8 is no JSON either: refused as such.
+        let line = input.view_range(0, end).to_vec()
+        if std.bytes.is_valid_utf8(line) { line = trim(line).to_vec() }
         input.consume(end + 1)
         if line.len() == 0 { continue }
         let out = s.answer_message(line, code_mode)

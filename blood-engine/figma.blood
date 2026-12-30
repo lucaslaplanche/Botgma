@@ -209,7 +209,6 @@ fn Store.import_figma(mut s: Store, mut st: Studio, url: str, opts: FigmaOptions
     let pages = p.take_pages(mut d, mut c, source.file.roots)
     // The structure of maquettes made in Botgma: roles for the pages it knows, standard pages.
     let _ = p.ensure_standard_pages(mut d)
-    let variables = p.add_variables(mut d, c, source.fig)
     let (linked, detached) = if source.fig is .Some(doc) {
         p.build_instances(mut d, mut c, doc)
     } else if opts.detach {
@@ -217,6 +216,8 @@ fn Store.import_figma(mut s: Store, mut st: Studio, url: str, opts: FigmaOptions
     } else {
         p.link_instances(mut d, mut c)
     }
+    // After the instances: some variables and styles are only used by their overrides.
+    let variables = p.add_variables(mut d, c, source.fig)
     let fonts_installed = s.install_fonts(mut st, mut c)
     s.keep_import(mut st, mut d, p)?
     Report {

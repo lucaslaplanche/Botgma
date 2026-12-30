@@ -48,9 +48,14 @@ fn Project.layer_at(p: Project, d: Doc, place: (u64, Vec<u64>)) -> V {
     v
 }
 
-fn Project.set_layer(mut p: Project, mut d: Doc, place: (u64, Vec<u64>), v: V) {
-    let page = d.record([("children", p.pages[place.0].children)])
-    p.pages[place.0].children = d.get(d.replaced(page, place.1, 0, v), K_CHILDREN)
+/// Puts `v` in the place of a layer: in its parent's own list, which an import just made and
+/// nothing else holds. A new list for every layer around each of thousands of instances would
+/// take gigabytes.
+fn Project.set_layer(p: Project, mut d: Doc, place: (u64, Vec<u64>), v: V) {
+    let list = p.pages[place.0].children
+    let last = place.1.len() - 1
+    for i in 0..last { list = d.get(d.at(list, place.1[i]), K_CHILDREN) }
+    d.items[list.a + place.1[last]] = v
 }
 
 /// A layer with every instance in it as plain layers.
@@ -180,7 +185,13 @@ fn Project.link_instances(mut p: Project, mut d: Doc, mut c: Conv) -> (u64, u64)
             detached += 1
             continue
         }
-        p.set_layer(mut d, place, linked_layer)
+        if site.deep_in_main {
+            // The library keeps showing the main as it was, until an instance straight in one is linked.
+            let page = d.record([("children", p.pages[place.0].children)])
+            p.pages[place.0].children = d.get(d.replaced(page, place.1, 0, linked_layer), K_CHILDREN)
+        } else {
+            p.set_layer(mut d, place, linked_layer)
+        }
         linked += 1
         if site.in_main { lib = p.library(d) }
     }
