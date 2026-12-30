@@ -622,12 +622,18 @@ impl Gen<'_> {
 
     // --- values to utilities -----------------------------------------------------------------
 
+    /// The value of variable `name`, that `v` refers to; none for a variable that refers back to
+    /// itself, which resolves to the same reference.
+    fn value_behind(&self, v: &Value, name: &str) -> Option<Value> {
+        self.vars.resolve(name, &Default::default()).filter(|r| r != v)
+    }
+
     /// `$space.4` → `4` (spacing utilities); 16 → `4`; 13 → `[13px]`.
     fn spacing(&self, v: &Value) -> Option<String> {
         if let Some(name) = v.as_str().and_then(|s| s.strip_prefix('$')) {
             return match utility(self.vars, name) {
                 Some(("spacing", key)) => Some(key),
-                _ => self.vars.resolve(name, &Default::default()).as_ref().and_then(|r| self.spacing(r)),
+                _ => self.value_behind(v, name).as_ref().and_then(|r| self.spacing(r)),
             };
         }
         let n = num(v)?;
@@ -699,7 +705,7 @@ impl Gen<'_> {
         if let Some(name) = v.as_str().and_then(|s| s.strip_prefix('$')) {
             return Some(match utility(self.vars, name) {
                 Some(("radius", key)) => format!("rounded-{key}"),
-                _ => format!("rounded-[var(--{})]", slug(name)),
+                _ => format!("rounded-[{}]", self.css_var(name)),
             });
         }
         if crate::model::is_pill_radius(v) {
@@ -728,7 +734,7 @@ impl Gen<'_> {
             if let Some(("font-weight", key)) = utility(self.vars, name) {
                 return format!("font-{key}");
             }
-            if let Some(r) = self.vars.resolve(name, &Default::default()) {
+            if let Some(r) = self.value_behind(v, name) {
                 return self.weight(&r);
             }
         }
@@ -1433,8 +1439,13 @@ impl Gen<'_> {
             }
             if self.format == Format::Jsx {
                 let mut attrs = vec![];
+                let variant = o.get("variant").and_then(Value::as_object);
                 for src in ["variant", "props"] {
                     for (k, val) in o.get(src).and_then(Value::as_object).into_iter().flatten() {
+                        // A variant property goes before a prop of the same name.
+                        if src == "props" && variant.is_some_and(|v| v.contains_key(k)) {
+                            continue;
+                        }
                         if !is_ident(k, true) {
                             self.notes.insert(format!("instance {id}: '{}' is not a prop name React accepts: left out", k));
                             continue;
@@ -1490,7 +1501,9 @@ impl Gen<'_> {
             let lines = match self.layouts.node(ctx, &id, Mode::Web, None) {
                 Ok(r) => {
                     let aria = if name.is_empty() { String::new() } else { format!(" aria-label=\"{}\" role=\"img\"", esc(name)) };
-                    r.svg.replacen("<svg", &format!("<svg{aria}"), 1).lines().map(str::to_string).collect()
+                    // Braces are JavaScript in JSX: a drawing's own (a text, an attribute) are references.
+                    let svg = r.svg.replacen("<svg", &format!("<svg{aria}"), 1).replace('{', "&#123;").replace('}', "&#125;");
+                    svg.lines().map(str::to_string).collect()
                 }
                 Err(e) => vec![self.comment(&format!("{name}: {e}"))],
             };
@@ -1944,10 +1957,7 @@ impl Gen<'_> {
     /// A main component as a React function: its props (declared defaults, then variant
     /// properties) and its markup, where `{prop}` placeholders are expressions.
     fn component_definition(&mut self, main: &Value, name: &str, root: Option<&Item>) {
-        let mut params: Vec<String> = vec![];
-        for (k, v) in main.get("props").and_then(Value::as_object).into_iter().flatten().filter(|(k, _)| is_ident(k, false)) {
-            params.push(format!("{k} = {v}"));
-        }
+        let mut params: Vec<(&String, Value)> = vec![];
         let variants = self.lib.get(name).cloned().unwrap_or_default();
         let mut variant_keys: BTreeSet<String> = BTreeSet::new();
         for m in &variants {
@@ -1955,10 +1965,24 @@ impl Gen<'_> {
                 variant_keys.insert(k.clone());
             }
         }
-        for k in variant_keys.iter().filter(|k| is_ident(k, false)) {
-            let default = main.get("variant").and_then(|v| v.get(k)).cloned().unwrap_or(Value::Null);
-            params.push(format!("{k} = {default}"));
+        // A variant property goes before a prop of the same name.
+        for (k, v) in main.get("props").and_then(Value::as_object).into_iter().flatten().filter(|(k, _)| !variant_keys.contains(*k)) {
+            params.push((k, v.clone()));
         }
+        for k in &variant_keys {
+            let default = main.get("variant").and_then(|v| v.get(k)).cloned().unwrap_or(Value::Null);
+            params.push((k, default));
+        }
+        let params: Vec<String> = params
+            .into_iter()
+            .filter_map(|(k, default)| {
+                if is_ident(k, false) {
+                    return Some(format!("{k} = {default}"));
+                }
+                self.notes.insert(format!("{name}: '{k}' cannot name a parameter in JavaScript: left out"));
+                None
+            })
+            .collect();
         if variants.len() > 1 {
             let list: Vec<String> = variants
                 .iter()
@@ -2059,9 +2083,20 @@ impl Gen<'_> {
     }
 }
 
+/// Words JavaScript keeps for itself in a module: none names a parameter.
+const RESERVED: &[&str] = &[
+    "arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum",
+    "eval", "export", "extends", "false", "finally", "for", "function", "if", "implements", "import", "in", "instanceof", "interface",
+    "let", "new", "null", "package", "private", "protected", "public", "return", "static", "super", "switch", "this", "throw", "true",
+    "try", "typeof", "var", "void", "while", "with", "yield",
+];
+
 /// A name JS accepts as a parameter, or JSX as an attribute (`hyphens`: `aria-label`). Anything
 /// else (spaces, `=`, braces) in a generated component would change its code.
 fn is_ident(k: &str, hyphens: bool) -> bool {
+    if !hyphens && RESERVED.contains(&k) {
+        return false;
+    }
     let mut chars = k.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$' || (hyphens && c == '-'))
@@ -2224,6 +2259,49 @@ mod tests {
         let comments: String = html.split("<!--").skip(1).map(|c| c.split("-->").next().unwrap_or("")).collect();
         assert!(!comments.contains("--"), "{html}");
         assert_eq!(html.matches("<!--").count(), html.matches("-->").count(), "{html}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_component_with_odd_prop_names_is_valid_javascript() {
+        let (dir, store, mut p) = maquette("odd-props");
+        let comps = p.page_index(Some("Components")).unwrap();
+        p.pages[comps].children.push(json!({"id": "o1", "name": "Tag", "component": "Tag", "variant": {"tone": "a"},
+            "props": {"class": "y", "default": true, "label": "Hi", "tone": "x"}, "layout": "row", "children": [{"id": "o2", "text": "{label} {class}"}]}));
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(json!({"id": "x1", "name": "Uses", "layout": "row", "children": [
+            {"id": "x2", "of": "Tag", "variant": {"tone": "a"}, "props": {"tone": "x", "label": "Yo"}}]}));
+        store.save(&p).unwrap();
+        let jsx = generate(&store, &p, "o1", Format::Jsx, false).unwrap();
+        // `class` and `default` are reserved words, and a parameter is named once.
+        assert!(jsx.contains("export function Tag({ label = \"Hi\", tone = \"a\" }) {"), "{jsx}");
+        assert!(jsx.contains("'class' cannot name a parameter"), "{jsx}");
+        assert!(jsx.contains("{label} {\"{\"}class{\"}\"}"), "{jsx}");
+        let jsx = generate(&store, &p, "x1", Format::Jsx, false).unwrap();
+        assert!(jsx.contains("<Tag label=\"Yo\" tone=\"a\" />") || jsx.contains("<Tag tone=\"a\" label=\"Yo\" />"), "{jsx}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn braces_in_a_drawing_are_not_code() {
+        let (dir, store, mut p) = maquette("braces");
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(json!({"id": "x1", "name": "Uses", "layout": "row", "children": [
+            {"id": "x2", "svg": "<svg viewBox=\"0 0 9 9\"><text>{alert(1)}</text></svg>", "w": 9, "h": 9}]}));
+        store.save(&p).unwrap();
+        let jsx = generate(&store, &p, "x1", Format::Jsx, false).unwrap();
+        assert!(jsx.contains("&#123;alert(1)&#125;") && !jsx.contains("{alert"), "{jsx}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_radius_takes_the_name_its_variable_has_in_the_theme() {
+        let (dir, store, mut p) = maquette("radius");
+        let mobile = p.page_index(Some("Mobile")).unwrap();
+        p.pages[mobile].children.push(json!({"id": "x1", "name": "Card", "radius": "$space.4", "layout": "row", "children": []}));
+        store.save(&p).unwrap();
+        // `space.4` is `--spacing-4` in the tokens (the Tailwind theme).
+        assert!(generate(&store, &p, "x1", Format::Jsx, false).unwrap().contains("rounded-[var(--spacing-4)]"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -2469,5 +2547,22 @@ mod tests {
         let good = json!({"as": "button", "scroll": "sticky", "link": "Home"});
         assert!(crate::model::bad_values(good.as_object().unwrap()).is_empty());
         assert!(crate::model::unknown_keys(good.as_object().unwrap()).is_empty());
+    }
+
+    #[test]
+    fn a_variable_that_refers_to_itself_counts_as_unset() {
+        let (dir, store, mut p) = maquette("loops");
+        p.variables.push(serde_json::from_value(json!({"name": "Loops", "modes": ["one"], "vars": {
+            "odd": {"value": "$odd"}, "ping": {"value": "$pong"}, "pong": {"value": "$ping"}, "wide": {"value": 12}, "inner": {"value": "$wide"}}})).unwrap());
+        let screen = json!({"id": "k1", "name": "Loops", "layout": "column", "gap": "$odd", "padding": "$ping", "children": [
+            {"id": "k2", "text": "Bold", "weight": "$pong"}, {"id": "k3", "layout": "row", "gap": "$inner"}]});
+        let m = p.page_index(Some("Mobile")).unwrap();
+        p.pages[m].children.push(screen);
+        store.save(&p).unwrap();
+        let jsx = generate(&store, &p, "k1", Format::Jsx, false).unwrap();
+        // 12 px is 3 of Tailwind's 4 px steps; a loop has no value.
+        assert_eq!(jsx.matches("gap-").count(), 1, "{jsx}");
+        assert!(jsx.contains("gap-3") && !jsx.contains(" p-") && jsx.contains("font-normal"), "{jsx}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

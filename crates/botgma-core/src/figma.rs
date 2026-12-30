@@ -92,6 +92,8 @@ fn get_json(url: &str, token: &str) -> Result<Value, String> {
     let resp = crate::http_get(url, 300)
         .header("X-Figma-Token", token)
         .config()
+        // A redirect would take the token to another server.
+        .max_redirects(0)
         .http_status_as_error(false)
         .build()
         .call()
@@ -294,6 +296,8 @@ struct Conv<'a> {
     fonts: BTreeSet<String>,
     warnings: Vec<String>,
     nodes: usize,
+    /// Layers around the one being converted.
+    depth: usize,
     /// Figma node id -> maquette id.
     ids: HashMap<String, String>,
     next_id: u64,
@@ -782,12 +786,16 @@ impl Conv<'_> {
     }
 
     fn children(&mut self, n: &Value, here: &Parent) -> Vec<Value> {
-        n.get("children")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|c| self.convert(c, here))
-            .collect()
+        let kids = n.get("children").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+        if self.depth == MAX_DEPTH && !kids.is_empty() {
+            let name = n.get("name").and_then(Value::as_str).unwrap_or("a layer");
+            self.warn(format!("'{name}' is {MAX_DEPTH} layers deep: what it holds is left out"));
+            return vec![];
+        }
+        self.depth += 1;
+        let out = kids.iter().filter_map(|c| self.convert(c, here)).collect();
+        self.depth -= 1;
+        out
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1624,10 +1632,9 @@ fn fetch_file(
                 let mut d = doc.clone();
                 if let Some(o) = d.as_object_mut() {
                     o.remove("relativeTransform");
-                    if let Some(mut b) = o.get("absoluteBoundingBox").cloned() {
-                        b["x"] = json!(0);
-                        b["y"] = json!(0);
-                        o.insert("absoluteBoundingBox".into(), b);
+                    if let Some(b) = o.get_mut("absoluteBoundingBox").and_then(Value::as_object_mut) {
+                        b.insert("x".into(), json!(0));
+                        b.insert("y".into(), json!(0));
                     }
                 }
                 vec![(page_name, None, vec![d])]
@@ -2335,6 +2342,10 @@ fn build_fig_instances(project: &mut Project, conv: &mut Conv) -> (usize, usize)
     (built, missing)
 }
 
+/// Most layers one in the other an import keeps: a maquette's files are read back up to about 60
+/// (`Store::write`), and its pages can put screens in sections.
+const MAX_DEPTH: usize = 50;
+
 /// Most fonts an import downloads (each family asks Google Fonts for 18 styles at once).
 const MAX_FONT_DOWNLOADS: usize = 10;
 
@@ -2395,6 +2406,7 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         fonts: BTreeSet::new(),
         warnings: vec![],
         nodes: 0,
+        depth: 0,
         ids: HashMap::new(),
         next_id: 0,
         comps: HashMap::new(),
@@ -2433,7 +2445,17 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
     // Same structure as maquettes made in Botgma: roles for recognised pages + standard pages.
     project.ensure_standard_pages();
 
-    // Variables and text styles from Figma styles / bound variables.
+    let components = conv.comps.len();
+    let (linked, detached) = if conv.fig.is_some() {
+        build_fig_instances(&mut project, &mut conv)
+    } else if opts.detach {
+        (0, conv.sites.len())
+    } else {
+        link_instances(&mut project, &mut conv)
+    };
+
+    // Variables and text styles from Figma styles / bound variables, those that only an
+    // instance's overrides use included.
     let mut vars_count = 0;
     for (name, vars) in [
         ("Figma styles", &conv.style_vars),
@@ -2455,15 +2477,6 @@ pub fn import(store: &Store, url: &str, opts: &Options) -> Result<Report, String
         cols.append(&mut project.variables);
         project.variables = cols;
     }
-
-    let components = conv.comps.len();
-    let (linked, detached) = if conv.fig.is_some() {
-        build_fig_instances(&mut project, &mut conv)
-    } else if opts.detach {
-        (0, conv.sites.len())
-    } else {
-        link_instances(&mut project, &mut conv)
-    };
 
     // Install missing fonts from Google Fonts so text measures like in Figma.
     let mut installed = vec![];
@@ -2593,6 +2606,41 @@ mod tests {
         let tried = report.warnings.iter().filter(|w| w.contains("not on Google Fonts")).count();
         let left = report.warnings.iter().filter(|w| w.contains("not downloaded")).count();
         assert_eq!((tried, left), (MAX_FONT_DOWNLOADS, 3), "{:?}", report.warnings);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Imports `file`, a Figma API answer or a .fig, in a store of its own.
+    fn imported(name: &str, file: std::path::PathBuf) -> (std::path::PathBuf, Store, Report) {
+        let dir = std::env::temp_dir().join(format!("botgma-figma-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        crate::text::init(&store.font_dirs());
+        let opts = Options { name: Some(name.into()), pages: vec![], refresh: false, detach: false, from_file: Some(file) };
+        let report = import(&store, "local", &opts).unwrap();
+        (dir, store, report)
+    }
+
+    #[test]
+    fn styles_only_an_override_uses_are_kept() {
+        // An instance whose text override takes the color style "Danger" and the text style "Big",
+        // which no other layer uses.
+        let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/figma-override-styles.fig");
+        let (dir, store, report) = imported("override-styles", fixture);
+        let p = store.load(&report.project).unwrap();
+        assert!(p.variables.iter().any(|c| c.vars.contains_key("color.danger")));
+        assert!(p.styles.text.contains_key("Big"), "{:?}", p.styles.text);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_deep_file_is_cut_where_it_can_be_read_back() {
+        // 70 frames one in the other; a maquette's files are read back up to about 60.
+        let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/figma-70-deep.fig");
+        let (dir, store, report) = imported("deep", fixture);
+        assert!(report.warnings.iter().any(|w| w.contains("layers deep")), "{:?}", report.warnings);
+        // Read back from its files, not from the memory of the store that wrote them.
+        drop(store);
+        Store::open_at(dir.join("machine"), dir.join("workspace")).load(&report.project).unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }
 

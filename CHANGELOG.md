@@ -11,6 +11,15 @@ the Homebrew tap and in the update manifest.
 
 - A font named in another case (`arial` for Arial) is measured and exported as that font. It could
   take the width of a replacement font, or draw as one in a PNG or a PDF.
+- `code` no longer crashes on a gap, a padding or a weight whose variable refers to itself
+  (`odd: "$odd"`): the property counts as not set.
+- `code` writes components and drawings that compile: a prop named after a JavaScript word
+  (`class`, `default`) is left out with a note, one named like a variant property is written once,
+  and braces in an `svg` layer are text, not code. A radius that takes a spacing variable uses the
+  name this variable has in the exported theme.
+- A Figma file import keeps the color and text styles that only an instance's overrides use.
+- Importing a Figma file with more than 50 layers one in the other gives a maquette that opens, and
+  says what it left out. A maquette nested too deep to be read back is no longer written.
 
 ## [0.21.1] - 2026-12-10
 
